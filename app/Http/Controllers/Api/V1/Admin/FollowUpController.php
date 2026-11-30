@@ -53,6 +53,14 @@ class FollowUpController extends Controller
     /** Idempoten: menandai yang sudah selesai tidak mengubah apa pun. */
     public function complete(Request $request, FollowUp $followUp): JsonResponse
     {
+        // Rute ini tidak membawa datanya, jadi izin lihat target diperiksa di sini (sama dengan rute daftar dan tambah).
+        $permissions = match (true) {
+            $followUp->followable instanceof Order => ['orders.view'],
+            $followUp->followable instanceof Refund => ['refunds.view'],
+            default => ['orders.cancel_request', 'orders.cancel'],
+        };
+        abort_unless($request->user()->canAny($permissions), 403);
+
         if ($followUp->done_at === null) {
             $followUp->forceFill(['done_at' => now(), 'done_by' => $request->user()->id])->save();
             AuditLog::record('follow_up.done', $followUp->followable, ['follow_up_id' => $followUp->id], $request->user()->id);

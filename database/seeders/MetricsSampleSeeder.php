@@ -70,7 +70,8 @@ class MetricsSampleSeeder extends Seeder
                 MarketingDraft::MANUAL,
                 'seed-metric:'.($i + 1),
             );
-            $draft->forceFill(['status' => MarketingDraft::POSTED, 'posted_at' => now()->subDays(12)])->save();
+            // Antrean dipalsukan, jadi storyboard tidak akan pernah dibuat: kosongkan statusnya supaya tidak tertahan "pending".
+            $draft->forceFill(['status' => MarketingDraft::POSTED, 'posted_at' => now()->subDays(12), 'storyboard_status' => null])->save();
 
             $count = count($views);
             foreach ($views as $k => $value) {

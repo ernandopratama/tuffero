@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
  * @property CarbonInterface|null $rejected_at
  * @property CarbonInterface|null $refunded_at
  */
-#[Fillable(['request_number', 'reason', 'channel', 'status', 'due_at'])]
+#[Fillable(['request_number', 'reason', 'reason_code', 'channel', 'status', 'due_at'])]
 class OrderCancellationRequest extends Model
 {
     use HasPublicId;
@@ -34,6 +34,16 @@ class OrderCancellationRequest extends Model
 
     /** Status yang masih berjalan dan menahan pengiriman. */
     public const OPEN = [self::SUBMITTED, self::VALIDATED];
+
+    /** Pilihan alasan di form pelanggan; label Indonesia untuk admin (teks pelanggan di lang/{id,en}/store.php). */
+    public const REASONS = [
+        'wrong_item' => 'Salah pilih produk atau jumlah',
+        'change_address' => 'Ubah alamat atau penerima',
+        'change_payment' => 'Ubah voucher atau metode bayar',
+        'too_long' => 'Estimasi terlalu lama',
+        'changed_mind' => 'Tidak jadi membeli',
+        'other' => 'Lainnya',
+    ];
 
     /**
      * Get the attributes that should be cast.

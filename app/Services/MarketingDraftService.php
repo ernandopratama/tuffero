@@ -38,7 +38,8 @@ class MarketingDraftService
     public function create(array $data, ?User $actor, string $origin = MarketingDraft::MANUAL, ?string $externalId = null): MarketingDraft
     {
         return DB::transaction(function () use ($data, $actor, $origin, $externalId) {
-            $draft = new MarketingDraft($data);
+            $draft = new MarketingDraft(self::withVisualMode($data));
+            $draft->forceFill(['visual_mode' => MarketingDraft::visualModeFor($draft->video_tool ?? 'staff')]);
             // Nomor tertinggi dikunci supaya dua draf baru bersamaan tidak mendapat nomor yang sama (indeks unik sebagai pengaman).
             $number = (int) MarketingDraft::withTrashed()->orderByDesc('number')->lockForUpdate()->value('number') + 1;
             $draft->forceFill(['number' => $number, 'status' => MarketingDraft::DRAFT, 'origin' => $origin, 'external_id' => $externalId, 'created_by_user_id' => $actor?->id])->save();
@@ -61,6 +62,10 @@ class MarketingDraftService
             $this->reopenIfRejected($draft);
 
             $before = $draft->only(['type', 'duration_seconds', 'music_note', 'visual_mode']);
+            if (array_key_exists('video_tool', $data)) {
+                $draft->forceFill(['visual_mode' => MarketingDraft::visualModeFor($data['video_tool'])]);
+                $data['video_style'] = ($data['video_style'] ?? null) ?: null;
+            }
             AuditLog::saveWithAudit($draft, $data, 'marketing_draft.updated', $actor);
 
             // Susun ulang hanya bila yang memengaruhi storyboard berubah, atau draf video ini belum punya storyboard.
@@ -115,8 +120,8 @@ class MarketingDraftService
     {
         return DB::transaction(function () use ($draft, $file, $actor) {
             $draft = $this->lockVideoDraft($draft);
-            if ($draft->references()->count() >= MarketingDraft::MAX_REFERENCES) {
-                throw ValidationException::withMessages(['image' => 'Maksimal '.MarketingDraft::MAX_REFERENCES.' foto acuan per draf.']);
+            if ($draft->references()->count() >= $draft->maxReferences()) {
+                throw ValidationException::withMessages(['image' => 'Maksimal '.$draft->maxReferences().' foto acuan untuk draf ini (satu per adegan storyboard, paling banyak '.MarketingDraft::MAX_REFERENCES.').']);
             }
 
             $path = "marketing-references/{$draft->id}/".Str::random(32).'.webp';
@@ -210,6 +215,21 @@ class MarketingDraftService
         $read = fn (string $key, int $default) => (int) (Setting::where('key', $key)->value('value') ?? $default);
 
         return ['videos_per_week' => $read('marketing.videos_per_week', 2)];
+    }
+
+    /**
+     * Mode visual lama diturunkan dari alat produksi (D-166): Veo = AI penuh, alat lain = bahan tim. Gaya kosong disimpan null.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private static function withVisualMode(array $data): array
+    {
+        if (array_key_exists('video_tool', $data)) {
+            $data['video_style'] = ($data['video_style'] ?? null) ?: null;
+        }
+
+        return $data;
     }
 
     private function queueStoryboard(MarketingDraft $draft): void

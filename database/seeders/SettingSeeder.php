@@ -36,15 +36,23 @@ class SettingSeeder extends Seeder
         ['key' => 'cancellation.auto_refund_enabled', 'value' => '0', 'type' => 'int', 'group' => 'cancellation', 'is_public' => false],
         ['key' => 'discount.max_percent', 'value' => '50', 'type' => 'int', 'group' => 'discount', 'is_public' => false],
         ['key' => 'checkout.reservation_minutes', 'value' => '60', 'type' => 'int', 'group' => 'checkout', 'is_public' => false],
+        // D-161: paling banyak 3 pesanan belum dibayar sekaligus per tamu (nomor WhatsApp) atau member (akun).
+        ['key' => 'checkout.max_unpaid_orders', 'value' => '3', 'type' => 'int', 'group' => 'checkout', 'is_public' => false],
         ['key' => 'inventory.low_stock_threshold', 'value' => '30', 'type' => 'int', 'group' => 'inventory', 'is_public' => false],
         ['key' => 'marketing.videos_per_week', 'value' => '2', 'type' => 'int', 'group' => 'marketing', 'is_public' => false],
         // D-144: aplikasi terpasang toko dan admin, bawaan mati; dinyalakan Super Admin.
+        ['key' => 'site.lock_enabled', 'value' => '0', 'type' => 'int', 'group' => 'access', 'is_public' => false],
         ['key' => 'pwa.store_enabled', 'value' => '0', 'type' => 'int', 'group' => 'pwa', 'is_public' => false],
         ['key' => 'pwa.admin_enabled', 'value' => '0', 'type' => 'int', 'group' => 'pwa', 'is_public' => false],
         ['key' => 'registration.whatsapp_required', 'value' => '0', 'type' => 'int', 'group' => 'registration', 'is_public' => false],
         // Pesan otomatis pembatalan dan refund lewat WhatsApp: mati sampai akun Meta aktif; nama template diisi Super Admin.
-        ['key' => 'notifications.customer_whatsapp_enabled', 'value' => '0', 'type' => 'int', 'group' => 'notifications', 'is_public' => false],
+        // Master koneksi pelanggan (D-156): WhatsApp, email, keduanya, atau mati. `auto` mengikuti APP_ENV (config/connection.php).
+        // D-169: gateway pembayaran baru, `midtrans` atau `doku`.
+        ['key' => 'payment.gateway', 'value' => 'midtrans', 'type' => 'string', 'group' => 'payment', 'is_public' => false],
+        ['key' => 'connection.channels', 'value' => 'auto', 'type' => 'string', 'group' => 'connection', 'is_public' => false],
         ['key' => 'notifications.customer_whatsapp_template', 'value' => null, 'type' => 'string', 'group' => 'notifications', 'is_public' => false],
+        // Pesan resi (pesanan diproses + nomor resi) lewat WhatsApp untuk tamu terverifikasi: nama template diisi Super Admin.
+        ['key' => 'notifications.customer_whatsapp_shipped_template', 'value' => null, 'type' => 'string', 'group' => 'notifications', 'is_public' => false],
     ];
 
     public function run(): void

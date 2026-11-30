@@ -1,0 +1,160 @@
+<script setup>
+import { computed, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import AdminIcon from '../../components/AdminIcon.vue';
+import StudioAssets from '../../components/marketing/StudioAssets.vue';
+import VideoProductionPanel from '../../components/marketing/VideoProductionPanel.vue';
+import { STUDIO_BUSY, STUDIO_STATE, studioStyleLabel, studioToolLabel } from '../../components/marketing/studioVideo';
+import AppModal from '../../components/ui/AppModal.vue';
+import PageHeader from '../../components/ui/PageHeader.vue';
+import api from '../../utils/api';
+import { apiError } from '../../utils/apiError';
+
+// Detail satu Studio Video (D-167): produksi (preview, revisi dengan lampiran acuan, setujui, final, caption, unduh) di kolom
+// utama; prompt, bahan, dan info di samping. Alamatnya sendiri supaya bisa dibuka langsung dan tombol Kembali di HP berfungsi.
+const press = 'transition-[transform,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
+const btn = `inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-secondary bg-surface px-4 text-label-md hover:bg-accent-tint-15 ${press}`;
+const card = 'rounded-3xl border border-border bg-surface p-space-md shadow-card';
+const dateTime = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
+
+const route = useRoute();
+const router = useRouter();
+const item = ref(null);
+const tools = ref({});
+const languages = ref({});
+const platforms = ref({});
+const loading = ref(true);
+const loadError = ref('');
+const notFound = ref(false);
+
+const busy = computed(() => (item.value ? STUDIO_BUSY.includes(item.value.video.state) : false));
+const editable = computed(() => (item.value ? ['idle', 'failed'].includes(item.value.video.state) : false));
+const promptOpen = ref(false);
+
+async function load() {
+    try {
+        const { data } = await api.get(`/admin/studio-videos/${route.params.id}`);
+        item.value = data.data.item;
+        tools.value = data.data.tools;
+        languages.value = data.data.languages;
+        platforms.value = data.data.platforms;
+        loadError.value = '';
+        notFound.value = false;
+    } catch (e) {
+        if (e.response?.status === 404) notFound.value = true;
+        else loadError.value = apiError(e).message;
+    } finally {
+        loading.value = false;
+    }
+}
+watch(() => route.params.id, (id) => {
+    if (!id) return;
+    loading.value = true;
+    item.value = null;
+    load();
+}, { immediate: true });
+
+// Bahan berubah dari bagian Bahan: pakai data terbaru dari server tanpa memuat ulang semuanya.
+const replace = (updated) => { item.value = updated; };
+
+const deleteDialog = ref(null);
+const deleteBusy = ref(false);
+const deleteError = ref('');
+async function confirmDelete() {
+    deleteBusy.value = true;
+    deleteError.value = '';
+    try {
+        await api.delete(`/admin/studio-videos/${item.value.id}`, { toast: 'Video dihapus.' });
+        deleteDialog.value.close();
+        router.replace({ name: 'AdminStudioVideo' });
+    } catch (e) {
+        deleteError.value = apiError(e).message;
+    } finally {
+        deleteBusy.value = false;
+    }
+}
+</script>
+
+<template>
+  <RouterLink :to="{ name: 'AdminStudioVideo' }" :class="`inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-surface px-4 text-label-md hover:bg-accent-tint-15 ${press}`">
+    <AdminIcon name="chevron-left" :size="16" />Kembali ke Studio Video
+  </RouterLink>
+
+  <!-- Memuat: kerangka seukuran isi supaya halaman tidak melompat -->
+  <div v-if="loading" class="mt-space-lg space-y-space-md" aria-busy="true" aria-label="Memuat video">
+    <div class="h-14 w-2/3 animate-pulse rounded-2xl bg-accent-tint-12 motion-reduce:animate-none"></div>
+    <div class="grid gap-space-lg lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div class="h-96 animate-pulse rounded-3xl bg-accent-tint-12 motion-reduce:animate-none"></div>
+      <div class="h-64 animate-pulse rounded-3xl bg-accent-tint-12 motion-reduce:animate-none"></div>
+    </div>
+  </div>
+
+  <div v-else-if="notFound" class="mt-space-lg rounded-3xl border border-dashed border-border p-space-lg text-center">
+    <p class="font-heading text-headline-sm">Video tidak ditemukan</p>
+    <p class="mt-1 text-body-sm text-secondary">Mungkin sudah dihapus. Buka daftar Studio Video untuk melihat video yang ada.</p>
+  </div>
+
+  <p v-else-if="loadError" role="alert" class="mt-space-lg flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-error-surface px-4 py-3 text-body-sm text-on-error-surface">
+    {{ loadError }}<button type="button" :class="`${btn} border-on-error-surface`" @click="loading = true; load()">Coba lagi</button>
+  </p>
+
+  <template v-else-if="item">
+    <div class="mt-space-md flex flex-wrap items-start justify-between gap-space-md">
+      <PageHeader :title="item.title" icon="video" group="Studio Video">
+        <span class="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span class="rounded-full px-2.5 py-0.5 text-label-sm" :class="STUDIO_STATE[item.video.state]?.[1]">{{ STUDIO_STATE[item.video.state]?.[0] ?? item.video.state }}</span>
+          <span>{{ item.creator || 'Akun dihapus' }}, {{ dateTime.format(new Date(item.created_at)) }}</span>
+        </span>
+      </PageHeader>
+      <div class="flex flex-wrap gap-2">
+        <RouterLink v-if="editable" :to="{ name: 'AdminStudioVideo', query: { ubah: item.id } }" :class="btn"><AdminIcon name="edit" :size="16" />Ubah isian</RouterLink>
+        <button v-if="!busy" type="button" :class="`${btn} text-error`" @click="deleteError = ''; deleteDialog.showModal()"><AdminIcon name="trash" :size="16" />Hapus</button>
+      </div>
+    </div>
+
+    <div class="mt-space-lg grid items-start gap-space-lg lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <!-- Produksi: preview, revisi + lampiran acuan, setujui, final, caption -->
+      <div class="min-w-0">
+        <VideoProductionPanel
+          :draft="item"
+          :tools="tools"
+          can-manage
+          :ready="true"
+          :api-base="`/admin/studio-videos/${item.id}/video`"
+          :file-name="`studio-${item.id}`"
+          :attach-url="`/admin/studio-videos/${item.id}/assets`"
+          :attach-slots="item.max_assets - item.assets.length"
+          idle-text="Laptop editor membuat video dari prompt dengan alat di atas. Tambahkan bahan acuan di samping bila perlu, lalu tekan Buat video. Preview setengah resolusi muncul di sini untuk ditinjau."
+          class="!mt-0"
+          @changed="load"
+        />
+      </div>
+
+      <aside class="min-w-0 space-y-space-md lg:sticky lg:top-28">
+        <section :class="card" aria-labelledby="studio-prompt">
+          <h2 id="studio-prompt" class="flex items-center gap-2 text-label-md"><AdminIcon name="document" :size="18" />Prompt</h2>
+          <p class="mt-2 whitespace-pre-line break-words text-body-sm" :class="promptOpen ? '' : 'line-clamp-6'">{{ item.prompt }}</p>
+          <button v-if="item.prompt.length > 280" type="button" :class="`${btn} mt-2 min-h-10 border-border`" :aria-expanded="promptOpen" @click="promptOpen = !promptOpen">
+            <AdminIcon name="chevron-down" :size="16" :class="['transition-transform duration-200 ease-out-strong', promptOpen ? 'rotate-180' : '']" />{{ promptOpen ? 'Ringkas' : 'Baca semua' }}
+          </button>
+          <dl class="mt-space-sm grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 border-t border-border pt-space-sm text-body-sm">
+            <dt class="text-secondary">Alat</dt><dd>{{ studioToolLabel(tools, item) }}<template v-if="studioStyleLabel(tools, item)">, {{ studioStyleLabel(tools, item) }}</template></dd>
+            <dt class="text-secondary">Narasi</dt><dd>{{ item.narration ? languages[item.narration_language] ?? item.narration_language : 'Tanpa narasi' }}</dd>
+            <dt class="text-secondary">Caption</dt><dd>{{ platforms[item.platform] ?? item.platform }}</dd>
+          </dl>
+        </section>
+
+        <StudioAssets :item="item" :locked="busy" class="!mt-0 !bg-surface shadow-card" @changed="replace" />
+      </aside>
+    </div>
+  </template>
+
+  <AppModal ref="deleteDialog" variant="delete" size="md" title="Hapus video?" :subtitle="item?.title">
+    <p class="text-body-sm">Semua versi, preview, video final, cover, bahan, dan caption video ini dihapus permanen dan tidak bisa dikembalikan. Unduh dulu bila masih perlu.</p>
+    <p v-if="deleteError" role="alert" class="mt-3 rounded-2xl bg-error-surface px-4 py-3 text-body-sm text-on-error-surface">{{ deleteError }}</p>
+    <template #footer>
+      <button type="button" :disabled="deleteBusy" :class="btn" @click="deleteDialog.close()">Batal</button>
+      <button type="button" :disabled="deleteBusy" :aria-busy="deleteBusy" :class="`inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-error px-4 text-label-md text-surface hover:opacity-90 ${press}`" @click="confirmDelete"><AdminIcon name="trash" :size="16" />{{ deleteBusy ? 'Menghapus...' : 'Hapus permanen' }}</button>
+    </template>
+  </AppModal>
+</template>

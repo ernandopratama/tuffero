@@ -8,7 +8,6 @@ use App\Models\OrderCancellationRequest;
 use App\Models\Product;
 use App\Models\Setting;
 use App\Models\Warehouse;
-use App\Services\CancellationService;
 use App\Services\OrderStatusService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -219,7 +218,8 @@ class UnpaidCancellationTest extends TestCase
     public function test_open_request_is_closed_when_the_customer_cancels_directly(): void
     {
         $order = $this->order();
-        $request = app(CancellationService::class)->submit($order, ['reason' => 'Salah pesan', 'channel' => 'whatsapp']);
+        // Pengajuan lama dari sebelum jalur CS untuk pesanan belum dibayar ditutup (24 Nov 2026).
+        $request = $order->cancellationRequests()->create(['request_number' => 'BTL0000-000001', 'reason' => 'Salah pesan', 'channel' => 'whatsapp', 'status' => OrderCancellationRequest::SUBMITTED, 'due_at' => now()->addDays(7)]);
 
         $this->cancel($order);
 
@@ -228,7 +228,7 @@ class UnpaidCancellationTest extends TestCase
         $this->assertStringContainsString('dibatalkan sendiri', $request->rejection_reason);
     }
 
-    public function test_limit_per_phone_sends_further_cancellations_to_the_cs_request_flow(): void
+    public function test_limit_per_phone_blocks_further_instant_cancellations_without_a_cs_fallback(): void
     {
         Http::fake();
         $first = $this->order();
@@ -241,7 +241,7 @@ class UnpaidCancellationTest extends TestCase
 
         $flags = $this->show($third);
         $this->assertFalse($flags['can_cancel_now']);
-        $this->assertTrue($flags['can_cancel'], 'Setelah batas, pelanggan tetap bisa mengajukan lewat CS.');
+        $this->assertFalse($flags['can_cancel'], 'Pesanan belum dibayar tidak lewat form pengajuan CS (24 Nov 2026).');
         $this->cancel($third, 422)->assertJsonPath('errors.order.0', 'auto_unavailable');
         $this->assertSame(Order::PENDING_PAYMENT, $third->fresh()->status);
 
@@ -263,14 +263,14 @@ class UnpaidCancellationTest extends TestCase
         $this->assertTrue($this->show($second)['can_cancel_now'], 'Pembatalan lebih dari 30 hari lalu tidak dihitung.');
     }
 
-    public function test_switch_off_returns_everything_to_the_request_flow(): void
+    public function test_switch_off_disables_instant_cancel_without_a_cs_fallback(): void
     {
         Setting::where('key', 'cancellation.auto_unpaid_enabled')->update(['value' => '0']);
         $order = $this->order();
 
         $flags = $this->show($order);
         $this->assertFalse($flags['can_cancel_now']);
-        $this->assertTrue($flags['can_cancel']);
+        $this->assertFalse($flags['can_cancel']);
         $this->cancel($order, 422)->assertJsonPath('errors.order.0', 'auto_unavailable');
         $this->assertSame(Order::PENDING_PAYMENT, $order->fresh()->status);
     }

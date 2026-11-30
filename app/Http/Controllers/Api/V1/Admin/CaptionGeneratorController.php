@@ -24,7 +24,7 @@ class CaptionGeneratorController extends Controller
     {
         return $this->success('Caption history retrieved.', [
             'ai_enabled' => MarketingGenerator::enabled(),
-            'items' => CaptionGeneration::with('user:id,name')->orderByDesc('id')->limit(self::HISTORY)->get()->map($this->present(...))->values(),
+            'items' => CaptionGeneration::with('user:id,name')->where('studio', false)->orderByDesc('id')->limit(self::HISTORY)->get()->map($this->present(...))->values(),
         ]);
     }
 
@@ -44,6 +44,7 @@ class CaptionGeneratorController extends Controller
 
     public function destroy(Request $request, CaptionGeneration $generation): JsonResponse
     {
+        abort_if($generation->studio, 404); // caption Studio Video (D-167) bukan riwayat Marketing
         AuditLog::record('caption.deleted', $generation, ['platform' => $generation->platform], $request->user()->id);
         $generation->delete();
 

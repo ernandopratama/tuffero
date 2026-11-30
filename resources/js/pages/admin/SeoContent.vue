@@ -142,7 +142,7 @@ onMounted(load);
       <p class="mb-3 text-body-sm text-secondary">Diurutkan dari yang paling perlu dilengkapi. Deskripsi diisi di halaman edit produk.</p>
 
       <p v-if="!data.products.length" class="rounded-2xl bg-secondary-tint-12 p-4 text-body-sm text-secondary">Belum ada produk yang tayang.</p>
-      <div v-else class="overflow-x-auto">
+      <div v-else class="relative overflow-x-auto">
         <table class="w-full">
           <caption class="sr-only">Kelengkapan konten SEO tiap produk tayang</caption>
           <thead><tr><th scope="col" :class="th">Produk</th><th scope="col" :class="th">Skor</th><th scope="col" :class="th">Yang perlu dilengkapi</th><th scope="col" :class="`${th} text-right`"><span class="sr-only">Aksi</span></th></tr></thead>

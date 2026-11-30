@@ -126,7 +126,7 @@ watch(() => props.kind, () => { sections.value = []; loading.value = true; load(
 
   <div v-else-if="loadError" role="alert" class="mt-space-md flex flex-wrap items-center gap-3 rounded-2xl bg-error-surface p-4 text-on-error-surface">
     <AdminIcon name="alert" /><span class="flex-1">{{ loadError }}</span>
-    <button type="button" :class="`rounded-full border border-on-error-surface px-4 py-1.5 text-label-md hover:bg-error/10 ${press}`" @click="load">Coba lagi</button>
+    <button type="button" :class="`rounded-full border border-on-error-surface px-4 py-1.5 pointer-coarse:min-h-11 text-label-md hover:bg-error/10 ${press}`" @click="load">Coba lagi</button>
   </div>
 
   <p v-else-if="!sections.length" class="mt-space-md rounded-2xl border border-border bg-surface p-6 text-center text-body-sm text-secondary shadow-card">{{ cfg.empty }}</p>

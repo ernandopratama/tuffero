@@ -4,7 +4,7 @@
      menunggu bayar = FigCraft "11 Pembayaran" (Snap, D-096), Snap gagal = "11c", kedaluwarsa = "11b",
      dibayar/diproses/dikirim = "05 Status Pesanan", selesai = "06 Pesanan Selesai". --}}
 @section('content')
-	<script type="application/json" id="tf-order-data">{{ $site->json(['ref' => $ref, 'words' => ['status' => $c['status'], 'cancelStatus' => $c['cancel']['status'], 'cancelErrors' => $c['cancel']['errors'], 'tooMany' => $c['cancel']['tooMany'], 'review' => $c['review'], 'cancelFailed' => $c['cancel']['failed'], 'cancelNowErrors' => $c['cancel']['now']['errors'], 'cancelNowFailed' => $c['cancel']['now']['failed'], 'payFailed' => $c['payFailed'], 'payExpired' => $c['payExpired'], ...\Illuminate\Support\Arr::only($c, ['payEyebrow', 'payBefore', 'reviewDue', 'how', 'products', 'shippingWith', 'expiredText', 'failedText', 'heading', 'carrierHeading', 'carrierStage', 'carrierEnd', 'thanks', 'stageLabel', 'stageState', 'itemsCount', 'doneTitle', 'itemsBadge', 'stillPending', 'checking', 'paidCheck', 'copy', 'copied', 'stages', 'link']), 'track' => $c['track']], 'pay' => $pay]) }}</script>
+	<script type="application/json" id="tf-order-data">{{ $site->json(['ref' => $ref, 'words' => ['status' => $c['status'], 'cancelStatus' => $c['cancel']['status'], 'cancelErrors' => $c['cancel']['errors'], 'tooMany' => $c['cancel']['tooMany'], 'review' => $c['review'], 'cancelDone' => $c['cancel']['done'], 'cancelHold' => $c['cancel']['hold'],'cancelFailed' => $c['cancel']['failed'], 'cancelNowErrors' => $c['cancel']['now']['errors'], 'cancelNowFailed' => $c['cancel']['now']['failed'], 'payFailed' => $c['payFailed'], 'payExpired' => $c['payExpired'], ...\Illuminate\Support\Arr::only($c, ['payEyebrow', 'payBefore', 'reviewDue', 'how', 'products', 'shippingWith', 'expiredText', 'failedText', 'heading', 'carrierHeading', 'carrierStage', 'carrierEnd', 'thanks', 'stageLabel', 'stageState', 'itemsCount', 'doneTitle', 'itemsBadge', 'stillPending', 'checking', 'paidCheck', 'copy', 'copied', 'stages', 'link']), 'track' => $c['track']], 'pay' => $pay]) }}</script>
 	<main class="tf-co tf-od" x-data="orderPage">
 		<template x-if="showFlow">
 			<div>@include('store.partials.flow-steps', ['steps' => $c['flow'], 'label' => $c['flowLabel'], 'variant' => 'inline'])</div>
@@ -50,7 +50,7 @@
 							<div class="tf-od-card tf-od-bill">
 								<p class="tf-od-eyebrow">{{ $c['payMethod'] }}</p>
 								<div class="tf-od-bill-row">
-									<p class="tf-od-bill-big">Midtrans</p>
+									<p class="tf-od-bill-big" x-text="gatewayName"></p>
 									@if ($pay)
 										<template x-if="!embedded"><button type="button" class="tf-btn tf-od-paynow" @click="pay" :disabled="payBusy" :aria-busy="payBusy">{{ $site->lineIcon('lock', 16) }} {{ $c['payNow'] }}</button></template>
 									@endif
@@ -59,7 +59,7 @@
 									<p class="tf-shop-issue">{{ $c['paymentPending'] }}</p>
 								@endunless
 								<template x-if="payError"><p class="tf-shop-issue" role="alert" x-text="payError"></p></template>
-								{{-- Panel pembayaran Midtrans ditanam di halaman (snap.embed), bukan popup melayang. --}}
+								{{-- Panel pembayaran ditanam di halaman (Midtrans snap.embed atau iframe DOKU), bukan popup melayang. --}}
 								<template x-if="embedded"><div class="tf-od-embed" id="snap-container"></div></template>
 								<hr>
 								<div class="tf-od-bill-row">
@@ -206,12 +206,13 @@
 					<section class="tf-od-card tf-od-hero">
 						<div class="tf-od-hero-top">
 							<div>
-								<span class="tf-od-badge"><i aria-hidden="true"></i><span x-text="statusTitle"></span></span>
+								<span class="tf-od-badge" :class="{ 'is-hold': cancelOpen }"><i aria-hidden="true"></i><span x-text="statusTitle"></span></span>
 								<h1 class="tf-od-title" x-text="headingText"></h1>
 								<p class="tf-od-lead"><span x-text="thanksText"></span> <span x-text="statusNote"></span></p>
 							</div>
 							<div class="tf-od-ref">
 								<p><span>{{ $c['orderNo'] }}</span><strong x-text="order.order_number"></strong></p>
+								<template x-if="cancelOpen"><p class="tf-od-ref-hold"><span>{{ $c['cancel']['hold']['number'] }}</span><strong x-text="order.cancellation.request_number"></strong></p></template>
 								<small x-text="createdText"></small>
 							</div>
 						</div>

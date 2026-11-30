@@ -31,7 +31,7 @@ class MarketingDraftController extends Controller
 
     public function index(): JsonResponse
     {
-        $items = MarketingDraft::with(['creator:id,name', 'reviewer:id,name', 'references', 'notes.user:id,name'])->orderByDesc('created_at')->orderByDesc('id')->limit(200)->get();
+        $items = MarketingDraft::with(['creator:id,name', 'reviewer:id,name', 'references', 'notes.user:id,name', 'videoJobs.requester:id,name', 'captionGeneration', 'videoApprover:id,name'])->orderByDesc('created_at')->orderByDesc('id')->limit(200)->get();
 
         // Pencapaian minggu ini terhadap target: draf yang tidak ditolak dan jadwalnya jatuh di minggu berjalan.
         $week = $items->filter(fn (MarketingDraft $d) => $d->status !== MarketingDraft::REJECTED && $d->scheduled_on && $d->scheduled_on->isCurrentWeek());
@@ -40,6 +40,8 @@ class MarketingDraftController extends Controller
             'items' => $items->map($this->present(...))->values(),
             'frequency' => MarketingDraftService::frequency(),
             'ai_enabled' => MarketingGenerator::enabled(),
+            // Alat dan gaya produksi video (D-166) untuk pilihan di formulir.
+            'video_tools' => MarketingDraft::videoTools(),
             'week' => [
                 'videos' => $week->where('type', 'video_script')->count(),
             ],
@@ -153,8 +155,10 @@ class MarketingDraftController extends Controller
         return [
             'id' => $draft->public_id,
             'number' => $draft->number,
-            ...$draft->only(['type', 'platform', 'title', 'body', 'sources', 'source_period', 'status', 'origin', 'review_note', 'duration_seconds', 'music_note', 'visual_mode', 'storyboard', 'storyboard_status', 'storyboard_error']),
+            ...$draft->only(['type', 'platform', 'title', 'body', 'sources', 'source_period', 'status', 'origin', 'review_note', 'duration_seconds', 'music_note', 'visual_mode', 'video_tool', 'video_style', 'with_mascot', 'storyboard', 'storyboard_status', 'storyboard_error']),
+            'video' => $draft->type === 'video_script' ? VideoProductionController::present($draft) : null,
             'storyboard_at' => $draft->storyboard_at,
+            'max_references' => $draft->maxReferences(),
             'references' => $draft->references->map(fn (MarketingDraftReference $reference) => ['id' => $reference->public_id, 'url' => "/api/v1/admin/marketing-drafts/{$draft->public_id}/references/{$reference->public_id}"])->values(),
             'notes' => $draft->notes->map(fn ($note) => ['id' => $note->public_id, 'body' => $note->body, 'author' => $note->user?->name, 'created_at' => $note->created_at])->values(),
             'scheduled_on' => $draft->scheduled_on?->toDateString(),

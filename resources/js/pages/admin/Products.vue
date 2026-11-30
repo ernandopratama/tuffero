@@ -243,7 +243,7 @@ onMounted(async () => {
       </div>
     </template>
     <template #cell-actions="{ row }">
-      <div class="flex items-center justify-center gap-1">
+      <div class="flex items-center justify-center gap-1 max-lg:justify-start">
         <IconAction v-if="row.is_published && storePath(row)" icon="eye" label="Lihat di toko" :subject="row.name" :href="storePath(row)" />
         <IconAction v-if="row.is_published && auth.can('products.manage')" icon="undo" label="Jadikan draf" :subject="row.name" :disabled="drafting === row.id" @click="makeDraft(row)" />
         <IconAction :icon="auth.can('products.manage') ? 'edit' : 'sliders'" :label="auth.can('products.manage') ? 'Ubah' : 'Lihat detail'" :subject="row.name" :to="{ name: 'AdminProductEdit', params: { id: row.id } }" />

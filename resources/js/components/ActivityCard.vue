@@ -46,7 +46,7 @@ onMounted(() => load());
     </div>
     <div v-else-if="error" role="alert" class="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-error-surface p-4 text-on-error-surface">
       <AdminIcon name="alert" /><span class="flex-1">{{ error }}</span>
-      <button type="button" :class="`rounded-full border border-on-error-surface px-4 py-1.5 text-label-md hover:bg-error/10 ${press}`" @click="load()">Coba lagi</button>
+      <button type="button" :class="`rounded-full border border-on-error-surface px-4 py-1.5 pointer-coarse:min-h-11 text-label-md hover:bg-error/10 ${press}`" @click="load()">Coba lagi</button>
     </div>
     <p v-else-if="!items.length" class="mt-4 rounded-2xl border border-dashed border-border p-4 text-center text-body-sm text-secondary">Belum ada aktivitas yang tercatat.</p>
     <template v-else>

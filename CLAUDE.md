@@ -161,7 +161,7 @@ Tuffero uses a hybrid frontend (Decision Log D-053, which replaces D-047):
 - Follow the existing architecture of the area you are working in.
 - Reuse existing layouts, partials, and components where appropriate.
 - Maintain consistent UI patterns.
-- Ensure responsive behavior across mobile, tablet, and desktop.
+- Every new or changed screen (storefront and admin) must ship with its phone and tablet layout in the same change. Follow `docs/frontend/DESIGN_SYSTEM.md` §4.5 (breakpoints 768/1024 px), run its "Checklist wajib halaman atau komponen baru" before calling the task done, and report which widths were checked.
 - Implement proper loading, empty, error, and success states.
 - Maintain accessibility and semantic HTML.
 - Do not introduce unnecessary frontend frameworks or dependencies.

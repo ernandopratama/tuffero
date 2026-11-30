@@ -701,7 +701,7 @@ class DashboardService
     private function list(string $key, User $user, array $attention): ?array
     {
         return match ($key) {
-            'audit_recent' => $user->can('audit.view') ? $this->listData($key, 'Aktivitas terbaru', 'Dari audit log', AuditLog::with('actor:id,name')->latest('id')->limit(3)->get()->map(fn (AuditLog $log) => [
+            'audit_recent' => $user->can('audit.view') ? $this->listData($key, 'Aktivitas terbaru', 'Dari audit log', AuditLog::with('actor:id,name')->whereNotIn('action', AuditLog::LOGIN_ACTIONS)->latest('id')->limit(3)->get()->map(fn (AuditLog $log) => [
                 'icon' => 'shield', 'tone' => 'neutral', 'title' => $log->action, 'action' => $log->action, 'subtitle' => ($log->actor->name ?? 'Sistem'), 'at' => $log->created_at?->toIso8601String(),
             ])->all(), 'Belum ada aktivitas.', ['label' => 'Buka audit log', 'to' => 'AdminAudit']) : null,
             'attention' => $this->listData($key, 'Perlu perhatian', null, collect($attention)->take(3)->map(fn (array $a) => [
@@ -725,8 +725,10 @@ class DashboardService
                 'icon' => 'receipt', 'tone' => 'neutral', 'title' => $o->order_number.' · '.$o->customer_name, 'subtitle' => strtoupper($o->shipping_courier).' '.strtoupper($o->shipping_service),
                 'status' => $o->status, 'to' => 'AdminOrders',
             ])->all(), 'Belum ada pesanan.') : null,
-            'pack_queue' => $user->can('orders.view_fulfillment') ? $this->listData($key, 'Antrean kemas', 'Tanpa harga dan data pembayaran', Order::with('items')->whereIn('status', [Order::PAID, Order::PROCESSING])->orderBy('paid_at')->limit(3)->get()->map(fn (Order $o) => [
-                'icon' => 'box', 'tone' => 'warn', 'title' => $o->order_number, 'subtitle' => $o->items->map(fn ($i) => $i->quantity.' × '.$i->product_name_snapshot)->implode(', '), 'status' => $o->status, 'to' => 'AdminFulfillment',
+            'pack_queue' => $user->can('orders.view_fulfillment') ? $this->listData($key, 'Antrean kemas', 'Tanpa harga dan data pembayaran', Order::with('items')->withHold()->whereIn('status', [Order::PAID, Order::PROCESSING])->orderBy('paid_at')->limit(3)->get()->map(fn (Order $o) => [
+                'icon' => 'box', 'tone' => $o->hold() ? 'bad' : 'warn', 'title' => $o->order_number, 'subtitle' => $o->items->map(fn ($i) => $i->quantity.' × '.$i->product_name_snapshot)->implode(', '), 'status' => $o->status, 'to' => 'AdminFulfillment',
+                // Pesanan ditahan (pengajuan batal atau hold manual): jangan dikemas dulu.
+                ...($o->hold() ? ['chip' => ['text' => 'Ditahan', 'tone' => 'bad']] : []),
             ])->all(), 'Tidak ada pesanan yang perlu dikemas.', ['label' => 'Lihat semua antrean kemas', 'to' => 'AdminFulfillment']) : null,
             'stock_alerts' => $user->can('stock.view') ? $this->listData($key, 'Stok menipis', null, $this->stockLevels()->filter(fn ($s) => $s->available <= 0 || $s->available < $s->threshold)->sortBy('available')->take(3)->map(fn ($s) => [
                 'kind' => 'alert', 'icon' => $s->available <= 0 ? 'alert' : 'warehouse', 'tone' => $s->available <= 0 ? 'bad' : 'warn',
@@ -968,7 +970,7 @@ class DashboardService
             'stuck' => ['count' => (int) $stuck->sum('count'), 'bad' => $stuck->contains('status', 'bad'), 'by_key' => $stuck->pluck('count', 'key')->all()],
             // Hanya kolom yang dipakai Ringkasan, supaya isi cache kecil dan mudah diserialisasi.
             'integrations' => [
-                ...collect($integrations->overview())->map(fn (array $i) => ['key' => $i['key'], 'title' => $i['title'], 'status' => $i['status'], 'issues' => $i['issues']])->all(),
+                ...collect($integrations->overview())->reject(fn (array $i) => $i['status'] === 'off')->map(fn (array $i) => ['key' => $i['key'], 'title' => $i['title'], 'status' => $i['status'], 'issues' => $i['issues']])->all(),
                 $summary,
             ],
         ];
@@ -980,7 +982,7 @@ class DashboardService
         $chips = ['bad' => 'Bermasalah', 'warn' => 'Periksa', 'ok' => 'Siap'];
 
         $rows = collect($this->integrations())->map(fn (array $i) => [
-            'kind' => $i['status'] === 'ok' ? null : 'alert', 'wrap' => true, 'icon' => ['midtrans' => 'wallet', 'biteship' => 'truck'][$i['key']] ?? 'sparkles', 'tone' => $i['status'],
+            'kind' => $i['status'] === 'ok' ? null : 'alert', 'wrap' => true, 'icon' => ['midtrans' => 'wallet', 'doku' => 'wallet', 'biteship' => 'truck'][$i['key']] ?? 'sparkles', 'tone' => $i['status'],
             'title' => $i['title'],
             'subtitle' => $i['issues'] ? implode('. ', $i['issues']).'.' : ($i['key'] === 'services' ? 'Email, OTP WhatsApp, Turnstile, dan Claude siap.' : 'Kunci, mode, dan webhook siap.'),
             'chip' => ['text' => $chips[$i['status']], 'tone' => $i['status']], 'to' => 'AdminSettings',

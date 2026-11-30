@@ -287,7 +287,7 @@ onMounted(async () => {
       <StatusBadge class="mt-1" :tone="level(row).tone" size="sm">{{ level(row).label }}</StatusBadge>
     </template>
     <template #cell-actions="{ row }">
-      <div class="flex items-center justify-center gap-1 max-md:justify-start">
+      <div class="flex items-center justify-center gap-1 max-lg:justify-start">
         <IconAction v-if="auth.can('stock.adjust')" icon="sliders" label="Ubah stok" :subject="row.sku" @click="openAdjust(row)" />
         <IconAction icon="clock" label="Riwayat stok" :subject="row.sku" @click="openHistory(row)" />
       </div>

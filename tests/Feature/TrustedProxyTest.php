@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Providers\AppServiceProvider;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -13,6 +14,9 @@ use Tests\TestCase;
  */
 class TrustedProxyTest extends TestCase
 {
+    // Gerbang situs (D-162) membaca tabel pengaturan di setiap permintaan.
+    use RefreshDatabase;
+
     private const PROXY = '10.0.0.1';
 
     private const VISITOR = '203.0.113.9';

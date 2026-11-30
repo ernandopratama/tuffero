@@ -60,9 +60,13 @@ class VoucherCheckoutTest extends TestCase
         ]));
     }
 
+    /** Member yang boleh checkout: email dan nomor WhatsApp terverifikasi (kontak pemesan diambil dari akun). */
     private function member(): User
     {
-        return User::factory()->create();
+        $user = User::factory()->create();
+        $user->forceFill(['phone' => '+62812'.fake()->unique()->numerify('#######'), 'phone_verified_at' => now()])->save();
+
+        return $user;
     }
 
     public function test_fixed_voucher_reduces_the_total_and_keeps_the_real_shipping_fee(): void

@@ -392,7 +392,7 @@ onMounted(load);
   <div v-else-if="loadError" role="alert" class="mt-space-lg flex flex-wrap items-center gap-3 rounded-2xl bg-error-surface p-4 text-on-error-surface">
     <AdminIcon name="alert" />
     <span class="flex-1">{{ loadError }}</span>
-    <button type="button" :class="`rounded-full border border-on-error-surface px-4 py-1.5 text-label-md hover:bg-error/10 ${press}`" @click="load">Coba lagi</button>
+    <button type="button" :class="`rounded-full border border-on-error-surface px-4 py-1.5 pointer-coarse:min-h-11 text-label-md hover:bg-error/10 ${press}`" @click="load">Coba lagi</button>
   </div>
 
   <template v-else>
@@ -771,7 +771,7 @@ onMounted(load);
         </label>
         <fieldset class="text-label-md sm:col-span-2">
           <legend>Dimensi paket <span class="font-normal text-secondary">(cm, opsional)</span></legend>
-          <div class="mt-1 grid grid-cols-3 gap-space-xs">
+          <div class="mt-1 grid gap-space-xs sm:grid-cols-3">
             <input v-model.number="variant.length_cm" type="number" min="1" aria-label="Panjang" placeholder="Panjang" :class="field" class="!mt-0">
             <input v-model.number="variant.width_cm" type="number" min="1" aria-label="Lebar" placeholder="Lebar" :class="field" class="!mt-0">
             <input v-model.number="variant.height_cm" type="number" min="1" aria-label="Tinggi" placeholder="Tinggi" :class="field" class="!mt-0">

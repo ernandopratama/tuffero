@@ -22,6 +22,13 @@ const loading = ref(false);
 const error = ref('');
 const copied = ref(false);
 
+// Tamu hanya menerima empat pesan WhatsApp otomatis (D-160); kabar lain dikirim CS lewat templat, lalu CS menandainya di sini.
+// Penanda hanya dicatat (audit log), tidak mengirim pesan.
+const informed = ref([]);
+const marking = ref(false);
+const informedError = ref('');
+const informedUrl = computed(() => props.url.replace(/reply-templates$/, 'customer-informed'));
+
 // Email: alamat tujuan selalu dari server (disamarkan di sini); isi email tidak disimpan, hanya jejak kirimnya.
 const emailUrl = computed(() => props.url.replace(/reply-templates$/, 'customer-emails'));
 const emailTo = ref(null);
@@ -51,6 +58,7 @@ async function load() {
         const { data } = await api.get(props.url);
         templates.value = data.data.items;
         whatsapp.value = data.data.whatsapp;
+        informed.value = data.data.informed ?? [];
         await loadEmails();
     } catch (e) {
         error.value = apiError(e).message;
@@ -68,6 +76,19 @@ async function loadEmails() {
         autoMessages.value = data.data.notifications ?? [];
     } catch {
         emailTo.value = null; // tanpa riwayat, tombol email disembunyikan; WhatsApp tetap bisa dipakai
+    }
+}
+
+async function markInformed() {
+    marking.value = true;
+    informedError.value = '';
+    try {
+        const { data } = await api.post(informedUrl.value, { template: subject.value || 'Kabar manual' });
+        informed.value = data.data.informed;
+    } catch (e) {
+        informedError.value = apiError(e).message;
+    } finally {
+        marking.value = false;
     }
 }
 
@@ -149,6 +170,7 @@ onMounted(load);
         <a v-if="whatsapp" :href="waHref()" target="_blank" rel="noopener noreferrer" :class="`inline-flex min-h-10 items-center gap-1.5 rounded-full bg-accent px-4 text-label-md hover:bg-accent-hover ${press}`"><AdminIcon name="chat" :size="16" />Buka WhatsApp</a>
         <button v-if="emailTo" type="button" :class="`inline-flex min-h-10 items-center gap-1.5 rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 ${press}`" :aria-expanded="emailOpen" @click="emailOpen = !emailOpen"><AdminIcon name="mail" :size="16" />Kirim email</button>
         <button type="button" :class="`inline-flex min-h-10 items-center gap-1.5 rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 ${press}`" @click="copy"><AdminIcon :name="copied ? 'check' : 'copy'" :size="16" />{{ copied ? 'Tersalin' : 'Salin teks' }}</button>
+        <button type="button" :disabled="marking" :class="`inline-flex min-h-10 items-center gap-1.5 rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 ${press}`" @click="markInformed"><AdminIcon name="check" :size="16" />Tandai sudah dikabari</button>
       </div>
 
       <!-- Konfirmasi kirim email: alamat disamarkan, isi tampil di kolom teks di atas -->
@@ -168,6 +190,12 @@ onMounted(load);
       <p v-if="emailOk" role="status" class="mt-2 flex items-center gap-1 text-body-sm text-success"><AdminIcon name="check" :size="14" />{{ emailOk }}</p>
     </template>
 
+    <p v-if="informedError" role="alert" class="mt-2 text-body-sm text-error">{{ informedError }}</p>
+    <ul v-if="informed.length" class="mt-space-sm space-y-1 border-t border-border pt-2 text-body-sm text-secondary" aria-label="Sudah dikabari manual">
+      <li class="text-label-md text-primary">Sudah dikabari manual</li>
+      <li v-for="(item, i) in informed" :key="i" class="break-words">{{ item.template }} · {{ item.by }} · {{ formatDate(item.at) }}</li>
+    </ul>
+
     <ul v-if="sentEmails.length" class="mt-space-sm space-y-1 border-t border-border pt-2 text-body-sm text-secondary" aria-label="Email yang sudah dikirim">
       <li v-for="mail in sentEmails" :key="mail.id" class="break-words">
         <span :class="mail.status === 'sent' ? 'text-success' : 'text-error'">{{ mail.status === 'sent' ? 'Terkirim' : 'Gagal' }}</span>
@@ -180,7 +208,7 @@ onMounted(load);
       <li v-for="message in autoMessages" :key="message.id" class="flex flex-wrap items-center gap-x-2 break-words">
         <span :class="message.status === 'sent' ? 'text-success' : message.status === 'failed' ? 'text-error' : ''">{{ AUTO_STATUS[message.status] || message.status }}</span>
         <span>· {{ message.subject }} · {{ message.channel === 'mail' ? 'Email' : 'WhatsApp' }} · {{ formatDate(message.created_at) }}</span>
-        <button v-if="message.can_resend" type="button" :disabled="resendingId === message.id" :class="`inline-flex min-h-8 items-center rounded-full border border-secondary px-3 text-label-md hover:bg-accent-tint-15 ${press}`" @click="resendAuto(message)">{{ resendingId === message.id ? 'Mengirim...' : 'Kirim ulang' }}</button>
+        <button v-if="message.can_resend" type="button" :disabled="resendingId === message.id" :class="`inline-flex min-h-8 pointer-coarse:min-h-11 items-center rounded-full border border-secondary px-3 text-label-md hover:bg-accent-tint-15 ${press}`" @click="resendAuto(message)">{{ resendingId === message.id ? 'Mengirim...' : 'Kirim ulang' }}</button>
       </li>
     </ul>
     <p v-if="autoError" role="alert" class="mt-2 text-body-sm text-error">{{ autoError }}</p>

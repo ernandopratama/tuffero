@@ -1,6 +1,7 @@
 /* Area admin tidak memuat Bootstrap, jadi reset Tailwind aman dipakai di sini. */
 @import 'tailwindcss/preflight.css';
 @import './app.css';
+@import './admin-theme.css';
 
 /* Token gerak dan kartu khusus admin (prinsip: hanya transform dan opacity, UI di bawah 300 ms, tanpa ease-in). */
 @theme {
@@ -114,6 +115,12 @@ button:not(:disabled):active {
     transform: scale(0.97);
 }
 
+/* viewport-fit=cover (admin.blade.php): HP miring, konten tidak masuk area poni. env() bernilai 0 di perangkat tanpa poni. */
+body {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+}
+
 /* Modal terbuka: halaman di belakangnya terkunci, hanya isi modal yang bisa digulir. */
 html:has(dialog[open]) {
     overflow: hidden;
@@ -127,6 +134,13 @@ dialog[open] {
 /* iOS memperbesar layar saat input di bawah 16px diketuk; di layar sentuh semua input admin 16px. Utilitas Tailwind tidak berlayer di build ini dan `select`/`textarea` berspesifisitas lebih rendah dari `.text-body-sm`, jadi dipaksa. */
 @media (pointer: coarse) {
     input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color]), select, textarea { font-size: 16px !important; }
+    /* Tombol standar admin 40px (min-h-10/h-10, dipakai di ~58 berkas): di layar sentuh dinaikkan ke 44px (DESIGN_SYSTEM §4.5). :is() menaikkan spesifisitas di atas utilitasnya. */
+    .min-h-10:is(button, a, label, [role=button]) { min-height: 44px; }
+    .h-10:is(button, a, label, [role=button]), .h-9:is(button, a) { height: 44px; }
+    /* Tombol ikon 36-40px (header, dock navigasi, aksi tabel). Dock bisa digulir, jadi 44px tetap muat. */
+    .size-9:is(button, a), .size-10:is(button, a) { width: 44px; height: 44px; }
+    /* Kolom isian halaman admin (px-3 py-2, ~40px) ikut 44px; textarea tidak perlu. */
+    input:not([type=checkbox], [type=radio], [type=range], [type=file], [type=color], [type=hidden]), select { min-height: 44px; }
 }
 
 /* Kolom isian dengan galat (FormField memasang aria-invalid): bingkai merah. Spesifisitas (0,1,1) mengalahkan utilitas border-* di kelas kolom. */

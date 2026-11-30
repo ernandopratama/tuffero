@@ -167,7 +167,7 @@ defineExpose({ show });
 
       <!-- alur: diajukan, video, keputusan, dana -->
       <ol v-if="!closed" class="grid grid-cols-4 gap-2" aria-label="Tahapan refund">
-        <li v-for="(step, i) in steps" :key="step.label" class="flex flex-col items-center gap-1.5 text-center" :aria-current="step.state === 'now' ? 'step' : undefined">
+        <li v-for="(step, i) in steps" :key="step.label" class="flex min-w-0 flex-col items-center gap-1.5 break-words text-center" :aria-current="step.state === 'now' ? 'step' : undefined">
           <span
             class="flex size-8 items-center justify-center rounded-full border text-label-md transition-colors duration-150 ease-out"
             :class="step.state === 'done' ? 'border-success bg-success text-surface' : step.state === 'now' ? 'border-primary bg-accent text-primary' : 'border-border bg-surface text-secondary'"

@@ -54,7 +54,7 @@ class StuckOrderService
                 'pesanan lewat batas bayar tetapi stoknya masih tertahan. Periksa penjadwal', 'AdminOrders'),
             $this->check('late_payment', 'Dana masuk, pesanan sudah ditutup',
                 $this->latePayments(), 'always',
-                'pesanan ditutup padahal dana sudah diterima Midtrans. Perlu refund manual', 'AdminPayments'),
+                'pesanan ditutup padahal dana sudah diterima gateway pembayaran. Perlu refund manual', 'AdminPayments'),
             $this->check('no_waybill', 'Diproses, belum ada resi', $noWaybill(self::NO_WAYBILL_WARN_HOURS), $noWaybill(self::NO_WAYBILL_BAD_HOURS),
                 'pesanan diproses lebih dari '.self::NO_WAYBILL_WARN_HOURS.' jam tanpa nomor resi', 'AdminShipments'),
             $this->check('shipped_stale', 'Dikirim, belum sampai',

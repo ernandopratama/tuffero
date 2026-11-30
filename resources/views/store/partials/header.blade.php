@@ -10,7 +10,12 @@
 		<div class="tf-bar">
 			<p class="tf-promo"><span class="tf-promo-dot"></span>{{ $t['top']['promo'] }}</p>
 			<div class="tf-toplinks">
-				<a href="{{ $site->route('track') }}">{{ $t['top']['track'] }}</a>
+				{{-- Member melihat pesanannya sendiri; lacak pesanan untuk tamu (sama dengan menu mobile). --}}
+				@if ($storeUser && ! $storeRole)
+					<a href="{{ $site->route('orders') }}">{{ $t['account']['orders'] }}</a>
+				@else
+					<a href="{{ $site->route('track') }}">{{ $t['top']['track'] }}</a>
+				@endif
 				<a href="{{ $site->route('contact') }}">{{ $t['top']['help'] }}</a>
 				<span class="tf-toplinks-sep" aria-hidden="true">|</span>
 				@foreach ($locales as $code)
@@ -40,8 +45,8 @@
 							<div class="tf-account-head">
 								<p>{{ $t['account']['signedInAs'] }}</p>
 								<div class="tf-account-who">
-									<span class="tf-account-avatar" aria-hidden="true">{{ $initials }}</span>
-									<span class="tf-account-id"><strong>{{ $storeUser->name }}</strong><span>{{ $storeUser->email }}</span></span>
+									<span class="tf-account-avatar" aria-hidden="true" data-user-initials>{{ $initials }}</span>
+									<span class="tf-account-id"><strong data-user-name>{{ $storeUser->name }}</strong><span>{{ $storeUser->email }}</span></span>
 								</div>
 							</div>
 							@php($menuLinks = $storeRole
@@ -97,7 +102,7 @@
 				</ul>
 			</nav>
 			@if ($storeUser)
-				<p class="tf-account-id tf-mobile-id"><strong>{{ $storeUser->name }}</strong><span>{{ $storeUser->email }}</span></p>
+				<p class="tf-account-id tf-mobile-id"><strong data-user-name>{{ $storeUser->name }}</strong><span>{{ $storeUser->email }}</span></p>
 				@if ($storeRole)
 					<a href="/admin" class="tf-btn tf-btn-block tf-mobile-login">{{ $t['account']['admin'] }}</a>
 				@else

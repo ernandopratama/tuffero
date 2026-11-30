@@ -35,7 +35,7 @@
 				<div @class(['tf-hero-content', 'is-welcome' => $welcome])>
 					@if ($welcome)
 						{{-- Pelanggan yang sudah masuk: sapaan personal, pesanan aktif, dan pintasan akun. --}}
-						<p class="tf-hero-hello wow fadeInUp"><span class="tf-hero-avatar" aria-hidden="true">{{ $welcome['initials'] }}</span>{{ $welcome['greeting'] }}</p>
+						@include('store.partials.hero-sky', ['phase' => $welcome['phase'], 'greeting' => $welcome['greeting']])
 						<h1 class="tf-h1 text-anime-style-2" data-cursor="-opaque">{{ $w['title'] }} <br class="tf-br"><em>{{ $welcome['name'] }}</em></h1>
 						<p class="tf-hero-text wow fadeInUp" data-wow-delay="0.1s">{{ $w['text'] }}</p>
 						@if ($welcome['order'])

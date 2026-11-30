@@ -55,7 +55,12 @@ class GoogleAuthTest extends TestCase
         $this->assertNotNull($user->email_verified_at);
         $this->assertFalse($user->mfa_required);
         $this->assertTrue($user->roles->isEmpty());
+        $this->assertFalse($user->has_password);
         $this->assertAuthenticatedAs($user, 'web');
+
+        // Kata sandi acak tidak diketahui pemiliknya: kartu Ubah Kata Sandi disembunyikan dan endpoint-nya menolak.
+        $this->getJson('/api/v1/account/profile')->assertOk()->assertJsonPath('data.has_password', false);
+        $this->putJson('/api/v1/account/profile/password', ['current_password' => 'x', 'password' => 'baru-12345', 'password_confirmation' => 'baru-12345'])->assertForbidden();
     }
 
     public function test_existing_customer_is_linked_by_email_without_duplicate(): void
@@ -81,6 +86,7 @@ class GoogleAuthTest extends TestCase
         $squatter->refresh();
         $this->assertNotNull($squatter->email_verified_at);
         $this->assertFalse(Hash::check('password-penyerang', $squatter->password));
+        $this->assertFalse($squatter->has_password);
         $this->assertDatabaseMissing('sessions', ['id' => 'sesi-penyerang']);
     }
 
@@ -92,6 +98,7 @@ class GoogleAuthTest extends TestCase
         $this->get('/auth/google/callback')->assertRedirect('/akun');
 
         $this->assertTrue(Hash::check('password-ani', $customer->fresh()->password));
+        $this->assertTrue($customer->fresh()->has_password);
     }
 
     public function test_staff_account_can_never_log_in_through_google(): void

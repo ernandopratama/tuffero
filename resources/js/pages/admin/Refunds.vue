@@ -53,7 +53,7 @@ const press = 'transition-[transform,background-color,color] duration-[160ms] ea
 
   <!-- aturan yang berlaku, ringkas -->
   <details class="mt-space-md rounded-2xl border border-border bg-surface px-4 py-3 text-body-sm shadow-card">
-    <summary class="flex min-h-8 cursor-pointer items-center gap-2 text-label-md"><AdminIcon name="info" :size="16" />Aturan refund yang berlaku</summary>
+    <summary class="flex min-h-8 pointer-coarse:min-h-11 cursor-pointer items-center gap-2 text-label-md"><AdminIcon name="info" :size="16" />Aturan refund yang berlaku</summary>
     <ul class="mt-2 grid gap-1.5 text-secondary sm:grid-cols-2">
       <li><strong class="text-primary">Retur produk utuh:</strong> paling lambat 3 hari kalender setelah paket diterima, konfirmasi ke CS dulu, produk utuh dan belum dibuka (D-097).</li>
       <li><strong class="text-primary">Barang rusak, salah kirim, kurang, tidak layak:</strong> paling lambat 7 hari setelah diterima (D-043).</li>

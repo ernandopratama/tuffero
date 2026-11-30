@@ -9,6 +9,8 @@ import { customerWaLink } from '../../utils/whatsapp';
 import AdminIcon from '../../components/AdminIcon.vue';
 import OrderActions from '../../components/OrderActions.vue';
 import OrderReviewCard from '../../components/OrderReviewCard.vue';
+import OrderHoldCard from '../../components/OrderHoldCard.vue';
+import { HOLD_ROW, holdLabel, holdRowClass } from '../../utils/orderHold';
 import AppModal from '../../components/ui/AppModal.vue';
 import IconAction from '../../components/ui/IconAction.vue';
 import DataTable from '../../components/ui/DataTable.vue';
@@ -77,7 +79,7 @@ const setBuka = (id) => router.replace({ query: { ...route.query, buka: id ? Str
 
 const historyLabel = (history) => HISTORY_LABELS[history.status_type]?.[history.to_status] || history.to_status;
 const HISTORY_TONE = { order: 'bg-info-surface text-info', payment: 'bg-success-surface text-success', shipping: 'bg-warning-surface text-warning' };
-const SOURCE_NAME = { biteship_webhook: 'Biteship', midtrans: 'Midtrans' };
+const SOURCE_NAME = { biteship_webhook: 'Biteship', midtrans: 'Midtrans', midtrans_webhook: 'Midtrans', doku_webhook: 'DOKU' };
 const historyActor = (history) => history.actor || SOURCE_NAME[history.source] || 'Sistem';
 
 const PAYMENT_TONE = { pending: 'warn', paid: 'ok', expired: 'neutral', cancelled: 'bad', refund_pending: 'warn', refunded: 'neutral' };
@@ -182,7 +184,7 @@ async function refresh() {
 
 <template>
   <div class="flex flex-wrap items-end justify-between gap-space-md">
-    <PageHeader title="Pesanan" description="Status pembayaran berubah hanya dari notifikasi Midtrans yang terverifikasi." />
+    <PageHeader title="Pesanan" description="Status pembayaran berubah hanya dari notifikasi gateway pembayaran yang terverifikasi." />
     <TableToolbar v-model="search" placeholder="Cari nomor, nama, email, atau HP">
       <FilterSelect v-model="filter.status" label="Status" :options="ORDER_STATUS" />
       <FilterSelect v-model="filter.payment_status" label="Pembayaran" :options="PAYMENT_STATUS" />
@@ -201,6 +203,7 @@ async function refresh() {
     :meta="meta"
     :loading="loading"
     :error="error"
+    :row-class="holdRowClass"
     @retry="load"
   >
     <template #cell-order_number="{ row }"><span class="whitespace-nowrap font-mono">{{ row.order_number }}</span></template>
@@ -217,6 +220,7 @@ async function refresh() {
     </template>
     <template #cell-status="{ row }">
       <span class="inline-flex rounded-full px-3 py-1 text-label-sm" :class="orderBadge(row.status)">{{ ORDER_STATUS[row.status] || row.status }}</span>
+      <span v-if="row.hold" class="mt-1 flex items-center justify-center gap-1 whitespace-nowrap text-label-sm text-warning"><AdminIcon name="alert" :size="14" />{{ holdLabel(row.hold) }}</span>
       <span v-if="carrierOf(row.carrier_status)" class="mt-1 flex items-center justify-center gap-1.5 text-label-sm text-secondary" title="Status paket dari Biteship">
         <i class="size-1.5 rounded-full" :class="DOT_CLASS[carrierOf(row.carrier_status).tone]" aria-hidden="true"></i>{{ carrierOf(row.carrier_status).label }}
       </span>
@@ -227,6 +231,7 @@ async function refresh() {
       <div class="flex items-center justify-center gap-1"><IconAction v-if="canPrint(row)" icon="printer" label="Cetak resi" :subject="row.order_number" @click="printLabel(row)" /><IconAction icon="eye" label="Lihat detail" :subject="row.order_number" @click="open(row)" /></div>
     </template>
   </DataTable>
+  <p class="mt-2 flex items-center gap-2 text-label-sm text-secondary"><i class="inline-block h-3 w-5 rounded" :class="HOLD_ROW" aria-hidden="true"></i>Baris berwarna: pesanan ditahan (Hold) karena pengajuan pembatalan atau ditahan staf. Buka detail untuk melepasnya.</p>
 
   <AppModal ref="dialog" variant="read" size="4xl" :title="detail?.order_number || 'Detail pesanan'" subtitle="Detail pesanan" @close="onClose">
     <p v-if="detailError" role="alert" class="text-body-sm text-error">{{ detailError }}</p>
@@ -258,6 +263,7 @@ async function refresh() {
       <!-- Dua kolom di layar lebar: pekerjaan (pengiriman, item) di kiri, konteks pelanggan dan riwayat di kanan -->
       <div class="grid items-start gap-space-md lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div class="min-w-0 space-y-space-md animate-rise">
+      <OrderHoldCard :order="detail" @updated="refresh" />
       <OrderReviewCard v-if="detail.review" :order="detail" @updated="refresh" />
       <!-- Kartu pengiriman: kurir, resi, waktu, lalu aksi -->
       <section class="rounded-2xl border border-border p-4" aria-labelledby="od-ship">
@@ -329,6 +335,8 @@ async function refresh() {
               <h3 class="flex items-center gap-2 font-heading text-headline-sm"><AdminIcon name="pin" :size="18" />Alamat tujuan</h3>
               <p class="mt-1">{{ detail.shipping_address.street }}, {{ detail.shipping_address.district }}, {{ detail.shipping_address.city }}, {{ detail.shipping_address.province }} {{ detail.shipping_address.postal_code }}</p>
               <a v-if="detail.shipping_address.latitude != null" :href="`https://www.google.com/maps?q=${Number(detail.shipping_address.latitude)},${Number(detail.shipping_address.longitude)}`" target="_blank" rel="noopener noreferrer" class="mt-1 inline-flex min-h-10 items-center gap-1 text-label-md underline focus-visible:outline-2 focus-visible:outline-primary">Lihat titik rumah di peta</a>
+              <!-- Titik wajib di checkout kecuali peta gagal dimuat: pesanan tanpa titik perlu ditanyakan arahnya lewat WhatsApp. -->
+              <p v-else class="mt-1 text-label-md text-warning">Tanpa titik peta. Hubungi pembeli lewat WhatsApp bila kurir perlu arahan.</p>
             </div>
           </section>
       <ReplyPicker :url="`/admin/orders/${detail.id}/reply-templates`" />

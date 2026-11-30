@@ -30,8 +30,29 @@ class MarketingDraftRequest extends FormRequest
             'scheduled_on' => ['nullable', 'date'],
             'duration_seconds' => ['nullable', 'integer', Rule::in(MarketingDraft::DURATIONS)],
             'music_note' => ['nullable', 'string', 'max:300'],
-            'visual_mode' => ['sometimes', Rule::in(array_keys(MarketingDraft::VISUAL_MODES))],
+            // Alat dan gaya produksi (D-166): gaya wajib bila alatnya punya daftar gaya, dan harus kosong bila tidak.
+            'video_tool' => ['sometimes', Rule::in(array_keys(MarketingDraft::videoTools()))],
+            'video_style' => ['nullable', 'string', 'max:40'],
+            'with_mascot' => ['sometimes', 'boolean'],
         ];
+    }
+
+    /** @return list<callable> */
+    public function after(): array
+    {
+        return [function ($validator) {
+            if ($validator->errors()->isNotEmpty() || ! $this->has('video_tool')) {
+                return;
+            }
+            $styles = MarketingDraft::videoTools()[$this->input('video_tool')]['styles'];
+            $style = $this->input('video_style');
+            if ($styles && ! array_key_exists((string) $style, $styles)) {
+                $validator->errors()->add('video_style', 'Pilih gaya untuk alat ini.');
+            }
+            if (! $styles && $style !== null && $style !== '') {
+                $validator->errors()->add('video_style', 'Alat ini tidak punya pilihan gaya.');
+            }
+        }];
     }
 
     /** @return array<string, string> */
@@ -47,6 +68,7 @@ class MarketingDraftRequest extends FormRequest
             'source_period.required' => 'Riset tren wajib menyebut periode.',
             'duration_seconds.in' => 'Durasi hanya 15, 30, atau 60 detik.',
             'music_note.max' => 'Catatan musik maksimal 300 karakter.',
+            'video_tool.in' => 'Alat video tidak dikenal.',
         ];
     }
 }

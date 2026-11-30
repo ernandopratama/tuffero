@@ -41,14 +41,22 @@ class Setting extends Model
         'loyalty.repeat_order_count' => ['required', 'integer', 'min:2', 'max:100'],
         'discount.max_percent' => ['required', 'integer', 'min:1', 'max:90'],
         'checkout.reservation_minutes' => ['required', 'integer', 'min:5', 'max:1440'],
+        // D-161: batas jumlah pesanan belum dibayar sekaligus per tamu atau member; tidak ada nilai "tanpa batas".
+        'checkout.max_unpaid_orders' => ['required', 'integer', 'min:1', 'max:10'],
         'inventory.low_stock_threshold' => ['required', 'integer', 'min:0', 'max:1000'],
         'marketing.videos_per_week' => ['required', 'integer', 'min:0', 'max:14'],
+        // D-162: hash password situs sengaja tidak ada di sini; diatur lewat /admin/site-lock/password.
+        'site.lock_enabled' => ['required', 'integer', 'in:0,1'],
         'pwa.store_enabled' => ['required', 'integer', 'in:0,1'],
         'pwa.admin_enabled' => ['required', 'integer', 'in:0,1'],
         'registration.whatsapp_required' => ['required', 'integer', 'in:0,1'],
-        'notifications.customer_whatsapp_enabled' => ['required', 'integer', 'in:0,1'],
+        // Master koneksi pelanggan (D-156): `auto` mengikuti APP_ENV, selain itu pilihan Super Admin.
+        'connection.channels' => ['required', 'string', 'in:auto,both,whatsapp,email,off'],
+        // D-169: gateway untuk pembayaran baru. Hanya Super Admin (grup payment).
+        'payment.gateway' => ['required', 'string', 'in:midtrans,doku'],
         // Nama template Meta: huruf kecil, angka, garis bawah (aturan penamaan Meta).
         'notifications.customer_whatsapp_template' => ['nullable', 'string', 'max:100', 'regex:/^[a-z0-9_]+$/'],
+        'notifications.customer_whatsapp_shipped_template' => ['nullable', 'string', 'max:100', 'regex:/^[a-z0-9_]+$/'],
     ];
 
     /**

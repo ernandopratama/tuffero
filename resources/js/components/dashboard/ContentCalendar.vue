@@ -111,13 +111,13 @@ function pick(cell) {
 const label = (cell) => `${longDay.format(parse(cell.id))}, ${cell.items.length ? `${cell.items.length} draf` : 'tidak ada draf'}`;
 
 const press = 'transition-[transform,background-color,border-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.97]';
-const iconBtn = `grid size-11 shrink-0 place-items-center rounded-full border border-background/20 bg-background/10 hover:bg-background/20 sm:size-10 ${press}`;
+const iconBtn = `grid size-11 shrink-0 place-items-center rounded-full border border-background/20 bg-background/10 hover:bg-background/20 sm:pointer-fine:size-10 ${press}`;
 
 onMounted(load);
 </script>
 
 <template>
-  <section class="animate-rise rounded-card border border-primary bg-primary p-6 text-background shadow-card" style="animation-delay: 300ms" aria-labelledby="calendar-title">
+  <section class="animate-rise rounded-card border border-primary tf-keep-light bg-primary p-6 text-background shadow-card" style="animation-delay: 300ms" aria-labelledby="calendar-title">
     <header class="mb-4 flex flex-wrap items-center justify-between gap-3">
       <div>
         <h2 id="calendar-title" class="font-heading text-headline-sm">Kalender konten</h2>
@@ -131,7 +131,7 @@ onMounted(load);
         <button type="button" :class="iconBtn" aria-label="Bulan berikutnya" @click="shift(1)">
           <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
         </button>
-        <button type="button" :class="`inline-flex h-11 shrink-0 items-center rounded-full bg-accent px-4 text-label-md text-primary hover:bg-accent-hover sm:h-10 ${press}`" @click="goToday">Hari ini</button>
+        <button type="button" :class="`inline-flex h-11 shrink-0 items-center rounded-full bg-accent px-4 text-label-md text-primary hover:bg-accent-hover sm:pointer-fine:h-10 ${press}`" @click="goToday">Hari ini</button>
       </div>
     </header>
 
@@ -139,7 +139,7 @@ onMounted(load);
 
     <div v-else-if="error" role="alert" class="rounded-2xl bg-error-surface px-4 py-3 text-body-sm text-on-error-surface">
       {{ error }}
-      <button type="button" class="ml-2 underline" @click="load">Coba lagi</button>
+      <button type="button" class="ml-2 underline pointer-coarse:min-h-11" @click="load">Coba lagi</button>
     </div>
 
     <template v-else>

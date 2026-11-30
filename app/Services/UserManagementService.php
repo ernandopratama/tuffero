@@ -6,6 +6,7 @@ use App\Models\AdminComment;
 use App\Models\AuditLog;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class UserManagementService
@@ -68,6 +69,34 @@ class UserManagementService
             }
 
             return $user;
+        });
+    }
+
+    /** D-177: mengakhiri semua sesi dan token akun staf lain, tanpa menonaktifkan akun atau mengganti password. */
+    public function logoutEverywhere(User $user, User $actor): int
+    {
+        if ($user->is($actor)) {
+            throw ValidationException::withMessages(['user' => 'Untuk akun sendiri, pakai halaman Profil.']);
+        }
+
+        if ($user->getRoleNames()->isEmpty()) {
+            throw ValidationException::withMessages(['user' => 'Hanya akun staf yang bisa dikeluarkan dari halaman ini.']);
+        }
+
+        // Sesi hanya bisa dihapus per akun bila disimpan di database; jangan melapor berhasil bila tidak ada yang terjadi.
+        if (config('session.driver') !== 'database') {
+            throw ValidationException::withMessages(['user' => 'Sesi tidak disimpan di database (SESSION_DRIVER), jadi tidak bisa diakhiri dari sini.']);
+        }
+
+        return DB::transaction(function () use ($user, $actor) {
+            $sessions = DB::table(config('session.table', 'sessions'))->where('user_id', $user->id)->count();
+            $this->dropSessions($user);
+            $user->tokens()->delete();
+            // Token "ingat saya" yang sudah beredar ikut tidak berlaku.
+            $user->forceFill(['remember_token' => Str::random(60)])->save();
+            AuditLog::record('user.sessions_revoked', $user, ['sessions' => $sessions], $actor->id);
+
+            return $sessions;
         });
     }
 

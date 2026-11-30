@@ -68,7 +68,7 @@ class AutoRefundTest extends TestCase
         app(OrderStatusService::class)->markPaid($order);
         PaymentEvent::create(['order_id' => $order->id, 'transaction_id' => 'trx-'.$order->id, 'transaction_status' => $transactionStatus, 'payment_type' => $paymentType, 'gross_amount' => $order->total, 'payload' => []]);
 
-        $this->withSession(["order_access.{$ref}" => true])->postJson("/api/v1/orders/{$ref}/cancellation", ['reason' => 'Salah pesan', 'channel' => 'whatsapp'])->assertCreated();
+        $this->withSession(["order_access.{$ref}" => true])->postJson("/api/v1/orders/{$ref}/cancellation", ['order_number' => $order->order_number, 'contact' => $order->customer_phone, 'reason_code' => 'changed_mind', 'reason' => 'Salah pesan'])->assertCreated();
         $request = Request::latest('id')->firstOrFail();
         $this->act('customer-service', "cancellations/{$request->public_id}/validate");
 

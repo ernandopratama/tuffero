@@ -38,6 +38,10 @@ export const phoneOtp = () => {
 
         get otpRequired() { return !!this.words.otp; },
         get phoneOk() { return !this.otpRequired || (this.otpStatus === 'verified' && this.otpPhone === this.form.customer_phone); },
+        get otpTarget() { return this.phoneText; },
+        get otpVerifiedTitle() { return this.words.otp.verified; },
+        get otpVerifiedNote() { return this.words.otp.verifiedNote; },
+        get otpCodeHint() { return this.words.otp.codeHint; },
         get otpIsVerified() { return this.otpStatus === 'verified'; },
         get otpNeedsLogin() { return this.otpStatus === 'login_required'; },
         get otpShowForm() { return this.otpStatus === 'required' || this.otpStatus === 'sent'; },
@@ -45,8 +49,9 @@ export const phoneOtp = () => {
         get otpCanSend() { return !this.otpBusy && this.otpResendIn === 0; },
         get otpLead() { return this.words.otp.lead.replace(':phone', this.phoneText); },
         // Nomor tampil sebagai chip: kalimat dipecah di :phone, tanpa HTML dari data.
-        get otpLeadBefore() { return this.words.otp.lead.split(':phone')[0]; },
-        get otpLeadAfter() { return this.words.otp.lead.split(':phone')[1] ?? ''; },
+        get otpLeadText() { return this.words.otp.lead; },
+        get otpLeadBefore() { return this.otpLeadText.split(':phone')[0]; },
+        get otpLeadAfter() { return this.otpLeadText.split(':phone')[1] ?? ''; },
         // Enam kotak di atas satu input asli, seperti halaman masuk: isi otomatis dan tempel enam digit tetap bekerja.
         get otpCells() { return [0, 1, 2, 3, 4, 5]; },
         get otpCellsClass() { return this.otpInvalid ? 'is-error' : ''; },

@@ -220,7 +220,7 @@ class PrivacyTest extends TestCase
     {
         $this->seed(PrivacyDraftSeeder::class);
 
-        $this->assertSame(6, $this->privacy()->count());
+        $this->assertSame(7, $this->privacy()->count());
         $this->assertSame(0, $this->privacy()->where('is_published', true)->count());
         $first = $this->privacy()->orderBy('sort_order')->first();
         $this->assertSame('Data yang kami kumpulkan', $first->title_id);
@@ -229,7 +229,7 @@ class PrivacyTest extends TestCase
         $this->get('/kontak')->assertOk()->assertSee('Data yang kami kumpulkan');
 
         $this->seed(PrivacyDraftSeeder::class);
-        $this->assertSame(6, $this->privacy()->count(), 'dijalankan ulang tidak menggandakan');
+        $this->assertSame(7, $this->privacy()->count(), 'dijalankan ulang tidak menggandakan');
     }
 
     public function test_the_default_seeding_does_not_create_privacy_items(): void

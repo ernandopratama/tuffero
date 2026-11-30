@@ -20,8 +20,11 @@ const KINDS = {
     refund: { label: 'refund', route: () => 'AdminRefunds' },
     stock: { label: 'stok', route: () => 'AdminStock' },
     security: { label: 'keamanan', route: () => 'AdminProfile' },
+    system: { label: 'kesehatan sistem', route: () => 'AdminSettings' },
     access: { label: 'role dan izin', route: () => 'AdminRoles' },
+    audit: { label: 'audit log', route: () => 'AdminAudit' },
     draft: { label: 'draf konten', route: () => 'AdminMarketingDrafts' },
+    studio: { label: 'studio video', route: () => 'AdminStudioVideo' },
     customer_block: { label: 'blokir pelanggan', route: () => 'AdminCustomerBlocks' },
 };
 
@@ -155,10 +158,10 @@ onBeforeUnmount(() => {
             <h2 class="font-heading text-headline-sm">Notifikasi</h2>
             <p class="text-label-sm text-secondary">{{ meta.total }} notifikasi<template v-if="unread"> · {{ unread }} belum dibaca</template></p>
           </div>
-          <button v-if="unread" type="button" class="rounded-full px-3 py-1.5 text-label-md text-secondary transition-colors hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary" @click="readAll">Tandai semua dibaca</button>
+          <button v-if="unread" type="button" class="rounded-full px-3 py-1.5 pointer-coarse:min-h-11 text-label-md text-secondary transition-colors hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary" @click="readAll">Tandai semua dibaca</button>
           <button
             type="button"
-            class="flex size-9 items-center justify-center rounded-full text-secondary transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary active:scale-[0.97]"
+            class="flex size-9 pointer-coarse:size-11 items-center justify-center rounded-full text-secondary transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary active:scale-[0.97]"
             :aria-pressed="sound"
             :aria-label="sound ? 'Suara notifikasi menyala' : 'Suara notifikasi mati'"
             @click="toggleSound"
@@ -182,11 +185,11 @@ onBeforeUnmount(() => {
         </ul>
 
         <footer v-if="meta.last_page > 1" class="flex items-center justify-between gap-2 border-t border-border px-3 py-2 text-label-sm text-secondary">
-          <button type="button" :disabled="meta.current_page <= 1" class="flex size-9 items-center justify-center rounded-full transition-colors hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40 disabled:hover:bg-transparent" aria-label="Halaman sebelumnya" @click="load(meta.current_page - 1)">
+          <button type="button" :disabled="meta.current_page <= 1" class="flex size-9 pointer-coarse:size-11 items-center justify-center rounded-full transition-colors hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40 disabled:hover:bg-transparent" aria-label="Halaman sebelumnya" @click="load(meta.current_page - 1)">
             <AdminIcon name="chevron-down" :size="16" class="rotate-90" />
           </button>
           <span>Halaman {{ meta.current_page }} dari {{ meta.last_page }}</span>
-          <button type="button" :disabled="meta.current_page >= meta.last_page" class="flex size-9 items-center justify-center rounded-full transition-colors hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40 disabled:hover:bg-transparent" aria-label="Halaman berikutnya" @click="load(meta.current_page + 1)">
+          <button type="button" :disabled="meta.current_page >= meta.last_page" class="flex size-9 pointer-coarse:size-11 items-center justify-center rounded-full transition-colors hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40 disabled:hover:bg-transparent" aria-label="Halaman berikutnya" @click="load(meta.current_page + 1)">
             <AdminIcon name="chevron-down" :size="16" class="-rotate-90" />
           </button>
         </footer>

@@ -207,7 +207,7 @@ const ghostBtn = 'inline-flex h-10 items-center justify-center gap-2 rounded-ful
 </script>
 
 <template>
-  <div class="flex min-h-screen flex-col items-center justify-center bg-background p-4 font-sans">
+  <div class="flex min-h-dvh flex-col items-center justify-center bg-background p-4 font-sans">
     <!-- Maskot menumpang di tepi atas kartu; z-10 supaya tangannya terlihat di atas kartu. -->
     <div class="relative z-10 -mb-px w-44 sm:w-52" :class="step === 'setup' ? 'lg:w-40' : ''">
       <LoginMascot :state="mascotState" />
@@ -268,7 +268,7 @@ const ghostBtn = 'inline-flex h-10 items-center justify-center gap-2 rounded-ful
               @blur="focusedField = ''"
             >
             <!-- mousedown dicegah supaya fokus tetap di kolom password saat tombol diklik. -->
-            <button type="button" :aria-label="showPassword ? 'Sembunyikan password' : 'Tampilkan password'" :aria-pressed="showPassword" class="absolute right-1.5 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full text-secondary hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary" @mousedown.prevent @click="showPassword = !showPassword">
+            <button type="button" :aria-label="showPassword ? 'Sembunyikan password' : 'Tampilkan password'" :aria-pressed="showPassword" class="absolute right-1.5 top-1/2 grid size-9 pointer-coarse:size-11 -translate-y-1/2 place-items-center rounded-full text-secondary hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary" @mousedown.prevent @click="showPassword = !showPassword">
               <svg v-if="!showPassword" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></svg>
               <svg v-else class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18" /><path d="M10.6 5.1A10.4 10.4 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.5 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7a10 10 0 0 0 4.4-1" /><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" /></svg>
             </button>

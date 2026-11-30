@@ -57,7 +57,7 @@ onMounted(load);
         <h4 class="text-label-sm text-secondary">{{ group.label }}</h4>
         <ul class="mt-1 space-y-1">
           <li v-for="row in group.rows" :key="row.id">
-            <button type="button" class="flex w-full items-center justify-between gap-3 rounded-xl px-2 py-1.5 text-left transition-colors hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary" @click="go(group, row)">
+            <button type="button" class="flex w-full items-center justify-between gap-3 rounded-xl px-2 py-1.5 pointer-coarse:min-h-11 text-left transition-colors hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary" @click="go(group, row)">
               <span class="min-w-0">
                 <span class="block font-mono text-label-md">{{ row.title }}</span>
                 <span class="block truncate text-body-sm text-secondary">{{ row.subtitle }}</span>

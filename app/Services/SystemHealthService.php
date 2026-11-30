@@ -22,7 +22,7 @@ class SystemHealthService
     public const QUEUE_KEY = 'system:queue_heartbeat';
 
     /** Detak lebih tua dari ini dianggap mati: penjadwal 1 menit sekali, antrean 5 menit sekali. */
-    private const SCHEDULER_STALE = 5 * 60;
+    public const SCHEDULER_STALE = 5 * 60;
 
     private const QUEUE_STALE = 15 * 60;
 
@@ -36,11 +36,53 @@ class SystemHealthService
             $this->cache(),
             $this->storage(),
             $this->disk(),
-            $this->config(),
+            // Dari konsol (`system:alert`) tidak ada permintaan HTTP, jadi skema permintaan tidak dinilai (null).
+            ...(app()->isProduction() ? $this->securityChecks(app()->runningInConsole() ? null : request()->isSecure()) : [$this->config()]),
             $this->scheduler(),
             $this->queue(),
+            $this->backup(),
             $this->logErrors(),
         ];
+    }
+
+    /**
+     * Backup terakhir dari berkas status `backup:run` (SEC-14). Ambang di config/backup.php: database 7 jam (jadwal 6 jam),
+     * berkas 26 jam (jadwal harian). Hanya waktu, ukuran, dan status off-site yang tampil.
+     *
+     * @return array{key: string, label: string, status: string, detail: string}
+     */
+    private function backup(): array
+    {
+        $status = app(BackupService::class)->status();
+        $success = isset($status['last_success_at']) ? CarbonImmutable::parse($status['last_success_at']) : null;
+
+        if (! $success && empty($status['last_failure_at'])) {
+            return $this->missing('backup', 'Backup', 'Belum ada backup. Siapkan kunci publik GPG dan rclone, lalu cron `schedule:run` menjalankan `backup:run` (lihat runbook bagian Backup dan Restore).');
+        }
+
+        $failure = isset($status['last_failure_at']) ? CarbonImmutable::parse($status['last_failure_at']) : null;
+        if ($failure && (! $success || $failure->gt($success))) {
+            return $this->check('backup', 'Backup', 'bad', 'Backup terakhir gagal '.$this->ago($failure->getTimestamp()).': '.($status['last_error'] ?? 'tanpa keterangan').'. Lihat storage/logs.');
+        }
+
+        $issues = [];
+        $database = CarbonImmutable::parse($status['last_database_at'] ?? $status['last_success_at']);
+        if ($database->lt(now()->subHours((int) config('backup.database_stale_hours')))) {
+            $issues[] = 'database terakhir '.$this->ago($database->getTimestamp());
+        }
+        $files = isset($status['last_files_at']) ? CarbonImmutable::parse($status['last_files_at']) : null;
+        if (! $files || $files->lt(now()->subHours((int) config('backup.files_stale_hours')))) {
+            $issues[] = $files ? 'berkas terakhir '.$this->ago($files->getTimestamp()) : 'berkas belum pernah dibackup';
+        }
+        if ($issues) {
+            return $this->check('backup', 'Backup', 'bad', 'Backup terlambat: '.implode(', ', $issues).'.');
+        }
+
+        $detail = sprintf('Terakhir %s, %.1f MB terenkripsi.', $this->ago($success->getTimestamp()), ($status['last_size_bytes'] ?? 0) / 1048576);
+
+        return ($status['offsite'] ?? false)
+            ? $this->check('backup', 'Backup', 'ok', $detail.' Tersalin off-site.')
+            : $this->check('backup', 'Backup', 'warn', $detail.' Hanya di server ini: BACKUP_RCLONE_REMOTE belum diisi.');
     }
 
     /** PROPOSED: peringatan mulai 1 galat dalam 24 jam, masalah mulai 10. Batas ini belum diputuskan tim. */
@@ -192,6 +234,127 @@ class SystemHealthService
         }
 
         return $this->check('config', 'Konfigurasi', 'ok', 'APP_ENV='.app()->environment().', debug '.(config('app.debug') ? 'menyala' : 'mati'));
+    }
+
+    /**
+     * Pengerasan production (SEC-03, SEC-13), dinilai dengan aturan production di environment mana pun. Halaman Pengaturan
+     * memakainya hanya di production; `php artisan security:check` selalu. Hanya membaca config yang sudah dimuat: .env tidak
+     * dibuka dan nilai kunci tidak pernah ikut di detail, hanya nama variabel.
+     *
+     * @param  bool|null  $secureRequest  isSecure() permintaan yang sedang dilayani; null dari konsol (tidak ada permintaan).
+     * @return list<array{key: string, label: string, status: string, detail: string}>
+     */
+    public function securityChecks(?bool $secureRequest = null): array
+    {
+        return [
+            $this->check('debug', 'APP_DEBUG', config('app.debug') ? 'bad' : 'ok', config('app.debug') ? 'APP_DEBUG menyala: galat bisa menampilkan stack trace dan konfigurasi' : 'Mati, halaman galat tanpa detail'),
+            $this->https($secureRequest),
+            $this->sessionCookie(),
+            $this->hsts(),
+            $this->trustedProxies(),
+            $this->sandboxKeys(),
+            $this->logLevel(),
+        ];
+    }
+
+    /** @return array{key: string, label: string, status: string, detail: string} */
+    private function https(?bool $secureRequest): array
+    {
+        $issues = [];
+        if (! str_starts_with((string) config('app.url'), 'https://')) {
+            $issues[] = 'APP_URL bukan https://';
+        }
+        if ($secureRequest === false) {
+            $issues[] = 'permintaan ini sampai ke Laravel lewat HTTP (cek Cloudflare Full strict, Nginx, atau TRUSTED_PROXIES)';
+        }
+
+        return $issues
+            ? $this->check('https', 'HTTPS', 'bad', ucfirst(implode('; ', $issues)))
+            : $this->check('https', 'HTTPS', 'ok', $secureRequest ? 'APP_URL https dan permintaan ini lewat HTTPS' : 'APP_URL https (skema permintaan tidak dicek dari konsol)');
+    }
+
+    /** @return array{key: string, label: string, status: string, detail: string} */
+    private function sessionCookie(): array
+    {
+        $bad = [];
+        $warn = [];
+        if (! config('session.secure')) {
+            $bad[] = 'cookie sesi tanpa Secure (SESSION_SECURE_COOKIE)';
+        }
+        if (str_starts_with((string) config('session.cookie'), '__Host-') && (filled(config('session.domain')) || config('session.path') !== '/')) {
+            $bad[] = 'cookie __Host- ditolak browser bila SESSION_DOMAIN diisi atau SESSION_PATH bukan "/"';
+        }
+        if (! config('session.http_only')) {
+            $bad[] = 'cookie sesi tanpa HttpOnly';
+        }
+        if (! in_array(strtolower((string) config('session.same_site')), ['lax', 'strict'], true)) {
+            $warn[] = 'SameSite bukan lax atau strict';
+        }
+        if (! config('session.encrypt')) {
+            $warn[] = 'isi sesi tidak dienkripsi (SESSION_ENCRYPT)';
+        }
+
+        $status = $bad ? 'bad' : ($warn ? 'warn' : 'ok');
+
+        return $this->check('session_cookie', 'Cookie sesi', $status, $status === 'ok' ? 'Secure, HttpOnly, SameSite='.config('session.same_site').', isi terenkripsi' : ucfirst(implode('; ', [...$bad, ...$warn])));
+    }
+
+    /** @return array{key: string, label: string, status: string, detail: string} */
+    private function hsts(): array
+    {
+        $maxAge = (int) config('security.hsts_max_age');
+
+        return match (true) {
+            $maxAge <= 0 => $this->check('hsts', 'HSTS', 'bad', 'Mati (HSTS_MAX_AGE=0). Nyalakan bertahap sesuai runbook setelah HTTPS terbukti'),
+            $maxAge < 31536000 => $this->check('hsts', 'HSTS', 'warn', "max-age={$maxAge} detik, tahap bertahap; naikkan sampai 31536000 sesuai runbook"),
+            default => $this->check('hsts', 'HSTS', 'ok', "max-age={$maxAge} detik, dikirim hanya lewat HTTPS"),
+        };
+    }
+
+    /** @return array{key: string, label: string, status: string, detail: string} */
+    private function trustedProxies(): array
+    {
+        $proxies = (array) config('app.trusted_proxies');
+
+        return match (true) {
+            $proxies === [] => $this->check('trusted_proxies', 'Proxy tepercaya', 'warn', 'TRUSTED_PROXIES kosong: di belakang Cloudflare semua pengunjung terlihat ber-IP Cloudflare (rate limit dan D-122)'),
+            in_array('*', $proxies, true) => $this->check('trusted_proxies', 'Proxy tepercaya', 'warn', 'TRUSTED_PROXIES=* mempercayai semua pengirim: aman hanya bila firewall menolak semua selain Cloudflare'),
+            default => $this->check('trusted_proxies', 'Proxy tepercaya', 'ok', count($proxies).' rentang dipercaya'),
+        };
+    }
+
+    /**
+     * Kunci sandbox atau mode uji di server production. Hanya nama variabel yang dilaporkan, bukan nilainya.
+     * Awalan `SB-` (Midtrans) dan `biteship_test` (Biteship) adalah format kunci uji yang dikenal; belum diverifikasi dengan kunci asli.
+     *
+     * @return array{key: string, label: string, status: string, detail: string}
+     */
+    private function sandboxKeys(): array
+    {
+        $found = [];
+        if (filled(config('services.midtrans.server_key')) && (! config('services.midtrans.is_production') || str_starts_with((string) config('services.midtrans.server_key'), 'SB-'))) {
+            $found[] = 'Midtrans (MIDTRANS_IS_PRODUCTION atau MIDTRANS_SERVER_KEY)';
+        }
+        if (filled(config('services.doku.client_id')) && ! config('services.doku.is_production')) {
+            $found[] = 'DOKU (DOKU_IS_PRODUCTION)';
+        }
+        if (str_starts_with((string) config('services.biteship.key'), 'biteship_test')) {
+            $found[] = 'Biteship (BITESHIP_API_KEY)';
+        }
+
+        return $found
+            ? $this->check('sandbox_keys', 'Kunci sandbox', 'bad', 'Mode atau kunci sandbox terdeteksi: '.implode(', ', $found))
+            : $this->check('sandbox_keys', 'Kunci sandbox', 'ok', 'Tidak ada kunci sandbox yang dikenali');
+    }
+
+    /** @return array{key: string, label: string, status: string, detail: string} */
+    private function logLevel(): array
+    {
+        $level = (string) config('logging.channels.daily.level');
+
+        return $level === 'debug'
+            ? $this->check('log_level', 'Level log', 'warn', 'LOG_LEVEL=debug: log cepat membesar dan bisa memuat data yang tidak perlu; production memakai warning')
+            : $this->check('log_level', 'Level log', 'ok', "LOG_LEVEL={$level}");
     }
 
     /** @return array{key: string, label: string, status: string, detail: string} */

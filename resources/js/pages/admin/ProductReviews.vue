@@ -147,7 +147,7 @@ async function confirmDelete() {
       </span>
     </template>
     <template #cell-actions="{ row }">
-      <div class="flex items-center justify-center gap-1">
+      <div class="flex items-center justify-center gap-1 max-lg:justify-start">
         <IconAction icon="edit" label="Ubah" :subject="row.author_name" @click="open(row)" />
         <IconAction icon="trash" tone="danger" label="Hapus" :subject="row.author_name" @click="askDelete(row)" />
       </div>

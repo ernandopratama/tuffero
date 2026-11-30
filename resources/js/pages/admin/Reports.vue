@@ -195,7 +195,7 @@ const stickyCol = 'sticky left-0 z-[1] bg-surface';
       </div>
       <p v-if="reportExportError.returns" role="alert" class="mt-2 text-body-sm text-error">{{ reportExportError.returns }}</p>
       <p class="mb-3 text-body-sm text-secondary">Pengajuan dihitung di periode diajukan; dana dihitung di periode dikembalikan (sama dengan Dana dikembalikan di atas). Retur = produk utuh, klaim = barang bermasalah.</p>
-      <div class="overflow-x-auto">
+      <div class="relative overflow-x-auto">
         <table class="w-full">
           <thead><tr><th scope="col" :class="`${th} ${stickyCol}`">Periode</th><th scope="col" :class="`${th} text-right`">Pengajuan</th><th scope="col" :class="`${th} text-right`">Retur</th><th scope="col" :class="`${th} text-right`">Klaim</th><th scope="col" :class="`${th} text-right`">Ditolak</th><th scope="col" :class="`${th} text-right`">Kirim ulang</th><th scope="col" :class="`${th} text-right`">Voucher</th><th scope="col" :class="`${th} text-right`">Refund</th><th scope="col" :class="`${th} text-right`">Dana retur</th><th scope="col" :class="`${th} text-right`">Dana klaim</th><th scope="col" :class="`${th} text-right`">Total dana</th></tr></thead>
           <tbody>
@@ -224,7 +224,7 @@ const stickyCol = 'sticky left-0 z-[1] bg-surface';
       </div>
       <p v-if="reportExportError.cancellations" role="alert" class="mt-2 text-body-sm text-error">{{ reportExportError.cancellations }}</p>
       <p class="mb-3 text-body-sm text-secondary">Data tersendiri, dihitung di periode pembatalan. Jumlah menunggu dana di bawah tidak terikat periode. Pesanan batal tidak masuk Pendapatan kotor maupun bersih, dan dananya tidak dihitung di Dana dikembalikan di atas. {{ data.cancellations.pending.count }} pesanan ({{ rupiah.format(data.cancellations.pending.value) }}) menunggu dana dikembalikan.</p>
-      <div class="overflow-x-auto">
+      <div class="relative overflow-x-auto">
         <table class="w-full">
           <thead><tr><th scope="col" :class="`${th} ${stickyCol}`">Periode</th><th scope="col" :class="`${th} text-right`">Dibatalkan</th><th scope="col" :class="`${th} text-right`">Belum dibayar</th><th scope="col" :class="`${th} text-right`">Sudah dibayar</th><th scope="col" :class="`${th} text-right`">Nilai terbayar</th><th scope="col" :class="`${th} text-right`">Dana dikembalikan</th></tr></thead>
           <tbody>
@@ -246,7 +246,7 @@ const stickyCol = 'sticky left-0 z-[1] bg-surface';
         <h2 id="top-title" class="font-heading text-headline-sm">Produk terlaris</h2>
         <p class="mb-3 text-body-sm text-secondary">{{ periodText }}{{ data.money ? ', berdasarkan pendapatan' : ', berdasarkan jumlah' }}</p>
         <p v-if="!data.top_products.length" class="text-body-sm text-secondary">Belum ada penjualan di periode ini.</p>
-        <div v-else class="overflow-x-auto">
+        <div v-else class="relative overflow-x-auto">
           <table class="w-full">
             <thead><tr><th scope="col" :class="th">Produk</th><th scope="col" :class="`${th} text-right`">Terjual</th><th v-if="data.money" scope="col" :class="`${th} text-right`">Pendapatan</th></tr></thead>
             <tbody>
@@ -281,7 +281,7 @@ const stickyCol = 'sticky left-0 z-[1] bg-surface';
       <h2 id="voucher-title" class="font-heading text-headline-sm">Voucher</h2>
       <p class="mb-3 text-body-sm text-secondary">{{ data.vouchers.active }} aktif, {{ data.vouchers.ending_soon }} berakhir dalam 7 hari. Urut dari yang paling banyak dipakai.</p>
       <p v-if="!data.vouchers.rows.length" class="text-body-sm text-secondary">Belum ada voucher.</p>
-      <div v-else class="overflow-x-auto">
+      <div v-else class="relative overflow-x-auto">
         <table class="w-full">
           <thead><tr><th scope="col" :class="th">Kode</th><th scope="col" :class="th">Potongan</th><th scope="col" :class="`${th} text-right`">Terpakai</th><th scope="col" :class="th">Status</th><th scope="col" :class="th">Berakhir</th></tr></thead>
           <tbody>
@@ -300,7 +300,7 @@ const stickyCol = 'sticky left-0 z-[1] bg-surface';
     <section :class="card" aria-labelledby="campaign-title">
       <h2 id="campaign-title" class="mb-3 font-heading text-headline-sm">Kampanye</h2>
       <p v-if="!data.campaigns.length" class="text-body-sm text-secondary">Belum ada kampanye.</p>
-      <div v-else class="overflow-x-auto">
+      <div v-else class="relative overflow-x-auto">
         <table class="w-full">
           <thead><tr><th scope="col" :class="th">Kampanye</th><th scope="col" :class="th">Periode</th><th scope="col" :class="th">Status</th></tr></thead>
           <tbody>

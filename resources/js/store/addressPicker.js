@@ -1,7 +1,7 @@
 // Isian alamat bersama untuk checkout dan Alamat Saya (D-074, D-077): isi otomatis dari alamat lengkap,
 // dropdown wilayah dengan pencarian, dan peta titik rumah. Komponen pemakai wajib punya `form` (street, district,
 // city, province, postal_code), `errors`, dan `words.search` + `words.map`.
-import { findDistrict, loadRegions, mapQueries, parseAddress, regionOptions } from './address';
+import { addressFromOsm, findDistrict, loadRegions, mapQueries, parseAddress, regionOptions } from './address';
 
 const sameText = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
 
@@ -154,6 +154,36 @@ export const addressPicker = (prefix) => {
         },
         get pinText() { return this.pinState ? this.words.map[this.pinState] : this.pinAddress; },
         get hasPinText() { return !!this.pinText; },
+        get pinFinding() { return this.pinState === 'finding' || this.locating; },
+        get mapBusyText() { return this.locating ? this.words.map.locating : this.words.map.finding; },
+
+        // Tombol "Gunakan lokasi saya sekarang": GPS ponsel menjadi titik rumah, sama seperti pin yang dipilih sendiri (server tetap memeriksa batas Indonesia).
+        locating: false,
+        gpsError: '',
+        // Pesan bantu setelah formulir terisi dari GPS: ingatkan menambah nomor rumah.
+        gpsFilled: false,
+        // Boleh ditekan selagi peta mencari alamat yang diketik: titik GPS menggantikan pencarian itu (pickPin menaikkan geoRequest).
+        useMyLocation() {
+            if (this.locating) return;
+            this.gpsError = '';
+            this.gpsFilled = false;
+            if (!navigator.geolocation) {
+                this.gpsError = this.words.map.gpsFailed;
+                return;
+            }
+            this.locating = true;
+            navigator.geolocation.getCurrentPosition(async ({ coords }) => {
+                pinMap?.place(coords.latitude, coords.longitude);
+                // Tetap "sibuk" sampai alamat ditemukan dan formulir terisi, supaya tombol lanjut tidak ditekan di tengah jalan.
+                const parts = await this.pickPin(coords.latitude, coords.longitude);
+                if (parts) await this.fillFromPin(parts);
+                else this.gpsError = this.words.map.gpsNoAddress;
+                this.locating = false;
+            }, (error) => {
+                this.locating = false;
+                this.gpsError = error.code === error.PERMISSION_DENIED ? this.words.map.gpsDenied : this.words.map.gpsFailed;
+            }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+        },
         resetPin() {
             this.pinManual = false;
             this.pin = null;
@@ -207,17 +237,52 @@ export const addressPicker = (prefix) => {
             this.pin = { lat, lng };
             this.pinAddress = '';
             this.pinState = 'finding';
+            this.gpsError = '';
             delete this.errors.latitude;
             delete this.errors.longitude;
             try {
                 mapApi ??= await import('./map');
-                const address = await mapApi.reverseGeocode(lat, lng);
-                if (request !== geoRequest) return;
-                this.pinAddress = address;
-                this.pinState = address ? '' : 'none';
+                const { text, parts } = await mapApi.reverseGeocode(lat, lng);
+                if (request !== geoRequest) return null;
+                this.pinAddress = text;
+                this.pinState = text ? '' : 'none';
+                return parts;
             } catch {
                 if (request === geoRequest) this.pinState = 'none';
+                return null;
             }
+        },
+        // Hasil GPS mengisi formulir: pelanggan sengaja memilih lokasinya, jadi semua isian alamat diganti mengikuti titik.
+        // Wilayah yang tidak bisa ditentukan dikosongkan (bukan dibiarkan) supaya tidak tercampur alamat lama, misalnya jalan di
+        // Batu dengan kecamatan di Kabupaten Malang. Wilayah ditandai pilihan pelanggan, jadi tidak ditimpa pengurai alamat lengkap.
+        async fillFromPin(parts) {
+            const regions = this.regions ?? await loadRegions().catch(() => null);
+            const found = addressFromOsm(parts, regions);
+            const form = this.form;
+            // Jalan dari OSM kosong (jarang): alamat lengkap yang sudah ada dibiarkan daripada dihapus.
+            if (found.street) form.street = found.street;
+            ['province', 'city', 'district', 'postal_code'].forEach((key) => {
+                form[key] = found[key] ?? '';
+                delete this.auto[key];
+            });
+            ['street', 'province', 'city', 'district', 'postal_code'].forEach((key) => delete this.errors[key]);
+            this.gpsFilled = true;
+            this.combo = '';
+            // Pengurai alamat lengkap tidak perlu jalan untuk isian dari GPS: bila ia mengubah kecamatan, titik GPS ikut terhapus.
+            await this.$nextTick();
+            clearTimeout(parseTimer);
+            // Bagian yang tidak bisa ditentukan dari titik (sering kecamatan atau kode pos) langsung ditunjukkan: dropdown kecamatan
+            // sudah mendahulukan kecamatan di kota terpilih.
+            const missing = ['province', 'city', 'district', 'postal_code'].find((key) => !form[key]);
+            // Id kode pos berbeda: co-postal di checkout, ad-postal_code di Alamat Saya.
+            if (missing) {
+                (document.getElementById(`${this.fieldPrefix}-${missing}`) ?? document.getElementById(`${this.fieldPrefix}-postal`))?.focus();
+                return;
+            }
+            // Semua wilayah terisi: kursor di akhir alamat lengkap supaya nomor rumah, RT/RW, atau patokan tinggal diketik.
+            const street = document.getElementById(`${this.fieldPrefix}-street`);
+            street?.focus();
+            street?.setSelectionRange?.(street.value.length, street.value.length);
         },
     };
 };

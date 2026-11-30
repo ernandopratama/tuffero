@@ -4,11 +4,14 @@ namespace App\Http\Controllers\Api\V1\Store;
 
 use App\Http\Controllers\Controller;
 use App\Models\Order;
+use App\Models\OrderCancellationRequest;
 use App\Models\OrderItem;
 use App\Models\ProductReview;
 use App\Models\Setting;
 use App\Services\CancellationService;
-use App\Services\MidtransService;
+use App\Services\ConnectionChannels;
+use App\Services\DokuService;
+use App\Services\PaymentGateways;
 use App\Services\Shipping\BiteshipTracker;
 use App\Traits\ApiResponse;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -40,6 +43,7 @@ class OrderController extends Controller
             'order_number' => $order->order_number,
             'status' => $order->status,
             'payment_status' => $order->payment_status,
+            'payment_gateway_name' => PaymentGateways::NAMES[PaymentGateways::for($order)],
             'shipping_status' => $order->shipping_status,
             // Pesanan tamu (tanpa akun): halaman bayar meminta pembeli menyimpan tautan bertoken.
             'is_guest' => $order->user_id === null,
@@ -68,8 +72,16 @@ class OrderController extends Controller
                 ->unique('to_status')
                 ->mapWithKeys(fn ($history) => [$history->to_status => $history->created_at]),
             'can_cancel_now' => $cancelNow,
-            'can_cancel' => $order->canBeCancelled() && ! $cancellation?->isOpen() && ! $cancelNow,
-            'cancellation' => $cancellation?->only(['request_number', 'status', 'rejection_reason']),
+            // Form pengajuan hanya untuk pesanan dibayar yang belum dikirim; belum dibayar memakai tombol batal langsung.
+            'can_cancel' => $order->canBeCancelled() && ! $order->isUnpaid() && ! $cancellation?->isOpen(),
+            'cancellation' => $cancellation ? [
+                ...$cancellation->only(['request_number', 'status', 'rejection_reason']),
+                // Tombol hubungi CS di halaman pesanan selama pengajuan masih berjalan.
+                'contact' => $cancellation->isOpen() ? [
+                    'whatsapp' => $this->contactUrl($order, $cancellation->request_number, 'whatsapp'),
+                    'email' => $this->contactUrl($order, $cancellation->request_number, 'email'),
+                ] : null,
+            ] : null,
             'items' => $order->items->map(fn (OrderItem $item) => [
                 'sku' => $item->sku_snapshot,
                 'product_name' => $item->product_name_snapshot,
@@ -128,9 +140,9 @@ class OrderController extends Controller
     }
 
     /**
-     * Periksa status bayar langsung ke Midtrans. Hasilnya hanya mengubah pesanan bila Midtrans sendiri menyatakan lunas (BR-11); respons hanya status terkini.
+     * Periksa status bayar langsung ke gateway pesanan ini. Pesanan hanya berubah bila gateway sendiri menyatakan lunas (BR-11); respons hanya status terkini.
      */
-    public function syncPayment(Request $request, string $ref, MidtransService $midtrans): JsonResponse
+    public function syncPayment(Request $request, string $ref): JsonResponse
     {
         $order = Order::where('public_ref', $ref)->first();
 
@@ -138,7 +150,7 @@ class OrderController extends Controller
             return $this->error('Order not found.', [], 404);
         }
 
-        $midtrans->syncStatus($order);
+        PaymentGateways::service(PaymentGateways::for($order))->syncStatus($order);
 
         return $this->success('Payment status checked.', ['status' => $order->fresh()->status]);
     }
@@ -167,16 +179,35 @@ class OrderController extends Controller
             return $this->error('Order not found.', [], 404);
         }
 
+        // Teks alasan selalu wajib, termasuk untuk pilihan "Lainnya".
         $validated = $request->validate([
+            'order_number' => ['required', 'string', 'max:20'],
+            'contact' => ['required', 'string', 'max:190'],
+            'reason_code' => ['required', Rule::in(array_keys(OrderCancellationRequest::REASONS))],
             'reason' => ['required', 'string', 'max:500'],
-            'channel' => ['required', Rule::in(['whatsapp', 'email'])],
-        ], ['reason.required' => 'reason_required', 'reason.max' => 'reason_too_long']);
+        ], ['reason.required' => 'reason_required', 'reason.max' => 'reason_too_long', 'reason_code.required' => 'reason_code_required', 'reason_code.in' => 'reason_code_required']);
 
-        $cancellation = $cancellations->submit($order, $validated);
+        // Nomor pesanan + kontak harus cocok dengan pesanan ini. Jawaban sama untuk nomor salah maupun kontak salah.
+        if (Order::findForContact($validated['order_number'], $validated['contact'])?->id !== $order->id) {
+            return $this->error('Order details do not match.', ['order' => ['contact_mismatch']], 422);
+        }
+
+        // Kanal balasan mengikuti jenis kontak yang sudah cocok di server, bukan pilihan browser.
+        $channel = str_contains($validated['contact'], '@') ? 'email' : 'whatsapp';
+
+        $cancellation = $cancellations->submit($order, [
+            'reason' => trim($validated['reason']),
+            'reason_code' => $validated['reason_code'],
+            'channel' => $channel,
+        ]);
+
+        // Tombol lanjut ke CS memakai saluran pilihan pelanggan; bila dimatikan master koneksi, saluran lain yang menyala, atau tidak ada.
+        $contactChannel = collect([$channel, $channel === 'email' ? 'whatsapp' : 'email'])->first(fn (string $candidate) => $this->contactUrl($order, $cancellation->request_number, $candidate) !== null);
 
         return $this->success('Cancellation requested.', [
             'request_number' => $cancellation->request_number,
-            'contact_url' => $this->contactUrl($cancellation->request_number, $validated['channel']),
+            'channel' => $contactChannel,
+            'contact_url' => $contactChannel ? $this->contactUrl($order, $cancellation->request_number, $contactChannel) : null,
         ], 201);
     }
 
@@ -194,7 +225,7 @@ class OrderController extends Controller
         return $this->success('Order cancelled.');
     }
 
-    public function payment(Request $request, string $ref, MidtransService $midtrans): JsonResponse
+    public function payment(Request $request, string $ref): JsonResponse
     {
         $order = Order::where('public_ref', $ref)->first();
 
@@ -202,33 +233,48 @@ class OrderController extends Controller
             return $this->error('Order not found.', [], 404);
         }
 
-        if (! $midtrans->enabled()) {
+        $gateway = PaymentGateways::for($order);
+        $service = PaymentGateways::service($gateway);
+
+        if (! $service->enabled()) {
             return $this->error('Payment is not available.', [], 503);
         }
 
         try {
-            $token = $midtrans->snapToken($order);
+            $data = $service instanceof DokuService
+                ? ['payment_url' => $service->paymentUrl($order)]
+                : ['snap_token' => $service->snapToken($order)];
         } catch (RuntimeException) {
             return $this->error('Payment is not available.', [], 503);
         }
 
-        return $this->success('Payment token created.', ['snap_token' => $token]);
+        return $this->success('Payment token created.', ['gateway' => $gateway, ...$data]);
     }
 
     /**
      * Tautan hanya membawa nomor pengajuan, tanpa data pribadi (D-043). Kontak dari Pengaturan.
      */
-    private function contactUrl(string $requestNumber, string $channel): ?string
+    private function contactUrl(Order $order, string $requestNumber, string $channel): ?string
     {
+        // Master koneksi (D-156): saluran yang dimatikan tidak ditawarkan.
+        if (! ConnectionChannels::allows($channel)) {
+            return null;
+        }
+
         $value = Setting::where('key', $channel === 'whatsapp' ? 'contact.whatsapp_number' : 'contact.admin_email')->value('value');
 
         if (! $value) {
             return null;
         }
 
+        // Pesan templat memuat nomor pesanan dan nomor pengajuan saja (tanpa data pribadi), dalam bahasa pesanan.
+        $locale = $order->locale === 'en' ? 'en' : 'id';
+        $params = ['order' => $order->order_number, 'request' => $requestNumber];
+        $message = __('store.cancelContact.message', $params, $locale);
+
         return $channel === 'whatsapp'
-            ? 'https://wa.me/'.preg_replace('/\D/', '', $value).'?text='.rawurlencode("Pengajuan pembatalan {$requestNumber}")
-            : 'mailto:'.$value.'?subject='.rawurlencode("Pengajuan pembatalan {$requestNumber}");
+            ? 'https://wa.me/'.preg_replace('/\D/', '', $value).'?text='.rawurlencode($message)
+            : 'mailto:'.$value.'?subject='.rawurlencode(__('store.cancelContact.subject', $params, $locale)).'&body='.rawurlencode($message);
     }
 
     public function lookup(Request $request): JsonResponse

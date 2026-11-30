@@ -4,7 +4,7 @@
 
 {{ __('customer_mail.order') }}: {{ $orderNumber }}
 @if ($reference)
-{{ __('customer_mail.reference') }}: {{ $reference }}
+{{ $referenceLabel }}: {{ $reference }}
 @endif
 
 {{ __('customer_mail.next') }}: {{ $next }}

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\PwaManifestController;
+use App\Http\Controllers\SiteLockController;
 use App\Http\Controllers\Store\GoogleAuthController;
 use App\Http\Controllers\Store\StorefrontController;
 use App\Http\Middleware\SetStoreContext;
@@ -17,6 +18,10 @@ Route::middleware('admin.area')->group(function () {
     Route::view('/lupa-kata-sandi', 'admin');
     Route::view('/admin/{any?}', 'admin')->where('any', '.*');
 });
+
+// Password situs (D-162). Didaftarkan sebelum fallback toko.
+Route::get('/akses', [SiteLockController::class, 'show']);
+Route::post('/akses', [SiteLockController::class, 'unlock'])->middleware('throttle:site-lock');
 
 Route::get('/sitemap.xml', [StorefrontController::class, 'sitemap']);
 

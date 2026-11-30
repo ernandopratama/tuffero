@@ -7,6 +7,7 @@ use App\Http\Requests\Account\ChangeAccountPasswordRequest;
 use App\Http\Requests\Account\UpdateAccountRequest;
 use App\Models\Order;
 use App\Models\User;
+use App\Services\AccountCompletion;
 use App\Services\ProfileService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -19,7 +20,7 @@ class AccountController extends Controller
 {
     use ApiResponse;
 
-    public function __construct(private ProfileService $profiles) {}
+    public function __construct(private ProfileService $profiles, private AccountCompletion $completion) {}
 
     public function show(Request $request): JsonResponse
     {
@@ -47,7 +48,7 @@ class AccountController extends Controller
     {
         abort_if($request->user()->getRoleNames()->isNotEmpty(), 403);
 
-        $page = $request->user()->orders()->withSum('items', 'quantity')->latest('id')->paginate(10);
+        $page = $request->user()->orders()->withSum('items', 'quantity')->with(['cancellationRequests' => fn ($query) => $query->latest('id')])->latest('id')->paginate(10);
 
         return $this->success('Orders retrieved.', [
             'items' => $page->getCollection()->map(fn (Order $order) => [
@@ -56,6 +57,12 @@ class AccountController extends Controller
                 'status' => $order->status,
                 'total' => $order->total,
                 'item_count' => (int) $order->getAttribute('items_sum_quantity'),
+                // Pengajuan batal terakhir: `open` (diproses) atau `rejected`; selainnya null (disetujui sudah terlihat dari status pesanan).
+                'cancellation' => match ($order->cancellationRequests->first()?->status) {
+                    'submitted', 'validated' => 'open',
+                    'rejected' => 'rejected',
+                    default => null,
+                },
                 'created_at' => $order->created_at->toIso8601String(),
             ])->values(),
             'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
@@ -71,6 +78,8 @@ class AccountController extends Controller
             'email_verified' => $user->email_verified_at !== null,
             'phone' => $user->phone,
             'phone_verified' => $user->phone_verified_at !== null,
+            'has_password' => $user->has_password,
+            'completion' => $this->completion->status($user),
         ];
     }
 }

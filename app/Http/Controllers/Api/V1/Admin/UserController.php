@@ -70,6 +70,11 @@ class UserController extends Controller
         return $this->success('User deleted.');
     }
 
+    public function logoutAll(Request $request, User $user): JsonResponse
+    {
+        return $this->success('Sessions revoked.', ['sessions' => $this->users->logoutEverywhere($user, $request->user())]);
+    }
+
     public function resetMfa(Request $request, User $user, MfaService $mfa): JsonResponse
     {
         if ($user->is($request->user())) {

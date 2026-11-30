@@ -47,7 +47,8 @@ return [
     |
     */
 
-    'encrypt' => env('SESSION_ENCRYPT', false),
+    // Tuffero: isi sesi (keranjang, token CSRF, ID akun) dienkripsi di tabel sessions bila production, kecuali env menyatakan lain.
+    'encrypt' => env('SESSION_ENCRYPT', env('APP_ENV') === 'production'),
 
     /*
     |--------------------------------------------------------------------------
@@ -127,9 +128,11 @@ return [
     |
     */
 
+    // Tuffero: prefix __Host- di production supaya subdomain lain (mis. email di hosting terpisah) tidak bisa menanam atau
+    // menimpa cookie sesi. Browser hanya menerimanya bila Secure, path "/", dan tanpa SESSION_DOMAIN (diperiksa security:check).
     'cookie' => env(
         'SESSION_COOKIE',
-        Str::slug((string) env('APP_NAME', 'laravel')).'-session'
+        (env('APP_ENV') === 'production' ? '__Host-' : '').Str::slug((string) env('APP_NAME', 'laravel')).'-session'
     ),
 
     /*
@@ -169,7 +172,9 @@ return [
     |
     */
 
-    'secure' => env('SESSION_SECURE_COOKIE'),
+    // Tuffero: Secure otomatis di production supaya tidak bergantung pada env yang bisa lupa diisi. Berlaku juga untuk
+    // XSRF-TOKEN dan cookie lain yang dibuat tanpa nilai secure eksplisit.
+    'secure' => env('SESSION_SECURE_COOKIE', env('APP_ENV') === 'production'),
 
     /*
     |--------------------------------------------------------------------------

@@ -41,13 +41,14 @@ class BiteshipShipmentTest extends TestCase
         return $user;
     }
 
-    private function processingOrder(): Order
+    /** @param array<string, float> $pin */
+    private function processingOrder(array $pin = []): Order
     {
         $this->postJson('/api/v1/cart/items', ['sku' => 'NAS-01', 'quantity' => 2])->assertOk();
 
         $ref = $this->withHeader('Idempotency-Key', 'key-'.str()->random(20))->postJson('/api/v1/checkout', [
             'customer_name' => 'Budi Uji', 'customer_email' => 'budi@example.com', 'customer_phone' => '081234567890',
-            'address' => ['street' => 'Jl. Uji 1', 'district' => 'Klojen', 'city' => 'Malang', 'province' => 'Jawa Timur', 'postal_code' => '65111'],
+            'address' => ['street' => 'Jl. Uji 1', 'district' => 'Klojen', 'city' => 'Malang', 'province' => 'Jawa Timur', 'postal_code' => '65111', ...$pin],
             'courier' => 'jnt', 'service' => 'ez',
         ])->assertCreated()->json('data.public_ref');
 
@@ -134,7 +135,21 @@ class BiteshipShipmentTest extends TestCase
             && $r['origin_collection_method'] === 'pickup' && $r['origin_postal_code'] === 65151
             && $r['destination_contact_phone'] === '081234567890' && $r['destination_postal_code'] === 65111
             && $r['items'][0]['value'] === 50000 && $r['items'][0]['quantity'] === 2 && $r['items'][0]['weight'] === 500
-            && $r->hasHeader('Authorization', 'test-key'));
+            && $r->hasHeader('Authorization', 'test-key')
+            && ! isset($r['destination_coordinate']) && ! isset($r['destination_note']));
+    }
+
+    public function test_the_home_pin_is_sent_to_biteship_as_destination_coordinate_and_maps_link(): void
+    {
+        $this->fakeCreate();
+        Warehouse::where('code', 'MLG')->update(['latitude' => -7.9666, 'longitude' => 112.6326]);
+        $order = $this->processingOrder(['latitude' => -7.9771234, 'longitude' => 112.6345678]);
+
+        $this->ship($order);
+
+        Http::assertSent(fn ($r) => $r['destination_coordinate'] === ['latitude' => -7.9771234, 'longitude' => 112.6345678]
+            && $r['origin_coordinate'] === ['latitude' => -7.9666, 'longitude' => 112.6326]
+            && $r['destination_note'] === 'Titik rumah: https://maps.google.com/?q=-7.9771234,112.6345678');
     }
 
     public function test_biteship_failure_keeps_order_processing_and_manual_waybill_still_works(): void

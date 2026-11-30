@@ -36,5 +36,9 @@
         <env name="WHATSAPP_OTP_REQUIRED" value="false"/>
         <env name="TURNSTILE_SECRET_KEY" value=""/>
         <env name="TURNSTILE_SITE_KEY" value=""/>
+        <!-- Kunci Google SEO lokal tidak boleh membuat tes menganggap Google terhubung. -->
+        <env name="GOOGLE_SC_PROPERTY" value=""/>
+        <env name="GOOGLE_SC_CREDENTIALS_PATH" value=""/>
+        <env name="GOOGLE_PAGESPEED_API_KEY" value=""/>
     </php>
 </phpunit>

@@ -8,20 +8,30 @@ use App\Models\Setting;
 use Illuminate\Support\Facades\Http;
 
 /**
- * Titik pengiriman WhatsApp ke pelanggan untuk pembatalan dan refund. Bawaan MATI (`notifications.customer_whatsapp_enabled`)
- * sampai akun Meta aktif dan template disetujui Meta. Nama template diisi Super Admin di Pengaturan, tidak di kode.
- * Template yang diharapkan: isi dengan dua variabel, {{1}} nomor pesanan dan {{2}} status; bahasa mengikuti pesanan.
- * Belum pernah diuji ke Meta sungguhan.
+ * Titik pengiriman WhatsApp ke pelanggan (tamu yang nomornya lolos OTP, lihat CustomerNotifier). Hanya bila master koneksi
+ * (`connection.channels`, ConnectionChannels) mengizinkan WhatsApp. Nama template diisi Super Admin di Pengaturan, tidak di kode.
+ * - Pembatalan dan refund (`notifications.customer_whatsapp_template`): {{1}} nomor pesanan, {{2}} status.
+ * - Nomor resi (`notifications.customer_whatsapp_shipped_template`): {{1}} nomor pesanan, {{2}} kurir, {{3}} nomor resi,
+ *   {{4}} tautan Cek Pesanan (tanpa token). Tanpa alamat atau data pribadi lain.
+ * Bahasa mengikuti pesanan. Diuji ke Meta sungguhan 30 Nov 2026: kedua template sampai dalam bahasa id dan en.
  */
 class CustomerWhatsApp
 {
-    public const SWITCH = 'notifications.customer_whatsapp_enabled';
-
     public const TEMPLATE = 'notifications.customer_whatsapp_template';
+
+    public const SHIPPED_TEMPLATE = 'notifications.customer_whatsapp_shipped_template';
 
     public static function enabled(): bool
     {
-        return (string) Setting::where('key', self::SWITCH)->value('value') === '1';
+        return ConnectionChannels::whatsapp();
+    }
+
+    /** Master koneksi mengizinkan WhatsApp, template untuk pesan ini terisi, dan kunci Meta ada. Bila tidak, CustomerNotifier memakai email. */
+    public function ready(string $message): bool
+    {
+        $config = config('services.whatsapp');
+
+        return self::enabled() && $this->template($message) !== '' && filled($config['token'] ?? null) && filled($config['phone_number_id'] ?? null);
     }
 
     /** @return string `queued`, atau `skipped` bila template atau kunci Meta belum ada */
@@ -29,7 +39,7 @@ class CustomerWhatsApp
     {
         $config = config('services.whatsapp');
 
-        if ($this->template() === '' || blank($config['token'] ?? null) || blank($config['phone_number_id'] ?? null)) {
+        if ($this->template($notification->message) === '' || blank($config['token'] ?? null) || blank($config['phone_number_id'] ?? null)) {
             return CustomerNotification::SKIPPED;
         }
 
@@ -45,7 +55,11 @@ class CustomerWhatsApp
         $config = config('services.whatsapp');
         $order = $notification->order;
         $locale = CustomerNotifier::locale($order);
-        $status = trans("customer_mail.messages.{$notification->message}.status", ['order' => $order->order_number, 'ref' => (string) $notification->reference], $locale);
+        $ref = (string) $notification->reference;
+
+        $values = $notification->message === 'order_shipped'
+            ? [$order->order_number, CustomerNotifier::courier($order), $ref, url('/cek-pesanan').'?lang='.$locale]
+            : [$order->order_number, trans("customer_mail.messages.{$notification->message}.status", ['order' => $order->order_number, 'ref' => $ref], $locale)];
 
         Http::withToken($config['token'])
             ->timeout(10)
@@ -54,18 +68,18 @@ class CustomerWhatsApp
                 'recipient_type' => 'individual',
                 'to' => ltrim($order->customer_phone, '+'),
                 'type' => 'template',
-                'template' => ['name' => $this->template(), 'language' => ['code' => $locale], 'components' => [['type' => 'body', 'parameters' => [
-                    ['type' => 'text', 'text' => $order->order_number],
-                    ['type' => 'text', 'text' => $status],
-                ]]]],
+                'template' => ['name' => $this->template($notification->message), 'language' => ['code' => $locale], 'components' => [['type' => 'body', 'parameters' => array_map(
+                    fn (string $text) => ['type' => 'text', 'text' => $text],
+                    $values,
+                )]]],
             ])
             ->throw();
 
         CustomerNotification::whereKey($notification->id)->update(['status' => CustomerNotification::SENT, 'error' => null]);
     }
 
-    private function template(): string
+    private function template(string $message): string
     {
-        return (string) Setting::where('key', self::TEMPLATE)->value('value');
+        return (string) Setting::where('key', $message === 'order_shipped' ? self::SHIPPED_TEMPLATE : self::TEMPLATE)->value('value');
     }
 }

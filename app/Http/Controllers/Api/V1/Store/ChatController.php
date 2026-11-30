@@ -8,6 +8,7 @@ use App\Models\Order;
 use App\Models\ProductVariant;
 use App\Services\Chat\ChatAssistant;
 use App\Services\Chat\ChatModelException;
+use App\Services\Chat\ChatTools;
 use App\Services\Shipping\ShippingProvider;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -17,7 +18,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Jawaban untuk chat toko (D-067). Cek pesanan dan ongkir hanya mengembalikan data yang sudah dibatasi,
- * jadi chat tidak pernah membuka alamat, nama, email, atau HP pelanggan. Pertanyaan bebas dijawab asisten AI tanpa akses data (D-081).
+ * jadi chat tidak pernah membuka alamat, nama, email, atau HP pelanggan. Pertanyaan bebas dijawab asisten AI dengan tool baca-saja (D-081, D-164).
  */
 class ChatController extends Controller
 {
@@ -44,10 +45,11 @@ class ChatController extends Controller
     }
 
     /**
-     * Pertanyaan bebas yang tidak cocok dengan menu atau FAQ dijawab asisten AI (D-081). Riwayat dikirim browser;
-     * tidak ada yang disimpan di server dan isi chat tidak ditulis ke log (D-063, D-080).
+     * Pertanyaan bebas yang tidak cocok dengan menu atau FAQ dijawab asisten AI (D-081, D-164). Riwayat dikirim browser;
+     * tidak ada yang disimpan di server dan isi chat tidak ditulis ke log (D-063, D-080). Tool cek pesanan dan ongkir
+     * dijalankan server dengan batas percobaan sendiri (ChatTools).
      */
-    public function ask(Request $request, ChatAssistant $assistant): JsonResponse
+    public function ask(Request $request, ChatAssistant $assistant, ShippingProvider $shipping): JsonResponse
     {
         if (! ChatAssistant::enabled()) {
             return $this->error('AI chat unavailable.', [], 503);
@@ -57,6 +59,7 @@ class ChatController extends Controller
             'messages' => ['required', 'array', 'min:1', 'max:'.ChatAssistant::MAX_MESSAGES],
             'messages.*.role' => ['required', 'string', 'in:user,assistant'],
             'messages.*.text' => ['required', 'string', 'max:1200'],
+            'lang' => ['nullable', 'string', 'in:id,en'],
         ]);
 
         // Pesan terakhir harus pertanyaan pelanggan, dengan batas panjang yang sama seperti kolom chat.
@@ -66,14 +69,20 @@ class ChatController extends Controller
         }
 
         try {
-            $reply = $assistant->answer(array_values($validated['messages']));
+            $answer = $assistant->answer(array_values($validated['messages']), new ChatTools($shipping, (string) $request->ip()), $validated['lang'] ?? 'id');
         } catch (ChatModelException $exception) {
             Log::warning('Chat AI gagal menjawab.', ['reason' => $exception->getMessage()]);
 
             return $this->error('AI chat failed.', [], 502);
         }
 
-        return $this->success('Reply generated.', ['reply' => $reply]);
+        // Kartu produk dibangun server dari katalog; nomor pesanan hanya bila tool memverifikasinya (untuk ringkasan WhatsApp).
+        return $this->success('Reply generated.', [
+            'reply' => $answer['reply'] ?? null,
+            'cards' => $answer['cards'] ?? [],
+            'suggestions' => $answer['suggestions'] ?? [],
+            'order_number' => $answer['order_number'] ?? null,
+        ]);
     }
 
     /** Aturan akses sama dengan Cek Pesanan; semua kegagalan memberi jawaban yang sama. */

@@ -45,7 +45,7 @@
 								</tr>
 								@if ($reference)
 									<tr>
-										<td class="tf-muted" style="padding:4px 0; color:#8A7461;">{{ __('customer_mail.reference') }}</td>
+										<td class="tf-muted" style="padding:4px 0; color:#8A7461;">{{ $referenceLabel }}</td>
 										<td class="tf-ink" align="right" style="padding:4px 0; color:#2B1B14; font-weight:bold;">{{ $reference }}</td>
 									</tr>
 								@endif

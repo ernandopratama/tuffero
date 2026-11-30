@@ -52,6 +52,13 @@ const remaining = computed(() => {
 });
 const canSync = computed(() => !starting.value && !running.value && remaining.value === 0);
 const maxClicks = computed(() => Math.max(1, ...(report.value?.daily ?? []).map((day) => day.clicks)));
+// Layar sentuh tidak punya hover: ketuk grafik untuk melihat angka hari itu (pengganti title).
+const pickedDay = ref(null);
+const pickDay = (e) => {
+    const days = report.value?.daily ?? [];
+    const box = e.currentTarget.getBoundingClientRect();
+    pickedDay.value = days[Math.min(days.length - 1, Math.max(0, Math.floor(((e.clientX - box.left) / box.width) * days.length)))] ?? null;
+};
 
 const num = (value) => new Intl.NumberFormat('id-ID').format(value ?? 0);
 const pct = (value) => `${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 1 }).format((value ?? 0) * 100)}%`;
@@ -210,15 +217,16 @@ onBeforeUnmount(() => {
           </dl>
 
           <h3 class="mt-6 text-label-md">Klik per hari</h3>
-          <div class="mt-2 flex h-32 items-end gap-px" role="img" :aria-label="`Grafik klik per hari, ${report.daily.length} hari, tertinggi ${num(maxClicks)} klik`">
+          <div class="mt-2 flex h-32 cursor-pointer items-end gap-px" role="img" @click="pickDay" :aria-label="`Grafik klik per hari, ${report.daily.length} hari, tertinggi ${num(maxClicks)} klik`">
             <div v-for="day in report.daily" :key="day.date" class="min-w-px flex-1 rounded-t-sm bg-accent" :style="{ height: `${Math.max(2, (day.clicks / maxClicks) * 100)}%` }" :title="`${formatDate(day.date)}: ${num(day.clicks)} klik, ${num(day.impressions)} tayangan`"></div>
           </div>
+          <p class="mt-1 min-h-5 text-body-sm text-secondary" aria-live="polite">{{ pickedDay ? `${formatDate(pickedDay.date)}: ${num(pickedDay.clicks)} klik, ${num(pickedDay.impressions)} tayangan` : 'Ketuk grafik untuk melihat angka per hari.' }}</p>
 
           <div class="mt-6 grid gap-6 lg:grid-cols-2">
             <div v-for="table in [{ id: 'q', title: 'Kueri teratas', head: 'Kueri', rows: report.queries }, { id: 'p', title: 'Halaman teratas', head: 'Halaman', rows: report.pages }]" :key="table.id" class="min-w-0">
               <h3 class="text-label-md">{{ table.title }}</h3>
               <p v-if="!table.rows.length" class="mt-2 text-body-sm text-secondary">Belum ada data.</p>
-              <div v-else class="mt-2 overflow-x-auto">
+              <div v-else class="relative mt-2 overflow-x-auto">
                 <table class="w-full text-body-sm">
                   <thead>
                     <tr class="border-b border-border text-left text-secondary">

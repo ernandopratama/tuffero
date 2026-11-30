@@ -103,11 +103,19 @@ class CheckoutTest extends TestCase
     public function test_signed_in_customer_skips_guest_otp(): void
     {
         config(['services.whatsapp.otp_required' => true]);
-        $this->actingAs(User::factory()->create());
+        $this->actingAs($this->verifiedMember());
         $this->variant();
         $this->addToCart();
 
         $this->checkout()->assertCreated();
+    }
+
+    private function verifiedMember(string $phone = '+6281277776666', array $attributes = []): User
+    {
+        $user = User::factory()->create($attributes);
+        $user->forceFill(['phone' => $phone, 'phone_verified_at' => now()])->save();
+
+        return $user;
     }
 
     public function test_cart_uses_server_price_and_ignores_client_price(): void

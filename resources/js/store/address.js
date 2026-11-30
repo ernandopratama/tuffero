@@ -84,6 +84,56 @@ export const mapQueries = ({ street, district, city, province }) => {
     return list.filter(({ q }) => q && city && !seen.has(q) && seen.add(q));
 };
 
+// Rincian alamat OpenStreetMap (hasil GPS) -> isian formulir dengan nama wilayah dari data wilayah kita. Nama OSM tidak selalu
+// sama dengan Kepmendagri, jadi kecamatan dicari dulu (lalu kotanya), dan bagian yang tidak cocok dibiarkan kosong untuk dipilih pelanggan.
+export const addressFromOsm = (a, regions) => {
+    const result = {};
+    if (!regions || !a) return result;
+    const values = (keys) => keys.map((key) => a[key]).filter(Boolean);
+    const stateText = norm(values(['state', 'province']).join(' '));
+    let province = longest(regions.provinces.filter((p) => has(stateText, p.name)))?.name
+        ?? Object.entries(PROVINCE_ALIASES).find(([alias]) => stateText.includes(` ${alias} `))?.[1];
+    const inProvince = (item) => !province || item.province === province;
+    const cityTexts = values(['city', 'county', 'regency', 'municipality', 'town']).map(norm);
+    const exactCity = (name) => cityTexts.some((t) => t === norm(name));
+    const baseCity = (name) => cityTexts.some((t) => has(t, cityBase(name)));
+    const districtTexts = values(['city_district', 'district', 'suburb', 'subdistrict', 'municipality', 'town', 'village', 'quarter']);
+    const osmPostal = /^\d{5}$/.test(String(a.postcode || '')) ? String(a.postcode) : '';
+    const districts = regions.districts.filter((d) => inProvince(d) && districtTexts.some((t) => same(t, d.name)));
+    let district = districts.find((d) => exactCity(d.city)) ?? districts.find((d) => baseCity(d.city));
+
+    let city = district ? regions.cities.find((c) => c.name === district.city && c.province === district.province) : null;
+    if (!city) {
+        const cities = regions.cities.filter(inProvince);
+        const byBase = cities.filter((c) => baseCity(c.name));
+        // "Malang" bisa Kota atau Kabupaten Malang: tanpa kecamatan yang cocok, nama tanpa awalan hanya dipakai bila satu-satunya.
+        city = cities.find((c) => exactCity(c.name)) ?? (byBase.length === 1 ? byBase[0] : null);
+    }
+    // OSM sering tanpa kecamatan: kode pos OSM yang hanya dimiliki satu kecamatan di kota itu menunjuk kecamatannya.
+    if (!district && city && osmPostal) {
+        const byPostal = regions.districts.filter((d) => d.city === city.name && d.province === city.province && d.postal.includes(osmPostal));
+        if (byPostal.length === 1) [district] = byPostal;
+    }
+    province ??= city?.province;
+
+    const road = [a.road, a.house_number].filter(Boolean).join(' ');
+    // Kelurahan/desa lebih dulu; nama lingkungan OSM kadang berisi teks panjang berkoma ("09, Kel Kauman, Kec Klojen"), jadi dilewati.
+    const area = values(['village', 'suburb', 'hamlet', 'neighbourhood']).find((v) => !v.includes(',') && (!district || !same(v, district.name)));
+    const street = [road, area].filter(Boolean).join(', ');
+    if (street) result.street = street;
+    if (province) result.province = province;
+    if (city) result.city = city.name;
+    // Kode pos OSM kadang keliru: dipakai hanya bila milik kecamatan atau kota yang ditemukan; selain itu dikosongkan untuk dipilih dari saran.
+    if (district) {
+        result.district = district.name;
+        result.postal_code = district.postal.includes(osmPostal) ? osmPostal : (district.postal.length === 1 ? district.postal[0] : '');
+    } else if (city) {
+        result.district = '';
+        result.postal_code = regions.districts.some((d) => d.city === city.name && d.province === city.province && d.postal.includes(osmPostal)) ? osmPostal : '';
+    }
+    return result;
+};
+
 // Mengurai alamat lengkap yang diketik menjadi provinsi, kota/kabupaten, kecamatan, dan kode pos. Bagian yang tidak yakin dibiarkan kosong.
 export const parseAddress = (text, regions) => {
     const result = {};

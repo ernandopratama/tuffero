@@ -40,7 +40,10 @@ class VoucherClaimTest extends TestCase
 
     private function member(): User
     {
-        return User::factory()->create();
+        $user = User::factory()->create();
+        $user->forceFill(['phone' => '+62813'.fake()->unique()->numerify('#######'), 'phone_verified_at' => now()])->save();
+
+        return $user;
     }
 
     private function codes($response, string $key = 'data.vouchers'): array

@@ -12,7 +12,8 @@ const props = defineProps({
 });
 const emit = defineEmits(['changed']);
 
-const MAX_REFERENCES = 6;
+// Batas dari server (D-163): satu foto per adegan storyboard, 6 sampai 12.
+const maxReferences = computed(() => props.draft.max_references ?? 6);
 const press = 'transition-[transform,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
 const field = 'mt-1 block w-full rounded-2xl border border-secondary bg-surface px-3 py-2 text-body-md font-normal focus:outline-2 focus:outline-primary disabled:opacity-70';
 const btn = `inline-flex min-h-10 items-center gap-1.5 rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 ${press}`;
@@ -189,16 +190,16 @@ function removeReference(reference) {
         </section>
 
         <section :class="panel" aria-label="Foto acuan">
-          <h5 :class="panelTitle"><AdminIcon name="photos" :size="14" />Foto acuan <span class="font-normal normal-case tracking-normal">({{ draft.references.length }}/{{ MAX_REFERENCES }})</span></h5>
+          <h5 :class="panelTitle"><AdminIcon name="photos" :size="14" />Foto acuan <span class="font-normal normal-case tracking-normal">({{ draft.references.length }}/{{ maxReferences }})</span></h5>
           <ul v-if="draft.references.length" class="grid grid-cols-3 gap-2">
             <li v-for="(reference, index) in draft.references" :key="reference.id" class="relative">
               <img :src="reference.url" :alt="`Foto acuan ${index + 1}`" loading="lazy" class="aspect-square w-full rounded-xl border border-border object-cover">
               <span class="absolute left-1 top-1 rounded-full bg-surface/90 px-1.5 text-label-sm tabular-nums">{{ index + 1 }}</span>
-              <button v-if="canEdit" type="button" :disabled="busy" :aria-label="`Hapus foto acuan ${index + 1}`" :class="`absolute right-1 top-1 grid size-8 place-items-center rounded-full bg-surface/90 text-error hover:bg-error-surface ${press}`" @click="removeReference(reference)"><AdminIcon name="trash" :size="14" /></button>
+              <button v-if="canEdit" type="button" :disabled="busy" :aria-label="`Hapus foto acuan ${index + 1}`" :class="`absolute right-1 top-1 grid size-8 pointer-coarse:size-11 place-items-center rounded-full bg-surface/90 text-error hover:bg-error-surface ${press}`" @click="removeReference(reference)"><AdminIcon name="trash" :size="14" /></button>
             </li>
           </ul>
           <label
-            v-if="canEdit && draft.references.length < MAX_REFERENCES"
+            v-if="canEdit && draft.references.length < maxReferences"
             class="flex cursor-pointer flex-col items-center gap-1 rounded-2xl border-2 border-dashed px-4 py-5 text-center transition-colors focus-within:ring-2 focus-within:ring-primary"
             :class="[draft.references.length ? 'mt-2' : '', dragging ? 'border-primary bg-accent-tint-12' : 'border-border hover:border-primary hover:bg-accent-tint-12', busy ? 'pointer-events-none opacity-60' : '']"
             @dragover.prevent="dragging = true"
@@ -220,8 +221,8 @@ function removeReference(reference) {
               <div class="flex items-center justify-between gap-2">
                 <span class="text-label-sm text-secondary">{{ item.author || 'Tanpa nama' }}</span>
                 <span v-if="canEdit && editingNote !== item.id" class="flex gap-1">
-                  <button type="button" :disabled="busy" :aria-label="`Ubah catatan dari ${item.author || 'tanpa nama'}`" :class="`grid size-8 place-items-center rounded-full hover:bg-accent-tint-15 ${press}`" @click="startEdit(item)"><AdminIcon name="edit" :size="14" /></button>
-                  <button type="button" :disabled="busy" :aria-label="`Hapus catatan dari ${item.author || 'tanpa nama'}`" :class="`grid size-8 place-items-center rounded-full text-error hover:bg-error-surface ${press}`" @click="removeNote(item)"><AdminIcon name="trash" :size="14" /></button>
+                  <button type="button" :disabled="busy" :aria-label="`Ubah catatan dari ${item.author || 'tanpa nama'}`" :class="`grid size-8 pointer-coarse:size-11 place-items-center rounded-full hover:bg-accent-tint-15 ${press}`" @click="startEdit(item)"><AdminIcon name="edit" :size="14" /></button>
+                  <button type="button" :disabled="busy" :aria-label="`Hapus catatan dari ${item.author || 'tanpa nama'}`" :class="`grid size-8 pointer-coarse:size-11 place-items-center rounded-full text-error hover:bg-error-surface ${press}`" @click="removeNote(item)"><AdminIcon name="trash" :size="14" /></button>
                 </span>
               </div>
               <form v-if="editingNote === item.id" class="mt-1 space-y-2" @submit.prevent="saveNote(item)">

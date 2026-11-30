@@ -30,10 +30,10 @@
 
 	@fonts
 	{{-- Versi berkas public/js (waktu ubah) untuk resources/js/legacy.js, yang memuat jQuery dan plugin templat secara dinamis. --}}
-	<script>window.tufferoLegacy = @json($tfLegacy);@if ($tfLegacy) window.tufferoAssetV = @json(collect(glob(public_path('js/*.js')))->mapWithKeys(fn ($file) => [basename($file) => filemtime($file)]));@endif</script>
+	<script nonce="{{ Vite::cspNonce() }}">window.tufferoLegacy = @json($tfLegacy);@if ($tfLegacy) window.tufferoAssetV = @json(collect(glob(public_path('js/*.js')))->mapWithKeys(fn ($file) => [basename($file) => filemtime($file)]));@endif</script>
 	<script src="{{ asset('js/tuffero-loader.js') }}?v={{ filemtime(public_path('js/tuffero-loader.js')) }}" defer></script>
 	<noscript><style>.tf-page-loader, .tuffero-loader { display: none !important; } .wow { visibility: visible !important; } .tf-cat-card[hidden] { display: flex !important; }</style></noscript>
-	<script>
+	<script nonce="{{ Vite::cspNonce() }}">
 	// Loader halaman toko. Dua loader, satu per muat halaman:
 	// - hari ini belum pernah: preloader logo (js/tuffero-loader.js), sekali saja per hari (localStorage, tanggal lokal);
 	// - selebihnya: loader "LOADING" pada setiap muat halaman (klik tautan, refresh, URL langsung) sampai skrip template siap.

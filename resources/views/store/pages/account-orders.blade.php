@@ -1,7 +1,7 @@
 @extends('store.layouts.app', ['legacy' => false])
 
 @section('content')
-	<script type="application/json" id="tf-orders-data">{{ $site->json(['items' => $c['items'], 'status' => $pg['order']['status']]) }}</script>
+	<script type="application/json" id="tf-orders-data">{{ $site->json(['items' => $c['items'], 'status' => $pg['order']['status'], 'cancel' => $c['cancel']]) }}</script>
 	<main class="tf-wrap tf-shop tf-acct" x-data="accountOrdersPage">
 		@include('store.partials.account-head', ['title' => $c['title'], 'back' => $c['back'], 'icon' => 'order'])
 
@@ -28,7 +28,7 @@
 							<a :href="href(order)">
 								<span class="tf-acct-ico" aria-hidden="true">@include('store.partials.account-icon', ['name' => 'order'])</span>
 								<span><strong x-text="order.order_number"></strong><em x-text="meta2(order)"></em></span>
-								<span><strong x-text="rupiah(order.total)"></strong><em class="tf-acct-pill" x-text="label(order)"></em></span>
+								<span><strong x-text="rupiah(order.total)"></strong><span class="tf-acct-pills"><em class="tf-acct-pill" :class="statusClass(order)" x-show="showStatus(order)" x-text="label(order)"></em><em class="tf-acct-pill" x-show="order.cancellation" :class="cancelClass(order)" x-text="cancelLabel(order)"></em></span></span>
 							</a>
 						</li>
 					</template>

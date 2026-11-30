@@ -32,6 +32,7 @@ async function load() {
         const { data } = await api.get('/admin/access');
         roles.value = data.data.roles;
         permissions.value = data.data.permissions;
+        catalogLabels.value = data.data.catalog_labels || {};
         const keep = roles.value.find((r) => r.id === selectedId.value) || roles.value.find((r) => !r.locked) || roles.value[0];
         select(keep);
     } catch (e) {
@@ -48,7 +49,11 @@ function select(role) {
 }
 
 const byName = computed(() => Object.fromEntries(permissions.value.map((p) => [p.name, p])));
-const labelOf = (name) => byName.value[name]?.label || name;
+const catalogLabels = ref({});
+const labelOf = (name) => byName.value[name]?.label || catalogLabels.value[name] || name;
+// D-178: role bawaan yang izinnya sudah diubah dari bawaan.
+const isChanged = (role) => !!(role?.drift && (role.drift.added.length || role.drift.removed.length));
+const changedRoles = computed(() => roles.value.filter(isChanged));
 const groups = computed(() => {
     const q = query.value.trim().toLowerCase();
     const map = new Map();
@@ -227,11 +232,19 @@ onMounted(load);
 
   <!-- Tab Role: daftar role di kiri, matriks izin role terpilih di kanan -->
   <div v-else-if="tab === 'roles'" class="mt-space-lg grid gap-space-lg lg:grid-cols-[300px_minmax(0,1fr)]">
+    <div class="flex items-start gap-3 rounded-2xl bg-warning-surface p-4 text-body-sm text-warning lg:col-span-2" role="note" data-testid="role-drift-note">
+      <AdminIcon name="alert" :size="18" class="mt-0.5 shrink-0" />
+      <p>Izin lima role bawaan <strong>kembali ke bawaan</strong> setiap kali seeder izin (<code>RolePermissionSeeder</code>) dijalankan, misalnya saat deploy. Role kustom tidak terpengaruh.
+        <template v-if="changedRoles.length"> Saat ini berbeda dari bawaan: <strong>{{ changedRoles.map((r) => r.label).join(', ') }}</strong>. Buka role itu untuk melihat yang perlu diatur ulang sesudah seeding.</template>
+        <template v-else> Saat ini semua role bawaan masih sama dengan bawaan.</template>
+      </p>
+    </div>
+
     <aside class="space-y-2" aria-label="Daftar role">
       <button v-for="role in roles" :key="role.id" type="button" class="flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition-[transform,background-color,border-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.98]" :class="role.id === selectedId ? 'border-primary bg-surface shadow-card' : 'border-border bg-surface/60 hover:bg-surface'" :aria-current="role.id === selectedId ? 'true' : undefined" @click="select(role)">
         <span class="flex size-10 shrink-0 items-center justify-center rounded-full" :class="role.locked ? 'bg-primary text-surface' : 'bg-accent-tint-20 text-primary'"><AdminIcon :name="role.locked ? 'shield' : 'users'" :size="18" /></span>
         <span class="min-w-0 flex-1">
-          <span class="flex items-center gap-2"><span class="truncate text-label-md">{{ role.label }}</span><span v-if="!role.system" class="rounded-full bg-info-surface px-2 py-0.5 text-label-sm text-info">Kustom</span></span>
+          <span class="flex items-center gap-2"><span class="truncate text-label-md">{{ role.label }}</span><span v-if="!role.system" class="rounded-full bg-info-surface px-2 py-0.5 text-label-sm text-info">Kustom</span><span v-if="isChanged(role)" class="rounded-full bg-warning-surface px-2 py-0.5 text-label-sm text-warning">Diubah</span></span>
           <span class="block truncate text-body-sm text-secondary">{{ role.users_count }} akun · {{ role.locked ? 'semua izin' : `${role.permissions.length} izin` }}</span>
         </span>
       </button>
@@ -245,6 +258,18 @@ onMounted(load);
           <p class="text-body-sm text-secondary"><span class="font-mono">{{ selected.name }}</span> · {{ selected.system ? 'Role bawaan' : 'Role kustom' }} · {{ selected.users_count }} akun</p>
         </div>
         <button v-if="!selected.system" type="button" :disabled="selected.users_count > 0" :title="selected.users_count > 0 ? 'Pindahkan akun ke role lain dulu' : undefined" :class="`${ghostBtn} border-error text-error hover:bg-error-surface`" @click="deleteRole"><AdminIcon name="trash" :size="16" />Hapus role</button>
+      </div>
+
+      <div v-if="isChanged(selected)" class="mt-space-md rounded-2xl border border-warning p-3 text-body-sm">
+        <p class="text-label-md text-warning">Berbeda dari bawaan (yang tersimpan sekarang). Seeding akan membatalkannya.</p>
+        <template v-for="part in [{ key: 'added', title: 'Di luar bawaan, akan hilang' }, { key: 'removed', title: 'Belum dimiliki, akan ditambahkan' }]" :key="part.key">
+          <div v-if="selected.drift[part.key].length" class="mt-2">
+            <p>{{ part.title }}:</p>
+            <ul class="mt-1 list-disc pl-5">
+              <li v-for="name in selected.drift[part.key]" :key="name">{{ labelOf(name) }} <span class="font-mono text-secondary">{{ name }}</span></li>
+            </ul>
+          </div>
+        </template>
       </div>
 
       <p v-if="selected.locked" class="mt-space-md flex items-start gap-2 rounded-2xl bg-secondary-tint-12 p-3 text-body-sm"><AdminIcon name="shield" :size="18" />Super Admin selalu memegang semua izin, termasuk izin kustom baru. Role ini tidak bisa diubah supaya akses pengelola tidak pernah terkunci.</p>
@@ -261,7 +286,7 @@ onMounted(load);
             <span class="text-label-md">{{ group.name }} <span class="text-secondary">({{ groupCount(group) }}/{{ group.items.length }})</span></span>
           </legend>
           <div v-if="!selected.locked && group.items.some(editable)" class="-mt-1 mb-2 flex justify-end">
-            <button type="button" class="min-h-8 rounded-full px-3 text-label-sm underline underline-offset-2 hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary" @click="toggleGroup(group, !groupAll(group))">{{ groupAll(group) ? 'Kosongkan kelompok' : 'Pilih semua' }}</button>
+            <button type="button" class="min-h-8 pointer-coarse:min-h-11 rounded-full px-3 text-label-sm underline underline-offset-2 hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary" @click="toggleGroup(group, !groupAll(group))">{{ groupAll(group) ? 'Kosongkan kelompok' : 'Pilih semua' }}</button>
           </div>
           <ul class="grid gap-1 sm:grid-cols-2">
             <li v-for="p in group.items" :key="p.name">

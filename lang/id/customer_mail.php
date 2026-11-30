@@ -12,7 +12,24 @@ return [
     'check' => 'Cek status pesanan',
     'footer' => 'Email otomatis dari Tuffero, mohon tidak dibalas.',
 
+    // Nama kurir di pesan resi (kode lain tampil dalam huruf besar).
+    'couriers' => ['jnt' => 'J&T', 'sicepat' => 'SiCepat'],
+
     'messages' => [
+        // Pesanan diproses dan nomor resi sudah ada (dikirim sekali per pesanan).
+        'order_shipped' => [
+            'subject' => 'Pesanan :order sudah dikirim, nomor resi :ref',
+            'status' => 'Pesanan :order sudah diproses dan dikirim lewat :courier dengan nomor resi :ref.',
+            'next' => 'Lacak paket di halaman Cek Pesanan dengan nomor pesanan dan nomor HP Anda, atau di situs :courier dengan nomor resi di atas.',
+            'reference_label' => 'Nomor resi',
+        ],
+        // Pesanan yang menunggu persetujuan (D-132) disetujui Admin Toko; :ref berisi batas bayar (D-159).
+        'order_approved' => [
+            'subject' => 'Pesanan :order disetujui, silakan bayar',
+            'status' => 'Pesanan :order sudah disetujui dan bisa dibayar sebelum :ref.',
+            'next' => 'Buka halaman Cek Pesanan, masukkan nomor pesanan dan nomor HP Anda, lalu tekan Bayar Sekarang. Lewat batas bayar, pesanan ditutup otomatis.',
+            'reference_label' => 'Batas bayar',
+        ],
         'cancelled_unpaid' => [
             'subject' => 'Pesanan :order dibatalkan',
             'status' => 'Pesanan :order dibatalkan sebelum dibayar.',

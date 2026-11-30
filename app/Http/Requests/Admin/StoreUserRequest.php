@@ -2,9 +2,9 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Rules\StaffPassword;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Password;
 
 class StoreUserRequest extends FormRequest
 {
@@ -27,7 +27,7 @@ class StoreUserRequest extends FormRequest
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'username' => [...UpdateUserRequest::USERNAME_RULES, 'unique:users,username'],
-            'password' => ['required', 'string', Password::min(12)->mixedCase()->numbers()],
+            'password' => ['required', 'string', StaffPassword::rule()],
             'role' => ['required', 'string', Rule::exists('roles', 'name')],
         ];
     }

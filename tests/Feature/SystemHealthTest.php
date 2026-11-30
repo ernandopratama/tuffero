@@ -10,6 +10,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\URL;
 use Tests\TestCase;
 
 class SystemHealthTest extends TestCase
@@ -25,7 +26,7 @@ class SystemHealthTest extends TestCase
         // Log uji terpisah supaya hasil tidak bergantung pada storage/logs/laravel.log yang asli.
         $this->logDir = sys_get_temp_dir().'/tuffero-log-'.bin2hex(random_bytes(4));
         mkdir($this->logDir);
-        config(['logging.channels.single.path' => $this->logDir.'/laravel.log']);
+        config(['logging.channels.single.path' => $this->logDir.'/laravel.log', 'backup.path' => $this->logDir]);
     }
 
     protected function tearDown(): void
@@ -67,6 +68,9 @@ class SystemHealthTest extends TestCase
     {
         Cache::put(SystemHealthService::SCHEDULER_KEY, time() - $schedulerAgo);
         Cache::put(SystemHealthService::QUEUE_KEY, time() - $queueAgo);
+        // Backup segar dan tersalin off-site, supaya pemasangan sehat tidak ditandai karena backup.
+        $at = now()->toIso8601String();
+        file_put_contents($this->logDir.'/status.json', json_encode(['last_success_at' => $at, 'last_database_at' => $at, 'last_files_at' => $at, 'offsite' => true]));
     }
 
     private function pendingJob(int $availableAgo): void
@@ -80,7 +84,7 @@ class SystemHealthTest extends TestCase
 
         $checks = $this->checks();
 
-        $this->assertSame(['database', 'cache', 'storage', 'disk', 'config', 'scheduler', 'queue', 'log_errors'], array_keys($checks));
+        $this->assertSame(['database', 'cache', 'storage', 'disk', 'config', 'scheduler', 'queue', 'backup', 'log_errors'], array_keys($checks));
         foreach (['database', 'cache', 'storage', 'scheduler', 'queue', 'log_errors'] as $key) {
             $this->assertSame('ok', $checks[$key]['status'], $key);
         }
@@ -218,8 +222,10 @@ class SystemHealthTest extends TestCase
     {
         $this->app->detectEnvironment(fn () => 'production');
         config(['app.debug' => true]);
+        // Production mengalihkan GET HTTP ke HTTPS (SecurityHeadersMiddleware).
+        URL::forceScheme('https');
 
-        $config = $this->checks()['config'];
+        $config = $this->checks()['debug'];
 
         $this->assertSame('bad', $config['status']);
         $this->assertStringContainsString('APP_DEBUG', $config['detail']);

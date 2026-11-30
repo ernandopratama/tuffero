@@ -41,6 +41,7 @@
 				</template>
 			</ul>
 		</template>
-		<p class="tf-voucher-mine"><a href="{{ $site->route('vouchers') }}" class="tf-shop-link">{{ $c['find'] }}</a></p>
+		{{-- Kartu kosong sudah punya tombol yang sama. --}}
+		<template x-if="hasItems"><p class="tf-voucher-mine"><a href="{{ $site->route('vouchers') }}" class="tf-shop-link">{{ $c['find'] }}</a></p></template>
 	</main>
 @endsection

@@ -246,6 +246,18 @@ const routes = [
                 meta: { permission: 'marketing_drafts.manage' },
             },
             {
+                path: 'studio-video',
+                name: 'AdminStudioVideo',
+                component: () => import('./pages/admin/StudioVideo.vue'),
+                meta: { permission: 'studio.manage' },
+            },
+            {
+                path: 'studio-video/:id',
+                name: 'AdminStudioVideoDetail',
+                component: () => import('./pages/admin/StudioVideoDetail.vue'),
+                meta: { permission: 'studio.manage', menu: 'AdminStudioVideo' },
+            },
+            {
                 path: 'laporan',
                 name: 'AdminReports',
                 component: () => import('./pages/admin/Reports.vue'),

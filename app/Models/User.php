@@ -25,6 +25,9 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, HasPublicId, HasRoles, Notifiable;
 
+    /** Sama dengan default kolom, supaya model baru (sebelum dimuat ulang) tidak dianggap tanpa kata sandi. */
+    protected $attributes = ['has_password' => true];
+
     /**
      * Get the attributes that should be cast.
      *
@@ -36,6 +39,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'phone_verified_at' => 'datetime',
             'password' => 'hashed',
+            'has_password' => 'boolean',
             'is_active' => 'boolean',
             'mfa_required' => 'boolean',
             'mfa_totp_secret' => 'encrypted',

@@ -126,7 +126,7 @@ const input = 'mt-1 w-full rounded border border-secondary px-3 py-2 text-body-m
     </p>
 
     <div v-if="canManage && !rule.pending" class="mt-space-md">
-      <button v-if="!rule.enabled" type="button" class="rounded bg-accent px-4 py-2 text-label-md hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" @click="open('rule_request')">Ajukan nyalakan</button>
+      <button v-if="!rule.enabled" type="button" class="rounded bg-accent px-4 py-2 pointer-coarse:min-h-11 text-label-md hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" @click="open('rule_request')">Ajukan nyalakan</button>
       <button v-else type="button" class="rounded border border-secondary px-4 py-2 text-label-md hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary" @click="open('rule_disable')">Matikan</button>
     </div>
   </section>
@@ -172,7 +172,7 @@ const input = 'mt-1 w-full rounded border border-secondary px-3 py-2 text-body-m
       <span v-if="row.release_note" class="mt-1 block text-body-sm text-secondary">Pencabutan: {{ row.release_note }}</span>
     </template>
     <template #cell-actions="{ row }">
-      <div class="flex items-center justify-center gap-1 max-md:justify-start">
+      <div class="flex items-center justify-center gap-1 max-lg:justify-start">
         <template v-if="canManage && row.is_active">
           <IconAction icon="edit" label="Ubah catatan" :subject="row.phone" @click="open('note', row)" />
           <IconAction icon="undo" label="Cabut blokir" :subject="row.phone" @click="open('release', row)" />

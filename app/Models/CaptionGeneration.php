@@ -21,7 +21,7 @@ class CaptionGeneration extends Model
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['captions' => 'array'];
+        return ['captions' => 'array', 'studio' => 'boolean'];
     }
 
     /** @return BelongsTo<User, $this> */

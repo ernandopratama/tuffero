@@ -35,6 +35,7 @@ class CancellationController extends Controller
             'items' => collect($page->items())->map(fn (OrderCancellationRequest $request) => [
                 'id' => $request->public_id,
                 ...$request->only(['request_number', 'reason', 'channel', 'status', 'due_at', 'rejection_reason', 'created_at']),
+                'reason_label' => OrderCancellationRequest::REASONS[$request->reason_code] ?? null,
                 'order_id' => $request->order->public_ref,
                 'order_number' => $request->order->order_number,
                 'customer_name' => $request->order->customer_name,

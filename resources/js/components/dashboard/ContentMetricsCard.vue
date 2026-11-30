@@ -101,7 +101,7 @@ onMounted(load);
             <div class="min-w-0 flex-1">
               <p class="truncate text-body-md font-medium" :title="item.title"><span class="sr-only">Peringkat {{ index + 1 }}: </span>#{{ item.number }} {{ item.title }}</p>
               <p class="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm tabular-nums text-secondary">
-                <span class="inline-flex items-center gap-1" title="Rasio interaksi"><FaIcon name="heart" :size="11" />{{ formatPercent(item.engagement_rate) }}</span>
+                <span class="inline-flex items-center gap-1" ><FaIcon name="heart" :size="11" />{{ formatPercent(item.engagement_rate) }} interaksi</span>
                 <span v-if="LEVELS[item.level]" class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-label-sm" :class="LEVELS[item.level].cls"><FaIcon :name="item.level === 'outlier' ? 'fire' : 'arrow-down'" :size="10" />{{ LEVELS[item.level].label }}</span>
               </p>
             </div>

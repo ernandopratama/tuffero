@@ -18,11 +18,13 @@ use Illuminate\Support\Facades\DB;
  * @property array<string, string> $shipping_address
  * @property CarbonInterface $created_at
  * @property CarbonInterface|null $paid_at
+ * @property CarbonInterface|null $expires_at
+ * @property CarbonInterface|null $held_at
  * @property-read Shipment|null $shipment
  */
 #[Fillable([
     'user_id', 'public_ref', 'order_number', 'access_token_hash', 'idempotency_key', 'warehouse_id',
-    'customer_name', 'customer_email', 'customer_phone', 'locale', 'shipping_address', 'ip_address', 'shipping_courier', 'shipping_service',
+    'customer_name', 'customer_email', 'customer_phone', 'customer_phone_verified_at', 'customer_verification', 'locale', 'shipping_address', 'ip_address', 'shipping_courier', 'shipping_service',
     'status', 'payment_status', 'shipping_status', 'subtotal', 'discount_total', 'voucher_code', 'voucher_code_2', 'shipping_voucher_code', 'shipping_fee', 'shipping_discount', 'total', 'expires_at',
     'review_due_at', 'reviewed_at', 'reviewed_by', 'review_note',
 ])]
@@ -64,6 +66,8 @@ class Order extends Model
             'cancelled_at' => 'datetime',
             'review_due_at' => 'datetime',
             'reviewed_at' => 'datetime',
+            'held_at' => 'datetime',
+            'customer_phone_verified_at' => 'datetime',
         ];
     }
 
@@ -94,6 +98,36 @@ class Order extends Model
             ->whereExists(fn ($q) => $q->select(DB::raw(1))->from('payment_events')
                 ->whereColumn('payment_events.order_id', 'orders.id')
                 ->whereIn('payment_events.transaction_status', ['settlement', 'capture']));
+    }
+
+    /**
+     * Tanda pengajuan batal terbuka (hold otomatis) untuk daftar pesanan, tanpa query per baris.
+     *
+     * @param  Builder<Order>  $query
+     * @return Builder<Order>
+     */
+    public function scopeWithHold(Builder $query): Builder
+    {
+        return $query->withExists(['cancellationRequests as has_open_cancellation' => fn ($q) => $q->whereIn('status', OrderCancellationRequest::OPEN)]);
+    }
+
+    /**
+     * Hold pesanan: otomatis dari pengajuan batal yang terbuka, manual dari staf (`held_at`). Null bila tidak ditahan.
+     *
+     * @return array{auto: bool, manual: bool}|null
+     */
+    public function hold(): ?array
+    {
+        $auto = (bool) ($this->has_open_cancellation ?? $this->cancellationRequests()->whereIn('status', OrderCancellationRequest::OPEN)->exists());
+        $manual = $this->held_at !== null;
+
+        return $auto || $manual ? ['auto' => $auto, 'manual' => $manual] : null;
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function holder(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'held_by_user_id');
     }
 
     /** @return BelongsTo<User, $this> */

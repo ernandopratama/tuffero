@@ -867,7 +867,7 @@ html.tf-menu-open{ overflow: hidden; }
 
 .tf-cat-find{ display: flex; align-items: center; justify-content: center; gap: 12px; max-width: 720px; margin: 0 auto; }
 /* Pencarian dan keranjang menempel tepat di bawah navbar (80 px, 72 px di bawah 992 px). Latar gading menutupi isi yang lewat di bawahnya. */
-.tf-cat-sticky{ position: sticky; top: 80px; z-index: 50; margin-top: 24px; padding-block: 12px; border-bottom: 1px solid var(--tf-line); background: var(--tf-ivory); }
+.tf-cat-sticky{ position: sticky; top: calc(80px + env(safe-area-inset-top)); z-index: 50; margin-top: 24px; padding-block: 12px; border-bottom: 1px solid var(--tf-line); background: var(--tf-ivory); }
 .tf-cat-search{ flex: 1; min-width: 0; display: flex; align-items: stretch; height: 52px; padding: 3px; border: 1px solid var(--tf-brown); border-radius: 6px; background: #fff; }
 .tf-cat-search:focus-within{ outline: 2px solid var(--tf-ink); outline-offset: 2px; }
 .tf-cat-search label{ flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0 12px; color: var(--tf-brown); }
@@ -990,7 +990,7 @@ html.tf-menu-open{ overflow: hidden; }
 	.tf-cat-body{ grid-template-columns: minmax(0, 1fr); padding-bottom: 64px; }
 	.tf-cat-toggle{ display: inline-flex; }
 	.tf-cat-side{ position: static; display: none; max-height: none; overflow: visible; }
-	.tf-cat-sticky{ top: 72px; }
+	.tf-cat-sticky{ top: calc(72px + env(safe-area-inset-top)); }
 	.tf-cat-body{ scroll-margin-top: 160px; }
 	.tf-cat-side.is-open{ display: block; animation: tfCatSideIn 200ms var(--tf-ease-out); }
 	/* Tablet: opsi dua kolom agar panel tidak terlalu panjang. */
@@ -1558,7 +1558,7 @@ html:has(.tf-reel-dialog[open]){ overflow: hidden; }
 .tf-pd-reviews li{ padding: 16px 18px; border-radius: 14px; background: var(--tf-ivory); }
 .tf-pd-reviews li + li{ margin-top: 10px; border-top: 0; }
 .tf-pd-avatar{ background: linear-gradient(135deg, #5A3E30, var(--tf-ink)); }
-.tf-pd-picks{ position: sticky; top: 104px; }
+.tf-pd-picks{ position: sticky; top: calc(104px + env(safe-area-inset-top)); }
 .tf-pd-picks li + li{ border-top-color: #E3D5C0B3; }
 .tf-pd-picks a{ margin: 0 -10px; padding: 12px 10px; border-radius: 14px; transition: background-color 150ms ease; }
 .tf-pd-picks img{ width: 76px; height: 76px; border-radius: 12px; }
@@ -1654,7 +1654,7 @@ html:has(.tf-reel-dialog[open]){ overflow: hidden; }
 .tf-shop-rates label.is-on{ outline: 2px solid var(--tf-ink); outline-offset: -1px; background: #C6A15B1F; }
 .tf-shop-rates input{ flex: none; accent-color: var(--tf-ink); }
 .tf-shop-rates strong{ margin-left: auto; font-weight: 600; white-space: nowrap; }
-.tf-shop-summary{ position: sticky; top: 104px; }
+.tf-shop-summary{ position: sticky; top: calc(104px + env(safe-area-inset-top)); }
 .tf .tf-shop-lines{ display: grid; gap: 8px; margin: 16px 0 0; padding: 0; list-style: none; }
 .tf-shop-lines li{ display: flex; justify-content: space-between; gap: 16px; font-size: 14px; line-height: 20px; color: var(--tf-brown); }
 .tf-shop-lines span:last-child{ flex: none; color: var(--tf-ink); }
@@ -1993,6 +1993,29 @@ html:has(.tf-voucher-dialog[open]){ overflow: hidden; }
 .tf-map-address small{ display: block; font: 600 12px/16px var(--tf-sans); color: var(--tf-brown); text-transform: uppercase; letter-spacing: 0.04em; }
 .tf .tf-map-address p{ margin-top: 2px; font-size: 14px; line-height: 21px; color: var(--tf-ink); }
 .tf .tf-map-credit{ display: block; margin-top: 8px; font-size: 12px; color: var(--tf-brown); opacity: 0.75; }
+/* Peta sedang mencari alamat: selubung abu-abu tipis menutup peta (tidak bisa disentuh) dengan loader titik di tengah. */
+.tf-map-stage{ position: relative; }
+.tf-map-busy{ position: absolute; inset: 12px 0 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; border-radius: 12px; background: #2B1B1424; backdrop-filter: blur(1.5px); color: var(--tf-ink); font: 600 14px/20px var(--tf-sans); cursor: progress; }
+.tf-map-busy > span{ padding: 6px 14px; border-radius: 999px; background: #fffffff2; box-shadow: 0 4px 14px #2B1B1414; }
+.tf-map-busy .tf-dots{ --dots-size: 44px; }
+/* Tombol GPS: target sentuh besar (48px) dan teks jelas, untuk pembeli yang kesulitan menggeser pin. */
+.tf-map-gps{ display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; margin-top: 12px; padding: 0 18px; border: 1.5px solid var(--tf-ink); border-radius: 999px; background: #fff; color: var(--tf-ink); font: 600 15px/20px var(--tf-sans); cursor: pointer; transition: background-color 150ms ease, color 150ms ease; }
+.tf-map-gps:hover{ background: var(--tf-ink); color: var(--tf-ivory); }
+.tf-map-gps:focus-visible{ outline: 2px solid var(--tf-ink); outline-offset: 2px; }
+.tf-map-gps:disabled{ opacity: 0.55; cursor: progress; }
+@media (max-width: 767px){ .tf-map-gps{ width: 100%; } }
+/* Jendela konfirmasi alamat: baris titik rumah. */
+.tf-confirm-pin{ display: flex; gap: 10px; align-items: flex-start; margin-top: 10px; padding: 12px 14px; border-radius: 8px; background: #FFFCF6; border: 1px solid var(--tf-gold); color: var(--tf-ink); }
+.tf-confirm-pin > svg{ flex: none; margin-top: 2px; color: var(--tf-gold); }
+.tf-confirm .tf-confirm-pin p{ margin: 0; font-size: 14px; line-height: 21px; color: var(--tf-ink); overflow-wrap: anywhere; }
+.tf-confirm .tf-confirm-pin small{ display: block; margin-top: 4px; font-size: 13px; line-height: 19px; color: var(--tf-brown); }
+/* Tanda wajib (*) dan opsional pada label isian checkout. */
+.tf-req{ margin-left: 2px; color: #BA1A1A; }
+.tf-opt{ font-weight: 400; color: var(--tf-brown); }
+.tf .tf-co-req-note{ margin-top: 6px; font-size: 13px; line-height: 20px; color: var(--tf-brown); }
+/* Alamat lengkap: textarea yang tingginya mengikuti isi (field-sizing; JS fitArea untuk browser lama). */
+.tf-auth-input.is-area{ height: auto; min-height: 44px; align-items: stretch; padding: 10px 14px; }
+.tf .tf-auth-input textarea{ flex: 1; min-width: 0; min-height: 24px; padding: 0; border: 0; outline: 0; background: transparent; color: var(--tf-ink); font: 400 16px/24px var(--tf-sans); resize: none; overflow: hidden; field-sizing: content; }
 
 .tf-shop-rates{ gap: 12px; }
 .tf-shop-rates label.tf-rate{ position: relative; gap: 14px; min-height: 76px; padding: 14px 18px 14px 14px; border: 1px solid var(--tf-line); border-radius: 14px; background: #fff; transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease; }
@@ -2019,7 +2042,6 @@ html:has(.tf-voucher-dialog[open]){ overflow: hidden; }
 @media (prefers-reduced-motion: reduce){ .tf-combo-toggle, .tf-shop-rates label.tf-rate, .tf-rate-check{ transition: none; } }
 
 /* Checkout: alamat disimpan dulu sebelum ongkir dicek (D-075). */
-.tf-address-confirm{ display: grid; justify-items: start; gap: 4px; margin-top: 24px; padding-top: 20px; border-top: 1px dashed var(--tf-line); }
 .tf-address-saved{ display: flex; align-items: flex-start; gap: 12px; margin-top: 16px; padding: 14px 16px; border: 1px solid var(--tf-gold); border-radius: 12px; background: #FFFCF6; }
 .tf-address-saved > svg{ flex: none; margin-top: 2px; color: var(--tf-gold); }
 .tf-address-saved > div{ flex: 1; min-width: 0; }
@@ -2048,6 +2070,13 @@ html:has(.tf-voucher-dialog[open]){ overflow: hidden; }
 .tf-co-pill{ flex: none; padding: 2px 10px; border-radius: 9999px; background: #C6A15B33; font: 600 11px/13px var(--tf-sans); letter-spacing: 0.08em; color: var(--tf-brown); }
 .tf .tf-co-hint{ font-size: 14px; line-height: 21px; color: var(--tf-brown); }
 .tf .tf-co-sub{ margin-top: 28px; font: 600 18px/26px var(--tf-serif); color: var(--tf-ink); }
+/* Judul Alamat Pengiriman sejajar tombol GPS; di HP tombol turun ke bawah judul dan selebar kolom. */
+.tf-co-subrow{ display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 28px; }
+.tf .tf-co-subrow .tf-co-sub{ margin-top: 0; }
+.tf-co-subrow .tf-map-gps{ margin-top: 0; }
+.tf-co-subrow .tf-map-gps-error{ flex-basis: 100%; margin: 0; }
+.tf .tf-map-gps-note{ display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; padding: 10px 12px; border-radius: 8px; background: #FFFCF6; border: 1px solid var(--tf-gold); font-size: 14px; line-height: 21px; color: var(--tf-ink); }
+.tf-map-gps-note svg{ flex: none; margin-top: 2px; color: var(--tf-gold); }
 .tf-co-edit[hidden]{ display: none; }
 .tf-co-state{ display: grid; justify-items: center; gap: 16px; width: min(600px, 100%); margin: 24px auto 0; padding: 40px; border: 1px solid var(--tf-line); border-radius: 12px; background: #fff; text-align: center; color: var(--tf-brown); }
 .tf .tf-co-state h2{ font: 500 28px/36px var(--tf-serif); color: var(--tf-ink); }
@@ -2163,7 +2192,7 @@ html:has(.tf-voucher-dialog[open]){ overflow: hidden; }
 .tf-co-items.is-compact .tf-co-item-name{ font-size: 18px; line-height: 24px; }
 
 /* 04: ringkasan tagihan */
-.tf-co-side{ position: sticky; top: 104px; display: grid; gap: 16px; }
+.tf-co-side{ position: sticky; top: calc(104px + env(safe-area-inset-top)); display: grid; gap: 16px; }
 .tf-co-bill{ position: relative; overflow: hidden; }
 .tf-co-bill::before{ content: ""; position: absolute; inset: 0 0 auto; height: 4px; background: var(--tf-gold); }
 .tf-co-head.is-plain{ padding-bottom: 12px; }
@@ -2183,7 +2212,10 @@ html:has(.tf-voucher-dialog[open]){ overflow: hidden; }
 .tf-co-total strong{ font: 400 40px/48px var(--tf-serif); letter-spacing: -1px; color: var(--tf-ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .tf-co-submit{ height: auto; min-height: 66px; margin-top: 24px; padding: 12px 20px; gap: 12px; letter-spacing: 0.025em; line-height: 17px; text-align: center; }
 .tf-co-submit svg:last-child{ transition: transform 200ms var(--tf-ease-out); }
-.tf-co-next{ margin: 12px 0 0; font: 500 13px/19px var(--tf-sans); text-align: center; color: var(--tf-brown); }
+/* Teks dan pesan di bawah Total Pembayaran: diberi jarak dari angka total (.tf p mengosongkan margin, jadi butuh awalan .tf). */
+.tf .tf-co-next{ margin: 16px 0 0; font: 500 13px/19px var(--tf-sans); text-align: center; color: var(--tf-brown); }
+.tf .tf-co-bill > .tf-shop-issue{ margin-top: 16px; }
+.tf .tf-co-bill > .tf-shop-issue + .tf-co-next{ margin-top: 10px; }
 .tf-co-option-name{ display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
 .tf-co-option-tag{ padding: 2px 8px; border-radius: 999px; background: #C6A15B33; color: var(--tf-ink); font: 600 11px/16px var(--tf-sans); font-style: normal; letter-spacing: 0.04em; }
 /* Bilah bayar menempel: hanya untuk satu kolom (di bawah 1100px), mengikuti pola .tf-pd-sticky halaman produk. */
@@ -2232,6 +2264,35 @@ html:has(.tf-co-dialog[open]){ overflow: hidden; }
 .tf-co-option-name{ font: 700 16px/24px var(--tf-sans); color: var(--tf-ink); }
 .tf-co-option-info small{ display: inline-flex; align-items: center; gap: 6px; font-size: 12px; line-height: 16px; color: var(--tf-brown); }
 .tf-co-option-fee{ font: 700 16px/24px var(--tf-sans); color: var(--tf-ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* Pilih alamat tersimpan (member): tombol di formulir, tautan di kartu alamat, dan modal daftar alamat. */
+.tf-co-saved{ display: grid; grid-template-columns: 44px minmax(0, 1fr) 20px; align-items: center; gap: 14px; width: 100%; min-height: 68px; padding: 12px 14px; border: 1px solid var(--tf-line); border-radius: 8px; background: #fff; color: var(--tf-brown); font: inherit; text-align: left; cursor: pointer; transition: border-color 150ms ease, transform 160ms var(--tf-ease-out); }
+.tf-co-saved:active{ transform: scale(0.99); }
+.tf-co-saved:focus-visible{ outline: 2px solid var(--tf-ink); outline-offset: 2px; }
+.tf-co-saved-ico{ display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--tf-ivory); color: var(--tf-ink); }
+.tf-co-saved-text{ display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tf-co-saved-text strong{ font: 600 15px/22px var(--tf-sans); color: var(--tf-ink); }
+.tf-co-saved-text small{ font-size: 13px; line-height: 18px; }
+.tf-co-saved-go{ display: grid; place-items: center; color: var(--tf-brown); transition: transform 200ms var(--tf-ease-out); }
+.tf-co-tile-change{ display: inline-flex; align-items: center; align-self: flex-start; gap: 2px; min-height: 44px; margin: 4px 0 -8px; padding: 0; border: 0; background: none; font: 600 14px/20px var(--tf-sans); color: var(--tf-ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.tf-co-tile-change:active{ opacity: 0.7; }
+.tf-co-tile-change:focus-visible{ outline: 2px solid var(--tf-ink); outline-offset: 2px; }
+.tf-co-addr-dialog{ width: min(92vw, 560px); max-height: min(88dvh, 760px); padding: 0; border: 1px solid var(--tf-line); border-radius: 8px; background: #fff; color: var(--tf-brown); box-shadow: 0 25px 50px -12px #2B1B1440; overflow: hidden; }
+.tf-co-addr-dialog .tf-co-dialog-sheet{ max-height: min(88dvh, 760px); }
+.tf-co-option.is-address{ grid-template-columns: 16px minmax(0, 1fr); align-items: start; padding: 16px; }
+.tf-co-option.is-address .tf-co-radio{ margin-top: 4px; }
+.tf-co-addr-who{ font: 600 14px/20px var(--tf-sans); color: var(--tf-ink); }
+.tf-co-addr-manage{ display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; }
+@media (hover: hover) and (pointer: fine){
+	.tf-co-saved:hover{ border-color: var(--tf-ink); }
+	.tf-co-saved:hover .tf-co-saved-go{ transform: translateX(3px); }
+}
+@media (max-width: 640px){
+	.tf-co-addr-dialog, .tf-co-ship-dialog{ width: 100%; max-width: none; margin: auto 0 0; border-radius: 16px 16px 0 0; border-inline: 0; border-bottom: 0; transform: translateY(24px); }
+	.tf-co-addr-dialog[open], .tf-co-ship-dialog[open]{ transform: none; }
+	@starting-style{ .tf-co-addr-dialog[open], .tf-co-ship-dialog[open]{ transform: translateY(24px); } }
+	.tf-co-addr-dialog .tf-co-dialog-foot, .tf-co-ship-dialog .tf-co-dialog-foot{ padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce){ .tf-co-saved, .tf-co-saved-go{ transition: none; } .tf-co-addr-dialog, .tf-co-ship-dialog{ transform: none; } }
 .tf-co-dialog-foot{ display: flex; justify-content: flex-end; gap: 12px; padding: 16px 20px; border-top: 1px solid var(--tf-line); background: var(--tf-ivory); }
 .tf-co-ghost{ display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 20px; border: 1px solid var(--tf-brown); border-radius: 4px; background: #fff; font: 600 14px/20px var(--tf-sans); color: var(--tf-ink); cursor: pointer; transition: background-color 150ms ease, transform 160ms var(--tf-ease-out); }
 .tf-co-ghost:active{ transform: scale(0.97); }
@@ -2317,7 +2378,7 @@ html:has(.tf-co-dialog[open]){ overflow: hidden; }
 .tf-pd-share .tf-slide-btn{ --slide-box: 40px; display: inline-flex; gap: 0; height: 40px; min-height: 40px; padding: 0 calc(var(--slide-box) + 14px) 0 16px; border: 1px solid var(--tf-ink); border-radius: 4px; background: transparent; font: 600 13px/20px var(--tf-sans); }
 @media (hover: hover) and (pointer: fine){ .tf-pd-share .tf-slide-btn:hover{ background: transparent; border-color: var(--tf-ink); } }
 .tf-od-link{ display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0; border: 0; background: none; font: 600 14px/20px var(--tf-sans); color: var(--tf-ink) !important; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; transition: transform 160ms var(--tf-ease-out); }
-.tf-od-summary{ position: sticky; top: 104px; display: grid; gap: 14px; }
+.tf-od-summary{ position: sticky; top: calc(104px + env(safe-area-inset-top)); display: grid; gap: 14px; }
 .tf .tf-od-rows{ display: grid; gap: 14px; margin: 0; }
 .tf-od-rows div{ display: flex; justify-content: space-between; align-items: baseline; gap: 12px; font-size: 15px; line-height: 23px; }
 .tf-od-rows dt{ font-weight: 400; color: var(--tf-brown); }
@@ -2461,6 +2522,12 @@ html:has(.tf-co-dialog[open]){ overflow: hidden; }
 .tf-card-remove{ display: grid; flex: none; place-items: center; width: 40px; height: 40px; border: 1px solid var(--tf-brown); border-radius: 8px; background: #fff; color: #9B2C2C; cursor: pointer; transition: background-color 150ms ease, transform 160ms var(--tf-ease-out); }
 .tf-card-remove:hover:not(:disabled){ background: #FDF2F2; border-color: #9B2C2C; }
 .tf-card-remove:active:not(:disabled){ transform: scale(0.92); }
+/* HP sempit: kartu 2 kolom hanya ~130px, stepper + hapus butuh ~144px; hapus turun ke baris sendiri (audit responsif 2026-11-24). */
+@media (max-width: 419px){
+	.tf-card-qty{ flex-wrap: wrap; gap: 8px; }
+	.tf-card-qty .tf-pd-stepper{ flex-basis: 100%; }
+	.tf-card-remove{ width: 100%; }
+}
 .tf-card-remove:disabled{ opacity: 0.4; cursor: not-allowed; }
 .tf-card-remove:focus-visible{ outline: 2px solid var(--tf-ink); outline-offset: 2px; }
 
@@ -2699,6 +2766,12 @@ html:has(.tf-lm[open]){ overflow: hidden; }
 @keyframes tfLmRing{ 0%{ opacity: 0.7; transform: scale(1); } 70%, 100%{ opacity: 0; transform: scale(1.25); } }
 @keyframes tfLmIn{ from{ opacity: 0; transform: translateY(12px) scale(0.97); } to{ opacity: 1; transform: none; } }
 @media (max-width: 480px){ .tf-lm-top{ flex-wrap: wrap; } .tf-lm-sheet{ padding: 24px 18px 18px; } .tf-lm-sheet h2{ font-size: 24px; line-height: 30px; } .tf-lm-url{ flex-direction: column; } .tf-lm-copy{ justify-content: center; } }
+/* HP: link pembayaran jadi bottom sheet seperti .tf-cmodal (DESIGN_SYSTEM §4.5). */
+@media (max-width: 599px){
+	.tf-lm{ width: 100%; max-width: none; margin: auto 0 0; border-radius: 20px 20px 0 0; }
+	.tf-lm[open]{ animation-name: tf-cmodal-up; }
+	.tf-lm .tf-lm-sheet{ padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+}
 @media (prefers-reduced-motion: reduce){ .tf .tf-lm-hint, .tf .tf-lm-hint::after{ animation: none; } .tf-lm[open]{ animation: none; } .tf-lm-close, .tf-lm-copy, .tf-lm-ack, .tf-lm-box{ transition: none; } }
 .tf-cmodal{ width: min(94vw, 480px); max-height: 90dvh; padding: 0; border: 0; border-radius: 12px; background: var(--tf-ivory); color: var(--tf-brown); overflow: hidden; box-shadow: 0 24px 60px #2B1B144D; }
 .tf-cmodal::backdrop{ background: #2B1B14B3; }
@@ -2721,6 +2794,45 @@ html:has(.tf-cmodal[open]){ overflow: hidden; }
 .tf-cmodal-channel input:focus-visible + span{ outline: 2px solid var(--tf-ink); outline-offset: 2px; }
 .tf-cmodal-sheet > footer{ display: flex; justify-content: flex-end; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--tf-line); background: #fff; }
 .tf-cmodal-sheet > footer .tf-od-outline, .tf-cmodal-sheet > footer .tf-btn{ min-width: 0; padding: 0 20px; }
+/* Popup kelengkapan akun (/akun setelah masuk) dan kartu verifikasi WhatsApp. Ikon Font Awesome lewat StoreSite::fa(). */
+.tf-fa{ display: block; flex: none; fill: currentColor; }
+.tf-comp{ width: min(94vw, 460px); }
+.tf-comp .tf-cmodal-sheet > header{ grid-template-columns: 1fr 44px; gap: 8px; padding: 22px 8px 0 24px; }
+.tf-comp-head h2{ font: 400 26px/32px var(--tf-serif); }
+.tf-comp-head p{ margin: 6px 0 0; font-size: 14px; line-height: 20px; }
+.tf-comp .tf-voucher-close{ display: grid; place-items: center; width: 44px; height: 44px; padding: 0; }
+.tf-comp-progress{ display: flex; align-items: center; gap: 14px; padding: 16px 24px 0; }
+.tf-comp-segs{ flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.tf-comp-segs i{ height: 4px; border-radius: 2px; background: var(--tf-line); transition: background-color 200ms ease; }
+.tf-comp-segs i.is-done{ background: #2E6B3E; }
+.tf-comp-count{ font: 600 13px/20px var(--tf-sans); color: var(--tf-ink); white-space: nowrap; }
+.tf-comp .tf-comp-list{ display: grid; gap: 10px; margin: 0; padding: 14px 24px 20px; list-style: none; overflow-y: auto; overscroll-behavior: contain; }
+.tf-comp-row{ display: grid; grid-template-columns: 44px minmax(0, 1fr) 24px; align-items: center; gap: 14px; width: 100%; min-height: 68px; padding: 12px 14px; border: 1px solid var(--tf-line); border-radius: 10px; background: #fff; color: var(--tf-brown); font: inherit; text-align: left; text-decoration: none; cursor: pointer; transition: border-color 150ms ease, transform 160ms var(--tf-ease-out); }
+.tf-comp-row:active{ transform: scale(0.985); }
+.tf-comp-row:focus-visible{ outline: 2px solid var(--tf-ink); outline-offset: 2px; }
+.tf-comp-row.is-done{ border-color: transparent; background: var(--tf-ivory); cursor: default; }
+.tf-comp-row.is-done:active{ transform: none; }
+.tf-comp-ico{ display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--tf-ivory); color: var(--tf-ink); }
+.tf-comp-row.is-done .tf-comp-ico{ background: #DCEFE0; color: #2E6B3E; }
+.tf-comp-text{ display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tf-comp-text strong{ font: 600 15px/22px var(--tf-sans); color: var(--tf-ink); }
+.tf-comp-text span{ font-size: 13px; line-height: 18px; }
+.tf-comp-state{ display: grid; place-items: center; color: var(--tf-brown); transition: transform 200ms var(--tf-ease-out); }
+.tf-comp-row.is-done .tf-comp-state{ color: #2E6B3E; }
+.tf-comp[open] .tf-comp-list > li{ animation: tf-comp-row 280ms var(--tf-ease-out) both; }
+.tf-comp[open] .tf-comp-list > li:nth-child(2){ animation-delay: 50ms; }
+.tf-comp[open] .tf-comp-list > li:nth-child(3){ animation-delay: 100ms; }
+@keyframes tf-comp-row{ from{ opacity: 0; transform: scale(0.98); } to{ opacity: 1; transform: none; } }
+@media (hover: hover) and (pointer: fine){
+	.tf-comp-row:not(.is-done):hover{ border-color: var(--tf-ink); }
+	.tf-comp-row:not(.is-done):hover .tf-comp-state{ transform: translateX(3px); }
+}
+@media (max-width: 480px){ .tf-comp .tf-cmodal-sheet > header{ padding-left: 18px; } .tf-comp-progress, .tf-comp .tf-comp-list{ padding-inline: 18px; } .tf-comp-head h2{ font-size: 24px; line-height: 30px; } }
+@media (prefers-reduced-motion: reduce){ .tf-comp-row, .tf-comp-state, .tf-comp-segs i{ transition: none; } .tf-comp[open] .tf-comp-list > li{ animation: none; } }
+.tf-acct-wa .tf-auth-field{ margin-top: 16px; }
+.tf-acct-wa .tf-co-otp-field{ display: grid; gap: 12px; margin-top: 16px; }
+.tf-acct-wa .tf-confirm-wait{ display: flex; margin-top: 12px; }
+.tf-acct-wa-send{ align-self: flex-start; margin-top: 16px; }
 @media (max-width: 599px){
 	.tf-cmodal{ width: 100%; max-width: none; margin: auto 0 0; border-radius: 16px 16px 0 0; }
 	.tf-cmodal[open]{ animation-name: tf-cmodal-up; }
@@ -2732,6 +2844,125 @@ html:has(.tf-cmodal[open]){ overflow: hidden; }
 }
 @keyframes tf-cmodal-up{ from{ transform: translateY(100%); } to{ transform: none; } }
 @media (prefers-reduced-motion: reduce){ .tf-cmodal[open]{ animation: none; } }
+/* Modal pembatalan pesanan dibayar (D-155): stub nomor pesanan, kontak dengan kontrol segmen, alasan berupa chip. Hanya .tf-cx. */
+.tf-cx{ width: min(94vw, 520px); }
+.tf-cx::backdrop{ background: #2B1B14B3; backdrop-filter: blur(3px); }
+.tf-cx .tf-cmodal-sheet > header{ grid-template-columns: 44px 1fr 44px; padding: 22px 8px 6px 22px; }
+.tf-cx .tf-cmodal-sheet h2{ font: 500 26px/32px var(--tf-serif); letter-spacing: -0.2px; }
+.tf-cx .tf-cmodal-sheet header p{ font-size: 14px; line-height: 21px; }
+.tf-cx .tf-cmodal-body{ gap: 22px; padding: 14px 22px 22px; }
+.tf-cx .tf-voucher-close{ display: grid; place-items: center; border-radius: 50%; transition: background-color 150ms ease, transform 160ms var(--tf-ease-out); }
+.tf-cx .tf-voucher-close:active{ transform: scale(0.94); }
+@media (hover: hover) and (pointer: fine){ .tf-cx .tf-voucher-close:hover{ background: #2B1B140D; } }
+
+/* Stub: nomor pesanan seperti potongan struk (garis putus-putus emas). */
+.tf-cx-stub{ position: relative; display: flex; align-items: center; gap: 14px; padding: 14px 18px; border: 1px dashed #C6A15B; border-radius: 12px; background: #C6A15B14; }
+.tf-cx-stub-icon{ display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 10px; background: #fff; color: var(--tf-ink); box-shadow: 0 1px 0 #E3D5C0; }
+.tf-cx-stub-text{ display: grid; min-width: 0; flex: 1; }
+.tf-cx-stub-text small{ font: 500 13px/18px var(--tf-sans); color: var(--tf-brown); }
+.tf-cx-stub-text strong{ font: 600 18px/26px var(--tf-sans); font-variant-numeric: tabular-nums; letter-spacing: 0.4px; color: var(--tf-ink); overflow-wrap: anywhere; }
+.tf-cx-stub-lock{ color: var(--tf-brown); opacity: 0.7; }
+
+.tf-cx-group{ min-width: 0; margin: 0; padding: 0; border: 0; }
+.tf-cx-group legend, .tf-cx-label{ display: block; margin: 0 0 8px; padding: 0; font: 600 14px/20px var(--tf-sans); color: var(--tf-ink); }
+
+/* Kontak: kontrol segmen WhatsApp/Email menempel di atas kolom isian, satu bidang. */
+.tf-cx-contact{ border: 1px solid var(--tf-line); border-radius: 12px; background: #fff; overflow: hidden; transition: border-color 150ms ease, box-shadow 150ms ease; }
+.tf-cx-contact:focus-within{ border-color: var(--tf-ink); box-shadow: 0 0 0 3px #C6A15B59; }
+.tf-cx-seg{ display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: #F6F0E5; }
+.tf-cx-seg label{ position: relative; cursor: pointer; }
+.tf-cx-seg input{ position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.tf-cx-seg span{ display: flex; align-items: center; justify-content: center; gap: 8px; height: 40px; border-radius: 9px; font: 600 14px/20px var(--tf-sans); color: var(--tf-brown); transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease, transform 160ms var(--tf-ease-out); }
+.tf-cx-seg input:checked + span{ background: #fff; color: var(--tf-ink); box-shadow: 0 1px 3px #2B1B1426, 0 0 0 1px #E3D5C0; }
+.tf-cx-seg input:active + span{ transform: scale(0.97); }
+.tf-cx-seg input:focus-visible + span{ outline: 2px solid var(--tf-ink); outline-offset: 2px; }
+.tf-cx-contact > input{ display: block; width: 100%; height: 48px; padding: 0 16px; border: 0; border-top: 1px solid var(--tf-line); border-radius: 0; background: transparent; color: var(--tf-ink); text-align: center; font: 500 16px/24px var(--tf-sans); }
+.tf-cx-contact > input:focus-visible{ outline: 0; }
+.tf-cx .tf-cx-hint{ margin: 0; padding-top: 12px; font-size: 13px; line-height: 19px; color: var(--tf-brown); }
+
+/* Alasan: chip sekali ketuk. Terpilih = isi tinta dengan tanda centang yang muncul. */
+.tf-cx-chips{ display: flex; flex-wrap: wrap; gap: 8px; }
+.tf-cx-chips label{ position: relative; cursor: pointer; }
+.tf-cx-chips input{ position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.tf-cx-chips span{ display: inline-flex; align-items: center; min-height: 44px; padding: 0 16px; border: 1px solid var(--tf-line); border-radius: 999px; background: #fff; font: 500 14px/20px var(--tf-sans); color: var(--tf-ink); transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease, transform 160ms var(--tf-ease-out); }
+.tf-cx-chips span svg{ width: 0; margin-right: 0; opacity: 0; transition: width 180ms var(--tf-ease-out), margin 180ms var(--tf-ease-out), opacity 150ms ease; }
+.tf-cx-chips input:checked + span{ border-color: var(--tf-ink); background: var(--tf-ink); color: var(--tf-ivory); }
+.tf-cx-chips input:checked + span svg{ width: 14px; margin-right: 8px; opacity: 1; }
+.tf-cx-chips input:active + span{ transform: scale(0.97); }
+.tf-cx-chips input:focus-visible + span{ outline: 2px solid var(--tf-ink); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine){ .tf-cx-chips input:not(:checked):hover + span{ border-color: var(--tf-gold); background: #C6A15B14; } }
+
+.tf-cx-text{ display: block; width: 100%; min-height: 96px; padding: 12px 16px; border: 1px solid var(--tf-line); border-radius: 12px; background: #fff; color: var(--tf-ink); font: 400 16px/24px var(--tf-sans); resize: vertical; transition: border-color 150ms ease, box-shadow 150ms ease; }
+.tf-cx-text::placeholder{ color: #6D4C3D99; }
+.tf-cx-text:focus{ outline: 0; border-color: var(--tf-ink); box-shadow: 0 0 0 3px #C6A15B59; }
+.tf-cx .tf-cmodal-count{ margin-top: 6px; }
+.tf-cx .tf-cx-error{ margin: 0; padding: 12px 14px; border-radius: 10px; background: #9B2C2C14; color: #7A1F1F; font: 500 14px/20px var(--tf-sans); animation: tf-cx-in 200ms var(--tf-ease-out); }
+@keyframes tf-cx-in{ from{ opacity: 0; transform: translateY(-4px); } to{ opacity: 1; transform: none; } }
+.tf-cx .tf-cmodal-sheet > footer{ padding: 14px 22px; }
+.tf-cx .tf-cmodal-sheet > footer .tf-od-outline, .tf-cx .tf-cmodal-sheet > footer .tf-btn{ height: 48px; border-radius: 10px; }
+.tf-cx .tf-cmodal-sheet > footer .tf-btn:disabled{ opacity: 0.6; cursor: progress; }
+.tf-cx .tf-cmodal-sheet > footer .tf-btn{ white-space: nowrap; }
+@media (max-width: 599px){
+	.tf-cx .tf-cmodal-body{ padding: 12px 16px 18px; gap: 20px; }
+	.tf-cx .tf-cmodal-sheet > header{ padding-left: 16px; }
+	.tf-cx .tf-cmodal-sheet h2{ font-size: 24px; line-height: 30px; }
+	.tf-cx .tf-cmodal-sheet > footer{ padding-inline: 16px; }
+	.tf-cx .tf-cmodal-sheet > footer .tf-od-outline{ flex: 0.7; }
+	.tf-cx .tf-cmodal-sheet > footer .tf-btn{ flex: 1.3; padding-inline: 12px; }
+}
+@media (max-width: 380px){
+	.tf-cx-stub{ gap: 10px; padding: 12px 14px; }
+	.tf-cx-stub-lock{ display: none; }
+	.tf-cx-stub-text strong{ font-size: 16px; letter-spacing: 0; white-space: nowrap; }
+	.tf-cx .tf-cmodal-sheet > header{ grid-template-columns: 40px 1fr 44px; gap: 8px; }
+	.tf-cx .tf-cmodal-icon{ width: 40px; height: 40px; }
+	.tf-cx-chips span{ padding: 0 14px; }
+}
+.tf-acct .tf-account-orders .tf-acct-pills{ display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+
+/* Badge status pesanan di Pesanan Saya: satu warna per status, berbeda semua (D-155). */
+.tf-acct-pill.is-st-awaiting_approval, .tf .tf-acct .tf-account-orders em.tf-acct-pill.is-st-awaiting_approval{ background: #F6E7A6; color: #5E4B00; box-shadow: inset 0 0 0 1px #5E4B0033; }
+.tf-acct-pill.is-st-rejected, .tf .tf-acct .tf-account-orders em.tf-acct-pill.is-st-rejected{ background: #F9CFE3; color: #8C1A55; box-shadow: inset 0 0 0 1px #8C1A5533; }
+.tf-acct-pill.is-st-pending_payment, .tf .tf-acct .tf-account-orders em.tf-acct-pill.is-st-pending_payment{ background: #FBD3A8; color: #7A3300; box-shadow: inset 0 0 0 1px #7A330033; }
+.tf-acct-pill.is-st-paid, .tf .tf-acct .tf-account-orders em.tf-acct-pill.is-st-paid{ background: #CFE8D5; color: #1F5B33; box-shadow: inset 0 0 0 1px #1F5B3333; }
+.tf-acct-pill.is-st-processing, .tf .tf-acct .tf-account-orders em.tf-acct-pill.is-st-processing{ background: #CFE0F8; color: #1B4A8A; box-shadow: inset 0 0 0 1px #1B4A8A33; }
+.tf-acct-pill.is-st-shipped, .tf .tf-acct .tf-account-orders em.tf-acct-pill.is-st-shipped{ background: #E4D3F5; color: #52278F; box-shadow: inset 0 0 0 1px #52278F33; }
+.tf-acct-pill.is-st-completed, .tf .tf-acct .tf-account-orders em.tf-acct-pill.is-st-completed{ background: #BFE8E4; color: #0B5A55; box-shadow: inset 0 0 0 1px #0B5A5533; }
+.tf-acct-pill.is-st-expired, .tf .tf-acct .tf-account-orders em.tf-acct-pill.is-st-expired{ background: #E2E0DC; color: #4A4742; box-shadow: inset 0 0 0 1px #4A474233; }
+.tf-acct-pill.is-st-cancelled, .tf .tf-acct .tf-account-orders em.tf-acct-pill.is-st-cancelled{ background: #F5C6C6; color: #7A1F1F; box-shadow: inset 0 0 0 1px #7A1F1F33; }
+.tf-acct-pill.is-st-refunded, .tf .tf-acct .tf-account-orders em.tf-acct-pill.is-st-refunded{ background: #D3D6F8; color: #2D3494; box-shadow: inset 0 0 0 1px #2D349433; }
+.tf-acct-pill.is-cancel-open, .tf .tf-acct .tf-account-orders em.tf-acct-pill.is-cancel-open{ background: #9A5B00; color: #FFFFFF; }
+.tf-acct-pill.is-cancel-rejected, .tf .tf-acct .tf-account-orders em.tf-acct-pill.is-cancel-rejected{ background: #FFFFFF; color: #A32121; box-shadow: inset 0 0 0 1.5px #A32121; }
+
+/* Halaman pesanan: pengajuan batal berjalan (hero) dan tombol hubungi CS. */
+.tf-od-badge.is-hold{ border-color: #9A5B00; background: #9A5B00; }
+.tf .tf-od-ref .tf-od-ref-hold strong{ color: #7A4500; }
+.tf-od-cs{ display: grid; gap: 10px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--tf-line); }
+.tf-od-cs-title{ margin: 0; font: 600 14px/20px var(--tf-sans); color: var(--tf-ink); }
+.tf-od-cs-actions{ display: flex; flex-wrap: wrap; gap: 10px; }
+.tf-od-cs-btn{ display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 16px; border: 1px solid var(--tf-line); border-radius: 10px; background: #fff; color: var(--tf-ink) !important; font: 600 14px/20px var(--tf-sans); text-decoration: none; transition: border-color 150ms ease, background-color 150ms ease, transform 160ms var(--tf-ease-out); }
+.tf-od-cs-btn.is-wa{ border-color: #1A8F4766; background: #1A8F4712; }
+.tf-od-cs-btn.is-wa svg{ color: #1A8F47; }
+.tf-od-cs-btn:active{ transform: scale(0.97); }
+.tf-od-cs-btn:focus-visible{ outline: 2px solid var(--tf-ink); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine){ .tf-od-cs-btn:hover{ border-color: var(--tf-gold); background: #C6A15B14; } .tf-od-cs-btn.is-wa:hover{ border-color: #1A8F47; background: #1A8F4720; } }
+@media (max-width: 599px){ .tf-od-cs-actions{ flex-direction: column; } .tf-od-cs-btn{ justify-content: center; } }
+
+/* Modal "pengajuan diterima" (D-155): dibuka setelah form batal terkirim. */
+.tf-cx-done .tf-cmodal-sheet > header{ grid-template-columns: 56px 1fr 44px; align-items: center; }
+.tf-cx-done .tf-cmodal-icon{ width: 56px; height: 56px; background: #2E6B3E1F; color: #2E6B3E; animation: tf-cx-pop 320ms var(--tf-ease-out) 120ms both; }
+@keyframes tf-cx-pop{ from{ opacity: 0; transform: scale(0.85); } to{ opacity: 1; transform: none; } }
+.tf-cx-done .tf-cx-stub{ border-color: #2E6B3E66; background: #2E6B3E10; }
+.tf-cx-done-note{ margin: 0; font: 400 14px/21px var(--tf-sans); color: var(--tf-brown); }
+.tf-cx-done .tf-cmodal-sheet > footer{ flex-wrap: wrap; justify-content: stretch; }
+.tf-cx-done .tf-cmodal-sheet > footer > *{ flex: 1 1 200px; text-decoration: none; }
+.tf-cx-done .tf-cmodal-sheet > footer .tf-od-outline{ display: inline-flex; align-items: center; justify-content: center; }
+@media (max-width: 599px){
+	.tf-cx-done .tf-cmodal-sheet > footer{ flex-direction: column-reverse; }
+	.tf-cx.tf-cx-done .tf-cmodal-sheet > footer > .tf-od-outline, .tf-cx.tf-cx-done .tf-cmodal-sheet > footer > .tf-btn{ display: flex; align-items: center; justify-content: center; flex: none; width: 100%; height: 48px; white-space: nowrap; }
+}
+@media (prefers-reduced-motion: reduce){ .tf-cx-done .tf-cmodal-icon{ animation: none; } }
+@media (prefers-reduced-motion: reduce){ .tf-cx-chips span svg, .tf-cx-error{ transition: none; animation: none; } }
 
 /* Tombol "Ajukan Pembatalan": lingkaran emas dengan panah yang melebar penuh saat hover/fokus (Uiverse.io, cssbuttons-io), warna emas dan tinta seperti tombol checkout. */
 .tf-learn{ --learn-ease: cubic-bezier(0.77, 0, 0.175, 1); position: relative; display: inline-block; width: 16.5rem; max-width: 100%; height: 3rem; padding: 0; border: 0; background: transparent; cursor: pointer; font: 700 13px/1.6 var(--tf-sans); vertical-align: middle; transition: transform 160ms var(--tf-ease-out); }
@@ -2985,11 +3216,32 @@ html:has(.tf-cmodal[open]){ overflow: hidden; }
 	.tf-acct-emptybox{ padding: 36px 20px; }
 }
 
-/* Hero untuk pelanggan yang sudah masuk: sapaan dengan avatar inisial, kartu pesanan aktif, dan pintasan akun.
+/* Hero untuk pelanggan yang sudah masuk: sapaan dengan langit mini, kartu pesanan aktif, dan pintasan akun.
    Kaca tipis di atas foto gelap; hover hanya di perangkat yang mendukungnya. */
 html .tf-hero-content.is-welcome{ padding-top: 44px; }
-.tf-hero-hello{ display: inline-flex; align-items: center; gap: 10px; margin: 0 auto 18px !important; padding: 4px 16px 4px 4px; border: 1px solid #F6F0E52E; border-radius: 999px; background: #F6F0E512; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); font: 600 13px/20px var(--tf-sans); letter-spacing: 0.02em; color: var(--tf-ivory); }
-.tf-hero-avatar{ display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--tf-gold); font: 500 13px/1 var(--tf-serif); letter-spacing: 0.02em; color: var(--tf-ink); }
+/* Sapaan hero: satu pil berlatar langit (tombol tema Uiverse oleh Galahhad), hanya tampilan tanpa interaksi. Ukuran lewat font-size (14px = tinggi 35px).
+   Fase lewat kelas: pagi dan siang (matahari di kiri), sore dan malam (matahari atau bulan di kanan, teks di kiri). Hanya transform dan opacity yang bergerak, sekali saat muncul. */
+.tf p.tf-hero-hello{ --sky-bg: #8CC0E8; --text: #0B1F33; --sun: #ECCA2F; --sun-edge: #A1872A; --cloud: #F3FDFF; --cloud-back: #AACADF; --cloud-y: -0.625em; --stars-o: 0; --moon-x: 100%; --cloud-shadow: 0.937em 0.312em var(--cloud), -0.312em -0.312em var(--cloud-back), 1.437em 0.375em var(--cloud), 0.5em -0.125em var(--cloud-back), 2.187em 0 var(--cloud), 1.25em -0.062em var(--cloud-back), 2.937em 0.312em var(--cloud), 2em -0.312em var(--cloud-back), 3.625em -0.062em var(--cloud), 2.625em 0 var(--cloud-back), 4.5em -0.312em var(--cloud), 3.375em -0.437em var(--cloud-back); position: relative; display: inline-flex; align-items: center; min-height: 2.5em; margin: 0 auto 18px !important; padding: 0 1.5em 0 3em; font-size: 14px; border-radius: 6.25em; overflow: hidden; background: var(--sky-bg); color: var(--text); box-shadow: 0 0 0 3px #FFFFFF40, 0 -0.062em 0.062em #00000040, 0 0.062em 0.125em #FFFFFFB0; }
+.tf p.tf-hero-hello::before{ content: ""; position: absolute; z-index: 3; inset: 0; border-radius: inherit; box-shadow: 0 0.05em 0.187em #00000050 inset; pointer-events: none; }
+.tf p.tf-sky-midday{ --sky-bg: #5B9BD0; --text: #0B1F33; }
+.tf p.tf-sky-afternoon{ --sky-bg: #E3995F; --text: #2B1B14; --sun: #F4B63E; --sun-edge: #B5791B; --cloud: #FFE9D4; --cloud-back: #E0AE8A; }
+.tf p.tf-sky-night{ --sky-bg: #1D1F2C; --text: #fff; --stars-o: 0.55; --cloud-y: -4.062em; --moon-x: 0%; --sun: #C4C9D1; --sun-edge: #969696; }
+.tf p.tf-sky-afternoon, .tf p.tf-sky-night{ padding: 0 3em 0 1.5em; }
+.tf-sky__text{ position: relative; z-index: 2; font: 700 15px/22px var(--tf-sans); letter-spacing: 0.01em; white-space: nowrap; }
+.tf-sky__clouds{ position: absolute; bottom: var(--cloud-y); left: 0.312em; width: 1.25em; height: 1.25em; border-radius: 50%; background: var(--cloud); box-shadow: var(--cloud-shadow); }
+.tf-sky__clouds::before, .tf-sky__clouds::after{ content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--cloud); box-shadow: var(--cloud-shadow); }
+.tf-sky__clouds::before{ transform: translateX(5em); }
+.tf-sky__clouds::after{ transform: translateX(10em); }
+.tf-sky__stars{ position: absolute; top: 50%; left: 0; width: 100%; height: auto; color: #fff; opacity: var(--stars-o); transform: translateY(-50%) scale(0.7); }
+.tf-sky__ring{ position: absolute; z-index: 2; top: 50%; left: -0.4375em; display: flex; width: 3.375em; height: 3.375em; margin-top: -1.6875em; border-radius: 50%; background: #FFFFFF1A; box-shadow: inset 0 0 0 3.375em #FFFFFF1A, 0 0 0 0.625em #FFFFFF1A, 0 0 0 1.25em #FFFFFF1A; }
+.tf-sky-afternoon .tf-sky__ring, .tf-sky-night .tf-sky__ring{ left: auto; right: -0.4375em; }
+.tf-sky__orb{ position: relative; width: 2.125em; height: 2.125em; margin: auto; border-radius: 50%; overflow: hidden; background: var(--sun); box-shadow: 0.062em 0.062em 0.062em #FEFFEF9C inset, 0 -0.062em 0.062em var(--sun-edge) inset; filter: drop-shadow(0.062em 0.125em 0.125em #00000040); animation: tf-sky-rise 700ms 250ms var(--tf-ease-out) both; }
+.tf-sky__moon{ position: relative; display: block; width: 100%; height: 100%; border-radius: inherit; background: #C4C9D1; transform: translateX(var(--moon-x)); box-shadow: 0.062em 0.062em 0.062em #FEFFEF9C inset, 0 -0.062em 0.062em #969696 inset; }
+.tf-sky__moon i{ position: absolute; top: 0.75em; left: 0.312em; width: 0.75em; height: 0.75em; border-radius: 50%; background: #959DB1; box-shadow: 0 0.031em 0.062em #00000040 inset; }
+.tf-sky__moon i:nth-child(2){ top: 0.937em; left: 1.375em; width: 0.375em; height: 0.375em; }
+.tf-sky__moon i:nth-child(3){ top: 0.312em; left: 0.812em; width: 0.25em; height: 0.25em; }
+@keyframes tf-sky-rise{ from{ opacity: 0; transform: translateY(70%); } to{ opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce){ .tf-sky__orb{ animation: none; } }
 .tf-hero-content.is-welcome .tf-h1 em{ overflow-wrap: anywhere; }
 .tf-hero-order{ display: flex; align-items: center; gap: 14px; width: min(540px, 100%); margin: 24px auto 0; padding: 10px 16px 10px 10px; border: 1px solid #F6F0E52E; border-radius: 12px; background: #F6F0E512; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); color: var(--tf-ivory) !important; text-align: left; transition: background-color 150ms ease, border-color 150ms ease, transform 160ms var(--tf-ease-out); }
 .tf-hero-order:active{ transform: scale(0.98); }
@@ -3178,6 +3430,8 @@ html .tf-hero-content.is-welcome{ padding-top: 44px; }
 .tf-refund-done > .tf-shop-link{ margin-top: 20px; }
 /* Layar sentuh: tautan teks "Salin nomor" dan "Ajukan barang lain" setinggi 24 px; area ketuk diperluas tanpa mengubah tampilan atau tata letak. */
 @media (pointer: coarse){ .tf-refund-done .tf-shop-link{ position: relative; } .tf-refund-done .tf-shop-link::after{ content: ""; position: absolute; inset: -10px -8px; } }
+/* D-161: tautan pesanan di galat batas belum dibayar, area sentuh 44px tanpa mengubah tampilan. */
+@media (pointer: coarse){ #co-unpaid .tf-co-inline{ position: relative; display: inline-block; } #co-unpaid .tf-co-inline::after{ content: ""; position: absolute; inset: -15px -8px; } }
 .tf-refund-reveal{ animation: tf-refund-in 240ms var(--tf-ease-out) both; }
 @keyframes tf-refund-in{ from{ opacity: 0; transform: translateY(8px); } to{ opacity: 1; transform: none; } }
 @media (hover: hover) and (pointer: fine){
@@ -3262,6 +3516,24 @@ html .tf-hero-content.is-welcome{ padding-top: 44px; }
 	.tf-more::before{ content: ""; position: absolute; inset: -14px -4px; }
 	.tf-plus{ position: relative; }
 	.tf-plus::before{ content: ""; position: absolute; inset: -7px; }
+	/* Tautan footer dan auth (audit responsif 2026-11-24): jarak antartautan terlalu rapat untuk ::before, jadi tingginya dibuat 44px. */
+	.tf-footer-col li:has(> a){ margin-top: 0; }
+	.tf-footer-col li > a{ display: inline-flex; align-items: center; min-height: 44px; }
+	.tf-footer-fine div{ row-gap: 0; }
+	.tf-footer-fine a{ display: inline-flex; align-items: center; min-height: 44px; }
+	.tf .tf-auth-link{ display: flex; align-items: center; min-height: 44px; margin-top: 10px; }
+	/* Kontrol 32-36px lain (audit responsif 2026-11-24, prioritas sedang). */
+	.tf-cat-chips button, .tf-contact-copy, .tf-co-head-link, .tf-co-help-link, .tf-od-link, .tf-cartp-remove, .tf-bnav-lang button{ min-height: 44px; }
+	.tf-voucher-list .tf-btn{ height: 44px; }
+	.tf-bnav-search button{ width: 44px; height: 44px; }
+	/* Hasil audit Playwright 2026-11-24 (prioritas rendah). Kolom isian 42px jadi 44px; stepper sudah 44px termasuk bingkai. */
+	.tf input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]), .tf select{ min-height: 44px; }
+	.tf .tf-pd-stepper input{ min-height: 0; }
+	.tf .gallery-slider .tf-arrow, .tf-pinmap-zoom button{ width: 44px; height: 44px; }
+	.tf-cat-reset, .tf-pd-share a, .tf-pd-share button{ min-height: 44px; }
+	/* Tautan teks sebaris (breadcrumb, topbar, bahasa, telepon, "Voucher Saya", rating): area sentuh diperluas lewat ::after tanpa mengubah tata letak. */
+	.tf-crumbs a, .tf-pd-crumbs a, .tf-cartp-crumbs a, .tf-toplinks a, .tf-shop-link, .tf-pd-rating, .tf-contact-value, .tf-host-card a, .tf-cat-card h3 a, .tf-cat-card h2 a, .tf-pd-specs a, .tf-footer-col a[href^="tel:"]{ position: relative; }
+	.tf-crumbs a::after, .tf-pd-crumbs a::after, .tf-cartp-crumbs a::after, .tf-toplinks a::after, .tf-shop-link::after, .tf-pd-rating::after, .tf-contact-value::after, .tf-host-card a::after, .tf-cat-card h3 a::after, .tf-cat-card h2 a::after, .tf-pd-specs a::after, .tf-footer-col a[href^="tel:"]::after{ content: ""; position: absolute; inset: -12px -4px; }
 }
 /* Area sentuh minimal 44px tanpa mengubah tampilan tombol. */
 .tf-cart{ position: relative; }
@@ -3318,6 +3590,27 @@ body{ padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inse
 @media (max-width: 767px){ .tf-otp{ grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; } .tf-otp span{ height: 60px; border-radius: 14px; } }
 @media (prefers-reduced-motion: reduce){ .tf-otp span.is-filled{ animation: none; } }
 
+/* Kartu verifikasi WhatsApp (checkout dan Akun), versi 30 Nov 2026: ruang napas antar bagian, label dan Tempel satu baris,
+   enam kotak kode selalu di tengah, petunjuk sebagai catatan bertanda WhatsApp. Ditulis setelah aturan .tf-otp di atas supaya menang. */
+.tf-co-otp{ gap: 16px; padding: 22px 22px 20px; }
+.tf .tf-co-otp .tf-co-otp-lead{ margin: 0 0 4px; }
+.tf-co-otp-field{ gap: 16px; margin-top: 8px; }
+.tf-acct-wa .tf-co-otp-field{ gap: 16px; }
+.tf-co-otp-head{ display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.tf-co-otp-head .tf-co-paste{ align-self: center; flex: none; }
+.tf-otp.tf-co-otp-cells{ justify-content: center; width: 100%; margin: 4px 0 6px; }
+/* Petunjuk kode: kotak cokelat tua (warna merek) supaya terpisah jelas dari latar kartu yang terang; teks gading, kontras di atas 12:1. */
+.tf .tf-co-otp-hint{ display: flex; align-items: flex-start; gap: 12px; margin: 0; padding: 14px 16px; border: 0; border-radius: 14px; background: var(--tf-ink); box-shadow: 0 6px 16px #2B1B1426; font-size: 14px; line-height: 22px; color: var(--tf-ivory); }
+.tf-co-otp-hint-icon{ display: grid; flex: none; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: #25D366; color: #fff; }
+.tf-co-otp-hint > svg{ display: none; }
+.tf-co-otp .tf-wa-btn{ margin-top: 4px; }
+/* Wadah Turnstile kosong (tantangan tidak tampil) tidak boleh menambah jarak di kartu. */
+#co-turnstile:empty, #ac-turnstile:empty{ display: none; }
+@media (max-width: 767px){
+	.tf-co-otp{ padding: 18px 16px; }
+	.tf .tf-co-otp-hint{ padding: 12px 14px; }
+}
+
 /* Halaman kategori (R-08) dan tautan kategori */
 .tf-catpage-crumbs{ margin-bottom: 24px; text-align: left; }
 .tf-catpage{ margin-top: 32px; padding-bottom: 72px; }
@@ -3327,6 +3620,7 @@ body{ padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inse
 .tf-catlinks{ display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 0; list-style: none; }
 .tf-catlinks a{ display: inline-block; padding: 7px 16px; border: 1px solid var(--tf-brown); border-radius: 999px; font: 600 13px/18px var(--tf-sans); color: var(--tf-ink); text-decoration: none; transition: background-color 150ms ease, color 150ms ease; }
 .tf-catlinks a:focus-visible{ outline: 2px solid var(--tf-ink); outline-offset: 2px; }
+@media (pointer: coarse){ .tf-catlinks a{ padding-block: 13px; } }
 @media (hover: hover) and (pointer: fine){
 	.tf-catlinks a:hover{ background: var(--tf-ink); color: var(--tf-ivory); }
 }

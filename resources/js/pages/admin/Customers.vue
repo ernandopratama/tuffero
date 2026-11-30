@@ -111,7 +111,7 @@ const avatarTone = (name) => AVATAR_TONES[[...(name || '')].reduce((sum, ch) => 
       </span>
     </template>
     <template #cell-actions="{ row }">
-      <div class="flex items-center justify-center gap-1">
+      <div class="flex items-center justify-center gap-1 max-lg:justify-start">
         <IconAction icon="eye" label="Lihat detail" :subject="row.name" :to="{ name: 'AdminCustomerDetail', params: { id: row.id } }" />
         <IconAction v-if="auth.can('users.manage') && !row.orders_count" icon="trash" tone="danger" label="Hapus pelanggan" :subject="row.name" @click="askDelete(row)" />
       </div>

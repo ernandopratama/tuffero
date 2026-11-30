@@ -12,7 +12,24 @@ return [
     'check' => 'Check order status',
     'footer' => 'This is an automatic email from Tuffero. Please do not reply.',
 
+    // Nama kurir di pesan resi (kode lain tampil dalam huruf besar).
+    'couriers' => ['jnt' => 'J&T', 'sicepat' => 'SiCepat'],
+
     'messages' => [
+        // Pesanan diproses dan nomor resi sudah ada (dikirim sekali per pesanan).
+        'order_shipped' => [
+            'subject' => 'Order :order has shipped, tracking number :ref',
+            'status' => 'Order :order has been processed and shipped with :courier, tracking number :ref.',
+            'next' => 'Track your parcel on the Check Order page with your order number and phone number, or on the :courier website with the tracking number above.',
+            'reference_label' => 'Tracking number',
+        ],
+        // Pesanan yang menunggu persetujuan (D-132) disetujui Admin Toko; :ref berisi batas bayar (D-159).
+        'order_approved' => [
+            'subject' => 'Order :order is approved, please pay',
+            'status' => 'Order :order has been approved and can be paid before :ref.',
+            'next' => 'Open the Check Order page, enter your order number and phone number, then tap Pay Now. After the deadline, the order closes automatically.',
+            'reference_label' => 'Pay by',
+        ],
         'cancelled_unpaid' => [
             'subject' => 'Order :order has been cancelled',
             'status' => 'Order :order was cancelled before payment.',

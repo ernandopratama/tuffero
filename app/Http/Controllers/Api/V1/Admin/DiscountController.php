@@ -23,6 +23,9 @@ class DiscountController extends Controller
 
     public function update(DiscountRequest $request, VariantDiscount $discount): JsonResponse
     {
+        // Diskon kampanye hanya diubah lewat campaign-items (izin campaigns.manage).
+        abort_if($discount->campaign_id !== null, 404);
+
         return $this->success('Discount updated.', $this->present($this->products->updateDiscount($discount, $request->validated(), $request->user())));
     }
 

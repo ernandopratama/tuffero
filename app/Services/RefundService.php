@@ -10,6 +10,7 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Notifications\StaffEvent;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -314,8 +315,9 @@ class RefundService
                 'claim' => $this->window($received, 'damaged'),
                 'return' => $this->window($received, Refund::RETURN_REASON),
             ] : null,
-            'items' => $order->items->map(fn ($item) => [
-                'id' => $item->id,
+            'items' => $this->numbered($order)->map(fn ($item, int $number) => [
+                // Nomor baris dalam pesanan ini, bukan ID database (rute publik).
+                'id' => $number,
                 'name' => $item->product_name_snapshot,
                 'variant' => $item->variant_name_snapshot,
                 'unit_price' => $item->unit_price,
@@ -325,6 +327,17 @@ class RefundService
                 'available' => max(0, $item->quantity - ($claimed[$item->id] ?? 0)),
             ])->values()->all(),
         ];
+    }
+
+    /**
+     * Item pesanan dengan kunci nomor baris 1, 2, 3 (urut ID). Item pesanan tidak pernah ditambah atau dihapus setelah
+     * pesanan dibuat, jadi nomornya tetap antara cek pesanan dan pengajuan.
+     *
+     * @return Collection<int, OrderItem>
+     */
+    private function numbered(Order $order): Collection
+    {
+        return $order->items()->orderBy('id')->get()->values()->mapWithKeys(fn (OrderItem $item, int $index) => [$index + 1 => $item]);
     }
 
     /** @return array{open: bool, closes_at: string} */
@@ -361,7 +374,7 @@ class RefundService
      */
     private function lines(Order $order, array $requested): array
     {
-        $items = $order->items()->get()->keyBy('id');
+        $items = $this->numbered($order);
         $claimed = $this->claimed($order);
         $discounts = $this->allocatedDiscounts($order);
         $lines = [];

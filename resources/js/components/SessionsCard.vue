@@ -91,7 +91,7 @@ onMounted(load);
     <div v-else-if="loadError" role="alert" class="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-error-surface p-4 text-on-error-surface">
       <AdminIcon name="alert" />
       <span class="flex-1">{{ loadError }}</span>
-      <button type="button" :class="`rounded-full border border-on-error-surface px-4 py-1.5 text-label-md hover:bg-error/10 ${press}`" @click="load">Coba lagi</button>
+      <button type="button" :class="`rounded-full border border-on-error-surface px-4 py-1.5 pointer-coarse:min-h-11 text-label-md hover:bg-error/10 ${press}`" @click="load">Coba lagi</button>
     </div>
 
     <p v-else-if="!supported" class="mt-4 flex items-start gap-2 rounded-2xl bg-background px-4 py-3 text-body-sm text-secondary">

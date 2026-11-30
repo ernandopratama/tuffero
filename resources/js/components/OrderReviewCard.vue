@@ -51,7 +51,8 @@ function start(next) {
 }
 
 const ACTIONS = {
-    approve: ['approve', 'Pesanan disetujui. Kabari pelanggan lewat WhatsApp.'],
+    // Pesan disetujui dikirim otomatis (D-159); tombol WhatsApp manual tetap ada sebagai cadangan.
+    approve: ['approve', 'Pesanan disetujui. Pelanggan dikabari otomatis.'],
     reject: ['reject', 'Pesanan ditolak. Kabari pelanggan lewat WhatsApp.'],
     reviewed: ['reviewed', 'Pesanan ditandai sudah ditinjau.'],
 };

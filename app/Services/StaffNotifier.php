@@ -30,8 +30,12 @@ class StaffNotifier
         'order_review' => ['Pesanan Rp1 juta ke atas perlu ditinjau', ['store-admin', 'owner']],
         'shipment_problem' => ['Masalah pengiriman', ['store-admin', 'warehouse']],
         'payment_late' => ['Pembayaran masuk untuk pesanan yang sudah ditutup', ['store-admin']],
+        'payment_unverified' => ['Pesanan ditutup tanpa jawaban gateway pembayaran', ['store-admin']],
+        'otp_outage' => ['Kode WhatsApp checkout gagal terkirim dan cadangan email mati', ['customer-service', 'super-admin']],
         'low_stock' => ['Stok menipis', ['store-admin', 'warehouse']],
         'cancellation_submitted' => ['Pengajuan pembatalan baru', ['customer-service']],
+        'order_hold' => ['Pesanan ditahan (pengajuan batal atau hold manual)', ['store-admin', 'warehouse']],
+        'order_hold_released' => ['Hold pesanan dilepas', ['store-admin', 'warehouse']],
         'cancellation_validated' => ['Pembatalan menunggu ACC Admin Toko', ['store-admin']],
         'cancellation_store_approved' => ['Pembatalan pesanan dibayar disetujui Admin Toko', ['owner']],
         'refund_pending' => ['Dana perlu dikembalikan', ['store-admin']],
@@ -43,6 +47,8 @@ class StaffNotifier
         'draft_decided' => ['Draf konten disetujui atau ditolak', ['marketing']],
         'draft_due' => ['Draf konten siap diposting (jadwal besok atau lewat)', ['marketing']],
         'draft_waiting' => ['Draf konten menunggu keputusan lebih dari 2 hari', ['owner']],
+        'video_update' => ['Video draf: preview siap, pekerja bertanya, gagal, atau final siap', ['marketing']],
+        'studio_video_update' => ['Studio Video: preview siap, pekerja bertanya, gagal, atau final siap', ['owner', 'super-admin']],
     ];
 
     /** @param  list<string>  $roles */

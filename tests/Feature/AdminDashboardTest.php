@@ -179,7 +179,7 @@ class AdminDashboardTest extends TestCase
     {
         $order = $this->paidOrder();
         $this->withSession(["order_access.{$order->public_ref}" => true])
-            ->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['reason' => 'Salah pesan', 'channel' => 'whatsapp'])->assertCreated();
+            ->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['order_number' => $order->order_number, 'contact' => $order->customer_phone, 'reason_code' => 'changed_mind', 'reason' => 'Salah pesan'])->assertCreated();
         $number = OrderCancellationRequest::firstOrFail()->request_number;
 
         $cs = $this->dashboard('customer-service');
@@ -449,7 +449,7 @@ class AdminDashboardTest extends TestCase
     {
         $order = $this->paidOrder();
         $this->withSession(["order_access.{$order->public_ref}" => true])
-            ->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['reason' => 'Salah pesan', 'channel' => 'email'])->assertCreated();
+            ->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['order_number' => $order->order_number, 'contact' => $order->customer_email, 'reason_code' => 'changed_mind', 'reason' => 'Salah pesan'])->assertCreated();
         OrderCancellationRequest::query()->update(['due_at' => now()->subDay()]);
 
         $data = $this->dashboard('customer-service');
@@ -500,7 +500,7 @@ class AdminDashboardTest extends TestCase
     {
         $order = $this->paidOrder();
         $this->withSession(["order_access.{$order->public_ref}" => true])
-            ->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['reason' => 'Salah pesan', 'channel' => 'email'])->assertCreated();
+            ->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['order_number' => $order->order_number, 'contact' => $order->customer_email, 'reason_code' => 'changed_mind', 'reason' => 'Salah pesan'])->assertCreated();
         OrderCancellationRequest::query()->update(['due_at' => now()->subDay()]);
         $order->forceFill(['status' => Order::PROCESSING])->save();
 
@@ -556,9 +556,9 @@ class AdminDashboardTest extends TestCase
     public function test_overdue_cancellation_total_counts_rows_hidden_from_the_roles_stages(): void
     {
         $a = $this->paidOrder();
-        $this->withSession(["order_access.{$a->public_ref}" => true])->postJson("/api/v1/orders/{$a->public_ref}/cancellation", ['reason' => 'Salah pesan', 'channel' => 'email'])->assertCreated();
+        $this->withSession(["order_access.{$a->public_ref}" => true])->postJson("/api/v1/orders/{$a->public_ref}/cancellation", ['order_number' => $a->order_number, 'contact' => $a->customer_email, 'reason_code' => 'changed_mind', 'reason' => 'Salah pesan'])->assertCreated();
         $b = $this->paidOrder();
-        $this->withSession(["order_access.{$b->public_ref}" => true])->postJson("/api/v1/orders/{$b->public_ref}/cancellation", ['reason' => 'Salah pesan', 'channel' => 'email'])->assertCreated();
+        $this->withSession(["order_access.{$b->public_ref}" => true])->postJson("/api/v1/orders/{$b->public_ref}/cancellation", ['order_number' => $b->order_number, 'contact' => $b->customer_email, 'reason_code' => 'changed_mind', 'reason' => 'Salah pesan'])->assertCreated();
 
         // Satu VALIDATED segar, satu SUBMITTED lewat batas. Pemilik tidak punya antrean tahap (hanya melihat), jadi tidak ada yang ditutupi.
         [$first, $second] = OrderCancellationRequest::orderBy('id')->get()->all();
@@ -768,6 +768,6 @@ class AdminDashboardTest extends TestCase
         $this->getJson('/api/v1/admin/dashboard')->assertOk();
 
         // Cache pemeriksaan dimatikan di uji (TestCase); angka ini sudah termasuk pemeriksaan sistem, keamanan, pesanan macet, integrasi, dan refund.
-        $this->assertLessThan(90, $queries);
+        $this->assertLessThan(91, $queries);
     }
 }

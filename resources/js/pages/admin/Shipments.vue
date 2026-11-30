@@ -101,7 +101,7 @@ function onUpdated() {
       <span v-else class="text-secondary">Belum ada resi</span>
     </template>
     <template #cell-actions="{ row }">
-      <div class="flex items-center justify-center gap-1">
+      <div class="flex items-center justify-center gap-1 max-lg:justify-start">
         <IconAction v-if="canManage && row.waybill_id" icon="printer" label="Cetak resi" :subject="row.order_number" @click="printLabel(row)" />
         <IconAction v-if="nextStep(row)" v-bind="nextStep(row)" :subject="row.order_number" @click="manage(row)" />
         <span v-if="!(canManage && row.waybill_id) && !nextStep(row)" class="text-secondary">-</span>

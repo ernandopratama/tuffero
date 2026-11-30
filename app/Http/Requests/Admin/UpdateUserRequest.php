@@ -2,9 +2,9 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Rules\StaffPassword;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Rules\Password;
 
 class UpdateUserRequest extends FormRequest
 {
@@ -21,6 +21,7 @@ class UpdateUserRequest extends FormRequest
         'password.min' => 'Password minimal 12 karakter.',
         'password.mixed' => 'Password harus memuat huruf besar dan huruf kecil.',
         'password.numbers' => 'Password harus memuat angka.',
+        'password.uncompromised' => 'Password ini pernah muncul dalam data yang bocor. Pakai password lain.',
         'role.required' => 'Role wajib dipilih.',
         'role.exists' => 'Role tidak dikenal.',
     ];
@@ -50,7 +51,7 @@ class UpdateUserRequest extends FormRequest
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'email' => ['sometimes', 'required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($this->route('user'))],
             'username' => [...self::USERNAME_RULES, Rule::unique('users', 'username')->ignore($this->route('user'))],
-            'password' => ['sometimes', 'nullable', 'string', Password::min(12)->mixedCase()->numbers()],
+            'password' => ['sometimes', 'nullable', 'string', StaffPassword::rule()],
             'role' => ['sometimes', 'required', 'string', Rule::exists('roles', 'name')],
             'is_active' => ['sometimes', 'boolean'],
             'mfa_required' => ['sometimes', 'boolean'],

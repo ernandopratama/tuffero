@@ -44,10 +44,10 @@ defineEmits(['click']);
   width: 13px;
 }
 .tb-icon path {
-  fill: #fff;
+  fill: var(--color-surface, #fff);
 }
 .tb-label {
-  color: #fff;
+  color: var(--color-surface, #fff);
   font-size: 2px;
   font-weight: 600;
   opacity: 0;

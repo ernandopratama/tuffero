@@ -22,10 +22,14 @@ class RolePermissionSeeder extends Seeder
             'customers.view', 'customers.deactivate', 'customer_blocks.view', 'customer_blocks.approve',
             'orders.view', 'orders.review_alert', 'cancellations.view', 'shipments.view', 'payments.view',
             'refunds.view', 'refunds.decide', 'comments.create', 'news.view', 'marketing_drafts.approve',
+            // D-167: Studio Video, video bebas yang tidak harus tentang Tuffero. Hanya Pemilik (dan Super Admin lewat semua izin).
+            'studio.manage',
         ],
         'store-admin' => [
             'customers.view', 'customer_blocks.view', 'customer_blocks.manage', 'products.view', 'products.manage', 'categories.manage', 'campaigns.manage', 'vouchers.view', 'vouchers.manage', 'stock.view',
             'orders.view', 'orders.review', 'orders.review_alert', 'orders.update_status', 'orders.complete', 'orders.cancel', 'shipments.view', 'shipments.manage', 'warehouses.manage',
+            // Hold manual pesanan (24 Nov 2026). Melepas hold dari pengajuan batal (`orders.hold_release_cancellation`) hanya Super Admin.
+            'orders.hold_manage',
             // D-134: semua izin Gudang juga dimiliki Admin Toko (role Gudang akan dilebur ke Admin Toko; mengubah D-084).
             'orders.view_fulfillment', 'stock.adjust',
             'payments.view', 'settings.manage_contact', 'reviews.manage', 'faqs.manage', 'terms.manage', 'comments.create', 'news.view',
@@ -54,6 +58,17 @@ class RolePermissionSeeder extends Seeder
 
     /** Semua peran boleh melihat data gudang; mengubahnya hanya Super Admin, Admin Toko, dan Gudang (`warehouses.manage`). */
     private const VIEW_WAREHOUSES = 'warehouses.view';
+
+    /**
+     * Izin tiap role bawaan persis seperti yang akan dipasang `run()`. Dipakai halaman Role dan Izin untuk menandai role
+     * yang sudah diubah (D-178), karena perubahan itu hilang saat seeder dijalankan.
+     *
+     * @return array<string, list<string>>
+     */
+    public static function matrix(): array
+    {
+        return array_map(self::defaults(...), self::ROLES);
+    }
 
     /**
      * Sinkron (diminta Ernando 16 Nov 2026, D-129): setiap seeder dijalankan, izin lima role bawaan dikembalikan persis ke matriks di

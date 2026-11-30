@@ -114,6 +114,31 @@ async function confirmResetMfa() {
     }
 }
 
+const logoutDialog = ref(null);
+const toLogout = ref(null);
+const loggingOut = ref(false);
+const logoutError = ref('');
+
+function askLogout(user) {
+    toLogout.value = user;
+    logoutError.value = '';
+    logoutDialog.value.showModal();
+}
+
+async function logoutUser() {
+    loggingOut.value = true;
+    logoutError.value = '';
+    try {
+        await api.post(`/admin/users/${toLogout.value.id}/logout-all`, {}, { toast: 'Akun dikeluarkan dari semua perangkat.' });
+        logoutDialog.value.close();
+    } catch (e) {
+        const { message, fields } = apiError(e);
+        logoutError.value = fields.user?.[0] || message;
+    } finally {
+        loggingOut.value = false;
+    }
+}
+
 const deleteDialog = ref(null);
 const toDelete = ref(null);
 const deleting = ref(false);
@@ -189,9 +214,10 @@ onMounted(loadRoles);
     </template>
     <template #cell-mfa="{ row }">{{ mfaLabel(row) }}</template>
     <template #cell-actions="{ row }">
-      <div class="flex items-center justify-center gap-1">
+      <div class="flex items-center justify-center gap-1 max-lg:justify-start">
         <IconAction icon="edit" label="Ubah" :subject="row.name" @click="openForm(row)" />
         <IconAction v-if="row.mfa_enrolled && row.id !== auth.user?.id" icon="shield" tone="danger" label="Reset MFA" :subject="row.name" @click="resetMfa(row)" />
+        <IconAction v-if="row.id !== auth.user?.id" icon="logout" tone="danger" label="Keluarkan dari semua perangkat" :subject="row.name" @click="askLogout(row)" />
         <IconAction v-if="row.id !== auth.user?.id" icon="trash" tone="danger" label="Hapus akun" :subject="row.name" @click="askDelete(row)" />
       </div>
     </template>
@@ -235,7 +261,7 @@ onMounted(loadRoles);
       <label class="block text-label-md">
         {{ editing ? 'Password baru (kosongkan bila tidak diubah)' : 'Password awal' }}
         <input v-model="form.password" type="password" :required="!editing" autocomplete="new-password" class="mt-1 w-full rounded border border-secondary px-3 py-2 text-body-md focus:outline-2 focus:outline-primary">
-        <span class="mt-1 block text-body-sm font-normal text-secondary">Minimal 12 karakter, dengan huruf besar, huruf kecil, dan angka. Berikan lewat jalur aman.</span>
+        <span class="mt-1 block text-body-sm font-normal text-secondary">Minimal 12 karakter, dengan huruf besar, huruf kecil, dan angka, serta belum pernah muncul di data bocor. Berikan lewat jalur aman.</span>
         <span v-if="fieldErrors.password" class="mt-1 block text-body-sm text-error">{{ fieldErrors.password[0] }}</span>
       </label>
       <template v-if="editing">
@@ -262,6 +288,18 @@ onMounted(loadRoles);
     <template #footer>
       <button type="button" class="inline-flex min-h-10 items-center rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary" @click="mfaDialog.close()">Batal</button>
       <button type="button" :disabled="mfaBusy" class="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-error px-4 text-label-md text-surface hover:bg-error/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60" @click="confirmResetMfa">{{ mfaBusy ? 'Mereset...' : 'Reset MFA' }}</button>
+    </template>
+  </AppModal>
+
+  <AppModal ref="logoutDialog" variant="delete" icon="logout" size="md" title="Keluarkan dari semua perangkat?" :subtitle="toLogout?.name" @close="toLogout = null">
+    <div v-if="toLogout" class="space-y-2 text-body-sm">
+      <p>Semua sesi login <strong class="break-all">{{ toLogout.email }}</strong> langsung berakhir, di komputer maupun HP.</p>
+      <p class="text-secondary">Akun tetap aktif dan password tidak berubah, jadi pemiliknya bisa masuk lagi. Bila password diduga bocor, ganti password lewat tombol Ubah. Bila akses harus ditutup, nonaktifkan akun.</p>
+    </div>
+    <p v-if="logoutError" role="alert" class="mt-3 text-body-sm text-error">{{ logoutError }}</p>
+    <template #footer>
+      <button type="button" class="inline-flex min-h-10 items-center rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary" @click="logoutDialog.close()">Batal</button>
+      <button type="button" :disabled="loggingOut" class="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-error px-4 text-label-md text-surface hover:bg-error/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60" @click="logoutUser">{{ loggingOut ? 'Mengeluarkan...' : 'Keluarkan' }}</button>
     </template>
   </AppModal>
 

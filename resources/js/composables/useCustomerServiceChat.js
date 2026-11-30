@@ -1,7 +1,7 @@
 import { computed, reactive, ref, watch } from 'vue';
 import api from '../utils/api';
 import { customerService } from '../i18n/customerService';
-import { FLOWS, chatHistory, describeOrder, failMessage, matchFaq, persistable, pickFlow, productOptions, ratesFailure, ratesText, whatsappLink } from '../utils/chatShared';
+import { FLOWS, aiMessage, greetingText, wantsAi, chatHistory, describeOrder, failMessage, matchFaq, persistable, pickFlow, productOptions, ratesFailure, ratesText, whatsappLink } from '../utils/chatShared';
 import { rupiah } from '../utils/orderLabels';
 import { whatsappUrl } from '../utils/site';
 import { locale } from './useLocale';
@@ -161,33 +161,35 @@ export const sendMessage = async (text) => {
     messages.value.push({ from: 'user', text });
     await loadFaqs();
     const faq = matchFaq(faqs.value, text);
-    const picked = pickFlow(words, text, faq);
+    const direct = ai.value && wantsAi(text);
+    const picked = direct ? null : pickFlow(words, text, faq);
     if (picked) {
         reply({ from: 'cs', key: picked });
         startFlow(picked);
         return;
     }
     endFlow();
-    if (faq) say(faq.answer, 'help');
+    if (faq && !direct) say(faq.answer, 'help');
     else if (ai.value) await askAi(text);
     else reply({ from: 'cs', key: 'unsent', draft: text });
 };
 
 const answerText = (m) => {
     if (m.from === 'user' || m.result) return m.text;
-    return m.key === 'greeting' ? words.greeting : words.answers[m.key];
+    return m.key === 'greeting' ? greetingText(words) : words.answers[m.key];
 };
 
-// Pertanyaan yang tidak cocok dengan menu atau FAQ dijawab asisten AI (D-081). Gagal atau ditolak: jatuh ke tawaran WhatsApp.
+// Pertanyaan yang tidak cocok dengan menu atau FAQ dijawab asisten AI (D-081, D-164). Gagal atau ditolak: jatuh ke tawaran WhatsApp.
 const askAi = async (text) => {
     pending.value += 1;
     let answer = null;
     try {
-        const { data } = await api.post('/chat/ask', { messages: chatHistory(messages.value, answerText) });
-        answer = data.data.reply;
+        const { data } = await api.post('/chat/ask', { messages: chatHistory(messages.value, answerText), lang: locale === 'en' ? 'en' : 'id' });
+        if (data.data.reply) answer = data.data;
     } catch { /* batas percobaan, AI mati, atau gagal: tawarkan WhatsApp */ }
     pending.value -= 1;
-    messages.value.push(answer ? { from: 'cs', result: true, text: answer, linkKey: 'help' } : { from: 'cs', key: 'unsent', draft: text });
+    if (answer?.order_number) lastOrder.value = answer.order_number;
+    messages.value.push(answer ? aiMessage(answer) : { from: 'cs', key: 'unsent', draft: text });
 };
 
 export const askFaq = (faq) => {

@@ -76,7 +76,9 @@ class ContentDraftSeeder extends Seeder
                     [
                         // Riset: judul bertanggal jadwal dan periode data 7 hari sebelumnya, supaya selaras di minggu mana pun seeder dijalankan.
                         'title' => self::TAG.$row['title'].($trend ? ' '.$date->locale('id')->isoFormat('D MMM YYYY') : ''),
-                        ...array_intersect_key($row, array_flip(['type', 'platform', 'body', 'sources', 'source_period', 'duration_seconds', 'music_note', 'visual_mode'])),
+                        ...array_intersect_key($row, array_flip(['type', 'platform', 'body', 'sources', 'source_period', 'duration_seconds', 'music_note'])),
+                        // Mode AI penuh contoh = alat Veo (D-166): visual_mode diturunkan dari alat.
+                        ...(($row['visual_mode'] ?? null) === 'ai' ? ['video_tool' => 'veo'] : []),
                         ...($trend ? ['source_period' => $date->subDays(7)->locale('id')->isoFormat('DD MMM YYYY').' sampai '.$date->locale('id')->isoFormat('DD MMM YYYY')] : []),
                         'scheduled_on' => $date->toDateString(),
                     ],

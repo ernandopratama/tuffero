@@ -90,6 +90,7 @@ final class Actions
             'courier' => 'jnt',
             'service' => 'ez',
             'voucher_code' => $a['voucher_code'] ?? null,
+            'user_id' => $a['user_id'] ?? null,
         ];
 
         return fn () => self::orderRow($checkout->place($data, $a['key'])['order']);

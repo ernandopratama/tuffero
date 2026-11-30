@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
 	<meta charset="utf-8">
-	<meta name="viewport" content="width=device-width, initial-scale=1.0">
+	<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 	<meta name="robots" content="noindex, nofollow">
 	<title>Admin Tuffero</title>
 	@if (\App\Support\PwaApp::forStaff(auth()->user()))
@@ -16,6 +16,16 @@
 		<link rel="apple-touch-icon" href="{{ asset('images/pwa/admin-apple-180.png') }}">
 	@endif
 	<link rel="shortcut icon" type="image/x-icon" href="{{ asset('images/Logo/Tuffero Icon - NoBckgrnd.webp') }}">
+	{{-- D-171: pasang tema sebelum paint pertama supaya mode gelap tidak berkedip terang. Aturan sama dengan composables/useTheme.js. --}}
+	<script nonce="{{ Vite::cspNonce() }}">
+	(function () {
+		var path = location.pathname, choice = null;
+		try { choice = localStorage.getItem('tf_admin_theme'); } catch (e) {}
+		var dark = choice === 'dark' || (choice !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+		if (!/^\/admin(\/|$)/.test(path) || /^\/admin\/(label|label-massal|daftar-ambil)(\/|$)/.test(path)) dark = false;
+		document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+	})();
+	</script>
 	@fonts
 	@vite(['resources/css/admin.css', 'resources/js/app.js'])
 </head>

@@ -204,7 +204,11 @@ async function save() {
           <span class="mt-1 flex flex-wrap gap-1">
             <span v-if="row.kind === 'shipping'" class="rounded-full bg-success-surface px-2 py-0.5 text-label-sm text-success">Gratis Ongkir</span>
             <span v-if="row.signup_grant" class="rounded-full bg-success-surface px-2 py-0.5 text-label-sm text-success">Hadiah daftar · {{ row.claim_valid_days }} hari</span>
-            <span v-if="row.provinces?.length" class="rounded-full bg-secondary-tint-12 px-2 py-0.5 text-label-sm text-secondary" :title="row.provinces.join(', ')">{{ row.provinces.length }} provinsi</span>
+            <!-- details, bukan title: daftar provinsi harus bisa dibuka di layar sentuh (DESIGN_SYSTEM §4.5). -->
+            <details v-if="row.provinces?.length" class="text-label-sm text-secondary">
+              <summary class="cursor-pointer list-none rounded-full bg-secondary-tint-12 px-2 py-0.5 pointer-coarse:py-2.5">{{ row.provinces.length }} provinsi</summary>
+              <p class="mt-1 max-w-64 break-words font-normal">{{ row.provinces.join(', ') }}</p>
+            </details>
             <span v-if="row.requires_claim" class="rounded-full bg-info-surface px-2 py-0.5 text-label-sm text-info">Perlu klaim</span>
             <span v-if="row.stackable" class="rounded-full bg-accent-tint-20 px-2 py-0.5 text-label-sm">Bisa digabung</span>
             <span v-if="!row.is_listed" class="rounded-full bg-secondary-tint-12 px-2 py-0.5 text-label-sm text-secondary">Hanya kode</span>
@@ -242,7 +246,7 @@ async function save() {
       <StatusBadge :tone="stateOf(row).tone">{{ stateOf(row).label }}</StatusBadge>
     </template>
     <template #cell-actions="{ row }">
-      <div class="flex items-center justify-center gap-1"><IconAction :icon="canManage ? 'edit' : 'eye'" :label="canManage ? 'Ubah' : 'Lihat'" :subject="row.code" @click="open(row)" /></div>
+      <div class="flex items-center justify-center gap-1 max-lg:justify-start"><IconAction :icon="canManage ? 'edit' : 'eye'" :label="canManage ? 'Ubah' : 'Lihat'" :subject="row.code" @click="open(row)" /></div>
     </template>
   </DataTable>
 

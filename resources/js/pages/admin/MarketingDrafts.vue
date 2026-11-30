@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import AdminIcon from '../../components/AdminIcon.vue';
 import MetricsPanel from '../../components/marketing/MetricsPanel.vue';
 import StoryboardPanel from '../../components/marketing/StoryboardPanel.vue';
+import VideoProductionPanel from '../../components/marketing/VideoProductionPanel.vue';
 import AddButton from '../../components/ui/AddButton.vue';
 import AppModal from '../../components/ui/AppModal.vue';
 import IconAction from '../../components/ui/IconAction.vue';
@@ -67,6 +68,8 @@ const filter = ref('');
 
 // Pembuat draf AI (D-079): hasilnya draf biasa yang tetap harus diajukan dan disetujui.
 const aiEnabled = ref(false);
+// Alat dan gaya produksi video dari server (config/marketing.php, D-166).
+const videoTools = ref({});
 const aiDialog = ref(null);
 const aiBlank = { type: 'video_script', platform: '', brief: '', scheduled_on: '' };
 const ai = reactive({ ...aiBlank });
@@ -124,14 +127,18 @@ const saving = ref(false);
 const busy = ref(false);
 const formError = ref('');
 const fieldErrors = ref({});
-const blank = { type: 'video_script', platform: '', title: '', body: '', sources: '', source_period: '', scheduled_on: '', duration_seconds: '', music_note: '', visual_mode: 'team' };
-const VISUAL_MODES = { team: 'Foto/rekaman tim', ai: 'Dibuat AI sepenuhnya' };
+const blank = { type: 'video_script', platform: '', title: '', body: '', sources: '', source_period: '', scheduled_on: '', duration_seconds: '', music_note: '', video_tool: 'staff', video_style: '', with_mascot: false };
 const DURATIONS = [15, 30, 60];
 const DURATION_OPTIONS = [{ value: '', label: 'Bawaan' }, ...DURATIONS.map((seconds) => ({ value: seconds, label: `${seconds} dtk` }))];
-const VISUAL_OPTIONS = [
-    { value: 'team', label: VISUAL_MODES.team, hint: 'Pakai foto acuan atau rekaman tim.', icon: 'photos' },
-    { value: 'ai', label: VISUAL_MODES.ai, hint: 'Butuh minimal 2 foto produk asli.', icon: 'sparkles' },
-];
+// Alat menggantikan pilihan sumber visual lama (D-166): rekaman staf = bahan tim, Veo = dibuat AI, Lemo dan Kit 3D = animasi kode.
+const TOOL_ICONS = { staff: 'photos', lemo: 'layers', kit3d: 'box', veo: 'sparkles' };
+const TOOL_OPTIONS = computed(() => Object.entries(videoTools.value).map(([value, tool]) => ({ value, label: tool.label, hint: tool.hint, icon: TOOL_ICONS[value] ?? 'video' })));
+const toolStyles = computed(() => videoTools.value[form.video_tool]?.styles ?? {});
+const hasStyles = computed(() => Object.keys(toolStyles.value).length > 0);
+const toolLabel = (key) => videoTools.value[key]?.label ?? key;
+const styleLabel = (tool, style) => videoTools.value[tool]?.styles?.[style] ?? style;
+// Lencana produksi video di kartu daftar.
+const VIDEO_SOLID = { queued: ['Video antre', 'bg-[#B45309]'], working: ['Video dibuat', 'bg-[#B45309]'], review: ['Preview siap', 'bg-[#0369A1]'], needs_input: ['Video bertanya', 'bg-[#B45309]'], failed: ['Video gagal', 'bg-error'], finalizing: ['Render final', 'bg-[#B45309]'], final_ready: ['Video final', 'bg-success'] };
 // Lencana storyboard di kartu draf video.
 const STORYBOARD = {
     pending: { label: 'Menyusun storyboard', cls: 'bg-accent-tint-12 text-primary' },
@@ -204,6 +211,10 @@ const fitAll = () => nextTick(() => requestAnimationFrame(() => {
     document.fonts?.ready.then(refit);
 }));
 watch(() => form.type, fitAll);
+// Saat alat berganti, gaya lama yang bukan milik alat baru dikosongkan.
+watch(() => form.video_tool, () => {
+    if (!Object.hasOwn(toolStyles.value, form.video_style)) form.video_style = '';
+});
 
 // Hasil riset (misalnya dari Hermes) ditata: paragraf dipisah baris kosong, butir bernomor ("1. ...") menjadi kartu, dan tautan
 // menjadi lencana domain yang bisa diklik. Hanya tautan http(s) yang dijadikan tautan; semua teks tetap ditampilkan sebagai teks.
@@ -246,6 +257,7 @@ async function load(quiet = false) {
         items.value = data.data.items;
         frequency.value = data.data.frequency;
         aiEnabled.value = data.data.ai_enabled;
+        videoTools.value = data.data.video_tools ?? {};
         week.value = data.data.week;
         // Draf yang sedang dibuka ikut diperbarui (storyboard, foto, catatan); isi formulir tidak ditimpa.
         if (editing.value) editing.value = items.value.find((row) => row.id === editing.value.id) ?? editing.value;
@@ -285,7 +297,9 @@ function open(row = null) {
         scheduled_on: row.scheduled_on ?? '',
         duration_seconds: row.duration_seconds ?? '',
         music_note: row.music_note ?? '',
-        visual_mode: row.visual_mode ?? 'team',
+        video_tool: row.video_tool ?? 'staff',
+        video_style: row.video_style ?? '',
+        with_mascot: Boolean(row.with_mascot),
     } : {});
     dialog.value.showModal();
     fitAll();
@@ -295,9 +309,9 @@ async function save() {
     saving.value = true;
     formError.value = '';
     fieldErrors.value = {};
-    const body = { ...form, platform: form.platform || null, sources: form.sources || null, source_period: form.source_period || null, scheduled_on: form.scheduled_on || null, duration_seconds: form.duration_seconds || null, music_note: form.music_note || null };
+    const body = { ...form, platform: form.platform || null, sources: form.sources || null, source_period: form.source_period || null, scheduled_on: form.scheduled_on || null, duration_seconds: form.duration_seconds || null, music_note: form.music_note || null, video_style: hasStyles.value ? form.video_style || null : null };
     // Riset tren bukan konten untuk diunggah: platform, durasi, musik, dan sumber visual tidak berlaku.
-    if (isTrend.value) Object.assign(body, { platform: null, duration_seconds: null, music_note: null, visual_mode: 'team' });
+    if (isTrend.value) Object.assign(body, { platform: null, duration_seconds: null, music_note: null, video_tool: 'staff', video_style: null, with_mascot: false });
     try {
         if (editing.value) await api.patch(`/admin/marketing-drafts/${editing.value.id}`, body);
         else await api.post('/admin/marketing-drafts', body);
@@ -392,7 +406,7 @@ onBeforeUnmount(() => {
   <div v-else-if="loadError" role="alert" class="mt-space-lg flex flex-wrap items-center gap-3 rounded-2xl bg-error-surface p-4 text-on-error-surface">
     <AdminIcon name="alert" />
     <span class="flex-1">{{ loadError }}</span>
-    <button type="button" :class="`rounded-full border border-on-error-surface px-4 py-1.5 text-label-md hover:bg-error/10 ${press}`" @click="load">Muat ulang</button>
+    <button type="button" :class="`rounded-full border border-on-error-surface px-4 py-1.5 pointer-coarse:min-h-11 text-label-md hover:bg-error/10 ${press}`" @click="load">Muat ulang</button>
   </div>
 
   <template v-else>
@@ -412,12 +426,12 @@ onBeforeUnmount(() => {
     <section v-if="topPlatforms.length" aria-labelledby="top-content" class="mt-space-md rounded-3xl border border-border bg-surface p-3 shadow-card sm:p-space-md">
       <h2 id="top-content" class="flex items-center gap-2 text-body-sm text-secondary"><AdminIcon name="chart" :size="16" />Konten teratas (views catatan terakhir)</h2>
       <div class="mt-2 grid gap-space-md md:grid-cols-2">
-        <div v-for="[platform, rows] in topPlatforms" :key="platform">
+        <div v-for="[platform, rows] in topPlatforms" :key="platform" class="min-w-0">
           <span class="rounded-full px-2.5 py-1 text-label-sm text-surface" :class="PLATFORM_SOLID[platform]">{{ PLATFORMS[platform] }}</span>
           <ol class="mt-2 space-y-1">
             <li v-for="(row, index) in rows" :key="row.draft_id" class="flex items-baseline gap-2 text-body-sm">
               <span class="w-5 shrink-0 tabular-nums text-secondary">{{ index + 1 }}.</span>
-              <button type="button" class="min-w-0 flex-1 truncate text-left underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" :title="row.title" @click="openById(row.draft_id)">#{{ row.number }} {{ row.title }}</button>
+              <button type="button" class="min-w-0 flex-1 truncate text-left pointer-coarse:min-h-11 underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" :title="row.title" @click="openById(row.draft_id)">#{{ row.number }} {{ row.title }}</button>
               <span class="shrink-0 tabular-nums">{{ number.format(row.views) }} views</span>
               <span v-if="row.engagement_rate !== null" class="shrink-0 tabular-nums text-secondary">{{ row.engagement_rate.toLocaleString('id-ID') }}%</span>
             </li>
@@ -457,6 +471,7 @@ onBeforeUnmount(() => {
           <span v-if="row.platform" class="rounded-full px-2.5 py-1 text-label-sm text-surface" :class="PLATFORM_SOLID[row.platform] || 'bg-secondary'">{{ PLATFORMS[row.platform] }}</span>
           <span v-if="ORIGINS[row.origin]" class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-label-sm text-surface" :class="ORIGIN_SOLID[row.origin] || 'bg-secondary'"><AdminIcon name="sparkles" :size="12" />{{ ORIGINS[row.origin] }}</span>
           <span v-if="STORYBOARD[row.storyboard_status]" class="rounded-full px-2.5 py-1 text-label-sm text-surface" :class="STORYBOARD_SOLID[row.storyboard_status]">{{ STORYBOARD[row.storyboard_status].label }}</span>
+          <span v-if="VIDEO_SOLID[row.video?.state]" class="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-label-sm text-surface" :class="VIDEO_SOLID[row.video.state][1]"><AdminIcon name="play" :size="12" />{{ VIDEO_SOLID[row.video.state][0] }}</span>
         </div>
         <h2 class="font-heading text-headline-sm break-words">{{ row.title }}</h2>
         <p class="line-clamp-3 whitespace-pre-line break-words text-body-sm text-secondary">{{ row.body }}</p>
@@ -552,7 +567,9 @@ onBeforeUnmount(() => {
             <dl class="mt-space-sm divide-y divide-border">
               <div v-if="form.scheduled_on" class="flex items-start justify-between gap-3 py-2"><dt class="flex items-center gap-1.5 text-secondary"><AdminIcon name="clock" :size="14" />{{ isTrend ? 'Jadwal tinjau' : 'Jadwal posting' }}</dt><dd class="text-right text-label-md">{{ dayLabel(form.scheduled_on) }}</dd></div>
               <div v-if="!isTrend" class="flex items-start justify-between gap-3 py-2"><dt class="flex items-center gap-1.5 text-secondary"><AdminIcon name="video" :size="14" />Durasi</dt><dd class="text-right text-label-md">{{ form.duration_seconds || 30 }} detik</dd></div>
-              <div v-if="!isTrend" class="flex items-start justify-between gap-3 py-2"><dt class="flex items-center gap-1.5 text-secondary"><AdminIcon name="photos" :size="14" />Sumber visual</dt><dd class="text-right text-label-md">{{ VISUAL_MODES[form.visual_mode] }}</dd></div>
+              <div v-if="!isTrend" class="flex items-start justify-between gap-3 py-2"><dt class="flex items-center gap-1.5 text-secondary"><AdminIcon name="photos" :size="14" />Alat video</dt><dd class="text-right text-label-md">{{ toolLabel(form.video_tool) }}</dd></div>
+              <div v-if="!isTrend && form.video_style" class="flex items-start justify-between gap-3 py-2"><dt class="flex items-center gap-1.5 text-secondary"><AdminIcon name="layers" :size="14" />Gaya</dt><dd class="text-right text-label-md">{{ styleLabel(form.video_tool, form.video_style) }}</dd></div>
+              <div v-if="!isTrend" class="flex items-start justify-between gap-3 py-2"><dt class="flex items-center gap-1.5 text-secondary"><AdminIcon name="sparkles" :size="14" />Maskot</dt><dd class="text-right text-label-md">{{ form.with_mascot ? 'Ditampilkan' : 'Tidak' }}</dd></div>
               <div v-if="isTrend && form.source_period" class="flex items-start justify-between gap-3 py-2"><dt class="flex items-center gap-1.5 text-secondary"><AdminIcon name="document" :size="14" />Periode data</dt><dd class="text-right text-label-md">{{ form.source_period }}</dd></div>
               <div v-if="!isTrend && form.music_note" class="flex items-start justify-between gap-3 py-2"><dt class="flex items-center gap-1.5 text-secondary"><AdminIcon name="volume" :size="14" />Musik</dt><dd class="text-right text-label-md">{{ form.music_note }}</dd></div>
               <div class="flex items-start justify-between gap-3 py-2"><dt class="flex items-center gap-1.5 text-secondary"><AdminIcon name="user" :size="14" />Disusun oleh</dt><dd class="text-right text-label-md">{{ editing.origin === 'hermes' ? 'Hermes (riset terjadwal)' : (editing.creator || 'Akun dihapus') }}</dd></div>
@@ -623,14 +640,27 @@ onBeforeUnmount(() => {
                 <h4 id="sec-produksi" :class="sectionTitle"><AdminIcon name="photos" :size="16" />Produksi</h4>
                 <div class="space-y-space-md">
                   <div>
-                    <p class="mb-2 text-label-md">Sumber visual</p>
-                    <SegmentedControl v-model="form.visual_mode" variant="card" label="Sumber visual" :options="VISUAL_OPTIONS" :disabled="readOnly" />
-                    <p class="mt-2 text-body-sm text-secondary">{{ form.visual_mode === 'ai' ? 'Seluruh video dibuat AI dari foto produk asli. Wajib minimal 2 foto acuan; storyboard baru disusun setelah foto kedua diunggah.' : 'Adegan produk memakai foto acuan atau rekaman tim; AI hanya untuk adegan suasana.' }}</p>
+                    <p class="mb-2 text-label-md">Alat video</p>
+                    <SegmentedControl v-model="form.video_tool" variant="card" label="Alat video" :options="TOOL_OPTIONS" :disabled="readOnly" />
+                    <p v-if="form.video_tool === 'veo'" class="mt-2 text-body-sm text-secondary">Seluruh video dibuat AI dari foto produk asli. Wajib minimal 2 foto acuan; storyboard baru disusun setelah foto kedua diunggah.</p>
+                    <span v-if="fieldErrors.video_tool" class="mt-1 block text-body-sm text-error">{{ fieldErrors.video_tool[0] }}</span>
                   </div>
+                  <label v-if="hasStyles" class="block text-label-md">
+                    Gaya
+                    <select v-model="form.video_style" required :class="field">
+                      <option value="" disabled>Pilih gaya</option>
+                      <option v-for="(label, key) in toolStyles" :key="key" :value="key">{{ label }}</option>
+                    </select>
+                    <span v-if="fieldErrors.video_style" class="mt-1 block text-body-sm font-normal text-error">{{ fieldErrors.video_style[0] }}</span>
+                  </label>
                   <label class="block text-label-md">
                     Musik <span class="font-normal text-secondary">(opsional)</span>
                     <input v-model="form.music_note" maxlength="300" placeholder="Contoh: akustik hangat, atau kosongkan agar AI menyarankan" :class="field">
                     <span v-if="fieldErrors.music_note" class="mt-1 block text-body-sm font-normal text-error">{{ fieldErrors.music_note[0] }}</span>
+                  </label>
+                  <label class="flex cursor-pointer items-start gap-3 rounded-2xl border p-3 pointer-coarse:min-h-11 transition-colors duration-150 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary has-[:disabled]:cursor-default" :class="form.with_mascot ? 'border-primary bg-accent-tint-12' : 'border-border hover:border-secondary'">
+                    <input v-model="form.with_mascot" type="checkbox" class="mt-0.5 size-4 accent-primary">
+                    <span><span class="block text-label-md">Tampilkan maskot Tuffero</span><span class="block text-body-sm text-secondary">Maskot muncul di pembuka atau penutup video hasil edit. Tidak mengubah storyboard.</span></span>
                   </label>
                   <p class="flex items-start gap-2 rounded-2xl bg-accent-tint-12 px-3 py-2 text-body-sm"><AdminIcon name="sparkles" :size="16" class="mt-0.5 shrink-0" />Naskah dan storyboard dibuat otomatis oleh AI setelah draf disimpan, dan disusun ulang bila durasi atau musik diubah.</p>
                 </div>
@@ -687,6 +717,7 @@ onBeforeUnmount(() => {
       </fieldset>
     </form>
     <StoryboardPanel v-if="editing && editing.type === 'video_script'" :draft="editing" :can-edit="canManage && editable(editing)" @changed="load(true)" />
+    <VideoProductionPanel v-if="editing && editing.type === 'video_script' && ['approved', 'posted'].includes(editing.status)" :draft="editing" :tools="videoTools" :can-manage="canManage" @changed="load(true)" />
     <MetricsPanel v-if="editing && editing.status === 'posted'" :draft="editing" :can-edit="canRecordMetrics" @changed="load(true)" />
     <template #footer>
       <button type="button" :class="btn" @click="dialog.close()">Tutup</button>

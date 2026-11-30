@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\DokuService;
 use App\Services\MidtransService;
 
 return [
@@ -31,6 +32,25 @@ return [
     ],
 
     // Midtrans and Biteship keys live only in the server .env (BR-20); never expose them to the frontend.
+    // DOKU Checkout (D-169). Kunci Sandbox dan Production berbeda; sesuaikan dengan DOKU_IS_PRODUCTION.
+    'doku' => [
+        'client_id' => env('DOKU_CLIENT_ID'),
+        'secret_key' => env('DOKU_SECRET_KEY'),
+        'is_production' => (bool) env('DOKU_IS_PRODUCTION', false),
+        // Kode metode DOKU dipisah koma lewat DOKU_PAYMENT_METHODS; `all` = ikuti dashboard DOKU. Bawaan QRIS, VA, kartu.
+        'payment_methods' => (function (): array {
+            $value = trim((string) env('DOKU_PAYMENT_METHODS', ''));
+
+            if ($value === 'all') {
+                return [];
+            }
+
+            return $value === ''
+                ? DokuService::DEFAULT_PAYMENT_METHODS
+                : array_values(array_filter(array_map('trim', explode(',', $value))));
+        })(),
+    ],
+
     'midtrans' => [
         'server_key' => env('MIDTRANS_SERVER_KEY'),
         'client_key' => env('MIDTRANS_CLIENT_KEY'),
@@ -80,6 +100,17 @@ return [
         'token' => env('HERMES_INGEST_TOKEN'),
         // Token baca metrik konten (D-150), terpisah dari token kiriman draf. Minimal 32 karakter; kosong = endpoint mati (404).
         'read_token' => env('HERMES_READ_TOKEN'),
+    ],
+
+    // Editor video di laptop (D-163): membaca storyboard dan foto acuan draf video yang sudah disetujui. Hanya baca,
+    // tanpa data pelanggan. Minimal 32 karakter; kosong = endpoint mati (404). Terpisah dari token Hermes.
+    'video_editor' => [
+        'token' => env('VIDEO_EDITOR_TOKEN'),
+    ],
+
+    // Pekerja produksi video di laptop editor (D-166): token tulis terpisah dari token baca editor.
+    'video_worker' => [
+        'token' => env('VIDEO_WORKER_TOKEN'),
     ],
 
     'biteship' => [

@@ -75,7 +75,7 @@ class BiteshipCancelTest extends TestCase
     private function request(Order $order): Request
     {
         $this->withSession(["order_access.{$order->public_ref}" => true])
-            ->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['reason' => 'Salah pesan', 'channel' => 'whatsapp'])
+            ->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['order_number' => $order->order_number, 'contact' => $order->customer_phone, 'reason_code' => 'changed_mind', 'reason' => 'Salah pesan'])
             ->assertCreated();
 
         return Request::latest('id')->firstOrFail();

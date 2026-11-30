@@ -11,6 +11,8 @@ use App\Models\ProductVariant;
 use App\Models\PromoContent;
 use App\Models\Setting;
 use App\Models\TermsSection;
+use App\Services\AccountCompletion;
+use App\Services\DokuService;
 use App\Services\MidtransService;
 use App\Services\NewsService;
 use App\Services\StoreCatalogService;
@@ -60,7 +62,7 @@ class StorefrontController extends Controller
      * Staf dan tamu mendapat null sehingga hero tampil seperti biasa; mesin pencari selalu melihat versi tamu.
      *
      * @param  array<string, string>  $greet
-     * @return array{greeting: string, name: string, initials: string, order: ?Order}|null
+     * @return array{greeting: string, phase: string, name: string, order: ?Order}|null
      */
     private function welcome(Request $request, array $greet): ?array
     {
@@ -72,12 +74,14 @@ class StorefrontController extends Controller
         $hour = now('Asia/Jakarta')->hour;
         $words = preg_split('/\s+/', trim($user->name), -1, PREG_SPLIT_NO_EMPTY) ?: [''];
 
+        $phase = match (true) {
+            $hour >= 4 && $hour < 11 => 'morning', $hour >= 11 && $hour < 15 => 'midday', $hour >= 15 && $hour < 18 => 'afternoon', default => 'night'
+        };
+
         return [
-            'greeting' => $greet[match (true) {
-                $hour >= 4 && $hour < 11 => 'morning', $hour >= 11 && $hour < 15 => 'midday', $hour >= 15 && $hour < 18 => 'afternoon', default => 'night'
-            }],
+            'greeting' => $greet[$phase],
+            'phase' => $phase,
             'name' => $words[0],
-            'initials' => collect($words)->take(2)->map(fn (string $w) => mb_strtoupper(mb_substr($w, 0, 1)))->implode(''),
             'order' => $user->orders()
                 ->whereIn('status', [Order::AWAITING_APPROVAL, Order::PENDING_PAYMENT, Order::PAID, Order::PROCESSING, Order::SHIPPED])
                 ->latest('id')
@@ -329,8 +333,17 @@ class StorefrontController extends Controller
         return view('store.pages.cart', ['c' => $c, 'seo' => ['title' => $c['meta'], 'noindex' => true]]);
     }
 
-    public function checkout(): View
+    public function checkout(Request $request): View|RedirectResponse
     {
+        $user = $request->user();
+
+        // Member yang email atau nomor WhatsApp-nya belum terverifikasi melengkapinya di /akun (kartu kelengkapan), bukan di checkout.
+        if ($user && $user->roles()->doesntExist() && ! AccountCompletion::checkoutReady($user)) {
+            $request->session()->put(AccountCompletion::PROMPT_KEY, true);
+
+            return redirect()->to($this->site->route('profile'));
+        }
+
         $c = trans('store.pages.checkout');
 
         return view('store.pages.checkout', ['c' => $c, 'seo' => ['title' => $c['meta'], 'noindex' => true]]);
@@ -339,11 +352,14 @@ class StorefrontController extends Controller
     /**
      * Status pesanan tidak dirender server: token tamu ada di fragmen URL (D-050), jadi data diambil browser lewat API yang memeriksa aksesnya.
      */
-    public function order(string $ref, MidtransService $midtrans): View
+    public function order(string $ref, MidtransService $midtrans, DokuService $doku): View
     {
         $c = trans('store.pages.order');
-        // Client key Midtrans memang publik (dipakai snap.js); server key tidak pernah ke browser.
-        $pay = $midtrans->enabled() ? ['clientKey' => config('services.midtrans.client_key'), 'snapJs' => $midtrans->snapJsUrl()] : null;
+        // Client key Midtrans memang publik (dipakai snap.js); server key Midtrans dan secret key DOKU tidak pernah ke browser.
+        // Dua-duanya disiapkan karena pesanan lama bisa memakai gateway yang bukan pilihan saklar (D-169).
+        $pay = $midtrans->enabled() || $doku->enabled()
+            ? ['clientKey' => config('services.midtrans.client_key'), 'snapJs' => $midtrans->snapJsUrl()]
+            : null;
 
         return view('store.pages.order', ['c' => $c, 'ref' => $ref, 'pay' => $pay, 'seo' => ['title' => $c['meta'], 'noindex' => true]]);
     }
@@ -383,8 +399,10 @@ class StorefrontController extends Controller
     public function account(): View
     {
         $c = trans('store.pages.account');
+        // Popup kelengkapan hanya setelah masuk: penanda dipasang saat masuk dan dipakai sekali.
+        $prompt = (bool) session()->pull(AccountCompletion::PROMPT_KEY, false);
 
-        return view('store.pages.account', ['c' => $c, 'seo' => ['title' => $c['meta'], 'noindex' => true]]);
+        return view('store.pages.account', ['c' => $c, 'prompt' => $prompt, 'seo' => ['title' => $c['meta'], 'noindex' => true]]);
     }
 
     public function accountOrders(): View

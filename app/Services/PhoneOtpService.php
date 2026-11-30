@@ -19,6 +19,11 @@ class PhoneOtpService
 {
     public const DEVICE_COOKIE = 'tf_phone_verified';
 
+    /** Metode verifikasi pembeli yang disimpan di orders.customer_verification. */
+    public const VIA_WHATSAPP = 'whatsapp';
+
+    public const VIA_ACCOUNT = 'account';
+
     private const DIGITS = 6;
 
     private const TTL_SECONDS = 300;
@@ -50,6 +55,24 @@ class PhoneOtpService
             return ['status' => 'verified'];
         }
 
+        return $this->issue($phone, $ip, $resend, $captchaToken, $probe);
+    }
+
+    /**
+     * Kode untuk member yang menambah nomor di akunnya. Pemeriksaan tamu (nomor member, cookie perangkat) tidak berlaku;
+     * nomor milik akun lain sudah ditolak pemanggil sebelum pesan berbiaya dikirim. Batas kirim, Turnstile, dan kunci tetap sama.
+     *
+     * @return array{status: 'code_active'|'sent', expires_in: int, resend_in: int}
+     */
+    public function requestForAccount(string $phone, string $ip, bool $resend, ?string $captchaToken): array
+    {
+        /** @var array{status: 'code_active'|'sent', expires_in: int, resend_in: int} */
+        return $this->issue($phone, $ip, $resend, $captchaToken, false);
+    }
+
+    /** @return array{status: 'required'|'code_active'|'sent', expires_in?: int, resend_in?: int} */
+    private function issue(string $phone, string $ip, bool $resend, ?string $captchaToken, bool $probe): array
+    {
         $id = $this->id($phone);
 
         if (Cache::has("phone-otp-locked:{$id}")) {
@@ -80,7 +103,7 @@ class PhoneOtpService
                 throw $e;
             }
 
-            Log::warning('Pengiriman OTP WhatsApp gagal.', ['status' => $e->getCode()]);
+            Log::warning('Pengiriman kode OTP gagal.', ['sender' => class_basename($this->sender), 'status' => $e->getCode()]);
 
             throw $this->rejected('otp_unavailable', 503);
         }
@@ -115,18 +138,23 @@ class PhoneOtpService
         });
     }
 
-    /** Checkout tamu (BR-02): nomor member wajib masuk ke akunnya, nomor lain wajib lolos OTP di perangkat ini. */
-    public function assertGuestMayCheckout(?string $deviceCookie, string $phone): void
+    /**
+     * Checkout tamu (BR-02): nomor member wajib masuk ke akunnya; nomor lain wajib lolos OTP WhatsApp di perangkat ini.
+     * Tanpa cadangan email (D-160): bila WhatsApp bermasalah, tamu menghubungi CS.
+     *
+     * @return 'whatsapp'
+     */
+    public function guestVerification(?string $deviceCookie, string $phone): string
     {
-        $error = match (true) {
-            $this->isMemberPhone($phone) => 'phone_requires_login',
-            ! $this->deviceVerified($deviceCookie, $phone) => 'phone_unverified',
-            default => null,
-        };
-
-        if ($error) {
-            throw ValidationException::withMessages(['customer_phone' => $error]);
+        if ($this->isMemberPhone($phone)) {
+            throw ValidationException::withMessages(['customer_phone' => 'phone_requires_login']);
         }
+
+        if ($this->deviceVerified($deviceCookie, $phone)) {
+            return self::VIA_WHATSAPP;
+        }
+
+        throw ValidationException::withMessages(['customer_phone' => 'phone_unverified']);
     }
 
     /** Status verifikasi nomor tamu pada perangkat ini (D-051). Nilai cookie sudah didekripsi middleware. */
@@ -190,7 +218,7 @@ class PhoneOtpService
         ];
     }
 
-    private function isMemberPhone(string $phone): bool
+    public function isMemberPhone(string $phone): bool
     {
         return User::where('phone', $phone)->whereNotNull('phone_verified_at')->exists();
     }

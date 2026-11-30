@@ -27,6 +27,7 @@ class IntegrationController extends Controller
                 'key' => $i['key'],
                 'title' => $i['title'],
                 'status' => $i['status'],
+                'active' => $i['active'],
                 'issues' => $i['issues'],
                 'live' => $i['live'],
                 'checked_at' => $i['checked']?->toIso8601String(),

@@ -65,7 +65,7 @@ class AdminOrderTest extends TestCase
     private function cancellation(Order $order): Request
     {
         $this->withSession(["order_access.{$order->public_ref}" => true])
-            ->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['reason' => 'Salah pesan', 'channel' => 'whatsapp'])
+            ->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['order_number' => $order->order_number, 'contact' => $order->customer_phone, 'reason_code' => 'changed_mind', 'reason' => 'Salah pesan'])
             ->assertCreated();
 
         return Request::latest('id')->firstOrFail();
@@ -256,13 +256,13 @@ class AdminOrderTest extends TestCase
 
     public function test_customer_request_requires_access_and_contact_url_has_only_request_number(): void
     {
-        $order = $this->order();
+        $order = $this->paidOrder();
         $this->flushSession();
 
-        $this->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['reason' => 'x', 'channel' => 'whatsapp'])->assertNotFound();
+        $this->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['order_number' => $order->order_number, 'contact' => $order->customer_phone, 'reason_code' => 'changed_mind', 'reason' => 'x'])->assertNotFound();
 
         $url = $this->withSession(["order_access.{$order->public_ref}" => true])
-            ->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['reason' => 'Salah pesan', 'channel' => 'whatsapp'])
+            ->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['order_number' => $order->order_number, 'contact' => $order->customer_phone, 'reason_code' => 'changed_mind', 'reason' => 'Salah pesan'])
             ->assertCreated()
             ->json('data.contact_url');
 
@@ -270,7 +270,7 @@ class AdminOrderTest extends TestCase
         $this->assertStringNotContainsString('Budi', urldecode($url));
         $this->assertStringNotContainsString('budi@example.com', urldecode($url));
 
-        $this->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['reason' => 'Lagi', 'channel' => 'email'])->assertUnprocessable();
+        $this->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['order_number' => $order->order_number, 'contact' => $order->customer_email, 'reason_code' => 'changed_mind', 'reason' => 'Lagi'])->assertUnprocessable();
         $this->getJson("/api/v1/orders/{$order->public_ref}")->assertJsonPath('data.can_cancel', false);
     }
 
@@ -280,14 +280,15 @@ class AdminOrderTest extends TestCase
         $order->forceFill(['status' => Order::SHIPPED])->save();
 
         $this->withSession(["order_access.{$order->public_ref}" => true])
-            ->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['reason' => 'x', 'channel' => 'email'])
+            ->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['order_number' => $order->order_number, 'contact' => $order->customer_email, 'reason_code' => 'changed_mind', 'reason' => 'x'])
             ->assertUnprocessable();
     }
 
     public function test_unpaid_cancellation_finishes_at_store_approval_and_releases_stock(): void
     {
         $order = $this->order();
-        $request = $this->cancellation($order);
+        // Pengajuan lama untuk pesanan belum dibayar (jalur ini ditutup 24 Nov 2026) tetap bisa diselesaikan admin.
+        $request = $order->cancellationRequests()->create(['request_number' => 'BTL0000-000001', 'reason' => 'Salah pesan', 'channel' => 'whatsapp', 'status' => Request::SUBMITTED, 'due_at' => now()->addDays(7)]);
 
         $this->assertSame(2, $this->stock->fresh()->reserved);
 

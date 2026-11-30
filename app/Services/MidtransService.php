@@ -57,6 +57,11 @@ class MidtransService
                 throw ValidationException::withMessages(['order' => 'not_payable']);
             }
 
+            // Pembayaran yang sudah dibuat di gateway lain tidak boleh dibuat ulang di sini (D-169).
+            if ($locked->payment_gateway && $locked->payment_gateway !== 'midtrans') {
+                throw new RuntimeException('Order payment belongs to another gateway.');
+            }
+
             if ($locked->snap_token) {
                 return $locked->snap_token;
             }
@@ -85,7 +90,7 @@ class MidtransService
                 throw new RuntimeException('Midtrans Snap token request failed.');
             }
 
-            $locked->forceFill(['snap_token' => $token])->save();
+            $locked->forceFill(['snap_token' => $token, 'payment_gateway' => 'midtrans'])->save();
 
             return $token;
         });
@@ -209,6 +214,51 @@ class MidtransService
         }
 
         return $this->handleNotification($response->json(), false);
+    }
+
+    /**
+     * Ditanyakan sebelum pesanan kedaluwarsa. Arti hasilnya sama dengan DokuService::expiryState.
+     *
+     * @return 'paid'|'closed'|'unknown'
+     */
+    public function expiryState(Order $order): string
+    {
+        if (! $this->enabled()) {
+            return 'unknown';
+        }
+
+        try {
+            $response = Http::withBasicAuth((string) config('services.midtrans.server_key'), '')
+                ->acceptJson()->timeout(10)->connectTimeout(5)
+                ->get($this->statusApiUrl($order->order_number));
+        } catch (Throwable $e) {
+            Log::warning('Midtrans status request failed', ['order' => $order->order_number, 'error' => $e->getMessage()]);
+
+            return 'unknown';
+        }
+
+        $payload = $response->json();
+        // Midtrans kadang menaruh kode di isi jawaban dengan HTTP 200.
+        $code = (int) (data_get($payload, 'status_code') ?? $response->status());
+
+        // Pembeli belum memilih metode bayar, jadi belum ada transaksi.
+        if ($code === 404) {
+            return 'closed';
+        }
+
+        if (! $response->successful() || ! is_array($payload)) {
+            return 'unknown';
+        }
+
+        $status = $payload['transaction_status'] ?? null;
+
+        if (in_array($status, ['pending', 'expire', 'cancel', 'deny', 'failure'], true)) {
+            return 'closed';
+        }
+
+        $paid = in_array($status, ['settlement', 'capture'], true) && $this->isPaid($payload);
+
+        return $paid && $this->handleNotification($payload, false) ? 'paid' : 'unknown';
     }
 
     /**

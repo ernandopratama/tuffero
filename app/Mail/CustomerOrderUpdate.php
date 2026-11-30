@@ -12,7 +12,7 @@ use Illuminate\Mail\Mailables\Envelope;
 use Throwable;
 
 /**
- * Kabar pembatalan atau refund untuk pelanggan (CustomerNotifier). Hanya string yang diserialisasi ke antrean, bukan model,
+ * Kabar pembatalan, refund, atau nomor resi untuk pelanggan (CustomerNotifier). Hanya string yang diserialisasi ke antrean, bukan model,
  * supaya data pesanan lain tidak ikut tersimpan di tabel jobs. Teks di lang/{id,en}/customer_mail.php; bahasa dari Mail::locale().
  */
 class CustomerOrderUpdate extends Mailable implements ShouldQueue
@@ -23,7 +23,7 @@ class CustomerOrderUpdate extends Mailable implements ShouldQueue
 
     public int $backoff = 60;
 
-    public function __construct(public readonly string $messageKey, public readonly string $orderNumber, public readonly ?string $reference = null, public readonly ?int $notificationId = null) {}
+    public function __construct(public readonly string $messageKey, public readonly string $orderNumber, public readonly ?string $reference = null, public readonly ?int $notificationId = null, public readonly ?string $courier = null) {}
 
     public function envelope(): Envelope
     {
@@ -41,6 +41,8 @@ class CustomerOrderUpdate extends Mailable implements ShouldQueue
                 'next' => $this->line('next'),
                 'orderNumber' => $this->orderNumber,
                 'reference' => $this->reference,
+                // Pesan resi memakai label "Nomor resi"; pesan lain "Nomor pengajuan".
+                'referenceLabel' => trans()->has("customer_mail.messages.{$this->messageKey}.reference_label") ? $this->line('reference_label') : __('customer_mail.reference'),
                 // Id baris jejak: pendengar MessageSent memakainya untuk menandai `sent`. Tautan umum, tanpa token atau data pesanan.
                 'notificationId' => $this->notificationId,
                 'checkUrl' => url('/cek-pesanan').'?lang='.app()->getLocale(),
@@ -59,6 +61,6 @@ class CustomerOrderUpdate extends Mailable implements ShouldQueue
 
     private function line(string $part): string
     {
-        return __("customer_mail.messages.{$this->messageKey}.{$part}", ['order' => $this->orderNumber, 'ref' => (string) $this->reference]);
+        return __("customer_mail.messages.{$this->messageKey}.{$part}", ['order' => $this->orderNumber, 'ref' => (string) $this->reference, 'courier' => (string) $this->courier]);
     }
 }

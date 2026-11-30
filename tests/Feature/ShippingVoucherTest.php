@@ -115,8 +115,9 @@ class ShippingVoucherTest extends TestCase
 
         $this->checkout(['ONGKIR'])->assertUnprocessable()->assertJsonPath('errors.voucher_code.0', 'voucher_member_only');
 
+        // Member tanpa nomor terverifikasi kini tidak bisa checkout sama sekali (diarahkan ke /akun), sebelum voucher diperiksa.
         $this->member(verified: false);
-        $this->checkout(['ONGKIR'])->assertUnprocessable()->assertJsonPath('errors.voucher_code.0', 'voucher_phone_unverified');
+        $this->checkout(['ONGKIR'])->assertUnprocessable()->assertJsonPath('errors.account.0', 'account_incomplete');
     }
 
     public function test_one_verified_number_uses_it_once_even_across_accounts(): void

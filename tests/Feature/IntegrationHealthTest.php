@@ -92,6 +92,39 @@ class IntegrationHealthTest extends TestCase
         $this->assertEqualsCanonicalizing(['invalid_payload', 'invalid_signature'], WebhookRejection::where('provider', 'midtrans')->pluck('reason')->all());
     }
 
+    public function test_other_throttled_requests_do_not_use_up_the_api_check_limit(): void
+    {
+        Http::fake();
+        $this->actingAs($this->staff('super-admin'));
+
+        foreach (range(1, 8) as $_) {
+            $this->getJson('/api/v1/admin/system-health')->assertOk();
+        }
+
+        $this->postJson('/api/v1/admin/integrations/check')->assertOk();
+    }
+
+    public function test_unused_doku_is_off_and_hidden_from_dashboard(): void
+    {
+        config(['services.doku.client_id' => null, 'services.doku.secret_key' => null]);
+
+        $row = $this->actingAs($this->staff('super-admin'))->getJson('/api/v1/admin/integrations')->assertOk()->json('data.integrations.1');
+
+        $this->assertSame(['doku', 'off', false], [$row['key'], $row['status'], $row['active']]);
+        $this->assertArrayNotHasKey('DOKU', $this->rows());
+    }
+
+    public function test_configured_doku_is_checked_without_leaking_the_secret(): void
+    {
+        config(['services.doku.client_id' => 'MCH-1', 'services.doku.secret_key' => 'SK-rahasia-doku']);
+        Http::fake(['api-sandbox.doku.com/*' => Http::response([], 401), '*' => Http::response([], 500)]);
+
+        $response = $this->actingAs($this->staff('super-admin'))->postJson('/api/v1/admin/integrations/check')->assertOk();
+
+        $this->assertSame('bad', $response->json('data.doku.status'));
+        $this->assertStringNotContainsString('SK-rahasia-doku', $response->getContent().$this->getJson('/api/v1/admin/integrations')->getContent());
+    }
+
     public function test_repeated_rejections_from_one_source_are_stored_once_per_minute(): void
     {
         foreach (range(1, 5) as $_) {
@@ -177,7 +210,7 @@ class IntegrationHealthTest extends TestCase
         $response = $this->actingAs($this->staff('super-admin'))->getJson('/api/v1/admin/integrations')->assertOk();
 
         $items = collect($response->json('data.integrations'))->keyBy('key');
-        $this->assertSame(['midtrans', 'biteship'], $items->keys()->all());
+        $this->assertSame(['midtrans', 'doku', 'biteship'], $items->keys()->all());
         $this->assertStringEndsWith('/api/v1/webhooks/midtrans', $items['midtrans']['webhook_url']);
         $this->assertStringEndsWith('/api/v1/webhooks/biteship', $items['biteship']['webhook_url']);
         $this->assertSame('ok', $items['midtrans']['status']);
@@ -196,7 +229,7 @@ class IntegrationHealthTest extends TestCase
             $data = $this->actingAs($this->staff('super-admin'))->getJson('/api/v1/admin/integrations')->assertOk()->json('data');
 
             $this->assertSame($url.'/api/v1/webhooks/midtrans', $data['integrations'][0]['webhook_url']);
-            $this->assertSame($url.'/api/v1/webhooks/biteship', $data['integrations'][1]['webhook_url']);
+            $this->assertSame($url.'/api/v1/webhooks/biteship', $data['integrations'][2]['webhook_url']);
             $this->assertSame('app_url', $data['webhook_source']);
             $this->assertTrue($data['webhook_reachable']);
         }
@@ -235,6 +268,7 @@ class IntegrationHealthTest extends TestCase
         Http::fake([
             '127.0.0.1:20241/*' => Http::response('', 404),
             '127.0.0.1:20242/quicktunnel' => Http::response(['hostname' => 'tunnel-aktif-456.trycloudflare.com']),
+            '127.0.0.1:20242/ready' => Http::response(['readyConnections' => 1]),
         ]);
         $this->app->detectEnvironment(fn () => 'local');
 
@@ -242,7 +276,22 @@ class IntegrationHealthTest extends TestCase
 
         $this->assertTrue($data['local']);
         $this->assertSame('https://tunnel-aktif-456.trycloudflare.com', $data['tunnel_url']);
-        $this->assertSame('https://tunnel-aktif-456.trycloudflare.com/api/v1/webhooks/biteship', $data['integrations'][1]['webhook_url']);
+        $this->assertSame('https://tunnel-aktif-456.trycloudflare.com/api/v1/webhooks/biteship', $data['integrations'][2]['webhook_url']);
+    }
+
+    public function test_disconnected_tunnel_is_skipped_for_the_live_one(): void
+    {
+        Http::fake([
+            '127.0.0.1:20241/quicktunnel' => Http::response(['hostname' => 'tunnel-mati-111.trycloudflare.com']),
+            '127.0.0.1:20241/ready' => Http::response(['readyConnections' => 0], 503),
+            '127.0.0.1:20242/quicktunnel' => Http::response(['hostname' => 'tunnel-hidup-222.trycloudflare.com']),
+            '127.0.0.1:20242/ready' => Http::response(['readyConnections' => 1]),
+        ]);
+        $this->app->detectEnvironment(fn () => 'local');
+
+        $data = $this->actingAs($this->staff('super-admin'))->getJson('/api/v1/admin/integrations')->assertOk()->json('data');
+
+        $this->assertSame('https://tunnel-hidup-222.trycloudflare.com', $data['tunnel_url']);
     }
 
     public function test_no_tunnel_is_reported_when_cloudflared_is_not_running(): void

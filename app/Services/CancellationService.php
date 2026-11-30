@@ -19,15 +19,20 @@ use Throwable;
  */
 class CancellationService
 {
-    public function __construct(private InventoryService $inventory, private VoucherService $vouchers, private StaffNotifier $notifier, private BiteshipShipmentService $biteship, private MidtransService $midtrans, private PaymentRefundService $refunds, private CustomerNotifier $customers) {}
+    public function __construct(private InventoryService $inventory, private VoucherService $vouchers, private StaffNotifier $notifier, private BiteshipShipmentService $biteship, private PaymentRefundService $refunds, private CustomerNotifier $customers) {}
 
-    /** @param array{reason: string, channel: string} $data */
+    /**
+     * Pengajuan pelanggan hanya untuk pesanan dibayar yang belum dikirim (paid, processing). Belum dibayar memakai cancelUnpaid,
+     * tanpa jalur cadangan lewat CS (diputuskan pengguna 24 Nov 2026).
+     *
+     * @param  array{reason: string, channel: string, reason_code?: string}  $data
+     */
     public function submit(Order $order, array $data): CancellationRequest
     {
         return DB::transaction(function () use ($order, $data) {
             $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
 
-            if (! $locked->canBeCancelled()) {
+            if (! $locked->canBeCancelled() || $locked->isUnpaid()) {
                 throw ValidationException::withMessages(['order' => 'not_cancellable']);
             }
 
@@ -40,12 +45,15 @@ class CancellationService
             $request = $locked->cancellationRequests()->create([
                 'request_number' => $this->requestNumber(),
                 'reason' => $data['reason'],
+                'reason_code' => $data['reason_code'] ?? null,
                 'channel' => $data['channel'],
                 'status' => CancellationRequest::SUBMITTED,
                 'due_at' => now()->addDays($days),
             ]);
 
             $this->notify(['customer-service'], 'cancellation_submitted', $request, $locked, "Pengajuan pembatalan {$request->request_number} menunggu validasi", $data['reason']);
+            // Pengajuan terbuka = hold otomatis: Admin Toko dan Gudang jangan mengemas atau mengirim dulu.
+            $this->notifier->toRoles(['store-admin', 'warehouse'], new StaffEvent('order_hold', 'order', $locked->order_number, "Pesanan {$locked->order_number} ditahan: ada pengajuan pembatalan {$request->request_number}", 'Jangan dikemas atau dikirim sampai pengajuan selesai'));
             $this->customers->cancellation($request, 'submitted');
 
             return $request;
@@ -263,7 +271,7 @@ class CancellationService
 
     /**
      * Pembatalan langsung pesanan yang belum dibayar, tanpa persetujuan (D-123, D-138). Dalam satu transaksi dengan kunci baris:
-     * status diperiksa ulang, transaksi Midtrans ditutup dulu (sudah dibayar = ditolak), lalu stok dan voucher dilepas.
+     * status diperiksa ulang, transaksi di gateway pesanan ditutup dulu (sudah dibayar = ditolak), lalu stok dan voucher dilepas.
      * Klik ganda dan pembayaran bersamaan aman: yang kedua melihat status baru dan ditolak. Pengajuan lama yang masih terbuka ditutup.
      */
     public function cancelUnpaid(Order $order): Order
@@ -279,7 +287,7 @@ class CancellationService
                 throw ValidationException::withMessages(['order' => 'auto_unavailable']);
             }
 
-            if ($this->midtrans->cancelTransaction($locked) === 'paid') {
+            if (PaymentGateways::service(PaymentGateways::for($locked))->cancelTransaction($locked) === 'paid') {
                 throw ValidationException::withMessages(['order' => 'already_paid']);
             }
 

@@ -198,8 +198,8 @@ class MarketingStoryboardTest extends TestCase
         Queue::fake();
         $marketing = $this->staff('marketing');
 
-        $id = $this->actingAs($marketing)->postJson(self::URL, ['type' => 'video_script', 'title' => 'Video AI', 'body' => 'Isi', 'visual_mode' => 'ai'])
-            ->assertCreated()->assertJsonPath('data.storyboard_status', 'waiting')->assertJsonPath('data.visual_mode', 'ai')->json('data.id');
+        $id = $this->actingAs($marketing)->postJson(self::URL, ['type' => 'video_script', 'title' => 'Video AI', 'body' => 'Isi', 'video_tool' => 'veo'])
+            ->assertCreated()->assertJsonPath('data.storyboard_status', 'waiting')->assertJsonPath('data.visual_mode', 'ai')->assertJsonPath('data.video_tool', 'veo')->json('data.id');
         Queue::assertNothingPushed();
 
         $this->actingAs($marketing)->post(self::URL."/{$id}/references", ['image' => $this->photo()], ['Accept' => 'application/json'])->assertJsonPath('data.storyboard_status', 'waiting');
@@ -262,7 +262,9 @@ class MarketingStoryboardTest extends TestCase
         $this->actingAs($marketing)->getJson(self::URL."/{$other->public_id}/references/{$reference->public_id}")->assertNotFound();
         $this->actingAs($marketing)->deleteJson(self::URL."/{$other->public_id}/references/{$reference->public_id}")->assertNotFound();
 
-        for ($i = 1; $i < MarketingDraft::MAX_REFERENCES; $i++) {
+        // Belum ada storyboard: batas dasar 6 foto (D-163).
+        $this->assertSame(MarketingDraft::BASE_REFERENCES, $response->json('data.max_references'));
+        for ($i = 1; $i < MarketingDraft::BASE_REFERENCES; $i++) {
             $this->actingAs($marketing)->post(self::URL."/{$draft->public_id}/references", ['image' => $this->photo()], ['Accept' => 'application/json'])->assertCreated();
         }
         $this->actingAs($marketing)->post(self::URL."/{$draft->public_id}/references", ['image' => $this->photo()], ['Accept' => 'application/json'])->assertUnprocessable();

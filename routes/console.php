@@ -6,21 +6,25 @@ use App\Models\AuditLog;
 use App\Models\LoginFailure;
 use App\Models\User;
 use App\Models\WebhookRejection;
+use App\Notifications\SystemAlert;
+use App\Rules\StaffPassword;
+use App\Services\BackupService;
 use App\Services\CancellationService;
 use App\Services\IntegrationHealthService;
 use App\Services\MarketingReminderService;
 use App\Services\MfaService;
 use App\Services\OrderExpiryService;
 use App\Services\SystemHealthService;
+use App\Services\VideoRetentionService;
 use Illuminate\Foundation\DevCommands;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Validation\Rules\Password;
 use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 
@@ -32,7 +36,7 @@ if ($nginxServe && is_file($nginxServe)) {
     DevCommands::register('powershell -NoProfile -ExecutionPolicy Bypass -File "'.$nginxServe.'"', 'server');
 }
 
-// Quick tunnel Cloudflare untuk menerima notifikasi Midtrans sandbox di laptop. Hanya lokal; alamat berganti tiap dijalankan.
+// Quick tunnel Cloudflare untuk menerima notifikasi Midtrans, DOKU, dan Biteship sandbox di laptop. Hanya lokal; alamat berganti tiap dijalankan.
 $cloudflared = app()->environment('local')
     ? (new ExecutableFinder)->find('cloudflared', null, ['C:\Program Files (x86)\cloudflared', 'C:\Program Files\cloudflared'])
     : null;
@@ -59,6 +63,9 @@ Artisan::command('dev:tunnel {--port=8000}', function () use ($cloudflared) {
             $this->info('Tunnel aktif. Isi Payment notification URL di dashboard Midtrans Sandbox dengan:');
             $this->line('  <options=bold>'.$match[0].'/api/v1/webhooks/midtrans</>');
             $this->newLine();
+            $this->info('Notification URL DOKU Sandbox:');
+            $this->line('  <options=bold>'.$match[0].'/api/v1/webhooks/doku</>');
+            $this->newLine();
             $this->info('Webhook Biteship (dashboard Biteship, isi rahasia sama dengan BITESHIP_WEBHOOK_SECRET di header X-Biteship-Secret):');
             $this->line('  <options=bold>'.$match[0].'/api/v1/webhooks/biteship</>');
             $this->newLine();
@@ -75,7 +82,7 @@ Artisan::command('dev:tunnel {--port=8000}', function () use ($cloudflared) {
     @unlink($tunnelFile);
 
     return $process->getExitCode();
-})->purpose('Run a Cloudflare quick tunnel and print the Midtrans notification URL (local only)');
+})->purpose('Run a Cloudflare quick tunnel and print the webhook URLs (local only)');
 
 if ($cloudflared) {
     DevCommands::artisan('dev:tunnel', 'tunnel');
@@ -127,10 +134,81 @@ Artisan::command('notifications:prune', function () {
 })->purpose('Delete old notifications (read after 30 days, unread after 90 days)');
 
 Schedule::command('notifications:prune')->daily();
+
+Artisan::command('videos:prune', function (VideoRetentionService $retention) {
+    $done = $retention->prune();
+    $this->info("Preview dihapus: {$done['previews']}. Final dihapus: {$done['finals']}. Pemberitahuan bahan: {$done['notices']}. Bahan dihapus: {$done['assets']}.");
+})->purpose('Delete old video previews, finals after 60 days, and Studio assets 7 days after the final (D-170)');
+
+// 02.30 WIB, sebelum sinkron SEO; masa simpan di config/marketing.php.
+Schedule::command('videos:prune')->dailyAt('02:30')->timezone('Asia/Jakarta')->withoutOverlapping();
 // Job gagal menyimpan payload (alamat email penerima); 7 hari cukup untuk diselidiki.
 Schedule::command('queue:prune-failed --hours=168')->daily();
 Schedule::call(fn () => LoginFailure::where('created_at', '<', now()->subDays(LoginFailure::KEEP_DAYS))->delete())->name('login-failures:prune')->daily();
+// D-176: riwayat masuk dan keluar staf disimpan 90 hari; entri audit lain tidak disentuh.
+Schedule::call(fn () => AuditLog::whereIn('action', AuditLog::LOGIN_ACTIONS)->where('created_at', '<', now()->subDays(AuditLog::LOGIN_KEEP_DAYS))->delete())->name('audit-logins:prune')->daily();
 Schedule::call(fn () => WebhookRejection::where('created_at', '<', now()->subDays(WebhookRejection::KEEP_DAYS))->delete())->name('webhook-rejections:prune')->daily();
+
+// Backup terenkripsi (SEC-14). Disetujui 30 Nov 2026: database tiap 6 jam (RPO 6 jam), database + berkas tiap 03.15 WIB.
+// Langkah server (kunci publik GPG, rclone, Better Stack): docs/infrastructure/DEPLOYMENT_RUNBOOK.md bagian Backup dan Restore.
+Artisan::command('backup:run {--files : Sertakan arsip storage/app (gambar, video, unggahan)}', function (BackupService $backups) {
+    try {
+        $manifest = $backups->run((bool) $this->option('files'));
+    } catch (Throwable $e) {
+        $this->error('Backup gagal: '.$e->getMessage());
+
+        return 1;
+    }
+
+    $bytes = array_sum(array_column($manifest['files'], 'bytes'));
+    $offsite = ($backups->status()['offsite'] ?? false) ? 'ya' : 'tidak (BACKUP_RCLONE_REMOTE kosong)';
+    $this->info(sprintf('Backup %s selesai: %.1f MB terenkripsi, %s detik, off-site: %s.', $manifest['name'], $bytes / 1048576, $manifest['duration_seconds'], $offsite));
+
+    return 0;
+})->purpose('Dump the database (and with --files the storage folder), encrypt with GPG, and copy off-site with rclone');
+
+// Kunci tumpang tindih 240 menit: lebih lama dari batas unggah 3 jam (BACKUP_UPLOAD_TIMEOUT), supaya backup berikutnya tidak mulai di tengah unggahan.
+Schedule::command('backup:run')->cron('0 0,6,12,18 * * *')->timezone('Asia/Jakarta')->withoutOverlapping(240);
+Schedule::command('backup:run --files')->dailyAt('03:15')->timezone('Asia/Jakarta')->withoutOverlapping(240);
+
+Artisan::command('backup:restore {manifest : Path manifest.json di folder backup yang sudah diunduh} {--database= : Database KOSONG tujuan, bukan database aktif} {--files-to= : Folder kosong di luar storage untuk berkas}', function (BackupService $backups) {
+    $database = (string) $this->option('database');
+    if ($database === '') {
+        $this->error('Isi --database dengan database kosong yang terpisah.');
+
+        return 1;
+    }
+
+    try {
+        $report = $backups->restore((string) $this->argument('manifest'), $database, $this->option('files-to') ?: null, fn (string $line) => $this->line($line));
+    } catch (Throwable $e) {
+        $this->error('Restore gagal: '.$e->getMessage());
+
+        return 1;
+    }
+
+    $this->table(['Pemeriksaan', 'Hasil', 'Rincian'], array_map(fn (array $check) => [$check['check'], $check['ok'] ? 'OK' : 'GAGAL', $check['detail']], $report['checks']));
+    $this->line("Waktu restore: {$report['seconds']} detik.");
+
+    return $report['ok'] ? 0 : 1;
+})->purpose('Restore a backup into a separate empty database (never the live one) and verify row counts, migrations, an order, and images');
+
+// Peringatan aktif: email + lonceng ke Super Admin saat pemeriksaan Kesehatan sistem baru menjadi Bermasalah, sekali per masalah.
+// Bila penjadwal sendiri mati, perintah ini ikut mati; itu ditangkap monitor uptime Better Stack lewat /api/v1/health.
+Artisan::command('system:alert', function (SystemHealthService $health) {
+    $bad = collect($health->checks())->where('status', 'bad')->keyBy('key');
+    $new = $bad->except(Cache::get('system:alerted', []));
+
+    if ($new->isNotEmpty()) {
+        $admins = User::role('super-admin')->where('is_active', true)->get();
+        Notification::sendNow($admins, new SystemAlert($new->values()->all()));
+    }
+
+    Cache::forever('system:alerted', $bad->keys()->all());
+    $this->info($new->isEmpty() ? 'Tidak ada masalah baru.' : 'Peringatan dikirim: '.$new->keys()->implode(', ').'.');
+})->purpose('Email Super Admins when a system health check turns bad (backup, disk, scheduler, queue, errors)');
+
+Schedule::command('system:alert')->everyTenMinutes()->withoutOverlapping();
 
 Artisan::command('admin:create-super-admin {email} {name} {--role=super-admin : super-admin atau owner}', function (string $email, string $name) {
     $role = (string) $this->option('role');
@@ -139,7 +217,7 @@ Artisan::command('admin:create-super-admin {email} {name} {--role=super-admin : 
     $validator = Validator::make(compact('email', 'name', 'password', 'role'), [
         'email' => ['required', 'email', 'max:255', 'unique:users,email'],
         'name' => ['required', 'string', 'max:255'],
-        'password' => ['required', 'string', Password::min(12)->mixedCase()->numbers()],
+        'password' => ['required', 'string', StaffPassword::rule()],
         'role' => ['required', 'in:super-admin,owner'],
     ]);
 

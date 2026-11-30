@@ -78,7 +78,7 @@ onMounted(load);
           <span class="block break-words">{{ item.note }}</span>
           <span class="block text-secondary" :class="item.is_overdue ? 'text-error' : ''">{{ item.is_overdue ? 'Lewat · ' : '' }}Tanggal {{ formatDate(item.due_on) }} · {{ item.created_by }}</span>
         </span>
-        <button type="button" :class="`inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full border border-secondary px-3 text-label-md hover:bg-accent-tint-15 ${press}`" @click="finish(item)"><AdminIcon name="check" :size="14" />Selesai</button>
+        <button type="button" :class="`inline-flex min-h-9 pointer-coarse:min-h-11 shrink-0 items-center gap-1 rounded-full border border-secondary px-3 text-label-md hover:bg-accent-tint-15 ${press}`" @click="finish(item)"><AdminIcon name="check" :size="14" />Selesai</button>
       </li>
     </ul>
     <p v-else-if="!loading" class="mt-space-sm text-body-sm text-secondary">Belum ada tindak lanjut.</p>

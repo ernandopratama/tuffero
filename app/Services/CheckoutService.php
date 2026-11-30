@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\CustomerBlock;
 use App\Models\InventoryStock;
 use App\Models\Order;
+use App\Models\Setting;
 use App\Models\Warehouse;
 use App\Notifications\StaffEvent;
 use App\Services\Shipping\ShippingProvider;
@@ -60,12 +61,26 @@ class CheckoutService
         $token = bin2hex(random_bytes(32));
 
         try {
-            // Satu checkout per nomor HP sekaligus, supaya total belum dibayar (D-132) tidak bisa dilewati dengan kiriman bersamaan.
-            $order = Cache::lock('checkout-phone:'.sha1($data['customer_phone']), 30)->block(10, function () use ($data, $summary, $rate, $idempotencyKey, $token) {
+            // Satu checkout per nomor HP sekaligus, supaya total belum dibayar (D-132) dan batas jumlah belum dibayar (D-161)
+            // tidak bisa dilewati dengan kiriman bersamaan.
+            $run = fn () => Cache::lock('checkout-phone:'.sha1($data['customer_phone']), 30)->block(10, function () use ($data, $summary, $rate, $idempotencyKey, $token) {
+                // Kiriman ulang yang menunggu kunci: pesanan pemenang dikembalikan, bukan galat batas atau approval_pending.
+                $existing = Order::where('idempotency_key', $idempotencyKey)->first();
+
+                if ($existing) {
+                    return $existing;
+                }
+
                 $this->guardAgainstAbuse($data['customer_phone'], $data['address']);
 
                 return DB::transaction(fn () => $this->createOrder($data, $summary, $rate, $idempotencyKey, $token), 3);
             });
+            // Member dikunci juga per akun (selalu sebelum kunci nomor, urutan tetap): dua nomor alamat berbeda tetap satu antrean.
+            $order = isset($data['user_id']) ? Cache::lock('checkout-user:'.$data['user_id'], 30)->block(10, $run) : $run();
+
+            if (! $order->wasRecentlyCreated) {
+                return ['order' => $order, 'token' => null];
+            }
         } catch (LockTimeoutException) {
             throw ValidationException::withMessages(['customer_phone' => 'try_again']);
         } catch (UniqueConstraintViolationException $e) {
@@ -115,6 +130,9 @@ class CheckoutService
      */
     private function createOrder(array $data, array $summary, array $rate, string $idempotencyKey, string $token): Order
     {
+        // D-161: diperiksa pertama di dalam transaksi dan kunci, sebelum gudang, voucher, dan stok disentuh; ditolak = tidak ada yang tertahan.
+        $this->guardUnpaidCount($data['user_id'] ?? null, $data['customer_phone']);
+
         $warehouse = $this->allocateWarehouse($summary['items']);
 
         // Voucher dikunci dan dihitung di dalam transaksi ini; kode salah menggagalkan seluruh checkout.
@@ -147,6 +165,8 @@ class CheckoutService
             'customer_name' => $data['customer_name'],
             'customer_email' => $data['customer_email'],
             'customer_phone' => $data['customer_phone'],
+            'customer_phone_verified_at' => $data['customer_phone_verified_at'] ?? null,
+            'customer_verification' => $data['customer_verification'] ?? null,
             'locale' => $data['locale'] ?? 'id',
             'shipping_address' => $data['address'],
             'ip_address' => $data['ip_address'] ?? null,
@@ -199,6 +219,32 @@ class CheckoutService
         }
 
         return $order;
+    }
+
+    /**
+     * D-161: paling banyak `checkout.max_unpaid_orders` (bawaan 3) pesanan belum dibayar sekaligus. Member dihitung per akun
+     * (user_id), tamu per nomor WhatsApp terverifikasi di antara pesanan tamu; keduanya tidak saling menghitung. Yang dihitung:
+     * menunggu bayar yang belum lewat batas, ditambah menunggu persetujuan (D-132).
+     */
+    private function guardUnpaidCount(?int $userId, string $phone): void
+    {
+        $unpaid = Order::query()
+            ->when($userId, fn ($q) => $q->where('user_id', $userId), fn ($q) => $q->whereNull('user_id')->where('customer_phone', $phone))
+            ->where(fn ($q) => $q->where('status', Order::AWAITING_APPROVAL)
+                ->orWhere(fn ($q) => $q->where('status', Order::PENDING_PAYMENT)->where('expires_at', '>', now())))
+            ->count();
+
+        if ($unpaid >= self::maxUnpaidOrders()) {
+            throw ValidationException::withMessages(['orders' => 'unpaid_limit_reached']);
+        }
+    }
+
+    /** Nilai kosong atau di luar 1 sampai 10 jatuh ke 3: batas tidak pernah mati diam-diam. */
+    public static function maxUnpaidOrders(): int
+    {
+        $value = filter_var(Setting::where('key', 'checkout.max_unpaid_orders')->value('value'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1, 'max_range' => 10]]);
+
+        return $value === false ? 3 : $value;
     }
 
     /**

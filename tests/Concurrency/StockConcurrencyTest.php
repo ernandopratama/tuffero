@@ -3,6 +3,7 @@
 namespace Tests\Concurrency;
 
 use App\Models\Order;
+use App\Models\User;
 use App\Models\Voucher;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -231,5 +232,49 @@ class StockConcurrencyTest extends ConcurrencyTestCase
                 $this->assertTrue($result['type'] === 'ok' || ($result['type'] === 'validation' && isset($result['errors']['voucher_code'])), 'Hasil checkout voucher tak terduga: '.json_encode($result));
             }
         });
+    }
+
+    /**
+     * Skenario 8 (D-161): tamu sudah punya 2 pesanan belum dibayar, lalu dua checkout bersamaan (kunci idempotensi berbeda)
+     * untuk pesanan ke-3 dan ke-4. Batas 3: tepat satu lolos, yang lain ditolak tanpa stok tertahan atau pesanan setengah jadi.
+     */
+    public function test_unpaid_limit_lets_only_one_of_two_concurrent_checkouts_through(): void
+    {
+        $this->scenario(2, function (int $round) {
+            $this->fixtureVariant('LIM-1', 20);
+            $phone = $this->phone();
+            $this->placeOrder([['LIM-1', 1]], $phone);
+            $this->placeOrder([['LIM-1', 1]], $phone);
+
+            return array_map(fn (int $i) => ['action' => 'checkout', 'args' => ['phone' => $phone, 'key' => "s8-{$round}-{$i}", 'items' => [['LIM-1', 1]]]], range(0, 1));
+        }, function (array $results) {
+            $this->assertUnpaidLimitRace($results);
+        });
+    }
+
+    /** Skenario 8b (D-161): member yang sama memakai dua nomor berbeda; kunci per akun tetap menyerialkan hitungan. */
+    public function test_unpaid_limit_per_member_holds_across_two_numbers_concurrently(): void
+    {
+        $this->scenario(2, function (int $round) {
+            $this->fixtureVariant('LIM-2', 20);
+            $user = User::factory()->create();
+            $this->placeOrder([['LIM-2', 1]], member: $user->id);
+            $this->placeOrder([['LIM-2', 1]], member: $user->id);
+
+            return array_map(fn (int $i) => ['action' => 'checkout', 'args' => ['phone' => $this->phone(), 'user_id' => $user->id, 'key' => "s8b-{$round}-{$i}", 'items' => [['LIM-2', 1]]]], range(0, 1));
+        }, function (array $results) {
+            $this->assertUnpaidLimitRace($results);
+        });
+    }
+
+    /** @param  list<array<string, mixed>>  $results */
+    private function assertUnpaidLimitRace(array $results): void
+    {
+        $this->assertCount(1, $this->ofType($results, 'ok'), 'Tepat satu checkout lolos: '.json_encode($results));
+        $rejected = $this->ofType($results, 'validation');
+        $this->assertCount(1, $rejected);
+        $this->assertSame(['unpaid_limit_reached'], $rejected[0]['errors']['orders'] ?? null);
+        $this->assertSame(3, Order::count(), 'Tidak ada pesanan setengah jadi');
+        $this->assertSame(3, (int) DB::table('inventory_stocks')->value('reserved'), 'Yang ditolak tidak menahan stok');
     }
 }

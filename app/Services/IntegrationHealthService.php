@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Uji kunci API Midtrans dan Biteship langsung ke penyedia. Hanya dijalankan atas permintaan super-admin
+ * Uji kunci API Midtrans, DOKU, dan Biteship langsung ke penyedia. Hanya dijalankan atas permintaan super-admin
  * (tombol "Cek ke API"), hasilnya disimpan di cache supaya dashboard tidak memanggil jaringan luar.
  * Pesan hasil berupa teks tetap: isi kunci dan isi respons penyedia tidak pernah ikut keluar.
  */
@@ -24,7 +24,23 @@ class IntegrationHealthService
 
     private const CACHE_HOURS = 24;
 
-    public function __construct(private MidtransService $midtrans) {}
+    public function __construct(private MidtransService $midtrans, private DokuService $doku) {}
+
+    /** Gateway yang tidak dipilih saklar dan kuncinya kosong memang tidak dipakai: bukan masalah (D-169). */
+    private function unused(string $gateway): bool
+    {
+        $keys = $gateway === 'doku' ? ['client_id', 'secret_key'] : ['server_key', 'client_key'];
+
+        return collect($keys)->every(fn (string $key) => ! filled(config("services.{$gateway}.{$key}")))
+            && $this->activeGateway() !== $gateway;
+    }
+
+    private ?string $activeGateway = null;
+
+    private function activeGateway(): string
+    {
+        return $this->activeGateway ??= PaymentGateways::current();
+    }
 
     /** @return array<string, mixed>|null checked_at dan satu hasil {status, message} per layanan. */
     public function cached(): ?array
@@ -35,9 +51,12 @@ class IntegrationHealthService
     /** @return array<string, mixed> */
     public function refresh(): array
     {
+        $this->activeGateway = null;
+
         $result = [
             'checked_at' => now()->toIso8601String(),
             'midtrans' => $this->midtrans(),
+            'doku' => $this->dokuCheck(),
             'biteship' => $this->biteship(),
             'mail' => $this->mail(),
             'whatsapp' => $this->whatsapp(),
@@ -75,7 +94,7 @@ class IntegrationHealthService
                 continue;
             }
 
-            if (is_string($host) && preg_match('~^[a-z0-9-]+\.trycloudflare\.com$~', $host)) {
+            if (is_string($host) && preg_match('~^[a-z0-9-]+\.trycloudflare\.com$~', $host) && ! $this->tunnelDisconnected($port)) {
                 return "https://$host";
             }
         }
@@ -84,6 +103,16 @@ class IntegrationHealthService
         $saved = is_file($file) && filemtime($file) > time() - 12 * 3600 ? trim((string) file_get_contents($file)) : '';
 
         return preg_match('~^https://[a-z0-9-]+\.trycloudflare\.com$~', $saved) ? $saved : null;
+    }
+
+    /** Proses cloudflared lama bisa tetap hidup dengan alamat yang sudah mati: `/ready` melaporkan 0 koneksi. */
+    private function tunnelDisconnected(int $port): bool
+    {
+        try {
+            return Http::connectTimeout(0.3)->timeout(1)->get("http://127.0.0.1:$port/ready")->json('readyConnections') === 0;
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     /**
@@ -118,7 +147,7 @@ class IntegrationHealthService
      * Awalan kunci Midtrans sengaja tidak dipakai menebak mode: format kunci sandbox berubah antar akun, jadi mode yang salah
      * dibuktikan oleh cek API (401), bukan oleh tebakan.
      *
-     * @return list<array{key: string, title: string, status: string, issues: list<string>, last: ?CarbonImmutable, last_label: string, checked: ?CarbonImmutable, live: ?array{status: string, message: string}, rejected: int}>
+     * @return list<array{key: string, title: string, status: string, active: bool, issues: list<string>, last: ?CarbonImmutable, last_label: string, checked: ?CarbonImmutable, live: ?array{status: string, message: string}, rejected: int}>
      */
     public function overview(): array
     {
@@ -134,6 +163,15 @@ class IntegrationHealthService
             $midtrans[] = 'Mode produksi tetapi kunci sandbox';
         } elseif (! config('services.midtrans.is_production') && $production) {
             $midtransWarn[] = 'Masih mode sandbox di lingkungan produksi';
+        }
+
+        $doku = [];
+        $dokuWarn = [];
+
+        if (! filled(config('services.doku.client_id')) || ! filled(config('services.doku.secret_key'))) {
+            $doku[] = 'Client ID atau Secret Key belum diisi';
+        } elseif (! $this->doku->enabled()) {
+            $doku[] = 'Mode Sandbox di server production: DOKU dinonaktifkan';
         }
 
         $secret = (string) config('services.biteship.webhook_secret');
@@ -154,6 +192,7 @@ class IntegrationHealthService
 
         if ($unsafeUrl) {
             $midtrans[] = $unsafeUrl;
+            $doku[] = $unsafeUrl;
             $biteship[] = $unsafeUrl;
         }
 
@@ -162,7 +201,18 @@ class IntegrationHealthService
         $checkedAt = isset($live['checked_at']) ? CarbonImmutable::parse($live['checked_at']) : null;
         $at = fn (?string $value) => $value ? CarbonImmutable::parse($value) : null;
 
-        $build = function (string $key, string $title, array $bad, array $warn, ?CarbonImmutable $last, string $lastLabel) use ($live, $rejected, $checkedAt): array {
+        $active = $this->activeGateway();
+        // ID transaksi DOKU berawalan `doku:` (DokuService), jadi riwayat kedua gateway terpisah.
+        $paid = PaymentEvent::toBase()->selectRaw("MAX(CASE WHEN transaction_id LIKE 'doku:%' THEN created_at END) AS doku, MAX(CASE WHEN transaction_id NOT LIKE 'doku:%' THEN created_at END) AS midtrans")->first();
+
+        $build = function (string $key, string $title, array $bad, array $warn, ?CarbonImmutable $last, string $lastLabel) use ($live, $rejected, $checkedAt, $active): array {
+            if (isset(PaymentGateways::NAMES[$key]) && $this->unused($key)) {
+                return [
+                    'key' => $key, 'title' => $title, 'status' => 'off', 'active' => false, 'issues' => [],
+                    'last' => $last, 'last_label' => $lastLabel, 'checked' => $checkedAt, 'live' => null, 'rejected' => (int) ($rejected[$key] ?? 0),
+                ];
+            }
+
             $check = $live[$key] ?? null;
             $count = (int) ($rejected[$key] ?? 0);
 
@@ -176,13 +226,14 @@ class IntegrationHealthService
             }
 
             return [
-                'key' => $key, 'title' => $title, 'status' => $bad ? 'bad' : ($warn ? 'warn' : 'ok'), 'issues' => [...$bad, ...$warn],
+                'key' => $key, 'title' => $title, 'status' => $bad ? 'bad' : ($warn ? 'warn' : 'ok'), 'active' => $key === $active, 'issues' => [...$bad, ...$warn],
                 'last' => $last, 'last_label' => $lastLabel, 'checked' => $checkedAt, 'live' => $check, 'rejected' => $count,
             ];
         };
 
         return [
-            $build('midtrans', 'Midtrans', $midtrans, $midtransWarn, $at(PaymentEvent::max('created_at')), 'Notifikasi terakhir'),
+            $build('midtrans', 'Midtrans', $midtrans, $midtransWarn, $at($paid?->midtrans), 'Notifikasi terakhir'),
+            $build('doku', 'DOKU', $doku, $dokuWarn, $at($paid?->doku), 'Notifikasi terakhir'),
             $build('biteship', 'Biteship', $biteship, $biteshipWarn, $at(ShipmentEvent::max('created_at')), 'Pembaruan kurir terakhir'),
         ];
     }
@@ -235,6 +286,10 @@ class IntegrationHealthService
             }
         } elseif (! $required) {
             $note = 'Terkonfigurasi; OTP checkout belum diwajibkan (WHATSAPP_OTP_REQUIRED=false)';
+        }
+        // D-124: di production tamu wajib lolos OTP WhatsApp. Saklar mati berarti tamu checkout tanpa verifikasi apa pun.
+        if (! $required && app()->isProduction()) {
+            $bad[] = 'WHATSAPP_OTP_REQUIRED=false di production: tamu checkout tanpa verifikasi. Setel true di .env lalu php artisan config:cache';
         }
         $whatsapp = $this->service('whatsapp', 'OTP WhatsApp', $bad, $warn, $note);
 
@@ -409,6 +464,10 @@ class IntegrationHealthService
      */
     private function midtrans(): array
     {
+        if ($this->unused('midtrans')) {
+            return $this->result('skipped', 'Tidak dicek');
+        }
+
         if (! $this->midtrans->enabled()) {
             return $this->result('bad', 'Kunci Midtrans belum diisi');
         }
@@ -429,6 +488,36 @@ class IntegrationHealthService
             $code === 404 => $this->result('ok', 'Kunci diterima Midtrans'),
             in_array($code, [401, 403], true) => $this->result('bad', 'Kunci ditolak Midtrans, cek server key dan mode sandbox atau produksi'),
             default => $this->result('unknown', "Respons Midtrans tak terduga ($code)"),
+        };
+    }
+
+    /**
+     * Check Status untuk nomor pesanan yang tidak ada: 404 berarti tanda tangan diterima, 401 atau 403 berarti kunci atau mode salah.
+     *
+     * @return array{status: string, message: string}
+     */
+    private function dokuCheck(): array
+    {
+        if ($this->unused('doku')) {
+            return $this->result('skipped', 'Tidak dicek');
+        }
+
+        if (! $this->doku->enabled()) {
+            return $this->result('bad', 'DOKU belum bisa dipakai: kunci belum lengkap atau mode Sandbox di production');
+        }
+
+        try {
+            $response = $this->doku->statusResponse('tuffero-cek-kunci');
+        } catch (Throwable $e) {
+            Log::warning('DOKU key check failed', ['error' => $e->getMessage()]);
+
+            return $this->result('unknown', 'DOKU tidak bisa dihubungi');
+        }
+
+        return match (true) {
+            $response->status() === 404 => $this->result('ok', 'Kunci diterima DOKU'),
+            in_array($response->status(), [401, 403], true) => $this->result('bad', 'Kunci ditolak DOKU, cek Client ID, Secret Key, dan mode Sandbox atau Production'),
+            default => $this->result('unknown', 'Respons DOKU tak terduga ('.$response->status().')'),
         };
     }
 

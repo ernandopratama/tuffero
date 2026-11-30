@@ -245,11 +245,11 @@ onMounted(load);
     </ul>
 
     <nav v-if="meta.last_page > 1" class="mt-space-sm flex items-center justify-between gap-2 text-label-sm text-secondary" aria-label="Halaman catatan">
-      <button type="button" :disabled="loading || meta.current_page <= 1" class="flex size-9 items-center justify-center rounded-full bg-surface/80 transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40" aria-label="Catatan lebih baru" @click="load(meta.current_page - 1)">
+      <button type="button" :disabled="loading || meta.current_page <= 1" class="flex size-9 pointer-coarse:size-11 items-center justify-center rounded-full bg-surface/80 transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40" aria-label="Catatan lebih baru" @click="load(meta.current_page - 1)">
         <AdminIcon name="chevron-down" :size="16" class="rotate-90" />
       </button>
       <span>Halaman {{ meta.current_page }} dari {{ meta.last_page }} · {{ meta.total }} catatan</span>
-      <button type="button" :disabled="loading || meta.current_page >= meta.last_page" class="flex size-9 items-center justify-center rounded-full bg-surface/80 transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40" aria-label="Catatan lebih lama" @click="load(meta.current_page + 1)">
+      <button type="button" :disabled="loading || meta.current_page >= meta.last_page" class="flex size-9 pointer-coarse:size-11 items-center justify-center rounded-full bg-surface/80 transition-colors hover:bg-surface focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40" aria-label="Catatan lebih lama" @click="load(meta.current_page + 1)">
         <AdminIcon name="chevron-down" :size="16" class="-rotate-90" />
       </button>
     </nav>

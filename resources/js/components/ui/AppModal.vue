@@ -8,6 +8,8 @@ const props = defineProps({
     variant: { type: String, default: 'read', validator: (v) => ['create', 'read', 'update', 'delete'].includes(v) },
     title: { type: String, required: true },
     subtitle: { type: String, default: '' },
+    // Ganti ikon bawaan varian bila aksinya bukan itu, mis. varian bahaya yang tidak menghapus apa pun.
+    icon: { type: String, default: '' },
     size: { type: String, default: 'lg', validator: (v) => ['md', 'lg', 'xl', '2xl', '3xl', '4xl'].includes(v) },
     // Modal Tambah dan Ubah bertanya dulu sebelum membuang isian yang sudah diubah (tombol Tutup, klik latar, atau Esc). Matikan dengan :guard="false".
     guard: { type: Boolean, default: true },
@@ -25,7 +27,7 @@ const SIZES = { md: 'max-w-md', lg: 'max-w-lg', xl: 'max-w-xl', '2xl': 'max-w-2x
 const dialog = ref(null);
 const stay = ref(null);
 const titleId = useId();
-const look = computed(() => VARIANTS[props.variant]);
+const look = computed(() => ({ ...VARIANTS[props.variant], ...(props.icon ? { icon: props.icon } : {}) }));
 
 // touched: pengguna sudah mengetik atau memilih sesuatu di dalam modal. asking: pertanyaan "buang isian?" sedang tampil.
 const touched = ref(false);
@@ -75,14 +77,15 @@ defineExpose({ showModal, close });
   <dialog
     ref="dialog"
     :aria-labelledby="titleId"
-    class="m-auto w-[calc(100%-1rem)] sm:w-[calc(100%-2rem)] overflow-hidden rounded-3xl border border-border bg-surface p-0 text-primary shadow-float backdrop:bg-primary/50 open:animate-pop"
+    class="m-auto w-[calc(100%-1rem)] sm:w-[calc(100%-2rem)] overflow-hidden rounded-3xl border border-border bg-surface p-0 text-primary shadow-float backdrop:bg-primary/50 open:animate-pop max-sm:mb-0 max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none max-sm:border-b-0"
     :class="SIZES[size]"
     @mousedown="onDown"
     @click="onBackdrop"
     @cancel="onCancel"
     @close="onClosed"
   >
-    <div class="flex max-h-[90vh] flex-col">
+    <!-- HP (< 640px): bottom sheet selebar layar; dvh supaya kaki modal tidak tertutup toolbar Safari (DESIGN_SYSTEM §4.5). -->
+    <div class="flex max-h-[90dvh] flex-col">
       <header class="flex shrink-0 items-center gap-3 px-5 py-4 sm:px-6" :class="look.head">
         <span class="flex size-10 shrink-0 items-center justify-center rounded-full" :class="look.chip"><AdminIcon :name="look.icon" /></span>
         <div class="min-w-0 flex-1">
@@ -91,7 +94,7 @@ defineExpose({ showModal, close });
         </div>
         <button
           type="button"
-          class="flex size-10 shrink-0 items-center justify-center rounded-full transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]"
+          class="flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-full transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]"
           aria-label="Tutup"
           @click="requestClose"
         >

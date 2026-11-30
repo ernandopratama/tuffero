@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Store\CheckoutRequest;
+use App\Models\AuditLog;
 use App\Models\LoginFailure;
 use App\Models\User;
+use App\Services\AccountCompletion;
 use App\Services\DeviceService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -16,7 +18,7 @@ class AuthController extends Controller
 {
     use ApiResponse;
 
-    public function __construct(private DeviceService $devices) {}
+    public function __construct(private DeviceService $devices, private AccountCompletion $completion) {}
 
     public function login(Request $request): JsonResponse
     {
@@ -60,11 +62,18 @@ class AuthController extends Controller
 
         return $this->success('Login successful.', [
             'user' => $user->accessProfile(),
+            // Hanya dipakai halaman masuk toko: akun lengkap ke beranda, belum lengkap ke /akun.
+            'redirect' => $this->completion->destinationAfterLogin($user, $request),
         ]);
     }
 
     public function logout(Request $request): JsonResponse
     {
+        $user = $request->user();
+        if ($user instanceof User && $user->getRoleNames()->isNotEmpty()) {
+            AuditLog::record('auth.logout', $user, actorId: $user->id);
+        }
+
         Auth::guard('web')->logout();
 
         $request->session()->invalidate();

@@ -20,10 +20,13 @@ class MetricsSampleSeederTest extends TestCase
     public function test_seeds_tagged_data_and_is_idempotent(): void
     {
         Queue::fake();
+        config(['services.anthropic.key' => 'test-key', 'services.anthropic.marketing_enabled' => true]);
         $this->seed(MetricsSampleSeeder::class);
         $this->seed(MetricsSampleSeeder::class);
 
         $this->assertSame(7, MarketingDraft::where('title', 'like', '[SEEDER] %')->count());
+        // Draf contoh tidak memicu AI, jadi tidak boleh tertahan di "Menyusun storyboard".
+        $this->assertSame(0, MarketingDraft::where('storyboard_status', 'pending')->count());
         $this->assertSame(24, MarketingDraftMetric::count());
         $this->assertGreaterThan(0, SocialAccountMetric::count());
         $this->assertSame(0, SocialAccountMetric::where('note', '!=', '[SEEDER]')->count());

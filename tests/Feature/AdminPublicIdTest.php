@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Api\V1\HealthController;
+use App\Models\Campaign;
 use App\Models\CustomerBlock;
 use App\Models\FollowUp;
 use App\Models\InventoryStock;
@@ -11,10 +13,12 @@ use App\Models\OrderCancellationRequest;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\User;
+use App\Models\VariantDiscount;
 use App\Models\Warehouse;
 use App\Services\OrderStatusService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
@@ -151,7 +155,7 @@ class AdminPublicIdTest extends TestCase
     {
         $order = $this->order();
         $this->withSession(["order_access.{$order->public_ref}" => true])
-            ->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['reason' => 'Salah pesan', 'channel' => 'whatsapp'])->assertCreated();
+            ->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['order_number' => $order->order_number, 'contact' => $order->customer_phone, 'reason_code' => 'changed_mind', 'reason' => 'Salah pesan'])->assertCreated();
         $cancellation = OrderCancellationRequest::latest('id')->firstOrFail();
         $this->assertTrue(Str::isUlid($cancellation->public_id));
 
@@ -270,6 +274,42 @@ class AdminPublicIdTest extends TestCase
         $updated = $logs->firstWhere('action', 'product.updated');
         $this->assertSame('Product '.$product->public_id, $updated['target']);
         $this->assertStringNotContainsString('#', $updated['target']);
+    }
+
+    public function test_customers_get_403_whether_the_admin_record_exists_or_not(): void
+    {
+        $product = Product::create(['name' => 'Nastar', 'slug' => 'nastar-'.uniqid()]);
+        $this->actingAs(User::factory()->create());
+
+        $this->getJson("/api/v1/admin/products/{$product->public_id}")->assertForbidden();
+        $this->getJson('/api/v1/admin/products/01jaaaaaaaaaaaaaaaaaaaaaaa')->assertForbidden();
+        $this->getJson('/api/v1/admin/orders/'.Str::uuid())->assertForbidden();
+    }
+
+    public function test_campaign_discounts_cannot_be_changed_through_the_product_discount_route(): void
+    {
+        $variant = Product::create(['name' => 'Nastar', 'slug' => 'nastar-'.uniqid()])
+            ->variants()->create(['sku' => 'KMP-01', 'name' => 'Standar', 'price' => 50000, 'weight_gram' => 500]);
+        $campaign = new Campaign(['title' => 'Promo', 'starts_at' => now()->subHour(), 'ends_at' => now()->addDay(), 'is_flash' => false, 'is_active' => true]);
+        $campaign->forceFill(['slug' => 'promo-uji'])->save();
+        $discount = new VariantDiscount(['audience' => 'all', 'type' => 'percent', 'value' => 10, 'is_active' => true]);
+        $discount->forceFill(['campaign_id' => $campaign->id, 'product_variant_id' => $variant->id])->save();
+
+        $this->actingAs($this->staff('store-admin'))
+            ->patchJson("/api/v1/admin/discounts/{$discount->public_id}", ['audience' => 'all', 'type' => 'percent', 'value' => 20, 'is_active' => true])
+            ->assertNotFound();
+        $this->assertSame(10, (int) $discount->fresh()->value);
+    }
+
+    public function test_public_health_check_hides_environment_and_error_details(): void
+    {
+        $this->getJson('/api/v1/health')->assertOk()->assertJsonMissingPath('data.environment')->assertJsonPath('data.services.database', 'ok');
+
+        Cache::shouldReceive('put')->andThrow(new \RuntimeException('SQLSTATE rahasia host=10.0.0.5'));
+        $response = app(HealthController::class)->check();
+
+        $this->assertStringNotContainsString('rahasia', (string) $response->getContent());
+        $this->assertSame('error', $response->getData(true)['data']['services']['cache']);
     }
 
     public function test_backfill_is_idempotent(): void

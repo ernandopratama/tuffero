@@ -170,7 +170,8 @@ export const authPage = () => ({
             const { data } = await api.post('/auth/login', { login: this.identity.trim(), password: this.password });
             this.password = '';
             if (data.data.mfa) { this.notice = this.words.staff; return; }
-            window.location.assign('/akun');
+            // Akun lengkap ke beranda; belum lengkap ke /akun dengan popup kekurangannya (server yang menentukan).
+            window.location.assign(data.data.redirect === '/akun' ? '/akun' : '/');
         } catch (e) {
             this.notice = e.response?.status === 429 ? this.a.errors.tooMany : (e.response?.status === 401 ? this.words.invalid : this.words.unavailable);
         } finally {

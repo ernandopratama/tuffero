@@ -1,4 +1,5 @@
 <script setup>
+import ThemeRow from './ui/ThemeRow.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AdminIcon from './AdminIcon.vue';
@@ -77,6 +78,7 @@ onBeforeUnmount(() => {
         :inert="!open"
       >
         <div class="admin-bnav-scroll">
+          <ThemeRow class="mb-4 border-b border-border pb-3" />
           <section v-for="(group, i) in rest" :key="group.label" class="admin-bnav-group" :style="{ '--i': i }">
             <p>{{ group.label }}</p>
             <ul>

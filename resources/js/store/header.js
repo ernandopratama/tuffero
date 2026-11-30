@@ -31,6 +31,13 @@ export default () => ({
             // Ikon cari ikut dikecualikan: kalau tidak, pointerdown menutup panel lalu klik membukanya lagi.
             if (this.searchOpen && this.$refs.searchBox && !this.$refs.searchBox.contains(e.target) && !e.target.closest('[aria-controls="tf-search"]')) this.searchOpen = false;
         });
+        // Nama diubah di /akun: nama dan inisial di menu akun ikut berganti tanpa muat ulang.
+        document.addEventListener('tf-name-changed', (e) => {
+            const name = e.detail;
+            const initials = name.trim().split(/\s+/).slice(0, 2).map((w) => Array.from(w)[0] || '').join('').toUpperCase();
+            this.$el.querySelectorAll('[data-user-name]').forEach((el) => { el.textContent = name; });
+            this.$el.querySelectorAll('[data-user-initials]').forEach((el) => { el.textContent = initials; });
+        });
         window.matchMedia('(min-width: 992px)').addEventListener('change', (e) => { if (e.matches) this.setMenu(false); });
         // Bayangan bar utama hanya saat bar benar-benar menempel di atas layar.
         window.addEventListener('scroll', () => {

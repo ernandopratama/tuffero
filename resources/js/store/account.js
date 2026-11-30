@@ -1,6 +1,7 @@
 import { addressPicker, mix } from './addressPicker';
 import api from './api';
 import { installState, onInstallChange, promptInstall } from '../pwaInstall';
+import { loadTurnstile } from './phoneOtp';
 import { pageData } from './site';
 import { rupiah } from './shop';
 
@@ -8,8 +9,142 @@ const orderLabel = (words, order) => words.status[order.status]?.[0] || order.st
 const orderDate = (order) => new Date(order.created_at).toLocaleDateString(document.documentElement.lang === 'id' ? 'id-ID' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 const signInPath = '/masuk';
 
-export const accountPage = () => ({
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Verifikasi nomor WhatsApp member di /akun: kode 6 digit lewat /account/phone/*. Widget dan timer di luar data Alpine.
+const phoneVerify = () => {
+    let widget = null;
+    let timer = null;
+
+    return {
+        phoneInput: '',
+        phoneSent: false,
+        phoneCode: '',
+        phoneBusy: false,
+        phoneVerifying: false,
+        phoneError: '',
+        phoneResendIn: 0,
+        phoneToken: '',
+
+        get phoneNeedsVerify() { return !!this.profile && !this.profile.phone_verified; },
+        get phoneDigits() { return this.phoneInput.replace(/\D/g, '').replace(/^(62|0)/, ''); },
+        get phoneFull() { return `+62${this.phoneDigits}`; },
+        get phoneCanSend() { return !this.phoneBusy && this.phoneResendIn === 0 && this.phoneDigits.length >= 8; },
+        get phoneSendText() {
+            if (this.phoneResendIn > 0) return this.words.whatsapp.resendIn.replace(':s', this.phoneResendIn);
+            return this.phoneSent ? this.words.whatsapp.resend : this.words.whatsapp.send;
+        },
+        get phoneSentText() { return this.words.whatsapp.sentTo.replace(':phone', this.phoneFull); },
+        get phoneBusyText() { return this.phoneVerifying ? this.words.whatsapp.checking : this.words.whatsapp.sending; },
+        get phoneFieldClass() { return this.phoneError && !this.phoneSent ? 'is-error' : ''; },
+        get phoneCellsClass() { return this.phoneError ? 'is-error' : ''; },
+        get phoneCells() { return [0, 1, 2, 3, 4, 5]; },
+        phoneCellText(i) { return this.phoneCode[i] || ''; },
+        phoneCellClass(i) { return { 'is-next': this.phoneCode.length === i || (this.phoneCode.length === 6 && i === 5) }; },
+
+        // Nomor yang sudah tersimpan tapi belum terverifikasi ditawarkan sebagai isian awal.
+        prefillPhone() { if (this.profile?.phone && !this.phoneInput) this.phoneInput = this.profile.phone.replace(/^\+?62/, ''); },
+        onPhoneInput(e) { this.phoneInput = e.target.value.replace(/[^\d\s-]/g, '').slice(0, 16); e.target.value = this.phoneInput; this.phoneError = ''; },
+        onCodeInput(e) {
+            this.phoneCode = e.target.value.replace(/\D/g, '').slice(0, 6);
+            e.target.value = this.phoneCode;
+            this.phoneError = '';
+            if (this.phoneCode.length === 6) this.verifyPhone();
+        },
+        async pasteCode() {
+            if (this.phoneBusy) return;
+            let digits = '';
+            try {
+                digits = (await navigator.clipboard.readText()).replace(/\D/g, '').slice(0, 6);
+            } catch {
+                this.phoneError = this.words.whatsapp.pasteFailed;
+                document.getElementById('ac-code')?.focus();
+                return;
+            }
+            if (!digits) { this.phoneError = this.words.whatsapp.pasteEmpty; return; }
+            this.phoneError = '';
+            this.phoneCode = digits;
+            if (digits.length === 6) this.verifyPhone(); else document.getElementById('ac-code')?.focus();
+        },
+        phoneMessage(e) {
+            const code = Object.values(e.response?.data?.errors ?? {})[0]?.[0];
+            return this.words.whatsapp.errors[code] || (e.response?.status === 429 ? this.words.tooMany : this.words.failed);
+        },
+        countdown(seconds) {
+            clearInterval(timer);
+            this.phoneResendIn = seconds;
+            if (seconds <= 0) return;
+            timer = setInterval(() => {
+                this.phoneResendIn = Math.max(0, this.phoneResendIn - 1);
+                if (this.phoneResendIn === 0) clearInterval(timer);
+            }, 1000);
+        },
+        async renderCaptcha() {
+            const el = document.getElementById('ac-turnstile');
+            if (!this.words.siteKey || widget !== null || !el) return;
+            try { await loadTurnstile(); } catch { return; /* server menolak tanpa token dan pesannya tampil */ }
+            if (widget !== null || !el.isConnected) return;
+            widget = window.turnstile.render(el, {
+                sitekey: this.words.siteKey,
+                appearance: 'interaction-only',
+                callback: (token) => { this.phoneToken = token; },
+                'expired-callback': () => { this.phoneToken = ''; },
+            });
+        },
+        // Token (interaction-only) siap beberapa detik setelah kartu tampil; menunggu sampai 5 detik, lalu widget direset karena token sekali pakai.
+        async takeCaptcha() {
+            if (!this.words.siteKey) return null;
+            for (let i = 0; i < 50 && !this.phoneToken; i++) await new Promise((r) => setTimeout(r, 100));
+            const token = this.phoneToken || null;
+            this.phoneToken = '';
+            if (widget !== null) window.turnstile?.reset(widget);
+            return token;
+        },
+        async sendPhone() {
+            if (!this.phoneCanSend) return;
+            this.phoneBusy = true;
+            this.phoneVerifying = false;
+            this.phoneError = '';
+            try {
+                const captcha_token = await this.takeCaptcha();
+                const { data } = await api.post('/account/phone/send', { phone: this.phoneFull, resend: this.phoneSent, captcha_token });
+                this.phoneSent = true;
+                this.countdown(data.data.resend_in ?? 60);
+                this.$nextTick(() => document.getElementById('ac-code')?.focus());
+            } catch (e) {
+                if (e.response?.status === 401) { window.location.assign(signInPath); return; }
+                this.phoneError = this.phoneMessage(e);
+            } finally {
+                this.phoneBusy = false;
+            }
+        },
+        async verifyPhone() {
+            if (this.phoneBusy || this.phoneCode.length !== 6) return;
+            this.phoneBusy = true;
+            this.phoneVerifying = true;
+            this.phoneError = '';
+            try {
+                const { data } = await api.post('/account/phone/verify', { phone: this.phoneFull, code: this.phoneCode });
+                clearInterval(timer);
+                this.phoneResendIn = 0;
+                this.profile = { ...this.profile, phone: data.data.phone, phone_verified: true, completion: data.data.completion };
+                this.$store.toast.show(this.words.whatsapp.verified);
+            } catch (e) {
+                if (e.response?.status === 401) { window.location.assign(signInPath); return; }
+                this.phoneError = this.phoneMessage(e);
+                this.phoneCode = '';
+                this.$nextTick(() => document.getElementById('ac-code')?.focus());
+            } finally {
+                this.phoneBusy = false;
+                this.phoneVerifying = false;
+            }
+        },
+    };
+};
+
+export const accountPage = () => mix(phoneVerify(), {
     words: {},
+    prompted: false,
     profile: null,
     loadFailed: false,
     name: '',
@@ -42,12 +177,14 @@ export const accountPage = () => ({
     get loadingProfile() { return !this.profile && !this.loadFailed; },
     get ready() { return !!this.profile && !this.loadFailed; },
     get lastLabel() { return this.lastOrder ? orderLabel(this.words, this.lastOrder) : ''; },
+    get lastClass() { return this.lastOrder ? `is-st-${this.lastOrder.status}` : ''; },
     get lastHref() { return this.lastOrder ? `/pesanan/${this.lastOrder.public_ref}` : '#'; },
     get showNoOrders() { return !this.lastOrder && this.ordersLoaded; },
     get showNoAddress() { return !this.mainAddress && this.addressesLoaded; },
     get addressText() { return this.mainAddress ? `${this.mainAddress.label} · ${this.mainAddress.street}, ${this.mainAddress.city}` : ''; },
     get emailState() { return this.profile?.email_verified ? this.words.verified : this.words.unverified; },
     get phoneState() { return this.profile?.phone_verified ? this.words.verified : this.words.unverified; },
+    get hasPassword() { return this.profile?.has_password !== false; },
     get phoneText() { return this.profile?.phone || this.words.noPhone; },
     message(code) { return this.words.errors[code] || this.words.failed; },
     // Session berakhir di tengah jalan: kembali ke halaman masuk.
@@ -62,9 +199,41 @@ export const accountPage = () => ({
             const { data } = await api.get('/account/profile');
             this.profile = data.data;
             this.name = data.data.name;
+            this.prefillPhone();
+            // Kartu dan popup dipasang x-if setelah tick ini.
+            this.$nextTick(() => this.$nextTick(() => { this.renderCaptcha(); this.maybePrompt(); }));
         } catch (e) {
             if (this.failure(e)) this.loadFailed = true;
         }
+    },
+    // Kelengkapan akun (email, WhatsApp, alamat) dihitung server dan dikirim bersama profil.
+    get completion() { return this.profile?.completion || { email: true, phone: true, address: true, complete: true }; },
+    get emailDone() { return this.completion.email; },
+    get phoneDone() { return this.completion.phone; },
+    get addressDone() { return this.completion.address; },
+    get emailTodo() { return !this.completion.email; },
+    get phoneTodo() { return !this.completion.phone; },
+    get addressTodo() { return !this.completion.address; },
+    get doneCount() { return [this.completion.email, this.completion.phone, this.completion.address].filter(Boolean).length; },
+    get progressText() { return this.words.complete.progress.replace(':done', this.doneCount).replace(':total', 3); },
+    get emailNote() { return this.completion.email ? this.words.complete.email.done : this.words.complete.email.todo; },
+    get phoneNote() { return this.completion.phone ? this.words.complete.phone.done : this.words.complete.phone.todo; },
+    get addressNote() { return this.completion.address ? this.words.complete.address.done : this.words.complete.address.todo; },
+    get segments() { return [0, 1, 2]; },
+    segClass(i) { return { 'is-done': i < this.doneCount }; },
+    // Popup hanya sekali setelah masuk (penanda dari server) dan hanya bila masih ada yang kurang.
+    maybePrompt() {
+        if (this.prompted || !this.words.prompt || this.completion.complete) return;
+        this.prompted = true;
+        this.$refs.completeDialog?.showModal();
+    },
+    closeComplete() { this.$refs.completeDialog?.close(); },
+    completeBackdrop(event) { if (event.target === this.$refs.completeDialog) this.closeComplete(); },
+    // Menutup popup lalu membawa pelanggan ke kartu WhatsApp dan langsung ke isian nomor.
+    goPhone() {
+        this.closeComplete();
+        document.getElementById('ac-s-whatsapp')?.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'center' });
+        setTimeout(() => document.getElementById(this.phoneSent ? 'ac-code' : 'ac-phone')?.focus({ preventScroll: true }), reducedMotion() ? 0 : 350);
     },
     async saveName() {
         if (this.savingName) return;
@@ -128,6 +297,11 @@ export const accountOrdersPage = () => ({
     href(order) { return `/pesanan/${order.public_ref}`; },
     meta2(order) { return `${orderDate(order)} · ${this.words.items.replace('{n}', order.item_count)}`; },
     label(order) { return orderLabel(this.words, order); },
+    // Pengajuan batal: `open` (diproses) memakai badge sendiri dan menggantikan status; `rejected` ditampilkan di samping status.
+    statusClass(order) { return `is-st-${order.status}`; },
+    showStatus(order) { return order.cancellation !== 'open'; },
+    cancelClass(order) { return order.cancellation === 'open' ? 'is-cancel-open' : 'is-cancel-rejected'; },
+    cancelLabel(order) { return this.words.cancel[order.cancellation] || ''; },
     retry() { return this.load(this.meta?.current_page || 1); },
     prev() { return this.load(this.meta.current_page - 1); },
     next() { return this.load(this.meta.current_page + 1); },

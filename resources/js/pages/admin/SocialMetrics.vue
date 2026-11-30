@@ -352,7 +352,7 @@ async function removeAudience(snapshot) {
                   <td class="whitespace-nowrap py-3 pr-3">
                     {{ formatDay(row.period_end) }}
                     <span v-if="row.is_test" class="ml-1 inline-flex items-center gap-1 rounded-full bg-info-surface px-2 py-0.5 text-label-sm text-info"><FaIcon name="flask" :size="10" />TES</span>
-                    <span v-if="row.note" class="ml-1 inline-block max-w-40 truncate rounded-full bg-background px-2 py-0.5 align-middle text-label-sm text-secondary" :title="row.note">{{ row.note }}</span>
+                    <span v-if="row.note" class="ml-1 inline-block max-w-full break-words rounded-xl bg-background px-2 py-0.5 align-middle text-label-sm text-secondary">{{ row.note }}</span>
                   </td>
                   <td class="px-3 py-3"><span class="inline-flex items-center gap-1.5"><FaIcon :name="PLATFORM_ICON[row.platform]" :size="12" />{{ PLATFORMS[row.platform] }}</span></td>
                   <td class="px-3 py-3 text-right tabular-nums">{{ formatNumber(row.followers_total) }}</td>

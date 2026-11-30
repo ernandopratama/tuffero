@@ -103,7 +103,7 @@ onMounted(load);
   <p v-if="loading" role="status" class="mt-space-lg text-secondary">Memuat kategori...</p>
   <div v-else-if="error" role="alert" class="mt-space-lg rounded bg-error-surface p-space-md text-on-error-surface">
     {{ error }}
-    <button type="button" class="ml-2 underline" @click="load">Coba lagi</button>
+    <button type="button" class="ml-2 underline pointer-coarse:min-h-11" @click="load">Coba lagi</button>
   </div>
   <p v-else-if="!categories.length" class="mt-space-lg text-secondary">Belum ada kategori.</p>
   <div v-else class="mt-space-lg space-y-space-md">

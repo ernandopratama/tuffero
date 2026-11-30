@@ -130,10 +130,10 @@ abstract class ConcurrencyTestCase extends TestCase
      *
      * @param  list<array{0: string, 1: int}>  $items
      */
-    protected function placeOrder(array $items, ?string $phone = null, bool $expired = false, ?string $voucher = null): Order
+    protected function placeOrder(array $items, ?string $phone = null, bool $expired = false, ?string $voucher = null, ?int $member = null): Order
     {
         $phone ??= $this->phone();
-        $result = Actions::run(Actions::prepare('checkout', ['phone' => $phone, 'key' => 'seed-'.bin2hex(random_bytes(8)), 'items' => $items, 'voucher_code' => $voucher]));
+        $result = Actions::run(Actions::prepare('checkout', ['phone' => $phone, 'key' => 'seed-'.bin2hex(random_bytes(8)), 'items' => $items, 'voucher_code' => $voucher, 'user_id' => $member]));
         $this->assertSame('ok', $result['type'], 'Pesanan awal gagal dibuat: '.json_encode($result));
 
         $order = Order::findOrFail($result['value']['id']);

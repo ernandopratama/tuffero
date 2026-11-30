@@ -47,13 +47,20 @@ class BiteshipShipmentService
             throw ValidationException::withMessages(['status' => 'Alamat, kode pos, atau telepon gudang belum diisi. Lengkapi di menu Operasional > Gudang (jika tidak punya akses ubah, minta Super Admin atau Admin Toko), atau pilih Resi manual.']);
         }
 
+        // Titik rumah dari peta checkout (opsional): koordinat tujuan + tautan Google Maps di catatan supaya kurir bisa langsung navigasi.
+        $pin = isset($address['latitude'], $address['longitude']) ? ['latitude' => (float) $address['latitude'], 'longitude' => (float) $address['longitude']] : null;
+        $origin = $warehouse->latitude !== null && $warehouse->longitude !== null ? ['latitude' => (float) $warehouse->latitude, 'longitude' => (float) $warehouse->longitude] : null;
+
         try {
             $response = Http::baseUrl((string) config('services.biteship.base_url'))
                 ->withHeaders(['Authorization' => (string) config('services.biteship.key')])
                 ->acceptJson()
                 ->timeout(20)
                 ->connectTimeout(5)
-                ->post('/v1/orders', [
+                ->post('/v1/orders', array_filter([
+                    'origin_coordinate' => $origin,
+                    'destination_coordinate' => $pin,
+                    'destination_note' => $pin ? "Titik rumah: https://maps.google.com/?q={$pin['latitude']},{$pin['longitude']}" : null,
                     'origin_contact_name' => $warehouse->name,
                     'origin_contact_phone' => $warehouse->phone,
                     'origin_address' => $warehouse->address,
@@ -74,7 +81,7 @@ class BiteshipShipmentService
                         'quantity' => $item->quantity,
                         'weight' => max(1, (int) $item->weight_gram_snapshot),
                     ])->values()->all(),
-                ]);
+                ], fn ($value) => $value !== null));
         } catch (Throwable $e) {
             Log::warning('Biteship order request failed.', ['order' => $order->order_number, 'error' => $e->getMessage()]);
 

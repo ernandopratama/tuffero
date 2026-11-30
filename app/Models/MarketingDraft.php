@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
+use App\Models\Concerns\HasVideoProduction;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
@@ -19,12 +20,17 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property CarbonInterface|null $submitted_at
  * @property CarbonInterface|null $reviewed_at
  * @property CarbonInterface|null $posted_at
+ * @property array<string, mixed>|null $storyboard
+ * @property CarbonInterface|null $final_deleted_at
+ * @property int|null $video_base_version
  */
 // status, penulis, kolom keputusan, dan storyboard tidak fillable: hanya berubah lewat MarketingDraftService dan StoryboardGenerator.
-#[Fillable(['type', 'platform', 'title', 'body', 'sources', 'source_period', 'scheduled_on', 'duration_seconds', 'music_note', 'visual_mode'])]
+// visual_mode tidak lagi diisi dari formulir (D-166): diturunkan dari video_tool oleh MarketingDraftService.
+#[Fillable(['type', 'platform', 'title', 'body', 'sources', 'source_period', 'scheduled_on', 'duration_seconds', 'music_note', 'video_tool', 'video_style', 'with_mascot'])]
 class MarketingDraft extends Model
 {
     use HasPublicId;
+    use HasVideoProduction;
     use SoftDeletes;
 
     public const DRAFT = 'draft';
@@ -76,12 +82,65 @@ class MarketingDraft extends Model
     /** Pilihan durasi video (detik); kosong berarti 30 detik. */
     public const DURATIONS = [15, 30, 60];
 
-    public const MAX_REFERENCES = 6;
+    /** Batas foto acuan (D-163): ikut jumlah adegan storyboard, paling sedikit BASE_REFERENCES, paling banyak MAX_REFERENCES. */
+    public const BASE_REFERENCES = 6;
+
+    public const MAX_REFERENCES = 12;
 
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['scheduled_on' => 'date', 'submitted_at' => 'datetime', 'reviewed_at' => 'datetime', 'posted_at' => 'datetime', 'storyboard' => 'array', 'storyboard_at' => 'datetime'];
+        return ['scheduled_on' => 'date', 'submitted_at' => 'datetime', 'reviewed_at' => 'datetime', 'posted_at' => 'datetime', 'storyboard' => 'array', 'storyboard_at' => 'datetime', 'with_mascot' => 'boolean', 'final_uploaded_at' => 'datetime', 'final_deleted_at' => 'datetime', 'video_approved_at' => 'datetime'];
+    }
+
+    /** Alat produksi video (D-166) dari config/marketing.php: label, petunjuk, dan daftar gaya. @return array<string, array{label: string, hint: string, styles: array<string, string>}> */
+    public static function videoTools(): array
+    {
+        return config('marketing.video_tools');
+    }
+
+    /** Veo membuat seluruh video dengan AI; alat lain memakai bahan nyata atau animasi kode. */
+    public static function visualModeFor(string $tool): string
+    {
+        return $tool === 'veo' ? 'ai' : 'team';
+    }
+
+    public static function videoJobKey(): string
+    {
+        return 'marketing_draft_id';
+    }
+
+    public function videoAuditPrefix(): string
+    {
+        return 'marketing_draft';
+    }
+
+    public function videoStoragePrefix(): string
+    {
+        return "marketing-videos/{$this->id}";
+    }
+
+    public function videoApiBase(): string
+    {
+        return "/api/v1/admin/marketing-drafts/{$this->public_id}/video";
+    }
+
+    public function videoFileName(): string
+    {
+        return "draf-{$this->number}";
+    }
+
+    public function videoNotifyRoles(): array
+    {
+        return ['marketing'];
+    }
+
+    /** Satu foto per adegan: 6 sebelum storyboard ada, lalu sebanyak adegannya (StoryboardGenerator memotong di 12). */
+    public function maxReferences(): int
+    {
+        $scenes = is_array($this->storyboard['scenes'] ?? null) ? count($this->storyboard['scenes']) : 0;
+
+        return max(self::BASE_REFERENCES, min(self::MAX_REFERENCES, $scenes));
     }
 
     /** @return HasMany<MarketingDraftReference, $this> */

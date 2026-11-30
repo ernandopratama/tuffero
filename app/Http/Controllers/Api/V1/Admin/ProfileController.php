@@ -180,7 +180,7 @@ class ProfileController extends Controller
     {
         abort_unless($request->user()->getRoleNames()->isNotEmpty(), 403);
 
-        $page = AuditLog::where('actor_user_id', $request->user()->id)->latest('id')->paginate($this->perPage($request, 15));
+        $page = AuditLog::where('actor_user_id', $request->user()->id)->whereNotIn('action', AuditLog::LOGIN_ACTIONS)->latest('id')->paginate($this->perPage($request, 15));
 
         return $this->success('Activity retrieved.', [
             'items' => $page->getCollection()->map(fn (AuditLog $log) => [

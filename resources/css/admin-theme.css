@@ -1,0 +1,169 @@
+/*
+ * Mode gelap admin (D-171). Hanya diimpor admin.css, jadi toko tidak terpengaruh. `@media screen`: hasil cetak selalu terang.
+ * Cokelat tua yang lembut: latar bukan hitam pekat dan teks bukan putih murni supaya tidak menyilaukan.
+ */
+@media screen {
+    html[data-theme='dark'] {
+        color-scheme: dark;
+
+        /* Palet resmi Dark Mode Tuffero (D-172). Ubah warna di sini saja; jangan menambah variasi baru. */
+        --tf-dark-background: #0B0B0B;
+        --tf-dark-surface: #1A1A1A;
+        --tf-dark-brown-1: #271E19;
+        --tf-dark-brown-2: #32251E;
+        --tf-dark-elevated: #262626;
+        --tf-dark-border: #614A3C;
+        --tf-dark-border-control: #A48069;
+        --tf-dark-text: #F5F5F5;
+        --tf-dark-text-secondary: #A8A8A8;
+
+        background: var(--tf-dark-background);
+
+        --color-primary: var(--tf-dark-text);
+        --color-secondary: var(--tf-dark-text-secondary);
+        --color-background: var(--tf-dark-background);
+        --color-surface: var(--tf-dark-surface);
+        --color-border: var(--tf-dark-border);
+        --color-accent: #C6A15B;
+        --color-accent-hover: #D8B978;
+        --color-secondary-tint-12: color-mix(in srgb, #A8A8A8 12%, transparent);
+
+        /* Warna status (galat, sukses, peringatan, info) di luar palet: maknanya harus tetap bisa dibedakan. */
+        --color-error: #F2A29B;
+        --color-error-surface: #4A2220;
+        --color-on-error-surface: #FFD5CF;
+        --color-success: #93CDA2;
+        --color-success-surface: #1F3A28;
+        --color-warning: #E6C170;
+        --color-warning-surface: #43331A;
+        --color-info: #97C4E4;
+        --color-info-surface: #1C3345;
+
+        --shadow-card: 0 8px 30px -4px rgb(0 0 0 / 0.35);
+        --shadow-pop: 0 12px 24px -4px rgb(0 0 0 / 0.5);
+        --shadow-float: 0 24px 60px -12px rgb(0 0 0 / 0.65);
+    }
+
+    html[data-theme='dark'] body {
+        background-color: var(--color-background);
+        color: var(--color-primary);
+    }
+
+    /*
+     * Hierarki permukaan. `:where` menjaga kekhususan serendah mungkin supaya gaya hover, fokus, dan galat tetap menang.
+     * Kartu dasar = surface; area di dalam kartu = cokelat 1; kartu bertingkat = cokelat 2.
+     */
+    html[data-theme='dark'] :where(.bg-surface, dialog) :where(.bg-background, .bg-background\/40, .bg-background\/55, .bg-background\/60, .bg-background\/70) {
+        background-color: var(--tf-dark-brown-1);
+    }
+    html[data-theme='dark'] :where(.bg-surface, dialog) :where(.bg-surface:not(input, select, textarea, [class*='bg-surface/'])) {
+        background-color: var(--tf-dark-brown-2);
+    }
+    html[data-theme='dark'] :where(input, select, textarea):where(.bg-surface, .bg-background) {
+        background-color: var(--tf-dark-brown-1);
+    }
+
+    /* Surface Elevated: modal, dropdown, popover, tooltip, notifikasi. */
+    html[data-theme='dark'] :is(dialog, [role='menu'], [role='listbox'], #notification-panel, .admin-bnav-panel, .app-toast, .review-alert, .bg-surface:is(.absolute, .fixed):is(.shadow-pop, .shadow-float)) {
+        --color-surface: var(--tf-dark-elevated);
+    }
+    html[data-theme='dark'] :is([role='menu'], [role='listbox'], #notification-panel, .bg-surface:is(.absolute, .fixed):is(.shadow-pop, .shadow-float)):not(input, select, textarea) {
+        background-color: var(--tf-dark-elevated);
+    }
+    html[data-theme='dark'] dialog.bg-surface {
+        background-color: var(--tf-dark-elevated);
+    }
+
+    /* Bingkai: semua memakai warna border. Pengecualian teknis: `border-primary` menandai pilihan aktif, jadi memakai emas supaya tetap terlihat. */
+    /* Kolom isian dan tombol berbingkai memakai cokelat lebih terang (kontras minimal 3:1 di semua permukaan, WCAG 1.4.11). */
+    html[data-theme='dark'] :where(.border-secondary:not(.border-error), input:not([type='checkbox'], [type='radio'], .border-error, [aria-invalid='true']), select:not(.border-error, [aria-invalid='true']), textarea:not(.border-error, [aria-invalid='true'])) {
+        border-color: var(--tf-dark-border-control);
+    }
+    html[data-theme='dark'] :where(.border-primary) {
+        border-color: var(--color-accent);
+    }
+
+    /* Tombol dan latar emas: teks gelap dari palet. Cincin fokus tetap terang karena berada di luar tombol. */
+    html[data-theme='dark'] :is(.bg-accent, .add-btn, .dl-btn, .admin-bnav-tile[aria-current] > span, .admin-bnav-tab[aria-current]) {
+        --color-primary: #0B0B0B;
+        --color-secondary: #271E19;
+        color: #0B0B0B;
+    }
+    html[data-theme='dark'] :is(.bg-accent, .add-btn, .dl-btn):focus-visible {
+        outline-color: var(--tf-dark-text);
+    }
+
+    /* Bagian yang memang dirancang sebagai panel gelap atau kotak terang (QR): pakai token terang apa adanya. */
+    html[data-theme='dark'] :is(.tf-keep-light, .bg-primary.text-accent, .aspect-\[9\/16\].bg-primary, .admin-bnav-fab, .bg-white) {
+        --color-primary: #2B1B14;
+        --color-secondary: #6D4C3D;
+        --color-background: #F6F0E5;
+        --color-surface: #FFFFFF;
+        --color-border: #E3D5C0;
+        --color-success: #2E6B3E;
+        --color-warning: #7A5200;
+        --color-error: #BA1A1A;
+    }
+
+    /* Lencana berwarna pekat: teks `text-surface` tetap putih. */
+    html[data-theme='dark'] :is([class*='bg-st-'], [class*='bg-[#4338CA]'], [class*='bg-[#111827]'], [class*='bg-[#C13584]'], [class*='bg-[#64748B]'], [class*='bg-[#B45309]'], [class*='bg-[#6D28D9]'], [class*='bg-[#0F766E]'], [class*='bg-[#0369A1]']) {
+        --color-surface: #FFFFFF;
+    }
+
+    /* Latar redup di belakang modal, drawer, dan menu harus tetap menggelapkan, bukan memutihkan. */
+    html[data-theme='dark'] dialog::backdrop {
+        background-color: rgb(0 0 0 / 0.65);
+    }
+    html[data-theme='dark'] :is(.bg-primary\/40, .bg-primary\/50, .bg-primary\/60) {
+        background-color: rgb(0 0 0 / 0.65);
+    }
+
+    /* Kartu dan sel berwarna yang ditulis langsung di komponen. */
+    html[data-theme='dark'] .bg-\[\#E6F4EA\] { background-color: #1D3023; }
+    html[data-theme='dark'] .bg-\[\#ECEEFB\] { background-color: #25243A; }
+    html[data-theme='dark'] :is(.bg-\[\#EDE7FA\], .bg-\[\#F1ECFB\]) { background-color: #302744; }
+    html[data-theme='dark'] .text-\[\#5B21B6\] { color: #C9B6F7; }
+    html[data-theme='dark'] .bg-\[\#F7F3EA\] { background-color: var(--tf-dark-brown-1); }
+    html[data-theme='dark'] .bg-\[\#EFE9DE\] { background-color: var(--tf-dark-brown-2); }
+    html[data-theme='dark'] .bg-\[\#E3D2AB\] { background-color: var(--tf-dark-border); }
+    html[data-theme='dark'] :is(.hover\:bg-\[\#F1EADB\], .hover\:bg-\[\#E8DFCC\]):hover { background-color: var(--tf-dark-elevated); }
+
+    /* Wordmark hitam dibalik supaya terbaca di latar gelap. */
+    html[data-theme='dark'] img[src*='Script Logo Black'] {
+        filter: invert(0.92) sepia(0.15);
+    }
+
+    /* Warna kategori (utils/categoryColors.js): latar menjadi pekat, teks menjadi terang. */
+    html[data-theme='dark'] .bg-\[\#F6EBCB\] { background-color: #3F3418; }
+    html[data-theme='dark'] .text-\[\#5E4308\] { color: #F0D98E; }
+    html[data-theme='dark'] .bg-\[\#FADDE0\] { background-color: #472329; }
+    html[data-theme='dark'] .text-\[\#7A1F2B\] { color: #F5B5BD; }
+    html[data-theme='dark'] .bg-\[\#FCE3CF\] { background-color: #472B17; }
+    html[data-theme='dark'] .text-\[\#7A3A08\] { color: #F6C39A; }
+    html[data-theme='dark'] .bg-\[\#DCEFE0\] { background-color: #1F3A28; }
+    html[data-theme='dark'] .text-\[\#1F5232\] { color: #A9DBB6; }
+    html[data-theme='dark'] .bg-\[\#D3EEEC\] { background-color: #163836; }
+    html[data-theme='dark'] .text-\[\#145450\] { color: #9BDCD6; }
+    html[data-theme='dark'] .bg-\[\#DCEBF5\] { background-color: #1C3345; }
+    html[data-theme='dark'] .text-\[\#1B4F78\] { color: #A8D0EE; }
+    html[data-theme='dark'] .bg-\[\#E0E3F7\] { background-color: #272B4A; }
+    html[data-theme='dark'] .text-\[\#2A3380\] { color: #C0C5F4; }
+    html[data-theme='dark'] .bg-\[\#EADDF5\] { background-color: #352445; }
+    html[data-theme='dark'] .text-\[\#4B2377\] { color: #D6BBEE; }
+    html[data-theme='dark'] .bg-\[\#F9DBEC\] { background-color: #462136; }
+    html[data-theme='dark'] .text-\[\#7A1F57\] { color: #F3B3D7; }
+    html[data-theme='dark'] .bg-\[\#EADFD6\] { background-color: #3A2D24; }
+    html[data-theme='dark'] .text-\[\#4A3226\] { color: #E0CBBB; }
+
+    /* Bayangan geser memakai warna teks; di gelap diganti bayangan gelap supaya tidak jadi garis terang. */
+    html[data-theme='dark'] [class*='_0_0_var(--color-primary)]'] {
+        border-color: var(--color-border);
+        box-shadow: 3px 3px 0 0 var(--tf-dark-background);
+    }
+
+    /* Panel Kalender Konten: panel cokelat 1, bukan cokelat lama. */
+    html[data-theme='dark'] .tf-keep-light.bg-primary {
+        --color-primary: #271E19;
+        border-color: var(--tf-dark-border);
+    }
+}

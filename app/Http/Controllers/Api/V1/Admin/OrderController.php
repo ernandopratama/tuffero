@@ -8,6 +8,7 @@ use App\Models\OrderItem;
 use App\Models\OrderStatusHistory;
 use App\Models\Warehouse;
 use App\Services\CancellationService;
+use App\Services\OrderHoldService;
 use App\Services\OrderStatusService;
 use App\Services\RepeatOrderService;
 use App\Traits\ApiResponse;
@@ -37,7 +38,7 @@ class OrderController extends Controller
         $payment = $request->string('payment_status')->trim()->toString();
         $review = $request->user()->can('orders.review_alert');
 
-        $page = Order::with('shipment:id,order_id,provider,status,waybill_id', 'reviewer:id,name')
+        $page = Order::with('shipment:id,order_id,provider,status,waybill_id', 'reviewer:id,name')->withHold()
             ->when($status !== '', fn ($query) => $query->where('status', $status))
             ->when($review && $request->query('review') === 'pending', fn ($query) => $query->awaitingReview())
             ->when($payment !== '', fn ($query) => $query->where('payment_status', $payment))
@@ -59,6 +60,8 @@ class OrderController extends Controller
             // Tombol Cetak Resi di daftar: hanya tampil bila resi sudah ada.
             'waybill_id' => $order->shipment?->waybill_id,
             ...$this->presentReview($order, $review),
+            // Penanda baris Hold (pengajuan batal terbuka atau hold manual). Tidak ada tombol di tabel.
+            'hold' => $order->hold(),
         ]);
     }
 
@@ -86,7 +89,8 @@ class OrderController extends Controller
 
     public function show(Request $request, Order $order): JsonResponse
     {
-        $order->load(['items', 'shipment', 'histories.actor:id,name', 'cancellationRequests', 'reviewer:id,name']);
+        $order->load(['items', 'shipment', 'histories.actor:id,name', 'cancellationRequests', 'reviewer:id,name', 'holder:id,name']);
+        $hold = $order->hold();
 
         return $this->success('Order retrieved.', [
             'id' => $order->public_ref,
@@ -108,6 +112,7 @@ class OrderController extends Controller
                 'created_at' => $history->created_at,
             ]),
             'cancellations' => $order->cancellationRequests->map->only(['request_number', 'status', 'reason', 'created_at']),
+            'hold' => $hold ? [...$hold, 'reason' => $order->hold_reason, 'held_at' => $order->held_at, 'held_by' => $order->holder?->name] : null,
             ...RepeatOrderService::present($order->customer_phone, RepeatOrderService::counts([$order->customer_phone])),
             ...$this->presentReview($order, $request->user()->can('orders.review_alert')),
         ]);
@@ -124,7 +129,7 @@ class OrderController extends Controller
         $waybill = $request->string('waybill')->trim()->toString();
         $newestFirst = $request->query('sort') === 'newest';
 
-        $page = Order::with(['items', 'shipment'])
+        $page = Order::with(['items', 'shipment'])->withHold()
             ->whereIn('status', [Order::PAID, Order::PROCESSING])
             ->when(in_array($status, [Order::PAID, Order::PROCESSING], true), fn ($query) => $query->where('status', $status))
             ->when(in_array($courier, self::COURIERS, true), fn ($query) => $query->where('shipping_courier', $courier))
@@ -140,6 +145,8 @@ class OrderController extends Controller
             ...$order->only(['order_number', 'status', 'shipping_status', 'shipping_address', 'shipping_courier', 'shipping_service', 'paid_at']),
             'waybill_id' => $order->shipment?->waybill_id,
             'shipment' => $order->shipment?->only(['provider', 'status', 'waybill_id', 'note']),
+            // Gudang: pesanan ditahan jangan dikemas atau dikirim dulu.
+            'hold' => $order->hold(),
             'items' => $order->items->map(fn (OrderItem $item) => [
                 'sku' => $item->sku_snapshot,
                 'product_name' => $item->product_name_snapshot,
@@ -147,6 +154,30 @@ class OrderController extends Controller
                 'quantity' => $item->quantity,
             ]),
         ]);
+    }
+
+    /** Hold manual: Admin Toko dan Super Admin (`orders.hold_manage`). Pemilik hanya melihat. */
+    public function hold(Request $request, Order $order, OrderHoldService $holds): JsonResponse
+    {
+        $holds->hold($order, $this->holdReason($request), $request->user());
+
+        return $this->success('Order held.');
+    }
+
+    /** Lepas hold; hold dari pengajuan batal hanya Super Admin dan pengajuannya ikut ditutup (diperiksa di OrderHoldService). */
+    public function releaseHold(Request $request, Order $order, OrderHoldService $holds): JsonResponse
+    {
+        $holds->release($order, $this->holdReason($request), $request->user());
+
+        return $this->success('Hold released.');
+    }
+
+    private function holdReason(Request $request): string
+    {
+        return trim($request->validate(
+            ['reason' => ['required', 'string', 'max:500']],
+            ['reason.required' => 'Alasan wajib diisi.', 'reason.max' => 'Alasan maksimal 500 karakter.'],
+        )['reason']);
     }
 
     /**

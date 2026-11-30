@@ -175,13 +175,28 @@ class StorefrontPagesTest extends TestCase
         }
     }
 
+    public function test_checkout_has_the_change_address_modal_in_both_languages(): void
+    {
+        foreach (['id' => 'Pilih alamat pengiriman', 'en' => 'Choose delivery address'] as $locale => $title) {
+            $this->withUnencryptedCookie('tuffero_locale', $locale)->get('/checkout')->assertOk()
+                ->assertSee('co-address-draft', false)
+                ->assertSee($title)
+                ->assertSee('x-ref="addrDialog"', false);
+        }
+    }
+
     public function test_signed_in_user_skips_sign_in_pages(): void
     {
         $customer = User::factory()->create();
 
-        $this->actingAs($customer)->get('/masuk')->assertRedirect('/');
-        $this->actingAs($customer)->get('/daftar')->assertRedirect('/');
-        $this->actingAs($customer)->get('/masuk/verifikasi')->assertRedirect('/');
+        $this->actingAs($customer)->get('/masuk')->assertRedirect('/akun');
+        $this->actingAs($customer)->get('/daftar')->assertRedirect('/akun');
+        $this->actingAs($customer)->get('/masuk/verifikasi')->assertRedirect('/akun');
+
+        $this->seed(RolePermissionSeeder::class);
+        $staff = User::factory()->create();
+        $staff->assignRole('marketing');
+        $this->actingAs($staff)->get('/masuk')->assertRedirect('/');
     }
 
     public function test_verification_page_without_state_returns_to_register(): void

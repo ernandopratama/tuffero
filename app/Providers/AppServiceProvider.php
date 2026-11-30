@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Http\Middleware\EnsureSiteUnlocked;
 use App\Models\CustomerNotification;
 use App\Models\Order;
 use App\Models\OrderCancellationRequest;
@@ -31,6 +32,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
@@ -78,6 +80,12 @@ class AppServiceProvider extends ServiceProvider
             TrustProxies::at($proxies);
         }
 
+        // Production hanya HTTPS: url(), route(), canonical, sitemap, dan tautan email/WhatsApp dari antrean tidak boleh
+        // menjadi http:// walau permintaan sampai ke PHP lewat proxy tanpa header skema.
+        if ($this->app->isProduction()) {
+            URL::forceScheme('https');
+        }
+
         // CommentController dipakai dua jenis target, jadi parameternya tidak diberi tipe.
         Route::model('voucher', Voucher::class);
         Route::model('content', PromoContent::class);
@@ -116,6 +124,12 @@ class AppServiceProvider extends ServiceProvider
         });
 
         RateLimiter::for('checkout', fn (Request $request) => Limit::perMinute(10)->by($request->ip()));
+
+        // Pengajuan batal pesanan dibayar: per akun (atau IP untuk tamu) dan per pesanan, supaya menebak kontak tetap terbatas.
+        RateLimiter::for('order-cancellation', fn (Request $request) => [
+            Limit::perMinutes(10, 5)->by('cancel|'.($request->user()->id ?? $request->ip())),
+            Limit::perMinutes(10, 5)->by('cancel-ref|'.$request->route('ref')),
+        ]);
 
         // Nomor pesanan dikunci sendiri supaya menebak email atau HP dari banyak IP tetap terbatas.
         RateLimiter::for('order-lookup', function (Request $request) {
@@ -166,7 +180,33 @@ class AppServiceProvider extends ServiceProvider
             Limit::perDay(50)->by('hermes-read-day'),
         ]);
 
+        // Editor video (D-163): satu draf = 1 storyboard + sampai 12 foto, jadi sedikit lebih longgar dari Hermes.
+        RateLimiter::for('video-editor', fn (Request $request) => [
+            Limit::perMinute(30)->by('video-editor-minute|'.$request->ip()),
+            Limit::perDay(500)->by('video-editor-day'),
+        ]);
+
+        // Pekerja video (D-166): memeriksa antrean tiap menit dan melapor progres beberapa kali per menit selama render.
+        RateLimiter::for('video-worker', fn (Request $request) => [
+            Limit::perMinute(60)->by('video-worker-minute|'.$request->ip()),
+            Limit::perDay(5000)->by('video-worker-day'),
+        ]);
+
         // Batas kasar per permintaan. Batas pengiriman yang berbiaya (per nomor dan IP, D-093) ada di PhoneOtpService.
+        // Password situs (D-162): per IP, plus batas gabungan supaya tebakan dari banyak IP ikut tertahan.
+        RateLimiter::for('site-lock', function (Request $request) {
+            $blocked = function (Request $request, array $headers) {
+                EnsureSiteUnlocked::applyLocale($request);
+
+                return response()->view('lock.index', ['next' => '/', 'error' => __('lock.throttled', ['seconds' => $headers['Retry-After'] ?? 60])], 429, $headers);
+            };
+
+            return [
+                Limit::perMinute(5)->by('site-lock|'.$request->ip())->response($blocked),
+                Limit::perHour(30)->by('site-lock-hour|'.$request->ip())->response($blocked),
+                Limit::perMinute(60)->by('site-lock-all')->response($blocked),
+            ];
+        });
         RateLimiter::for('phone-otp', fn (Request $request) => Limit::perMinute(20)->by('phone-otp|'.$request->ip()));
 
         // Ubah profil dan password butuh password saat ini; dibatasi per akun supaya sesi yang dibajak tidak bisa menebaknya.

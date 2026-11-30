@@ -1,8 +1,8 @@
-{{-- Dropdown wilayah dengan pencarian. $field: province | district | city; $prefix: awalan id (co, ad); $words: teks checkout. Logika di resources/js/store/addressPicker.js. --}}
+{{-- Dropdown wilayah dengan pencarian. $field: province | district | city; $prefix: awalan id (co, ad); $words: teks checkout; $required: tampilkan tanda *. Logika di resources/js/store/addressPicker.js. --}}
 <div class="tf-auth-field tf-combo" :class="fieldClass('{{ $field }}')" @click.outside="closeCombo('{{ $field }}')">
-	<label for="{{ $prefix }}-{{ $field }}">{{ $label }}</label>
+	<label for="{{ $prefix }}-{{ $field }}">{{ $label }}@if (! empty($required))<span class="tf-req" aria-hidden="true">*</span>@endif</label>
 	<div class="tf-auth-input">
-		<input id="{{ $prefix }}-{{ $field }}" role="combobox" aria-autocomplete="list" aria-controls="{{ $prefix }}-{{ $field }}-list" autocomplete="off" spellcheck="false" maxlength="100"
+		<input id="{{ $prefix }}-{{ $field }}" role="combobox" aria-autocomplete="list" aria-controls="{{ $prefix }}-{{ $field }}-list" autocomplete="off" spellcheck="false" maxlength="100" @if (! empty($required)) aria-required="true" @endif
 			:aria-expanded="comboOpen('{{ $field }}')" :aria-activedescendant="comboActiveId('{{ $field }}')" :aria-invalid="invalid('{{ $field }}')"
 			:value="comboValue('{{ $field }}')" :placeholder="comboPlaceholder('{{ $field }}')"
 			@focus="openCombo('{{ $field }}')" @click="openCombo('{{ $field }}')" @input="typeCombo('{{ $field }}', $event)" @keydown="comboKey('{{ $field }}', $event)">

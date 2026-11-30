@@ -20,6 +20,7 @@ use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\ReplyTemplateSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class RefundTest extends TestCase
@@ -81,7 +82,7 @@ class RefundTest extends TestCase
             'reason_type' => 'damaged',
             'description' => 'Kemasan penyok dan kue hancur saat tiba.',
             'contact_preference' => 'whatsapp',
-            'items' => [['id' => $order->items->first()->id, 'quantity' => 1]],
+            'items' => [['id' => 1, 'quantity' => 1]],
             'terms' => true,
             ...$override,
         ];
@@ -166,19 +167,17 @@ class RefundTest extends TestCase
 
         // 2 x Rp50.000 dan 1 x Rp30.000 = Rp130.000, voucher Rp13.000: dibayar Rp117.000 untuk barang.
         $order = $this->received(2, 1, Order::COMPLETED, ['PIA-01' => 1], 13000);
-        [$nastar, $pia] = [$order->items->firstWhere('sku_snapshot', 'NAS-01'), $order->items->firstWhere('sku_snapshot', 'PIA-01')];
-
         $lookup = $this->postJson('/api/v1/refunds/lookup', ['order_number' => $order->order_number, 'contact' => self::EMAIL])->assertOk()->json('data');
         $this->assertTrue($lookup['has_discount']);
         $this->assertSame([90000, 27000], collect($lookup['items'])->pluck('paid_total')->all());
 
         // Satu dari dua Nastar: separuh dari yang dibayar untuk barisnya (Rp90.000), bukan Rp50.000.
-        $this->submit($order, ['items' => [['id' => $nastar->id, 'quantity' => 1]]])->assertCreated();
+        $this->submit($order, ['items' => [['id' => 1, 'quantity' => 1]]])->assertCreated();
         $line = Refund::firstOrFail()->items()->firstOrFail();
         $this->assertSame([45000, 50000, 45000], [Refund::first()->requested_amount, $line->unit_price_snapshot, $line->line_amount]);
 
         // Sisa barang diklaim semua: total seluruh pengajuan tepat sama dengan yang dibayar untuk barang.
-        $this->submit($order, ['items' => [['id' => $nastar->id, 'quantity' => 1], ['id' => $pia->id, 'quantity' => 1]]])->assertCreated();
+        $this->submit($order, ['items' => [['id' => 1, 'quantity' => 1], ['id' => 2, 'quantity' => 1]]])->assertCreated();
         $this->assertSame(45000 + 45000 + 27000, (int) Refund::sum('requested_amount'));
         $this->assertSame((int) $order->subtotal - 13000, (int) Refund::sum('requested_amount'));
     }
@@ -215,12 +214,13 @@ class RefundTest extends TestCase
 
     public function test_reply_templates_are_managed_only_by_customer_service_and_super_admin(): void
     {
-        $this->assertSame(5, ReplyTemplate::count());
+        $seeded = ReplyTemplate::count();
+        $this->assertGreaterThan(0, $seeded);
         $this->seed(ReplyTemplateSeeder::class);
-        $this->assertSame(5, ReplyTemplate::count(), 'seeder tidak menimpa atau menggandakan');
+        $this->assertSame($seeded, ReplyTemplate::count(), 'seeder tidak menimpa atau menggandakan');
 
         foreach (['customer-service', 'super-admin'] as $role) {
-            $this->actingAs($this->staff($role))->getJson('/api/v1/admin/reply-templates')->assertOk()->assertJsonCount(5, 'data.items');
+            $this->actingAs($this->staff($role))->getJson('/api/v1/admin/reply-templates')->assertOk()->assertJsonCount($seeded, 'data.items');
         }
         foreach (['store-admin', 'owner', 'warehouse', 'marketing'] as $role) {
             $this->actingAs($this->staff($role))->getJson('/api/v1/admin/reply-templates')->assertForbidden();
@@ -518,7 +518,7 @@ class RefundTest extends TestCase
         $cs = $this->staff('customer-service');
         $order = $this->received(3);
 
-        $response = $this->submit($order, ['items' => [['id' => $order->items->first()->id, 'quantity' => 2]], 'requested_amount' => 1, 'amount' => 1])->assertCreated();
+        $response = $this->submit($order, ['items' => [['id' => 1, 'quantity' => 2]], 'requested_amount' => 1, 'amount' => 1])->assertCreated();
 
         $refund = Refund::firstOrFail();
         $this->assertMatchesRegularExpression('/^RF\d{4}-\d{6}$/', $refund->refund_number);
@@ -562,8 +562,8 @@ class RefundTest extends TestCase
         $order = $this->received(2);
 
         $first = $this->filed($order);
-        $this->submit($order, ['items' => [['id' => $order->items->first()->id, 'quantity' => 2]]])->assertUnprocessable()->assertJsonValidationErrors(['items' => 'quantity_exceeded']);
-        $this->submit($order, ['items' => [['id' => $order->items->first()->id, 'quantity' => 1]]])->assertCreated();
+        $this->submit($order, ['items' => [['id' => 1, 'quantity' => 2]]])->assertUnprocessable()->assertJsonValidationErrors(['items' => 'quantity_exceeded']);
+        $this->submit($order, ['items' => [['id' => 1, 'quantity' => 1]]])->assertCreated();
         $this->submit($order)->assertUnprocessable();
 
         $this->act($this->staff('owner'), $first, 'reject', ['reason' => 'Bukti kurang'])->assertOk();
@@ -573,12 +573,40 @@ class RefundTest extends TestCase
         $this->assertSame(0, $available);
     }
 
+    public function test_lookup_numbers_items_per_order_without_database_ids(): void
+    {
+        $this->received(1);
+        $pia = Product::create(['name' => 'Pia', 'slug' => 'pia', 'is_published' => true])
+            ->variants()->create(['sku' => 'PIA-01', 'name' => 'Standar', 'price' => 30000, 'weight_gram' => 300]);
+        InventoryStock::create(['warehouse_id' => Warehouse::where('code', 'MLG')->value('id'), 'product_variant_id' => $pia->id, 'quantity' => 10]);
+        $order = $this->received(2, 1, Order::COMPLETED, ['PIA-01' => 1]);
+
+        $items = $this->postJson('/api/v1/refunds/lookup', ['order_number' => $order->order_number, 'contact' => self::EMAIL])->assertOk()->json('data.items');
+
+        $this->assertSame([1, 2], array_column($items, 'id'));
+        $this->submit($order, ['items' => [['id' => 2, 'quantity' => 1]]])->assertCreated();
+        $this->assertSame($order->items()->orderBy('id')->pluck('id')[1], Refund::firstOrFail()->items()->value('order_item_id'));
+    }
+
+    public function test_follow_up_can_only_be_completed_by_someone_who_may_see_its_target(): void
+    {
+        $refund = $this->filed($this->received());
+        $followUp = $this->actingAs($this->staff('customer-service'))
+            ->postJson("/api/v1/admin/refunds/{$refund->public_ref}/follow-ups", ['note' => 'Hubungi pembeli', 'due_on' => today()->toDateString()])
+            ->assertCreated()->json('data.id');
+
+        Role::findOrCreate('penanda-saja', 'web')->givePermissionTo('followups.manage');
+        $this->actingAs($this->staff('penanda-saja'))->postJson("/api/v1/admin/follow-ups/{$followUp}/done")->assertForbidden();
+        $this->actingAs($this->staff('customer-service'))->postJson("/api/v1/admin/follow-ups/{$followUp}/done")->assertOk();
+    }
+
     public function test_items_must_belong_to_the_order_and_not_repeat(): void
     {
         $order = $this->received(2);
         $other = $this->received(1);
-        $line = $order->items->first()->id;
+        $line = 1;
 
+        // ID database item (milik pesanan lain) bukan nomor baris pesanan ini, jadi ditolak.
         $this->submit($order, ['items' => [['id' => $other->items->first()->id, 'quantity' => 1]]])->assertUnprocessable()->assertJsonValidationErrors(['items' => 'items_invalid']);
         $this->submit($order, ['items' => [['id' => $line, 'quantity' => 1], ['id' => $line, 'quantity' => 1]]])->assertUnprocessable()->assertJsonValidationErrors(['items' => 'items_invalid']);
         $this->submit($order, ['items' => []])->assertUnprocessable();

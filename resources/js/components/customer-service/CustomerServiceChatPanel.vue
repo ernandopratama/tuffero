@@ -1,16 +1,28 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import TfLineIcon from '../TfLineIcon';
 import { locale, t } from '../../composables/useLocale';
 import { ANSWER_LINKS, QUICK_REPLIES, customerService } from '../../i18n/customerService';
 import { ROUTES, openStatus } from '../../utils/site';
-import { scrollRowWithWheel } from '../../utils/chatShared';
+import { POSE_HEAD, POSE_TYPING, greetingText, headPose, lidOf, poseFor, scrollRowWithWheel, swapPose } from '../../utils/chatShared';
+import { rupiah } from '../../utils/orderLabels';
 import { ai, askFaq, chooseQuickReply, endFlow, flow, form, loadFaqs, messages, products, sendMessage, submitRates, submitTrack, suggested, typing, whatsappHref } from '../../composables/useCustomerServiceChat';
 
-defineProps({ avatarVisible: { type: Boolean, default: false } });
+const props = defineProps({ avatarVisible: { type: Boolean, default: false } });
 defineEmits(['minimize', 'close']);
 
 const c = customerService[locale];
+// Pemberitahuan AI: null = tampil 3 detik lalu hilang sendiri; 'shown' / 'hidden' = lewat tombol i. Kembali ke null saat panel disembunyikan.
+const noticeState = ref(null);
+// Maskot di kepala panel: dua lapis gambar bergantian (swapPose) supaya pergantian pose bisa crossfade.
+const head = reactive({ a: POSE_HEAD, b: POSE_HEAD, front: 'a', want: POSE_HEAD });
+watch(() => headPose(messages.value, typing.value, c.flow), (src) => swapPose(head, src), { immediate: true });
+watch(() => props.avatarVisible, (visible) => { if (!visible) noticeState.value = null; });
+// Saran lanjutan hanya dari jawaban terakhir; mengetuknya sama seperti mengetik pertanyaan itu.
+const lastSuggestions = computed(() => {
+    const last = messages.value[messages.value.length - 1];
+    return !typing.value && last?.from === 'cs' ? (last.suggestions || []) : [];
+});
 const isOpen = openStatus().open;
 
 const root = ref(null);
@@ -83,10 +95,15 @@ defineExpose({ root, avatar, focusStart, scrollToEnd });
         <path d="M8 2 L13 3 L7 18 Z" /><path d="M31 9 L35 13 L19 22 Z" />
     </svg>
     <header class="cs-head">
-        <img ref="avatar" class="cs-avatar" :class="{ 'is-hidden': !avatarVisible }" src="/images/mascot/tuffero-cs-body.webp" width="192" height="226" alt="">
+        <span ref="avatar" class="cs-avatar" :class="{ 'is-hidden': !avatarVisible, 'is-thinking': typing }" aria-hidden="true">
+            <span class="cs-avatar-bob">
+                <span class="cs-avatar-img" :class="{ 'is-front': head.front === 'a' }"><img :src="head.a" width="263" height="210" alt="" decoding="async"><svg class="cs-lids" viewBox="0 0 263 210" aria-hidden="true" focusable="false"><template v-for="i in [0, 1]" :key="i"><g v-if="lidOf(head.a, i).show" class="cs-lid"><ellipse :cx="lidOf(head.a, i).cx" :cy="lidOf(head.a, i).cy" :rx="lidOf(head.a, i).rx" :ry="lidOf(head.a, i).ry" :fill="lidOf(head.a, i).fill" /><path :d="lidOf(head.a, i).d" /></g></template></svg></span>
+                <span class="cs-avatar-img" :class="{ 'is-front': head.front === 'b' }"><img :src="head.b" width="263" height="210" alt="" decoding="async"><svg class="cs-lids" viewBox="0 0 263 210" aria-hidden="true" focusable="false"><template v-for="i in [0, 1]" :key="i"><g v-if="lidOf(head.b, i).show" class="cs-lid"><ellipse :cx="lidOf(head.b, i).cx" :cy="lidOf(head.b, i).cy" :rx="lidOf(head.b, i).rx" :ry="lidOf(head.b, i).ry" :fill="lidOf(head.b, i).fill" /><path :d="lidOf(head.b, i).d" /></g></template></svg></span>
+            </span>
+        </span>
         <div class="cs-head-text">
             <h2 id="cs-panel-title" class="cs-title">{{ c.title }}</h2>
-            <p class="cs-status"><span class="cs-dot" :class="{ 'is-open': isOpen }" aria-hidden="true"></span>{{ isOpen ? c.statusOpen : c.statusClosed }}</p>
+            <p class="cs-status"><span class="cs-dot" :class="{ 'is-open': isOpen }" aria-hidden="true"></span>{{ isOpen ? c.statusOpen : c.statusClosed }}<button type="button" class="cs-info" :aria-label="c.noticeToggle" aria-controls="cs-notice" :aria-expanded="noticeState === 'shown'" @click="noticeState = noticeState === 'shown' ? 'hidden' : 'shown'"><TfLineIcon name="info" :size="16" /></button></p>
         </div>
         <button type="button" class="cs-head-btn" :aria-label="c.minimize" @click="$emit('minimize')"><TfLineIcon name="minus" :size="20" /></button>
         <button type="button" class="cs-head-btn" :aria-label="c.close" @click="$emit('close')"><TfLineIcon name="close" :size="20" /></button>
@@ -96,9 +113,19 @@ defineExpose({ root, avatar, focusStart, scrollToEnd });
         <template v-for="(message, index) in messages" :key="index">
             <div v-if="message.from === 'user'" class="cs-msg cs-msg-user"><div class="cs-bubble">{{ message.text }}</div></div>
             <div v-else-if="message.result || message.key === 'greeting' || c.answers[message.key]" class="cs-msg">
-                <img class="cs-msg-avatar" src="/images/mascot/tuffero-cs-body.webp" width="192" height="226" alt="">
+                <img class="cs-msg-avatar" :src="poseFor(message, c.flow)" width="263" height="210" alt="">
                 <div class="cs-bubble">
-                    <p>{{ message.result ? message.text : message.key === 'greeting' ? c.greeting : c.answers[message.key] }}</p>
+                    <p>{{ message.result ? message.text : message.key === 'greeting' ? greetingText(c) : c.answers[message.key] }}</p>
+                    <div v-if="message.cards?.length" class="cs-cards">
+                        <a v-for="card in message.cards" :key="card.sku" class="cs-card" :href="card.path">
+                            <img v-if="card.photo" :src="card.photo" alt="" width="48" height="48" loading="lazy" decoding="async">
+                            <span class="cs-card-text">
+                                <span class="cs-card-name">{{ card.name }}</span>
+                                <span class="cs-card-price"><b>{{ rupiah(card.price) }}</b> <s v-if="card.normal > card.price">{{ rupiah(card.normal) }}</s></span>
+                                <span v-if="!card.in_stock" class="cs-card-out">{{ c.outOfStock }}</span>
+                            </span>
+                        </a>
+                    </div>
                     <a
                         v-for="link in linksFor(message)"
                         :key="link.key"
@@ -113,8 +140,11 @@ defineExpose({ root, avatar, focusStart, scrollToEnd });
                 </div>
             </div>
         </template>
+        <div v-if="lastSuggestions.length" class="cs-suggest" role="group" :aria-label="c.suggestLabel">
+            <button v-for="text in lastSuggestions" :key="text" type="button" class="cs-chip cs-chip-faq" @click="sendMessage(text)">{{ text }}</button>
+        </div>
         <div v-if="typing" class="cs-msg">
-            <img class="cs-msg-avatar" src="/images/mascot/tuffero-cs-body.webp" width="192" height="226" alt="">
+            <img class="cs-msg-avatar" :src="POSE_TYPING" width="263" height="210" alt="">
             <div class="cs-bubble cs-typing" role="status" :aria-label="c.typing"><i></i><i></i><i></i></div>
         </div>
         <div v-if="messages.length === 1" class="cs-chips" role="group" :aria-label="c.quickReplies">
@@ -185,6 +215,6 @@ defineExpose({ root, avatar, focusStart, scrollToEnd });
         <textarea ref="input" v-model="draft" class="cs-input" rows="1" maxlength="500" :aria-label="c.inputLabel" :placeholder="c.placeholder" @keydown.enter="onEnter"></textarea>
         <button type="submit" class="cs-send" :class="{ 'is-ready': canSend }" :disabled="!canSend" :aria-label="c.send"><TfLineIcon name="send" :size="18" /></button>
     </form>
-    <p class="cs-notice">{{ ai ? c.noticeAi : c.notice }}<template v-if="ai"> <a class="cs-notice-link" :href="`${ROUTES.contact}#privasi`">{{ c.privacyLink }}</a></template></p>
+    <p id="cs-notice" class="cs-notice" :class="noticeState && `is-${noticeState}`">{{ ai ? c.noticeAi : c.notice }}<template v-if="ai"> <a class="cs-notice-link" :href="`${ROUTES.contact}#privasi`">{{ c.privacyLink }}</a></template></p>
 </section>
 </template>

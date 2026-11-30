@@ -151,7 +151,7 @@ class ChatFaqTest extends TestCase
         $indonesian = collect($this->getJson('/api/v1/chat/faqs')->json('data.items'));
         $english = collect($this->getJson('/api/v1/chat/faqs?lang=en')->json('data.items'));
 
-        $this->assertStringContainsString('Jam operasional', $indonesian[0]['answer']);
+        $this->assertStringContainsString('Senin sampai Sabtu', $indonesian[0]['answer']);
         $this->assertStringContainsString('opening hours', $english[0]['answer']);
         $this->assertStringContainsString('Pilih produk', $english[2]['answer']);
         $this->assertStringContainsString('Pilih produk', $indonesian[2]['answer']);

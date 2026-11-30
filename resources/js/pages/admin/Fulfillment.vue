@@ -10,6 +10,7 @@ import IconAction from '../../components/ui/IconAction.vue';
 import TableToolbar from '../../components/ui/TableToolbar.vue';
 import { useDataTable } from '../../composables/useDataTable';
 import { useAuthStore } from '../../stores/auth';
+import { HOLD_ROW, holdLabel, holdRowClass } from '../../utils/orderHold';
 import { formatDate, timeAgo } from '../../utils/datetime';
 import { ORDER_STATUS, ORDER_STATUS_TONE } from '../../utils/orderLabels';
 import PageHeader from '../../components/ui/PageHeader.vue';
@@ -41,6 +42,8 @@ const toneOf = (row) => ORDER_STATUS_TONE[row.status] || 'neutral';
 
 // Langkah berikutnya menentukan ikon tombol kelola. Izin sebenarnya tetap dijaga server.
 function nextStep(row) {
+    // Pesanan ditahan: server menolak memproses dan mengirim, jadi tombolnya tidak ditawarkan.
+    if (row.hold) return null;
     if (canManage.value && ['paid', 'processing'].includes(row.status) && !row.shipment) return { icon: 'box', label: 'Proses pesanan', tone: 'primary' };
     if (canManage.value && row.status === 'processing' && row.shipment) return { icon: 'truck', label: 'Tandai dikirim', tone: 'primary' };
     if (canFinish.value && row.status === 'paid' && !canManage.value) return { icon: 'box', label: 'Mulai proses', tone: 'primary' };
@@ -49,7 +52,7 @@ function nextStep(row) {
 
 // Pilihan massal: id pesanan -> apakah sudah punya resi. Bertahan saat pindah halaman atau mengganti filter.
 const selected = ref({});
-const selectedIds = computed(() => Object.keys(selected.value).map(Number));
+const selectedIds = computed(() => Object.keys(selected.value));
 const labelIds = computed(() => selectedIds.value.filter((id) => selected.value[id]));
 const overLimit = computed(() => selectedIds.value.length > BULK_LIMIT);
 const allOnPage = computed(() => rows.value.length > 0 && rows.value.every((row) => row.id in selected.value));
@@ -135,6 +138,7 @@ const itemCount = (row) => row.items.reduce((sum, item) => sum + item.quantity, 
     :meta="meta"
     :loading="loading"
     :error="error"
+    :row-class="holdRowClass"
     @retry="load"
   >
     <template #head-select>
@@ -173,17 +177,19 @@ const itemCount = (row) => row.items.reduce((sum, item) => sum + item.quantity, 
     </template>
     <template #cell-status="{ row }">
       <StatusBadge :tone="toneOf(row)">{{ ORDER_STATUS[row.status] }}</StatusBadge>
+      <span v-if="row.hold" class="mt-1 flex items-center gap-1 whitespace-nowrap text-label-sm text-warning"><AdminIcon name="alert" :size="14" />{{ holdLabel(row.hold) }}. Jangan dikemas.</span>
       <span v-if="row.waybill_id" class="mt-1 block whitespace-nowrap font-mono text-body-sm text-secondary">{{ row.waybill_id }}</span>
       <span v-else class="mt-1 block text-body-sm text-secondary">Belum ada resi</span>
     </template>
     <template #cell-actions="{ row }">
-      <div class="flex items-center justify-center gap-1 max-md:justify-start">
+      <div class="flex items-center justify-center gap-1 max-lg:justify-start">
         <IconAction v-if="canManage && row.waybill_id" icon="printer" label="Cetak resi" :subject="row.order_number" @click="printLabel(row)" />
         <IconAction v-if="nextStep(row)" v-bind="nextStep(row)" :subject="row.order_number" @click="manage(row)" />
         <span v-if="!(canManage && row.waybill_id) && !nextStep(row)" class="text-secondary">-</span>
       </div>
     </template>
   </DataTable>
+  <p class="mt-2 flex items-center gap-2 text-label-sm text-secondary"><i class="inline-block h-3 w-5 rounded" :class="HOLD_ROW" aria-hidden="true"></i>Baris berwarna: pesanan ditahan (Hold). Jangan dikemas atau dikirim sampai hold dilepas.</p>
 
   <AppModal ref="dialog" variant="update" size="xl" :title="active?.order_number || 'Pengemasan'" subtitle="Proses pesanan" @close="active = null">
     <OrderActions v-if="active" :key="active.id" :order="active" start-open @updated="onUpdated" />

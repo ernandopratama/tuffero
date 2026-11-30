@@ -168,6 +168,7 @@ async function submitReject() {
       <span v-if="row.courier_active" class="mt-1 inline-flex items-center gap-1 rounded-full bg-warning-surface px-2 py-0.5 text-label-sm text-warning"><AdminIcon name="truck" :size="12" />Order kurir aktif</span>
     </template>
     <template #cell-reason="{ row }">
+      <span v-if="row.reason_label" class="mx-auto mb-1 block max-w-xs text-label-sm text-secondary">{{ row.reason_label }}</span>
       <span class="mx-auto block max-w-xs break-words">{{ row.reason }}</span>
       <span v-if="row.rejection_reason" class="mx-auto mt-2 block max-w-xs break-words rounded-xl bg-error-surface px-3 py-2 text-body-sm text-on-error-surface">
         <span class="block text-label-sm">Alasan penolakan</span>{{ row.rejection_reason }}
@@ -200,7 +201,7 @@ async function submitReject() {
       </span>
     </template>
     <template #cell-actions="{ row }">
-      <div class="flex items-center justify-center gap-1">
+      <div class="flex items-center justify-center gap-1 max-lg:justify-start">
         <a
           v-if="auth.can('templates.manage') && contactLink(row)"
           :href="contactLink(row)"

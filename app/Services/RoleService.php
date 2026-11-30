@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\User;
 use App\Notifications\StaffEvent;
 use App\Support\PermissionCatalog;
+use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -53,6 +54,7 @@ class RoleService
             ->where('model_type', (new User)->getMorphClass())
             ->selectRaw('role_id, count(*) as total')->groupBy('role_id')->pluck('total', 'role_id');
 
+        $matrix = RolePermissionSeeder::matrix();
         $roles = Role::with('permissions:id,name')->orderBy('id')->get()->map(fn (Role $role) => [
             'id' => $role->getAttribute('public_id'),
             'name' => $role->name,
@@ -61,6 +63,8 @@ class RoleService
             'locked' => $role->name === PermissionCatalog::SUPER_ADMIN,
             'users_count' => (int) ($counts[$role->id] ?? 0),
             'permissions' => $role->permissions->pluck('name')->sort()->values()->all(),
+            // D-178: beda dari bawaan; null untuk Super Admin dan role kustom, yang tidak disentuh seeder.
+            'drift' => isset($matrix[$role->name]) ? self::drift($matrix[$role->name], $role->permissions->pluck('name')->all()) : null,
         ])->values()->all();
 
         $permissions = Permission::orderBy('name')->get()->map(fn (Permission $permission) => [
@@ -73,7 +77,18 @@ class RoleService
             'super_admin_only' => in_array($permission->name, PermissionCatalog::SUPER_ADMIN_ONLY, true),
         ])->values()->all();
 
-        return ['roles' => $roles, 'permissions' => $permissions, 'super_admin_only' => PermissionCatalog::SUPER_ADMIN_ONLY];
+        // Label bawaan ikut dikirim: daftar perbedaan bisa memuat izin yang belum ada di database (seeder belum dijalankan).
+        return ['roles' => $roles, 'permissions' => $permissions, 'super_admin_only' => PermissionCatalog::SUPER_ADMIN_ONLY, 'catalog_labels' => array_map(fn (array $entry) => $entry[1], PermissionCatalog::PERMISSIONS)];
+    }
+
+    /**
+     * @param  list<string>  $defaults
+     * @param  list<string>  $current
+     * @return array{added: list<string>, removed: list<string>}
+     */
+    private static function drift(array $defaults, array $current): array
+    {
+        return ['added' => array_values(array_diff($current, $defaults)), 'removed' => array_values(array_diff($defaults, $current))];
     }
 
     public static function roleLabel(?Model $role): ?string

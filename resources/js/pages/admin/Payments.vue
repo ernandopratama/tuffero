@@ -74,7 +74,7 @@ function remaining(row) {
 
 <template>
   <div class="flex flex-wrap items-end justify-between gap-space-md">
-    <PageHeader title="Pembayaran" description="Status berubah dari notifikasi Midtrans yang terverifikasi, bukan dari dashboard. Satu pengecualian: Admin Toko menandai dana yang sudah dikembalikan untuk pesanan yang sudah ditutup." />
+    <PageHeader title="Pembayaran" description="Status berubah dari notifikasi gateway pembayaran yang terverifikasi, bukan dari dashboard. Satu pengecualian: Admin Toko menandai dana yang sudah dikembalikan untuk pesanan yang sudah ditutup." />
     <TableToolbar v-model="search" placeholder="Cari nomor pesanan">
       <FilterSelect v-model="filter.payment_status" label="Status" :options="PAYMENT_STATUS" />
     </TableToolbar>
@@ -123,7 +123,7 @@ function remaining(row) {
         <dt class="text-secondary">Pesanan</dt><dd class="font-mono">{{ refunding.order_number }}</dd>
         <dt class="text-secondary">Total</dt><dd class="tabular-nums">{{ rupiah(refunding.total) }}</dd>
       </dl>
-      <p class="text-body-sm">Pesanan ini sudah ditutup, tetapi dana dari pelanggan sudah masuk lewat Midtrans. Tandai hanya bila dana <strong>sudah dikembalikan</strong> ke pelanggan lewat transfer manual. Tindakan ini tercatat atas nama Anda dan tidak bisa dibatalkan dari dashboard.</p>
+      <p class="text-body-sm">Pesanan ini sudah ditutup, tetapi dana dari pelanggan sudah masuk lewat gateway pembayaran. Tandai hanya bila dana <strong>sudah dikembalikan</strong> ke pelanggan lewat transfer manual. Tindakan ini tercatat atas nama Anda dan tidak bisa dibatalkan dari dashboard.</p>
       <label class="block text-label-md">
         Catatan (wajib)
         <textarea v-model="refundNote" rows="3" required maxlength="500" placeholder="Contoh: transfer ke rekening atas nama pemesan, referensi 123456, 13 Nov 2026" class="mt-1 w-full resize-none rounded-2xl border border-secondary bg-surface px-3 py-2 text-body-md focus:outline-2 focus:outline-primary"></textarea>

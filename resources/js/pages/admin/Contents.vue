@@ -260,7 +260,7 @@ watch(() => props.scope, () => {
       <StatusBadge :tone="stateOf(row).tone">{{ stateOf(row).label }}</StatusBadge>
     </template>
     <template #cell-actions="{ row }">
-      <div class="flex items-center justify-center gap-1">
+      <div class="flex items-center justify-center gap-1 max-lg:justify-start">
         <IconAction :icon="canManage ? 'edit' : 'eye'" :label="canManage ? 'Ubah' : 'Lihat'" :subject="row.title" @click="open(row)" />
         <IconAction v-if="row.type === 'video' && row.video_url" icon="play" label="Putar video" :subject="row.title" :href="row.video_url" />
       </div>

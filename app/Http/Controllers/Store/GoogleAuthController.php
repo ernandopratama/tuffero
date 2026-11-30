@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Store;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\AccountCompletion;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -18,6 +19,8 @@ use Symfony\Component\HttpFoundation\RedirectResponse as SymfonyRedirect;
  */
 class GoogleAuthController extends Controller
 {
+    public function __construct(private AccountCompletion $completion) {}
+
     public function redirect(): SymfonyRedirect
     {
         if (! self::enabled()) {
@@ -55,7 +58,7 @@ class GoogleAuthController extends Controller
         Auth::guard('web')->login($user);
         $request->session()->regenerate();
 
-        return redirect('/akun');
+        return redirect($this->completion->destinationAfterLogin($user, $request));
     }
 
     public static function enabled(): bool
@@ -79,7 +82,7 @@ class GoogleAuthController extends Controller
 
                 // Akun daftar-lewat-WhatsApp belum membuktikan emailnya: kata sandi lama bisa milik orang lain, jadi dibuang saat pemilik email asli masuk dengan Google.
                 if ($existing->email_verified_at === null) {
-                    $attributes += ['password' => Str::random(64), 'remember_token' => Str::random(60)];
+                    $attributes += ['password' => Str::random(64), 'has_password' => false, 'remember_token' => Str::random(60)];
                     DB::table('sessions')->where('user_id', $existing->id)->delete();
                 }
 
@@ -91,7 +94,7 @@ class GoogleAuthController extends Controller
 
         $user = new User(['name' => Str::limit($google->getName() ?: Str::before($google->getEmail(), '@'), 100, ''), 'email' => $google->getEmail(), 'password' => Str::random(64)]);
         // Pelanggan tidak memakai MFA (khusus staf); kata sandi acak membuat masuk dengan kata sandi tidak mungkin sampai pengguna mengaturnya.
-        $user->forceFill(['google_id' => $google->getId(), 'email_verified_at' => now(), 'mfa_required' => false, 'is_active' => true])->save();
+        $user->forceFill(['google_id' => $google->getId(), 'has_password' => false, 'email_verified_at' => now(), 'mfa_required' => false, 'is_active' => true])->save();
 
         return $user;
     }

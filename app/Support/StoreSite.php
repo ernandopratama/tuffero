@@ -419,6 +419,19 @@ class StoreSite
     }
 
     /**
+     * Font Awesome Free (resources/svg/fa), SVG per berkas tanpa webfont. Nama dan gaya hanya dari kode: selain huruf kecil dan strip ditolak.
+     */
+    public function fa(string $name, int $size = 18, string $style = 'solid'): HtmlString
+    {
+        abort_unless(preg_match('/^[a-z0-9-]+$/', $name) === 1 && in_array($style, ['solid', 'brands'], true), 500);
+
+        static $cache = [];
+        $svg = $cache["{$style}/{$name}"] ??= (string) preg_replace('/<!--.*?-->/s', '', (string) file_get_contents(resource_path("svg/fa/{$style}/{$name}.svg")));
+
+        return new HtmlString(str_replace('<svg ', '<svg class="tf-fa" width="'.$size.'" height="'.$size.'" aria-hidden="true" focusable="false" ', $svg));
+    }
+
+    /**
      * Material Symbols, sama dengan ikon di desain FigCraft 01 Landing. Nama ikon hanya dari kode, bukan dari pengguna.
      */
     public function icon(string $name, int $size): HtmlString

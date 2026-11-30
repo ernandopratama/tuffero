@@ -20,7 +20,7 @@ use Illuminate\Validation\ValidationException;
  */
 class OrderReviewService
 {
-    public function __construct(private InventoryService $inventory, private VoucherService $vouchers) {}
+    public function __construct(private InventoryService $inventory, private VoucherService $vouchers, private CustomerNotifier $notifier) {}
 
     public static function setting(string $key, int $default): int
     {
@@ -60,6 +60,8 @@ class OrderReviewService
             $locked->update(['status' => Order::PENDING_PAYMENT, 'expires_at' => now()->addMinutes($minutes), 'reviewed_at' => now(), 'reviewed_by' => $actor->id, 'review_note' => $note]);
             $locked->histories()->create(['status_type' => 'order', 'from_status' => Order::AWAITING_APPROVAL, 'to_status' => Order::PENDING_PAYMENT, 'source' => 'admin', 'actor_user_id' => $actor->id, 'reason' => $note]);
             AuditLog::record('order.approved', $locked, ['total' => (int) $locked->total, 'note' => $note], $actor->id);
+            // Dikirim setelah commit; galat kirim tidak membatalkan persetujuan (D-159). Penolakan tidak dikirim otomatis.
+            $this->notifier->orderApproved($locked);
 
             return $locked;
         }, 3);
