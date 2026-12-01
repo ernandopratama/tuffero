@@ -95,6 +95,29 @@ async function removeCustomer() {
     }
 }
 
+// D-186: CS mencatat permintaan data pribadi atas nama pelanggan setelah memeriksa identitasnya; diproses Super Admin.
+const privacyDialog = ref(null);
+const privacy = ref({ type: 'export', note: '', busy: false, error: '' });
+
+function askPrivacy() {
+    privacy.value = { type: 'export', note: '', busy: false, error: '' };
+    privacyDialog.value.showModal();
+}
+
+async function recordPrivacy() {
+    privacy.value.busy = true;
+    privacy.value.error = '';
+    try {
+        await api.post(`/admin/customers/${customer.value.id}/privacy-requests`, { type: privacy.value.type, note: privacy.value.note.trim() }, { toast: 'Permintaan dicatat dan dikirim ke Super Admin.' });
+        privacyDialog.value.close();
+    } catch (e) {
+        const { message, fields } = apiError(e);
+        privacy.value.error = fields.note?.[0] || fields.type?.[0] || message;
+    } finally {
+        privacy.value.busy = false;
+    }
+}
+
 onMounted(load);
 </script>
 
@@ -141,6 +164,9 @@ onMounted(load);
           @click="askDelete"
         >
           <AdminIcon name="trash" :size="16" />Hapus pelanggan
+        </button>
+        <button type="button" :class="`inline-flex min-h-10 items-center gap-1.5 rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 ${press}`" @click="askPrivacy">
+          <AdminIcon name="document" :size="16" />Catat permintaan data
         </button>
       </div>
     </div>
@@ -230,6 +256,25 @@ onMounted(load);
       <template #footer>
         <button type="button" :disabled="saving" :class="`inline-flex min-h-10 items-center rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 ${press}`" @click="confirmDialog.close()">Batal</button>
         <button type="button" :disabled="saving" :class="`inline-flex min-h-10 items-center rounded-full bg-error px-4 text-label-md text-surface hover:bg-error/90 ${press}`" @click="setActive(false)">{{ saving ? 'Menonaktifkan...' : 'Nonaktifkan' }}</button>
+      </template>
+    </AppModal>
+
+    <AppModal ref="privacyDialog" variant="update" size="md" title="Catat permintaan data pribadi" :subtitle="customer.name">
+      <form id="privacy-form" class="grid gap-3" @submit.prevent="recordPrivacy">
+        <fieldset class="grid gap-2">
+          <legend class="text-label-md">Jenis permintaan</legend>
+          <label class="flex min-h-11 items-center gap-2 text-body-sm"><input v-model="privacy.type" type="radio" value="export" class="size-4 accent-primary">Salinan data</label>
+          <label class="flex min-h-11 items-center gap-2 text-body-sm"><input v-model="privacy.type" type="radio" value="erase" class="size-4 accent-primary">Hapus akun</label>
+        </fieldset>
+        <label class="grid gap-1 text-label-md">Cara identitas diperiksa
+          <textarea v-model="privacy.note" required minlength="5" maxlength="500" rows="3" class="rounded-2xl border border-secondary bg-surface px-3 py-2 text-body-md focus:border-primary focus:outline-2 focus:outline-primary" placeholder="Contoh: chat dari nomor WhatsApp akun, cocok dengan nomor pesanan terakhir"></textarea>
+        </label>
+        <p class="text-body-sm text-secondary">Diproses Super Admin di menu Permintaan Data, tenggat 3 hari.</p>
+        <p v-if="privacy.error" role="alert" class="text-body-sm text-error">{{ privacy.error }}</p>
+      </form>
+      <template #footer>
+        <button type="button" :disabled="privacy.busy" :class="`inline-flex min-h-10 items-center rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 ${press}`" @click="privacyDialog.close()">Batal</button>
+        <button type="submit" form="privacy-form" :disabled="privacy.busy" :class="`inline-flex min-h-10 items-center rounded-full bg-accent px-4 text-label-md hover:bg-accent-hover ${press}`">{{ privacy.busy ? 'Mencatat...' : 'Catat' }}</button>
       </template>
     </AppModal>
 

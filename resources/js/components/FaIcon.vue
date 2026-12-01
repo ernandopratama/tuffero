@@ -36,6 +36,10 @@ import chartPie from '@fortawesome/fontawesome-free/svgs/solid/chart-pie.svg?raw
 import locationDot from '@fortawesome/fontawesome-free/svgs/solid/location-dot.svg?raw';
 import scaleBalanced from '@fortawesome/fontawesome-free/svgs/solid/scale-balanced.svg?raw';
 import handPointer from '@fortawesome/fontawesome-free/svgs/solid/hand-pointer.svg?raw';
+import microphone from '@fortawesome/fontawesome-free/svgs/solid/microphone.svg?raw';
+import microphoneSlash from '@fortawesome/fontawesome-free/svgs/solid/microphone-slash.svg?raw';
+import venus from '@fortawesome/fontawesome-free/svgs/solid/venus.svg?raw';
+import mars from '@fortawesome/fontawesome-free/svgs/solid/mars.svg?raw';
 
 // Ambil viewBox dan path dari berkas SVG statis, lalu digambar sebagai elemen Vue (tanpa v-html).
 const parse = (raw) => ({ viewBox: raw.match(/viewBox="([^"]+)"/)[1], d: raw.match(/ d="([^"]+)"/)[1] });
@@ -44,6 +48,7 @@ const ICONS = Object.fromEntries(Object.entries({
     'chart-line': chartLine, 'arrow-up': arrowUp, 'arrow-down': arrowDown, 'arrow-right': arrowRight,
     'pen-to-square': penToSquare, fire, 'circle-info': circleInfo, 'rotate-right': rotateRight, trophy, share,
     users, 'user-plus': userPlus, 'user-minus': userMinus, bullseye, link, plus, trash, flask, lightbulb, comment, stopwatch, xmark, check, 'chart-pie': chartPie, 'location-dot': locationDot, 'scale-balanced': scaleBalanced, 'hand-pointer': handPointer,
+    microphone, 'microphone-slash': microphoneSlash, venus, mars,
 }).map(([name, raw]) => [name, parse(raw)]));
 </script>
 

@@ -196,7 +196,8 @@ class VideoProductionService
         'text/plain' => ['text', 'txt', 1024],
     ];
 
-    public function addStudioAsset(StudioVideo $studio, UploadedFile $file, User $actor): StudioVideo
+    /** Bahan Studio Video atau lampiran acuan revisi video draf (D-182); aturan berkas dan batas jumlahnya sama. */
+    public function addStudioAsset(MarketingDraft|StudioVideo $studio, UploadedFile $file, User $actor): MarketingDraft|StudioVideo
     {
         [$kind, $ext, $maxKb] = self::STUDIO_ASSET_TYPES[$file->getMimeType()] ?? throw ValidationException::withMessages(['file' => 'Jenis berkas tidak didukung.']);
         if ($file->getSize() > $maxKb * 1024) {
@@ -220,29 +221,29 @@ class VideoProductionService
                 'mime' => $kind === 'image' ? 'image/webp' : $file->getMimeType(),
                 'size_bytes' => Storage::disk('local')->size($path), 'uploaded_by_user_id' => $actor->id,
             ]);
-            AuditLog::record('studio_video.asset_added', $studio, ['asset' => $asset->public_id, 'kind' => $kind], $actor->id);
+            AuditLog::record($studio->videoAuditPrefix().'.asset_added', $studio, ['asset' => $asset->public_id, 'kind' => $kind], $actor->id);
 
             return $studio->refresh();
         });
     }
 
-    public function deleteStudioAsset(StudioVideo $studio, StudioVideoAsset $asset, User $actor): StudioVideo
+    public function deleteStudioAsset(MarketingDraft|StudioVideo $studio, StudioVideoAsset $asset, User $actor): MarketingDraft|StudioVideo
     {
         return DB::transaction(function () use ($studio, $asset, $actor) {
             $studio = $this->lockStudioAssets($studio);
-            abort_unless((int) $asset->studio_video_id === (int) $studio->id, 404);
+            abort_unless((int) $asset->{$studio instanceof StudioVideo ? 'studio_video_id' : 'marketing_draft_id'} === (int) $studio->id, 404);
             Storage::disk('local')->delete($asset->path);
             $asset->delete();
-            AuditLog::record('studio_video.asset_deleted', $studio, ['asset' => $asset->public_id, 'kind' => $asset->kind], $actor->id);
+            AuditLog::record($studio->videoAuditPrefix().'.asset_deleted', $studio, ['asset' => $asset->public_id, 'kind' => $asset->kind], $actor->id);
 
             return $studio->refresh();
         });
     }
 
     /** Bahan dikunci selama laptop editor mengerjakan video, karena pekerja mengunduhnya di awal pekerjaan. */
-    private function lockStudioAssets(StudioVideo $studio): StudioVideo
+    private function lockStudioAssets(MarketingDraft|StudioVideo $studio): MarketingDraft|StudioVideo
     {
-        $studio = StudioVideo::lockForUpdate()->findOrFail($studio->id);
+        $studio = $studio::lockForUpdate()->findOrFail($studio->id);
         $studio->load('videoJobs');
         if (in_array($studio->videoState(), ['queued', 'working', 'finalizing'], true)) {
             throw ValidationException::withMessages(['file' => 'Video sedang dibuat laptop editor. Ubah bahan setelah selesai atau batalkan dulu.']);

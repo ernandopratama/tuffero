@@ -3100,6 +3100,15 @@ html:has(.tf-cmodal[open]){ overflow: hidden; }
 .tf .tf-acct-section-title{ margin: 48px 0 0; font: 500 28px/36px var(--tf-serif); color: var(--tf-ink); }
 .tf-acct-settings{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 24px; margin-top: 16px; }
 .tf-acct-card form .tf-btn{ margin-top: 20px; }
+/* D-186: kartu Data pribadi. */
+.tf-acct-privacy-actions{ display: grid; gap: 12px; margin-top: 20px; }
+.tf-acct-privacy-actions .tf-od-outline{ min-height: 44px; justify-content: center; }
+.tf-acct-privacy-list{ margin-top: 20px; }
+.tf .tf-acct-privacy-list h3{ margin: 0 0 8px; font: 600 14px/20px var(--tf-sans); color: var(--tf-ink); }
+.tf-acct-privacy-list ul{ display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.tf-acct-privacy-list li{ display: grid; gap: 2px; padding: 10px 12px; border-radius: 6px; background: var(--tf-ivory); font: 400 14px/20px var(--tf-sans); color: var(--tf-ink); overflow-wrap: anywhere; }
+.tf-acct-privacy-list small{ color: var(--tf-ink-soft, #5C4A40); font-size: 13px; }
+.tf-acct-link{ justify-self: start; min-height: 44px; display: inline-flex; align-items: center; font-weight: 600; color: var(--tf-ink) !important; text-decoration: underline; text-underline-offset: 4px; }
 .tf-acct-card .tf-acct-tile-head + form .tf-auth-field:first-child{ margin-top: 20px; }
 .tf-acct-facts{ display: grid; gap: 4px; margin: 24px 0 0; padding: 4px 16px; border-radius: 6px; background: var(--tf-ivory); }
 .tf-acct-facts div{ padding-block: 12px; }

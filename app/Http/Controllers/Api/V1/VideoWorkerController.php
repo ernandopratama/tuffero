@@ -10,6 +10,7 @@ use App\Models\StudioVideoAsset;
 use App\Services\VideoProductionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\Response;
@@ -121,12 +122,12 @@ class VideoWorkerController extends Controller
         return Storage::disk('local')->response($file->path, null, ['Content-Type' => 'image/webp', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
     }
 
-    /** Bahan Studio Video (D-168) milik pekerjaan yang sedang berjalan. */
+    /** Bahan Studio Video (D-168) atau lampiran acuan revisi draf (D-182) milik pekerjaan yang sedang berjalan. */
     public function asset(string $job, string $asset): Response
     {
         $job = $this->find($job);
-        abort_unless($job->status === MarketingVideoJob::RUNNING && $job->studioVideo, 404);
-        $file = $job->studioVideo->assets->firstWhere('public_id', $asset);
+        abort_unless($job->status === MarketingVideoJob::RUNNING, 404);
+        $file = $job->subject()->assets->firstWhere('public_id', $asset);
         abort_unless($file && Storage::disk('local')->exists($file->path), 404);
 
         return Storage::disk('local')->download($file->path, basename($file->path), ['Content-Type' => $file->mime, 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
@@ -134,7 +135,7 @@ class VideoWorkerController extends Controller
 
     private function find(string $publicId): MarketingVideoJob
     {
-        return MarketingVideoJob::with(['draft.references', 'studioVideo.assets'])->where('public_id', $publicId)->firstOrFail();
+        return MarketingVideoJob::with(['draft.references', 'draft.assets', 'studioVideo.assets'])->where('public_id', $publicId)->firstOrFail();
     }
 
     /** @return array<string, string> */
@@ -147,7 +148,7 @@ class VideoWorkerController extends Controller
 
     private function job(MarketingVideoJob $job, string $message): JsonResponse
     {
-        $job->loadMissing(['draft.references', 'studioVideo.assets']);
+        $job->loadMissing(['draft.references', 'draft.assets', 'studioVideo.assets']);
         $draft = $job->subject();
         // Riwayat prompt revisi sebelumnya (data, bukan perintah), supaya versi baru tidak mengulang kesalahan versi lama.
         $history = $draft->videoJobs()->where('version', '<', $job->version)->whereNotNull('prompt')->orderBy('version')->get(['version', 'prompt', 'question']);
@@ -176,12 +177,17 @@ class VideoWorkerController extends Controller
                 'video_tool' => $draft->video_tool,
                 'video_style' => $draft->video_style,
                 'with_mascot' => (bool) $draft->with_mascot,
+                // Tanpa narasi (D-182): teks layar + musik saja, voice_over storyboard diabaikan.
+                'narration' => (bool) $draft->narration,
+                'voice' => $draft->narration ? ($draft->voice ?? config('marketing.voice_default')) : null,
                 'music_note' => $draft->music_note,
                 'storyboard' => $draft->storyboard,
                 'references' => $draft->references->values()->map(fn (MarketingDraftReference $reference, int $i) => [
                     'number' => $i + 1,
                     'url' => "/api/v1/integrations/video-worker/jobs/{$job->public_id}/references/{$reference->public_id}",
                 ]),
+                // Lampiran acuan revisi (D-182), bentuknya sama dengan bahan Studio supaya pekerja satu jalur.
+                'assets' => self::assets($draft->assets, $job),
             ],
         ]]);
     }
@@ -208,15 +214,25 @@ class VideoWorkerController extends Controller
             'storyboard' => null,
             'narration' => $studio->narration,
             'narration_language' => $studio->narration ? $studio->narration_language : null,
+            'voice' => $studio->narration ? ($studio->voice ?? config('marketing.voice_default')) : null,
             'references' => [],
             // Bahan unggahan pembuat (D-168); pekerja menyimpannya di refs/bahan-NN-<nama>.<ekstensi>.
-            'assets' => $studio->assets->values()->map(fn (StudioVideoAsset $asset, int $i) => [
-                'number' => $i + 1,
-                'kind' => $asset->kind,
-                'name' => $asset->original_name,
-                'extension' => pathinfo($asset->path, PATHINFO_EXTENSION),
-                'url' => "/api/v1/integrations/video-worker/jobs/{$job->public_id}/assets/{$asset->public_id}",
-            ]),
+            'assets' => self::assets($studio->assets, $job),
         ];
+    }
+
+    /**
+     * @param  Collection<int, StudioVideoAsset>  $assets
+     * @return Collection<int, array{number: int, kind: string, name: string, extension: string, url: string}>
+     */
+    private static function assets(Collection $assets, MarketingVideoJob $job): Collection
+    {
+        return $assets->values()->map(fn (StudioVideoAsset $asset, int $i) => [
+            'number' => $i + 1,
+            'kind' => $asset->kind,
+            'name' => $asset->original_name,
+            'extension' => pathinfo($asset->path, PATHINFO_EXTENSION),
+            'url' => "/api/v1/integrations/video-worker/jobs/{$job->public_id}/assets/{$asset->public_id}",
+        ]);
     }
 }

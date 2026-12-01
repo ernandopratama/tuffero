@@ -42,6 +42,13 @@ class SettingSeeder extends Seeder
         ['key' => 'marketing.videos_per_week', 'value' => '2', 'type' => 'int', 'group' => 'marketing', 'is_public' => false],
         // D-144: aplikasi terpasang toko dan admin, bawaan mati; dinyalakan Super Admin.
         ['key' => 'site.lock_enabled', 'value' => '0', 'type' => 'int', 'group' => 'access', 'is_public' => false],
+        // D-185: batas akses dashboard staf (Super Admin tidak pernah dibatasi). Bawaan mati.
+        ['key' => 'admin_access.ip_enabled', 'value' => '0', 'type' => 'int', 'group' => 'admin_access', 'is_public' => false],
+        ['key' => 'admin_access.ips', 'value' => null, 'type' => 'string', 'group' => 'admin_access', 'is_public' => false],
+        ['key' => 'admin_access.hours_enabled', 'value' => '0', 'type' => 'int', 'group' => 'admin_access', 'is_public' => false],
+        ['key' => 'admin_access.hours_start', 'value' => '08:00', 'type' => 'string', 'group' => 'admin_access', 'is_public' => false],
+        ['key' => 'admin_access.hours_end', 'value' => '17:00', 'type' => 'string', 'group' => 'admin_access', 'is_public' => false],
+        ['key' => 'admin_access.days', 'value' => '1,2,3,4,5,6', 'type' => 'string', 'group' => 'admin_access', 'is_public' => false],
         ['key' => 'pwa.store_enabled', 'value' => '0', 'type' => 'int', 'group' => 'pwa', 'is_public' => false],
         ['key' => 'pwa.admin_enabled', 'value' => '0', 'type' => 'int', 'group' => 'pwa', 'is_public' => false],
         ['key' => 'registration.whatsapp_required', 'value' => '0', 'type' => 'int', 'group' => 'registration', 'is_public' => false],

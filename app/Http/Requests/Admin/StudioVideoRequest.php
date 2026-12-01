@@ -26,6 +26,7 @@ class StudioVideoRequest extends FormRequest
             'video_tool' => ['required', Rule::in(array_keys(StudioVideo::tools()))],
             'video_style' => ['nullable', 'string', 'max:40'],
             'narration' => ['required', 'boolean'],
+            'voice' => ['nullable', Rule::in(array_keys(config('marketing.voices')))],
             'narration_language' => ['required_if:narration,true', 'nullable', Rule::in(array_keys(config('marketing.studio_languages')))],
             'platform' => ['required', Rule::in(array_keys(MarketingDraft::PLATFORMS))],
         ];
@@ -55,6 +56,7 @@ class StudioVideoRequest extends FormRequest
         $data = $this->validated();
         $data['video_style'] = ($data['video_style'] ?? '') === '' ? null : $data['video_style'];
         $data['narration_language'] = $data['narration_language'] ?? 'id';
+        $data['voice'] = $data['narration'] ? ($data['voice'] ?? null) : null;
 
         return $data;
     }
@@ -74,6 +76,7 @@ class StudioVideoRequest extends FormRequest
             'video_tool.in' => 'Alat video tidak dikenal.',
             'narration_language.required_if' => 'Pilih bahasa narasi.',
             'narration_language.in' => 'Bahasa narasi tidak dikenal.',
+            'voice.in' => 'Suara narasi tidak dikenal.',
             'platform.in' => 'Platform tidak dikenal.',
         ];
     }

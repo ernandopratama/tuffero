@@ -34,6 +34,9 @@ class MarketingDraftRequest extends FormRequest
             'video_tool' => ['sometimes', Rule::in(array_keys(MarketingDraft::videoTools()))],
             'video_style' => ['nullable', 'string', 'max:40'],
             'with_mascot' => ['sometimes', 'boolean'],
+            // D-182: false = video tanpa narasi (teks layar + musik).
+            'narration' => ['sometimes', 'boolean'],
+            'voice' => ['sometimes', 'nullable', Rule::in(array_keys(config('marketing.voices')))],
         ];
     }
 
@@ -69,6 +72,7 @@ class MarketingDraftRequest extends FormRequest
             'duration_seconds.in' => 'Durasi hanya 15, 30, atau 60 detik.',
             'music_note.max' => 'Catatan musik maksimal 300 karakter.',
             'video_tool.in' => 'Alat video tidak dikenal.',
+            'voice.in' => 'Suara narasi tidak dikenal.',
         ];
     }
 }

@@ -91,7 +91,7 @@ class VideoProductionTest extends TestCase
 
         // Kiriman Hermes tanpa alat masuk sebagai rekaman staf.
         $this->assertSame('staff', $this->draft(MarketingDraft::DRAFT)->video_tool);
-        $this->actingAs($marketing)->getJson(self::ADMIN)->assertOk()->assertJsonPath('data.video_tools.lemo.styles.tuffero-kabar-dapur', 'Tuffero Kabar Dapur');
+        $this->actingAs($marketing)->getJson(self::ADMIN)->assertOk()->assertJsonPath('data.video_tools.lemo.styles.tuffero-kabar-dapur', 'Kabar Dapur')->assertJsonPath('data.video_tools.lemo.styles.tuffero-miniatur', 'Miniatur');
     }
 
     public function test_full_flow_preview_revise_approve_final_and_caption(): void
@@ -207,5 +207,58 @@ class VideoProductionTest extends TestCase
         $this->assertSame(MarketingVideoJob::FAILED, MarketingVideoJob::where('public_id', $job)->value('status'));
         // Setelah gagal, Marketing bisa mencoba lagi lewat revisi.
         $this->actingAs($marketing)->postJson("{$url}/revise", ['prompt' => 'Coba lagi.'])->assertCreated();
+    }
+
+    public function test_draft_without_narration_sends_no_voice_to_the_worker(): void
+    {
+        $marketing = $this->staff('marketing');
+        $draft = $this->draft();
+        // Validasi: narasi harus boolean; draf lama/baru bawaannya bernarasi.
+        $this->assertTrue($draft->narration);
+        $this->actingAs($marketing)->patchJson(self::ADMIN."/{$draft->public_id}", ['title' => $draft->title, 'body' => $draft->body, 'narration' => 'kadang'])->assertUnprocessable()->assertJsonValidationErrors('narration');
+        $draft->forceFill(['narration' => false, 'voice' => 'satria'])->save();
+
+        $this->actingAs($marketing)->postJson(self::ADMIN."/{$draft->public_id}/video/start")->assertCreated();
+        $job = $this->postJson(self::WORKER.'/claim', [], $this->worker())->assertOk()->json('data');
+        $this->assertFalse($job['draft']['narration']);
+        $this->assertNull($job['draft']['voice']);
+        $this->assertSame([], $job['draft']['assets']);
+    }
+
+    public function test_draft_revision_attachments_reach_the_worker_and_follow_permissions(): void
+    {
+        $marketing = $this->staff('marketing');
+        $draft = $this->draft();
+        $assets = self::ADMIN."/{$draft->public_id}/video/assets";
+
+        // Hanya draf video yang sudah disetujui; hanya yang boleh mengelola draf.
+        $pending = $this->draft(MarketingDraft::IN_REVIEW);
+        $this->actingAs($marketing)->postJson(self::ADMIN."/{$pending->public_id}/video/assets", ['file' => UploadedFile::fake()->createWithContent('a.txt', 'halo')])->assertUnprocessable()->assertJsonValidationErrors('file');
+        $this->actingAs($this->staff('customer-service'))->postJson($assets, ['file' => UploadedFile::fake()->createWithContent('a.txt', 'halo')])->assertForbidden();
+
+        $video = $this->actingAs($marketing)->postJson($assets, ['file' => UploadedFile::fake()->image('salah.png', 800, 600)])->assertCreated()->json('data.video');
+        $this->assertSame(['image', 'salah.png', 10], [$video['assets'][0]['kind'], $video['assets'][0]['name'], $video['max_assets']]);
+        $asset = $draft->assets()->firstOrFail();
+        $this->assertStringStartsWith("marketing-videos/{$draft->id}/bahan/", $asset->path);
+        $this->assertSame('image/webp', $asset->mime);
+        $this->assertTrue(AuditLog::where('action', 'marketing_draft.asset_added')->exists());
+        $this->actingAs($marketing)->get($video['assets'][0]['url'])->assertOk();
+        // Lampiran draf lain tidak bisa dibuka lewat draf ini.
+        $other = $this->draft();
+        $this->actingAs($marketing)->get(self::ADMIN."/{$other->public_id}/video/assets/{$asset->public_id}")->assertNotFound();
+
+        // Pekerja menerima lampiran dan bisa mengunduhnya selama berjalan; lampiran terkunci selama itu.
+        $this->actingAs($marketing)->postJson(self::ADMIN."/{$draft->public_id}/video/start")->assertCreated();
+        $job = $this->postJson(self::WORKER.'/claim', [], $this->worker())->assertOk()->json('data');
+        $this->assertTrue($job['draft']['narration']);
+        $this->assertSame(['number' => 1, 'kind' => 'image', 'name' => 'salah.png', 'extension' => 'webp'], array_diff_key($job['draft']['assets'][0], ['url' => 1]));
+        $this->withHeaders($this->worker())->get($job['draft']['assets'][0]['url'])->assertOk();
+        $this->actingAs($marketing)->deleteJson($video['assets'][0]['url'])->assertUnprocessable();
+
+        $this->postJson(self::WORKER."/{$job['id']}/fail", ['error' => 'uji'], $this->worker())->assertOk();
+        $this->withHeaders($this->worker())->get($job['draft']['assets'][0]['url'])->assertNotFound();
+        $this->actingAs($marketing)->deleteJson($video['assets'][0]['url'])->assertOk()->assertJsonCount(0, 'data.video.assets');
+        Storage::disk('local')->assertMissing($asset->path);
+        $this->assertTrue(AuditLog::where('action', 'marketing_draft.asset_deleted')->exists());
     }
 }

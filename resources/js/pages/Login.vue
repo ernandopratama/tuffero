@@ -65,6 +65,8 @@ function errorMessage(e) {
         422: 'Kode salah atau sudah dipakai. Coba kode berikutnya.',
         429: 'Terlalu banyak percobaan. Coba lagi sebentar lagi.',
         503: 'Email gagal dikirim. Pakai kode authenticator atau coba lagi nanti.',
+        // D-185: IP diblokir, atau staf di luar IP/jam yang diizinkan; pesan server sudah ramah.
+        403: e.response?.data?.message || 'Akses dibatasi.',
     };
     return messages[e.response?.status] || 'Login gagal. Coba lagi.';
 }

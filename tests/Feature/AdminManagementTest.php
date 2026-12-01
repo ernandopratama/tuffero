@@ -121,19 +121,20 @@ class AdminManagementTest extends TestCase
         $this->assertTrue($user->is_active);
     }
 
+    /** Role biasa langsung berubah; Super Admin dan Pemilik lewat persetujuan (D-186, ApprovalAndPrivacyTest). */
     public function test_update_changes_role_status_and_records_old_and_new(): void
     {
         $admin = $this->staff('super-admin');
         $target = $this->staff('marketing');
 
-        $this->actingAs($admin)->patchJson("/api/v1/admin/users/{$target->public_id}", ['role' => 'owner', 'mfa_required' => false])
+        $this->actingAs($admin)->patchJson("/api/v1/admin/users/{$target->public_id}", ['role' => 'store-admin', 'mfa_required' => false])
             ->assertOk()
-            ->assertJsonPath('data.role', 'owner')
+            ->assertJsonPath('data.role', 'store-admin')
             ->assertJsonPath('data.mfa_required', false);
 
         $changes = AuditLog::where('action', 'user.updated')->firstOrFail()->changes;
 
-        $this->assertSame(['old' => 'marketing', 'new' => 'owner'], $changes['role']);
+        $this->assertSame(['old' => 'marketing', 'new' => 'store-admin'], $changes['role']);
         $this->assertFalse($changes['mfa_required']['new']);
         $this->assertFalse($target->fresh()->hasRole('marketing'));
     }

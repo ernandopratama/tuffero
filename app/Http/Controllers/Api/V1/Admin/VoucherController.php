@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\VoucherRequest;
 use App\Models\Campaign;
 use App\Models\Voucher;
+use App\Services\ApprovalService;
 use App\Services\PromoService;
 use App\Services\VoucherService;
 use App\Traits\ApiResponse;
@@ -37,14 +38,21 @@ class VoucherController extends Controller
         ]);
     }
 
-    public function store(VoucherRequest $request): JsonResponse
+    public function store(VoucherRequest $request, ApprovalService $approvals): JsonResponse
     {
-        return $this->success('Voucher created.', $this->present($this->promo->createVoucher($this->voucherData($request), $request->user())), 201);
+        $data = $this->voucherData($request);
+        // D-186: diskon besar menunggu persetujuan (202).
+        $approvals->checkVoucher(null, $data, $request->user());
+
+        return $this->success('Voucher created.', $this->present($this->promo->createVoucher($data, $request->user())), 201);
     }
 
-    public function update(VoucherRequest $request, Voucher $voucher): JsonResponse
+    public function update(VoucherRequest $request, Voucher $voucher, ApprovalService $approvals): JsonResponse
     {
-        return $this->success('Voucher updated.', $this->present($this->promo->updateVoucher($voucher, $this->voucherData($request), $request->user())));
+        $data = $this->voucherData($request);
+        $approvals->checkVoucher($voucher, $data, $request->user());
+
+        return $this->success('Voucher updated.', $this->present($this->promo->updateVoucher($voucher, $data, $request->user())));
     }
 
     /**

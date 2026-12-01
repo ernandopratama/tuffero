@@ -83,7 +83,10 @@ class User extends Authenticatable
             // Nama tampilan role, termasuk role kustom buatan Super Admin (D-129).
             'role_label' => RoleService::roleLabel($this->roles->first()),
             'roles' => $roles,
-            'permissions' => $this->getAllPermissions()->pluck('name')->sort()->values(),
+            // `studio.shared` bukan izin Spatie: penanda bahwa akun ini menerima bagikan Studio Video (D-183), untuk menu dan rute.
+            'permissions' => $this->getAllPermissions()->pluck('name')
+                ->when(StudioVideoShare::where('user_id', $this->id)->exists(), fn ($p) => $p->push('studio.shared'))
+                ->sort()->values(),
         ];
     }
 }

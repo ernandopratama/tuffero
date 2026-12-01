@@ -564,6 +564,22 @@ Anda coba*',
                     'captcha_failed' => 'Pemeriksaan keamanan belum selesai. Coba lagi.',
                 ],
             ],
+            // D-186: permintaan data pribadi (UU PDP).
+            'privacy' => [
+                'title' => 'Data pribadi',
+                'note' => 'Minta salinan data Anda, atau minta akun dihapus. Permintaan diproses tim Tuffero paling lama 3 hari.',
+                'export' => 'Minta salinan data',
+                'erase' => 'Minta hapus akun',
+                'eraseConfirm' => 'Hapus akun? Setelah diproses, akun, alamat, dan voucher Anda dihapus dan tidak bisa dikembalikan. Riwayat pesanan tetap disimpan untuk pembukuan tanpa nama, email, nomor HP, dan alamat jalan Anda. Permintaan ditolak bila masih ada pesanan atau refund yang berjalan.',
+                'sent' => 'Permintaan terkirim. Kami kabari lewat email setelah diproses.',
+                'pending' => 'Permintaan yang sama masih diproses.',
+                'failed' => 'Permintaan belum terkirim. Coba lagi.',
+                'history' => 'Riwayat permintaan',
+                'types' => ['export' => 'Salinan data', 'erase' => 'Hapus akun'],
+                'statuses' => ['pending' => 'Diproses', 'completed' => 'Selesai', 'rejected' => 'Ditolak'],
+                'download' => 'Unduh salinan',
+                'until' => 'Bisa diunduh sampai',
+            ],
             // D-144: pasang aplikasi, hanya untuk pelanggan yang sudah masuk.
             'app' => [
                 'title' => 'Aplikasi Tuffero',

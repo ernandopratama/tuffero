@@ -10,4 +10,11 @@ return [
     */
     'hsts_max_age' => (int) env('HSTS_MAX_AGE', 0),
 
+    /*
+    | Saat kunci situs (D-162) menyala, pengunjung tanpa akses dialihkan 302 ke alamat ini (mis. halaman
+    | Segera Hadir di subdomain). 302, bukan 301, supaya Google tetap menyimpan tuffero.com dan redirect
+    | hilang begitu kunci dimatikan. Kosong = tampilkan formulir password /akses seperti biasa.
+    */
+    'site_lock_redirect' => env('SITE_LOCK_REDIRECT_URL'),
+
 ];

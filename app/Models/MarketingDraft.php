@@ -21,12 +21,13 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property CarbonInterface|null $reviewed_at
  * @property CarbonInterface|null $posted_at
  * @property array<string, mixed>|null $storyboard
+ * @property CarbonInterface|null $final_uploaded_at
  * @property CarbonInterface|null $final_deleted_at
  * @property int|null $video_base_version
  */
 // status, penulis, kolom keputusan, dan storyboard tidak fillable: hanya berubah lewat MarketingDraftService dan StoryboardGenerator.
 // visual_mode tidak lagi diisi dari formulir (D-166): diturunkan dari video_tool oleh MarketingDraftService.
-#[Fillable(['type', 'platform', 'title', 'body', 'sources', 'source_period', 'scheduled_on', 'duration_seconds', 'music_note', 'video_tool', 'video_style', 'with_mascot'])]
+#[Fillable(['type', 'platform', 'title', 'body', 'sources', 'source_period', 'scheduled_on', 'duration_seconds', 'music_note', 'video_tool', 'video_style', 'voice', 'narration', 'with_mascot'])]
 class MarketingDraft extends Model
 {
     use HasPublicId;
@@ -90,7 +91,7 @@ class MarketingDraft extends Model
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['scheduled_on' => 'date', 'submitted_at' => 'datetime', 'reviewed_at' => 'datetime', 'posted_at' => 'datetime', 'storyboard' => 'array', 'storyboard_at' => 'datetime', 'with_mascot' => 'boolean', 'final_uploaded_at' => 'datetime', 'final_deleted_at' => 'datetime', 'video_approved_at' => 'datetime'];
+        return ['scheduled_on' => 'date', 'submitted_at' => 'datetime', 'reviewed_at' => 'datetime', 'posted_at' => 'datetime', 'storyboard' => 'array', 'storyboard_at' => 'datetime', 'with_mascot' => 'boolean', 'narration' => 'boolean', 'assets_purge_notified_at' => 'datetime', 'final_uploaded_at' => 'datetime', 'final_deleted_at' => 'datetime', 'video_approved_at' => 'datetime'];
     }
 
     /** Alat produksi video (D-166) dari config/marketing.php: label, petunjuk, dan daftar gaya. @return array<string, array{label: string, hint: string, styles: array<string, string>}> */
@@ -141,6 +142,16 @@ class MarketingDraft extends Model
         $scenes = is_array($this->storyboard['scenes'] ?? null) ? count($this->storyboard['scenes']) : 0;
 
         return max(self::BASE_REFERENCES, min(self::MAX_REFERENCES, $scenes));
+    }
+
+    /**
+     * Lampiran acuan revisi video (D-182), tabel yang sama dengan bahan Studio Video.
+     *
+     * @return HasMany<StudioVideoAsset, $this>
+     */
+    public function assets(): HasMany
+    {
+        return $this->hasMany(StudioVideoAsset::class)->orderBy('id');
     }
 
     /** @return HasMany<MarketingDraftReference, $this> */

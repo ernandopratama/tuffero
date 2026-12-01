@@ -208,4 +208,22 @@ class VideoRetentionTest extends TestCase
         $this->assertSame(0, $studio->assets()->count());
         $this->assertTrue(AuditLog::where('action', 'studio_video.assets_expired')->exists());
     }
+
+    public function test_draft_revision_attachments_are_deleted_seven_days_after_the_final(): void
+    {
+        $marketing = $this->staff('marketing');
+        $draft = app(MarketingDraftService::class)->create(['type' => 'video_script', 'title' => 'Brownis', 'body' => 'Isi'], null);
+        $draft->forceFill(['status' => MarketingDraft::APPROVED])->save();
+        $this->actingAs($marketing)->postJson(self::ADMIN."/{$draft->public_id}/video/assets", ['file' => UploadedFile::fake()->createWithContent('catatan.txt', 'halo')])->assertCreated();
+        $draft->forceFill(['final_video_path' => 'x/final.mp4', 'final_uploaded_at' => now()])->save();
+        $path = $draft->assets()->value('path');
+
+        $this->travel(6)->days();
+        $this->assertSame(1, app(VideoRetentionService::class)->prune()['notices']);
+        $this->assertTrue(DatabaseNotification::where('notifiable_id', $marketing->id)->exists());
+        $this->travel(2)->days();
+        $this->assertSame(1, app(VideoRetentionService::class)->prune()['assets']);
+        Storage::disk('local')->assertMissing($path);
+        $this->assertTrue(AuditLog::where('action', 'marketing_draft.assets_expired')->exists());
+    }
 }

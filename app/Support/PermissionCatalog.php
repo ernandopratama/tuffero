@@ -10,7 +10,7 @@ namespace App\Support;
 class PermissionCatalog
 {
     /** Hanya Super Admin; tidak bisa diberikan ke role lain (mencegah eskalasi hak akses). */
-    public const SUPER_ADMIN_ONLY = ['users.manage', 'roles.manage', 'users.manage_mfa', 'settings.manage', 'product_reviews.manage'];
+    public const SUPER_ADMIN_ONLY = ['users.manage', 'roles.manage', 'users.manage_mfa', 'settings.manage', 'product_reviews.manage', 'security.ip_block', 'privacy.manage'];
 
     public const SUPER_ADMIN = 'super-admin';
 
@@ -33,6 +33,9 @@ class PermissionCatalog
         'users.manage_mfa' => ['Pengguna dan keamanan', 'Reset MFA staf'],
         'settings.manage' => ['Pengguna dan keamanan', 'Ubah semua pengaturan'],
         'audit.view' => ['Pengguna dan keamanan', 'Lihat audit log'],
+        'approvals.decide' => ['Pengguna dan keamanan', 'Putuskan persetujuan dua orang (harga, stok, voucher, role tinggi)'],
+        'privacy.manage' => ['Pengguna dan keamanan', 'Proses permintaan data pribadi pelanggan (salinan dan hapus)'],
+        'security.ip_block' => ['Pengguna dan keamanan', 'Blokir IP dari login, checkout, dan kode WhatsApp'],
         'settings.manage_contact' => ['Pengguna dan keamanan', 'Ubah kontak, ulasan toko, dan batas diskon'],
 
         'orders.view' => ['Pesanan', 'Lihat pesanan'],
@@ -98,6 +101,7 @@ class PermissionCatalog
         'reports.view' => ['Laporan', 'Lihat laporan lengkap'],
         'reports.view_summary' => ['Laporan', 'Lihat ringkasan laporan'],
         'reports.export' => ['Laporan', 'Ekspor penjualan untuk finance'],
+        'visitors.view' => ['Laporan', 'Lihat statistik pengunjung'],
     ];
 
     public static function isSystem(string $permission): bool

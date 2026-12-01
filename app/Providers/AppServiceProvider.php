@@ -22,6 +22,7 @@ use App\Services\Shipping\BiteshipShippingProvider;
 use App\Services\Shipping\ShippingProvider;
 use App\Services\Shipping\TestShippingProvider;
 use App\Services\Shipping\UnavailableShippingProvider;
+use App\Services\StudioAccess;
 use App\Services\Translation\ClaudeTranslator;
 use App\Services\Translation\Translator;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -45,6 +46,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        // Satu instance per permintaan: bagikan Studio Video yang diterima dibaca sekali (D-183).
+        $this->app->scoped(StudioAccess::class);
         $this->app->bind(ShippingProvider::class, fn () => match (true) {
             $this->app->environment('testing') => new TestShippingProvider,
             filled(config('services.biteship.key')) && filled(Warehouse::originPostalCode()) => new BiteshipShippingProvider,

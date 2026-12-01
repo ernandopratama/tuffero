@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import AdminIcon from '../../components/AdminIcon.vue';
 import StudioAssets from '../../components/marketing/StudioAssets.vue';
 import VideoProductionPanel from '../../components/marketing/VideoProductionPanel.vue';
+import StudioShareDialog from '../../components/marketing/StudioShareDialog.vue';
 import { STUDIO_BUSY, STUDIO_STATE, studioStyleLabel, studioToolLabel } from '../../components/marketing/studioVideo';
 import AppModal from '../../components/ui/AppModal.vue';
 import PageHeader from '../../components/ui/PageHeader.vue';
@@ -23,12 +24,18 @@ const item = ref(null);
 const tools = ref({});
 const languages = ref({});
 const platforms = ref({});
+const voices = ref({});
+const voiceDefault = ref('velora');
 const loading = ref(true);
 const loadError = ref('');
 const notFound = ref(false);
 
 const busy = computed(() => (item.value ? STUDIO_BUSY.includes(item.value.video.state) : false));
-const editable = computed(() => (item.value ? ['idle', 'failed'].includes(item.value.video.state) : false));
+// D-183: level akses akun ini untuk video ini (owner, edit, view). Mode lihat menyembunyikan semua aksi ubah.
+const access = computed(() => item.value?.access ?? 'view');
+const canEdit = computed(() => access.value !== 'view');
+const editable = computed(() => (item.value ? canEdit.value && ['idle', 'failed'].includes(item.value.video.state) : false));
+const shareDialog = ref(null);
 const promptOpen = ref(false);
 
 async function load() {
@@ -38,6 +45,8 @@ async function load() {
         tools.value = data.data.tools;
         languages.value = data.data.languages;
         platforms.value = data.data.platforms;
+        voices.value = data.data.voices ?? {};
+        voiceDefault.value = data.data.voice_default ?? 'velora';
         loadError.value = '';
         notFound.value = false;
     } catch (e) {
@@ -108,9 +117,12 @@ async function confirmDelete() {
       </PageHeader>
       <div class="flex flex-wrap gap-2">
         <RouterLink v-if="editable" :to="{ name: 'AdminStudioVideo', query: { ubah: item.id } }" :class="btn"><AdminIcon name="edit" :size="16" />Ubah isian</RouterLink>
-        <button v-if="!busy" type="button" :class="`${btn} text-error`" @click="deleteError = ''; deleteDialog.showModal()"><AdminIcon name="trash" :size="16" />Hapus</button>
+        <button v-if="access === 'owner'" type="button" :class="btn" @click="shareDialog.open()"><AdminIcon name="users" :size="16" />Bagikan</button>
+        <button v-if="access === 'owner' && !busy" type="button" :class="`${btn} text-error`" @click="deleteError = ''; deleteDialog.showModal()"><AdminIcon name="trash" :size="16" />Hapus</button>
       </div>
     </div>
+
+    <p v-if="access !== 'owner'" class="mt-space-md flex items-start gap-2 rounded-2xl bg-info-surface px-4 py-3 text-body-sm text-info"><AdminIcon name="info" :size="16" class="mt-0.5 shrink-0" />Dibagikan oleh {{ item.creator || 'akun lain' }} dengan hak {{ access === 'edit' ? 'Edit: Anda bisa merevisi, menambah bahan, dan menyetujui, tapi tidak menghapus atau membagikan.' : 'Lihat: Anda bisa menonton preview, mengunduh hasil, dan menyalin caption.' }}</p>
 
     <div class="mt-space-lg grid items-start gap-space-lg lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
       <!-- Produksi: preview, revisi + lampiran acuan, setujui, final, caption -->
@@ -118,7 +130,7 @@ async function confirmDelete() {
         <VideoProductionPanel
           :draft="item"
           :tools="tools"
-          can-manage
+          :can-manage="canEdit"
           :ready="true"
           :api-base="`/admin/studio-videos/${item.id}/video`"
           :file-name="`studio-${item.id}`"
@@ -140,14 +152,17 @@ async function confirmDelete() {
           <dl class="mt-space-sm grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 border-t border-border pt-space-sm text-body-sm">
             <dt class="text-secondary">Alat</dt><dd>{{ studioToolLabel(tools, item) }}<template v-if="studioStyleLabel(tools, item)">, {{ studioStyleLabel(tools, item) }}</template></dd>
             <dt class="text-secondary">Narasi</dt><dd>{{ item.narration ? languages[item.narration_language] ?? item.narration_language : 'Tanpa narasi' }}</dd>
+            <template v-if="item.narration"><dt class="text-secondary">Suara</dt><dd>{{ voices[item.voice ?? voiceDefault]?.label }}, {{ voices[item.voice ?? voiceDefault]?.gender.toLowerCase() }} ({{ voices[item.voice ?? voiceDefault]?.provider }})</dd></template>
             <dt class="text-secondary">Caption</dt><dd>{{ platforms[item.platform] ?? item.platform }}</dd>
           </dl>
         </section>
 
-        <StudioAssets :item="item" :locked="busy" class="!mt-0 !bg-surface shadow-card" @changed="replace" />
+        <StudioAssets :item="item" :locked="busy || !canEdit" class="!mt-0 !bg-surface shadow-card" @changed="replace" />
       </aside>
     </div>
   </template>
+
+  <StudioShareDialog v-if="item" ref="shareDialog" :studio-id="item.id" :title="item.title" />
 
   <AppModal ref="deleteDialog" variant="delete" size="md" title="Hapus video?" :subtitle="item?.title">
     <p class="text-body-sm">Semua versi, preview, video final, cover, bahan, dan caption video ini dihapus permanen dan tidak bisa dikembalikan. Unduh dulu bila masih perlu.</p>

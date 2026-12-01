@@ -152,6 +152,8 @@ async function submitBulk() {
         picked.value = Object.fromEntries(Object.entries(picked.value).filter(([id]) => failedIds.has(id)));
         if (done || unchanged) toast.success(`Stok ${done} varian diatur ke ${target.value}${unchanged ? `, ${unchanged} sudah sama` : ''}.`);
         if (failed.length) bulkError.value = failed.map((item) => `${item.sku}: ${item.message}`).join(' ');
+        // D-186: selisih lebih dari 50 pcs menunggu persetujuan di menu Persetujuan.
+        if (data.data.pending?.length) toast.info(`${data.data.pending.length} varian berselisih lebih dari 50 pcs, menunggu persetujuan: ${data.data.pending.map((item) => item.sku).join(', ')}.`);
         await load();
     } catch (e) {
         const { message, fields } = apiError(e);

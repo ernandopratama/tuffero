@@ -187,6 +187,7 @@ class PhoneOtpService
         $ipLimit = "phone-otp-send-ip:{$ip}";
 
         if (RateLimiter::tooManyAttempts($phoneLimit, self::MAX_SENDS_PER_PHONE_HOUR) || RateLimiter::tooManyAttempts($ipLimit, self::MAX_SENDS_PER_IP_HOUR)) {
+            VisitorTracker::limitHit('whatsapp-code', $ip);
             throw $this->rejected('otp_send_limit', 429);
         }
 

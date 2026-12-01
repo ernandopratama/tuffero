@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\UpdateSettingRequest;
 use App\Models\AuditLog;
 use App\Models\Setting;
+use App\Services\AdminAccess;
 use App\Services\ConnectionChannels;
 use App\Services\PaymentGateways;
 use App\Services\RegistrationService;
@@ -106,6 +107,15 @@ class SettingController extends Controller
         // D-146: daftar wajib WhatsApp hanya boleh menyala bila kode WhatsApp dan Turnstile sudah dikonfigurasi di server; kalau tidak, pendaftaran pasti gagal.
         if ($setting->key === RegistrationService::SETTING_KEY && $new === '1' && $old !== '1' && ! RegistrationService::whatsappReady()) {
             throw ValidationException::withMessages(['value' => 'Kunci WhatsApp (WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID, WHATSAPP_OTP_TEMPLATE) dan Turnstile (TURNSTILE_SECRET_KEY) belum diisi di server, jadi pendaftaran akan gagal. Isi dulu di .env, lalu coba lagi.']);
+        }
+
+        // D-185: daftar IP dashboard hanya berisi IP atau CIDR yang sah; dipisah koma, spasi, atau baris baru.
+        if ($setting->key === 'admin_access.ips' && $new !== null && ($bad = AdminAccess::invalidEntries($new)) !== []) {
+            throw ValidationException::withMessages(['value' => 'Bukan IP atau CIDR yang sah: '.implode(', ', array_slice($bad, 0, 5)).'.']);
+        }
+
+        if ($setting->key === 'admin_access.ip_enabled' && $new === '1' && AdminAccess::ipList((string) Setting::where('key', 'admin_access.ips')->value('value')) === []) {
+            throw ValidationException::withMessages(['value' => 'Isi dan simpan daftar IP dulu, baru nyalakan batas IP.']);
         }
 
         if ($setting->key === SiteLock::ENABLED_KEY && $new === '1' && SiteLock::passwordHash() === '') {

@@ -10,6 +10,7 @@ use App\Models\ProductCategory;
 use App\Models\ProductImage;
 use App\Models\ProductType;
 use App\Models\ProductVariant;
+use App\Services\ApprovalService;
 use App\Services\DiscountService;
 use App\Services\ImageService;
 use App\Services\ProductService;
@@ -116,8 +117,10 @@ class ProductController extends Controller
         return $this->success('Variant created.', $this->present($product), 201);
     }
 
-    public function updateVariant(VariantRequest $request, ProductVariant $variant): JsonResponse
+    public function updateVariant(VariantRequest $request, ProductVariant $variant, ApprovalService $approvals): JsonResponse
     {
+        // D-186: harga turun lebih dari 30% sekaligus menunggu persetujuan (202).
+        $approvals->checkVariant($variant, $request->validated(), $request->user());
         $this->products->updateVariant($variant, $request->validated(), $request->user());
 
         return $this->success('Variant updated.', $this->present($variant->product));

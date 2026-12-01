@@ -47,6 +47,13 @@ class Setting extends Model
         'marketing.videos_per_week' => ['required', 'integer', 'min:0', 'max:14'],
         // D-162: hash password situs sengaja tidak ada di sini; diatur lewat /admin/site-lock/password.
         'site.lock_enabled' => ['required', 'integer', 'in:0,1'],
+        // D-185: batas akses dashboard staf. Isi daftar IP diperiksa lagi di SettingController (IP atau CIDR).
+        'admin_access.ip_enabled' => ['required', 'integer', 'in:0,1'],
+        'admin_access.ips' => ['nullable', 'string', 'max:1000'],
+        'admin_access.hours_enabled' => ['required', 'integer', 'in:0,1'],
+        'admin_access.hours_start' => ['required', 'date_format:H:i'],
+        'admin_access.hours_end' => ['required', 'date_format:H:i'],
+        'admin_access.days' => ['required', 'string', 'regex:/^[1-7](,[1-7]){0,6}$/'],
         'pwa.store_enabled' => ['required', 'integer', 'in:0,1'],
         'pwa.admin_enabled' => ['required', 'integer', 'in:0,1'],
         'registration.whatsapp_required' => ['required', 'integer', 'in:0,1'],

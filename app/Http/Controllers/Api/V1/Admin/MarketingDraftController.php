@@ -42,6 +42,8 @@ class MarketingDraftController extends Controller
             'ai_enabled' => MarketingGenerator::enabled(),
             // Alat dan gaya produksi video (D-166) untuk pilihan di formulir.
             'video_tools' => MarketingDraft::videoTools(),
+            'voices' => config('marketing.voices'),
+            'voice_default' => config('marketing.voice_default'),
             'week' => [
                 'videos' => $week->where('type', 'video_script')->count(),
             ],
@@ -155,7 +157,7 @@ class MarketingDraftController extends Controller
         return [
             'id' => $draft->public_id,
             'number' => $draft->number,
-            ...$draft->only(['type', 'platform', 'title', 'body', 'sources', 'source_period', 'status', 'origin', 'review_note', 'duration_seconds', 'music_note', 'visual_mode', 'video_tool', 'video_style', 'with_mascot', 'storyboard', 'storyboard_status', 'storyboard_error']),
+            ...$draft->only(['type', 'platform', 'title', 'body', 'sources', 'source_period', 'status', 'origin', 'review_note', 'duration_seconds', 'music_note', 'visual_mode', 'video_tool', 'video_style', 'voice', 'narration', 'with_mascot', 'storyboard', 'storyboard_status', 'storyboard_error']),
             'video' => $draft->type === 'video_script' ? VideoProductionController::present($draft) : null,
             'storyboard_at' => $draft->storyboard_at,
             'max_references' => $draft->maxReferences(),

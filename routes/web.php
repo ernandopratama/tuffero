@@ -4,6 +4,7 @@ use App\Http\Controllers\PwaManifestController;
 use App\Http\Controllers\SiteLockController;
 use App\Http\Controllers\Store\GoogleAuthController;
 use App\Http\Controllers\Store\StorefrontController;
+use App\Http\Middleware\RecordVisit;
 use App\Http\Middleware\SetStoreContext;
 use Illuminate\Support\Facades\Route;
 
@@ -31,8 +32,8 @@ Route::middleware(['store.account:guest', 'throttle:20,1'])->prefix('auth/google
     Route::get('/callback', 'callback');
 });
 
-// Halaman toko: Blade + Alpine (D-053).
-Route::middleware(SetStoreContext::class)->controller(StorefrontController::class)->group(function () {
+// Halaman toko: Blade + Alpine (D-053). RecordVisit: statistik pengunjung tanpa cookie (D-184).
+Route::middleware([SetStoreContext::class, RecordVisit::class])->controller(StorefrontController::class)->group(function () {
     Route::get('/', 'home');
     Route::get('/tentang-kami', 'about');
     Route::get('/layanan', 'services');

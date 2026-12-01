@@ -6,12 +6,15 @@ use App\Http\Controllers\Controller;
 use App\Models\MarketingDraft;
 use App\Models\MarketingVideoJob;
 use App\Models\StudioVideo;
+use App\Models\StudioVideoAsset;
 use App\Services\VideoProductionService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Produksi video dari draf (D-166). Mulai, revisi lewat prompt, setujui hasil, dan batalkan: Marketing dan Super Admin
@@ -44,6 +47,35 @@ class VideoProductionController extends Controller
         )['prompt'];
 
         return $this->done('Revision queued.', $this->videos->revise($draft, trim($prompt), $request->user()), 201);
+    }
+
+    /** Lampiran acuan revisi video draf (D-182): aturan berkas sama dengan bahan Studio Video. */
+    public function storeDraftAsset(Request $request, MarketingDraft $draft): JsonResponse
+    {
+        $request->validate(
+            ['file' => ['required', 'file', 'max:'.(int) config('marketing.video_max_kb'), 'mimetypes:'.implode(',', array_keys(VideoProductionService::STUDIO_ASSET_TYPES))]],
+            ['file.required' => 'Pilih berkas.', 'file.mimetypes' => 'Berkas harus foto JPG/PNG, video MP4/MOV/WebM, PDF, atau teks TXT.', 'file.max' => 'Berkas terlalu besar.'],
+        );
+        if ($draft->type !== 'video_script' || ! in_array($draft->status, ['approved', 'posted'], true)) {
+            throw ValidationException::withMessages(['file' => 'Lampiran hanya untuk video dari draf yang sudah disetujui.']);
+        }
+
+        return $this->done('Asset added.', $this->videos->addStudioAsset($draft, $request->file('file'), $request->user()), 201);
+    }
+
+    public function showDraftAsset(MarketingDraft $draft, StudioVideoAsset $asset): Response
+    {
+        abort_unless((int) $asset->marketing_draft_id === (int) $draft->id && Storage::disk('local')->exists($asset->path), 404);
+
+        // Hanya foto dan video yang ditampilkan langsung; PDF dan teks selalu diunduh.
+        return $asset->kind === 'image' || $asset->kind === 'video'
+            ? Storage::disk('local')->response($asset->path, $asset->original_name, ['Content-Type' => $asset->mime, 'Cache-Control' => 'private, max-age=600', 'X-Content-Type-Options' => 'nosniff'])
+            : Storage::disk('local')->download($asset->path, $asset->original_name, ['Content-Type' => $asset->mime, 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+    }
+
+    public function destroyDraftAsset(Request $request, MarketingDraft $draft, StudioVideoAsset $asset): JsonResponse
+    {
+        return $this->done('Asset deleted.', $this->videos->deleteStudioAsset($draft, $asset, $request->user()));
     }
 
     public function approve(Request $request, MarketingDraft $draft): JsonResponse
@@ -170,6 +202,23 @@ class VideoProductionController extends Controller
             'captions' => $draft->captionGeneration?->captions,
             'caption_platform' => $draft->captionGeneration?->platform,
             'caption_error' => $draft->caption_error,
+            // Lampiran acuan revisi draf (D-182); Studio Video menampilkan bahannya lewat presentStudio.
+            ...($draft instanceof MarketingDraft ? self::draftAssets($draft) : []),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private static function draftAssets(MarketingDraft $draft): array
+    {
+        $draft->loadMissing('assets');
+
+        return [
+            'max_assets' => StudioVideoAsset::MAX_PER_VIDEO,
+            'assets' => $draft->assets->map(fn (StudioVideoAsset $asset) => [
+                'id' => $asset->public_id, 'kind' => $asset->kind, 'name' => $asset->original_name, 'size' => $asset->size_bytes,
+                'url' => "{$draft->videoApiBase()}/assets/{$asset->public_id}",
+            ])->values(),
+            'assets_delete_at' => $draft->final_uploaded_at && $draft->assets->isNotEmpty() ? $draft->final_uploaded_at->copy()->addDays((int) config('marketing.asset_keep_days')) : null,
         ];
     }
 }

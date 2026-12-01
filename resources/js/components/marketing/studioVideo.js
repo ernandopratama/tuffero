@@ -15,3 +15,11 @@ export const STUDIO_BUSY = ['queued', 'working', 'finalizing'];
 
 export const studioToolLabel = (tools, item) => tools[item.video_tool]?.label ?? item.video_tool;
 export const studioStyleLabel = (tools, item) => (item.video_style ? tools[item.video_tool]?.styles?.[item.video_style] ?? item.video_style : null);
+
+// Preview gaya: strip 4 bingkai WebP di public/images/studio-styles, diambil dari video contoh. Gaya tanpa berkas di sini
+// menampilkan catatan "contoh belum ada". Tambah kuncinya setelah berkas contoh dibuat.
+const STYLE_PREVIEWS = new Set([
+    'lemo/caption-news', 'lemo/tuffero-kabar-dapur', 'lemo/tuffero-sketsa-dapur', 'lemo/tuffero-peta-isometrik', 'lemo/tuffero-etalase-kaca',
+    'lemo/tuffero-buku-popup', 'lemo/tuffero-miniatur', 'kit3d/A', 'kit3d/B', 'kit3d/C',
+]);
+export const studioStylePreview = (tool, style) => (STYLE_PREVIEWS.has(`${tool}/${style}`) ? `/images/studio-styles/${tool}-${style}.webp` : null);

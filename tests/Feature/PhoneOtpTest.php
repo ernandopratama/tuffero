@@ -126,6 +126,8 @@ class PhoneOtpTest extends TestCase
 
     public function test_active_code_is_not_sent_again_on_reload(): void
     {
+        // Waktu dibekukan: tanpa ini detik yang lewat saat mesin sibuk membuat sisa tunggu 49, bukan 50.
+        $this->freezeTime();
         $this->send()->assertOk();
         $this->travel(10)->seconds();
 

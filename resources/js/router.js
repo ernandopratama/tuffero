@@ -249,13 +249,14 @@ const routes = [
                 path: 'studio-video',
                 name: 'AdminStudioVideo',
                 component: () => import('./pages/admin/StudioVideo.vue'),
-                meta: { permission: 'studio.manage' },
+                // D-183: pembuat (studio.manage) atau penerima bagikan (penanda studio.shared dari server).
+                meta: { anyPermission: ['studio.manage', 'studio.shared'] },
             },
             {
                 path: 'studio-video/:id',
                 name: 'AdminStudioVideoDetail',
                 component: () => import('./pages/admin/StudioVideoDetail.vue'),
-                meta: { permission: 'studio.manage', menu: 'AdminStudioVideo' },
+                meta: { anyPermission: ['studio.manage', 'studio.shared'], menu: 'AdminStudioVideo' },
             },
             {
                 path: 'laporan',
@@ -280,6 +281,30 @@ const routes = [
                 name: 'AdminSeoGoogle',
                 component: () => import('./pages/admin/SeoGoogle.vue'),
                 meta: { permission: 'reports.view' },
+            },
+            {
+                path: 'persetujuan',
+                name: 'AdminApprovals',
+                component: () => import('./pages/admin/Approvals.vue'),
+                meta: { anyPermission: ['approvals.decide', 'products.manage', 'stock.adjust', 'vouchers.manage', 'users.manage'] },
+            },
+            {
+                path: 'permintaan-data',
+                name: 'AdminPrivacyRequests',
+                component: () => import('./pages/admin/PrivacyRequests.vue'),
+                meta: { permission: 'privacy.manage' },
+            },
+            {
+                path: 'sesi-staf',
+                name: 'AdminStaffSessions',
+                component: () => import('./pages/admin/StaffSessions.vue'),
+                meta: { permission: 'users.manage' },
+            },
+            {
+                path: 'pengunjung',
+                name: 'AdminVisitors',
+                component: () => import('./pages/admin/Visitors.vue'),
+                meta: { permission: 'visitors.view' },
             },
             {
                 path: 'audit-log',

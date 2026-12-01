@@ -153,6 +153,7 @@ class RegistrationService
             $ipLimit = "register-email-send-ip:{$ip}";
 
             if (RateLimiter::tooManyAttempts($emailLimit, self::MAX_SENDS_PER_EMAIL_HOUR) || RateLimiter::tooManyAttempts($ipLimit, self::MAX_SENDS_PER_IP_HOUR)) {
+                VisitorTracker::limitHit('register-code', $ip);
                 throw $this->rejected('otp', 'otp_send_limit', 429);
             }
 

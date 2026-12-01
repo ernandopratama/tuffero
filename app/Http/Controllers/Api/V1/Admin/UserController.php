@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\StoreUserRequest;
 use App\Http\Requests\Admin\UpdateUserRequest;
 use App\Models\User;
+use App\Services\ApprovalService;
 use App\Services\MfaService;
 use App\Services\RoleService;
 use App\Services\UserManagementService;
@@ -53,13 +54,18 @@ class UserController extends Controller
         ]);
     }
 
-    public function store(StoreUserRequest $request): JsonResponse
+    public function store(StoreUserRequest $request, ApprovalService $approvals): JsonResponse
     {
+        // D-186: akun Super Admin atau Pemilik baru menunggu persetujuan (202).
+        $approvals->checkUser(null, $request->validated(), $request->user());
+
         return $this->success('User created.', $this->present($this->users->create($request->validated(), $request->user())), 201);
     }
 
-    public function update(UpdateUserRequest $request, User $user): JsonResponse
+    public function update(UpdateUserRequest $request, User $user, ApprovalService $approvals): JsonResponse
     {
+        $approvals->checkUser($user, $request->validated(), $request->user());
+
         return $this->success('User updated.', $this->present($this->users->update($user, $request->validated(), $request->user())));
     }
 

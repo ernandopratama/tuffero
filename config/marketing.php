@@ -16,7 +16,14 @@ return [
             'label' => 'Lemo',
             'hint' => 'Animasi kode, My Style.',
             'styles' => [
-                'tuffero-kabar-dapur' => 'Tuffero Kabar Dapur',
+                // Tujuh gaya yang sama dengan Studio Video (D-182), dipilih tim marketing per draf.
+                'caption-news' => 'Caption News',
+                'tuffero-kabar-dapur' => 'Kabar Dapur',
+                'tuffero-sketsa-dapur' => 'Sketsa',
+                'tuffero-peta-isometrik' => 'Peta Isometrik',
+                'tuffero-etalase-kaca' => 'Etalase Kaca',
+                'tuffero-buku-popup' => 'Buku Pop-up',
+                'tuffero-miniatur' => 'Miniatur',
             ],
         ],
         'kit3d' => [
@@ -81,6 +88,16 @@ return [
 
     // Prompt Studio Video (karakter).
     'studio_prompt_max' => 3000,
+
+    // Suara narasi yang bisa dipilih di Studio Video dan Draf Konten (D-177). Kunci sama dengan brand.json suara.pilihan di
+    // laptop editor (tuffero-video). Memilih suara Google di formulir = izin pemilik; cadangan otomatis tetap bertanya dulu.
+    'voices' => [
+        'velora' => ['label' => 'Velora', 'gender' => 'Cewek', 'provider' => 'ElevenLabs', 'hint' => 'Hangat, muda, santai.'],
+        'satria' => ['label' => 'Satria', 'gender' => 'Cowok', 'provider' => 'ElevenLabs', 'hint' => 'Hangat, santai.'],
+        'aoede' => ['label' => 'Aoede', 'gender' => 'Cewek', 'provider' => 'Google', 'hint' => 'Ringan, gratis 10 narasi/hari.'],
+        'achird' => ['label' => 'Achird', 'gender' => 'Cowok', 'provider' => 'Google', 'hint' => 'Ramah, gratis 10 narasi/hari.'],
+    ],
+    'voice_default' => 'velora',
 
     // Unggahan pekerja: preview dan final MP4 (KB), cover gambar (KB).
     'video_max_kb' => 102400,

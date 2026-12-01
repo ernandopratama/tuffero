@@ -127,6 +127,9 @@ function pasteAttachments(event) {
     addAttachments(images.map((file) => new File([file], `tempel-${stamp}-${++pasteCount}.${file.type === 'image/png' ? 'png' : 'jpg'}`, { type: file.type })));
 }
 const removeAttachment = (i) => attachments.value.splice(i, 1);
+// Lampiran revisi draf yang sudah terunggah (D-182); Studio Video menampilkan bahannya di bagian Bahan, jadi `video.assets` kosong di sana.
+const savedAssets = computed(() => video.value.assets ?? []);
+const deleteAsset = (asset) => run(() => api.delete(asset.url.replace('/api/v1', ''), { toast: 'Lampiran dihapus.' }));
 const fileSize = (bytes) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 
 // Nama lampiran yang sudah masuk Bahan disimpan, supaya bila unggahan berikutnya gagal, kirim ulang tidak mengunggah dobel.
@@ -270,7 +273,7 @@ onBeforeUnmount(() => clearInterval(timer));
               <input ref="attachInput" type="file" multiple class="sr-only" :accept="ATTACH_ACCEPT" :disabled="busy" @change="pickAttachments" />
             </label>
           </div>
-          <p class="mt-1 text-body-sm text-secondary">Tangkapan layar bagian yang salah, foto atau video acuan, PDF, atau catatan TXT. Tangkapan layar juga bisa langsung ditempel (Ctrl+V) di kolom revisi. Berkas masuk Bahan dan namanya disebut di revisi.</p>
+          <p class="mt-1 text-body-sm text-secondary">Tangkapan layar bagian yang salah, foto atau video acuan, PDF, atau catatan TXT. Tangkapan layar juga bisa langsung ditempel (Ctrl+V) di kolom revisi. Berkas disimpan sebagai bahan video dan namanya disebut di revisi.</p>
           <ul v-if="attachments.length || sentNames.length" class="mt-2 space-y-1.5">
             <li v-for="name in sentNames" :key="`s-${name}`" class="flex min-w-0 items-center gap-2 rounded-xl bg-success-surface px-3 py-2 text-body-sm text-success"><AdminIcon name="check" :size="16" class="shrink-0" /><span class="truncate">{{ name }}</span><span class="ml-auto shrink-0">terunggah</span></li>
             <li v-for="(file, i) in attachments" :key="`${file.name}-${file.size}-${i}`" class="flex min-w-0 items-center gap-2 rounded-xl bg-accent-tint-12 py-1 pl-3 pr-1 text-body-sm">
@@ -280,7 +283,7 @@ onBeforeUnmount(() => clearInterval(timer));
               <button type="button" :disabled="busy" class="grid size-11 shrink-0 place-items-center rounded-full hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50" :aria-label="`Hapus lampiran ${file.name}`" @click="removeAttachment(i)"><AdminIcon name="x" :size="16" /></button>
             </li>
           </ul>
-          <p v-if="attachSlots - attachments.length <= 0" class="mt-2 text-body-sm text-secondary">Bahan penuh (maks 10). Hapus bahan lama di bagian Bahan untuk melampirkan lagi.</p>
+          <p v-if="attachSlots - attachments.length <= 0" class="mt-2 text-body-sm text-secondary">{{ savedAssets.length ? 'Lampiran penuh (maks 10). Hapus lampiran lama di daftar Lampiran revisi untuk melampirkan lagi.' : 'Bahan penuh (maks 10). Hapus bahan lama di bagian Bahan untuk melampirkan lagi.' }}</p>
         </div>
 
         <button type="submit" :disabled="busy || prompt.trim().length < 3" :aria-busy="busy" :class="`${btn} mt-space-sm`"><AdminIcon name="undo" :size="16" />{{ uploading ? `Mengunggah lampiran ${uploading.index}/${uploading.total}...` : busy ? 'Mengirim...' : (state === 'needs_input' ? 'Kirim jawaban' : 'Kirim revisi') }}</button>
@@ -324,6 +327,20 @@ onBeforeUnmount(() => clearInterval(timer));
         </div>
       </div>
     </div>
+
+    <!-- Lampiran revisi draf yang sudah terunggah: buka atau hapus (dikunci selama laptop editor bekerja) -->
+    <section v-if="savedAssets.length" :class="panel" aria-labelledby="lampiran-revisi">
+      <h5 id="lampiran-revisi" class="flex items-center gap-2 text-label-md"><AdminIcon name="document" :size="16" />Lampiran revisi ({{ savedAssets.length }}/{{ video.max_assets }})</h5>
+      <p v-if="video.assets_delete_at" class="mt-1 text-body-sm text-secondary">Dihapus otomatis pada {{ date(video.assets_delete_at) }}.</p>
+      <ul class="mt-space-sm space-y-1.5">
+        <li v-for="asset in savedAssets" :key="asset.id" class="flex min-w-0 items-center gap-2 rounded-xl bg-accent-tint-12 py-1 pl-3 pr-1 text-body-sm">
+          <AdminIcon :name="asset.kind === 'video' ? 'video' : asset.kind === 'image' ? 'image' : 'document'" :size="16" class="shrink-0" />
+          <a :href="asset.url" target="_blank" rel="noopener" class="flex min-h-11 min-w-0 flex-1 items-center truncate rounded-lg underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-primary">{{ asset.name }}</a>
+          <span class="shrink-0 tabular-nums text-secondary">{{ fileSize(asset.size) }}</span>
+          <button v-if="canManage" type="button" :disabled="busy || working" class="grid size-11 shrink-0 place-items-center rounded-full hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50" :aria-label="`Hapus lampiran ${asset.name}`" @click="deleteAsset(asset)"><AdminIcon name="trash" :size="16" /></button>
+        </li>
+      </ul>
+    </section>
 
     <!-- Riwayat versi -->
     <details v-if="jobs.length" :class="panel">

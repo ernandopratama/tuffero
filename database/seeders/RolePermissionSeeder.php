@@ -24,6 +24,10 @@ class RolePermissionSeeder extends Seeder
             'refunds.view', 'refunds.decide', 'comments.create', 'news.view', 'marketing_drafts.approve',
             // D-167: Studio Video, video bebas yang tidak harus tentang Tuffero. Hanya Pemilik (dan Super Admin lewat semua izin).
             'studio.manage',
+            // D-184: statistik pengunjung.
+            'visitors.view',
+            // D-186: memutuskan persetujuan dua orang.
+            'approvals.decide',
         ],
         'store-admin' => [
             'customers.view', 'customer_blocks.view', 'customer_blocks.manage', 'products.view', 'products.manage', 'categories.manage', 'campaigns.manage', 'vouchers.view', 'vouchers.manage', 'stock.view',
@@ -35,6 +39,7 @@ class RolePermissionSeeder extends Seeder
             'payments.view', 'settings.manage_contact', 'reviews.manage', 'faqs.manage', 'terms.manage', 'comments.create', 'news.view',
             // D-150 (revisi 23 Nov 2026): Admin Toko dan Marketing mengisi metrik performa konten; Pemilik hanya melihat.
             'content_metrics.manage', 'social_metrics.manage',
+            'visitors.view',
         ],
         'customer-service' => [
             'products.view', 'stock.view', 'orders.view', 'orders.cancel_request', 'shipments.view',

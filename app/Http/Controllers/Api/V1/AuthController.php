@@ -8,6 +8,7 @@ use App\Models\AuditLog;
 use App\Models\LoginFailure;
 use App\Models\User;
 use App\Services\AccountCompletion;
+use App\Services\AdminAccess;
 use App\Services\DeviceService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -42,6 +43,11 @@ class AuthController extends Controller
             LoginFailure::record($login);
 
             return $this->error('The provided credentials do not match our records.', [], 401);
+        }
+
+        // D-185: staf (selain Super Admin) di luar IP atau jam yang diizinkan tidak bisa masuk. Pelanggan tidak terpengaruh.
+        if ($reason = AdminAccess::denial($user, $request)) {
+            return $this->error(AdminAccess::MESSAGE, ['access' => [$reason]], 403);
         }
 
         $request->session()->regenerate();

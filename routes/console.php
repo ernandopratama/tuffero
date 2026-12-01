@@ -3,11 +3,16 @@
 use App\Jobs\QueueHeartbeat;
 use App\Jobs\SyncSeoData;
 use App\Models\AuditLog;
+use App\Models\CartSnapshot;
 use App\Models\LoginFailure;
+use App\Models\PrivacyRequest;
+use App\Models\SiteVisit;
 use App\Models\User;
 use App\Models\WebhookRejection;
 use App\Notifications\SystemAlert;
+use App\Notifications\WeeklyVisitorReport;
 use App\Rules\StaffPassword;
+use App\Services\ApprovalService;
 use App\Services\BackupService;
 use App\Services\CancellationService;
 use App\Services\IntegrationHealthService;
@@ -16,6 +21,7 @@ use App\Services\MfaService;
 use App\Services\OrderExpiryService;
 use App\Services\SystemHealthService;
 use App\Services\VideoRetentionService;
+use App\Services\VisitorReport;
 use Illuminate\Foundation\DevCommands;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Notifications\DatabaseNotification;
@@ -24,6 +30,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schedule;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
@@ -148,6 +155,42 @@ Schedule::call(fn () => LoginFailure::where('created_at', '<', now()->subDays(Lo
 // D-176: riwayat masuk dan keluar staf disimpan 90 hari; entri audit lain tidak disentuh.
 Schedule::call(fn () => AuditLog::whereIn('action', AuditLog::LOGIN_ACTIONS)->where('created_at', '<', now()->subDays(AuditLog::LOGIN_KEEP_DAYS))->delete())->name('audit-logins:prune')->daily();
 Schedule::call(fn () => WebhookRejection::where('created_at', '<', now()->subDays(WebhookRejection::KEEP_DAYS))->delete())->name('webhook-rejections:prune')->daily();
+
+// D-184: statistik pengunjung. Tujuh hari terakhir direkap ulang tiap malam supaya pesanan yang baru dibayar setelah tengah malam
+// ikut terhitung di hari kunjungannya. Data mentah 90 hari, batas akses 14 hari, salinan keranjang 90 hari tanpa perubahan.
+Artisan::command('visitors:rollup {--days=7}', function (VisitorReport $report) {
+    $rows = 0;
+    for ($i = (int) $this->option('days'); $i >= 1; $i--) {
+        $rows += $report->rollup(now(VisitorReport::TZ)->subDays($i)->toDateString());
+    }
+
+    $cutoff = now()->subDays(SiteVisit::KEEP_DAYS);
+    $deleted = SiteVisit::where('created_at', '<', $cutoff)->delete()
+        + DB::table('rate_limit_hits')->where('date', '<', now(VisitorReport::TZ)->subDays(14)->toDateString())->delete()
+        + CartSnapshot::where('updated_at', '<', now()->subDays(CartSnapshot::KEEP_DAYS))->delete();
+    $this->info("Rekap: {$rows} baris. Data lama dihapus: {$deleted}.");
+})->purpose('Summarize storefront visits per WIB day and delete old raw visits, rate-limit hits, and idle cart snapshots (D-184)');
+
+Schedule::command('visitors:rollup')->dailyAt('00:15')->timezone('Asia/Jakarta')->withoutOverlapping();
+
+Artisan::command('visitors:weekly-report', function (VisitorReport $report) {
+    $week = $report->weekly(now(VisitorReport::TZ)->startOfWeek()->subWeek()->toImmutable());
+    $staff = User::role(['super-admin', 'owner', 'store-admin'])->where('is_active', true)->get();
+    Notification::send($staff, new WeeklyVisitorReport($week));
+    $this->info('Laporan mingguan dikirim ke '.$staff->count().' staf.');
+})->purpose('Email last week\'s visitor summary to active Super Admins, Owners, and Store Admins (D-184)');
+
+Schedule::command('visitors:weekly-report')->weeklyOn(1, '08:00')->timezone('Asia/Jakarta')->withoutOverlapping();
+
+// D-186: permintaan persetujuan yang tidak diputuskan dalam 72 jam batal otomatis.
+Schedule::call(fn () => app(ApprovalService::class)->expireDue())->name('approvals:expire')->hourly();
+// D-186: salinan data pribadi dihapus dari disk setelah masa unduh 7 hari.
+Schedule::call(function () {
+    PrivacyRequest::whereNotNull('export_path')->where('export_expires_at', '<', now())->each(function (PrivacyRequest $request) {
+        Storage::disk('local')->delete($request->export_path);
+        $request->update(['export_path' => null]);
+    });
+})->name('privacy-exports:prune')->daily();
 
 // Backup terenkripsi (SEC-14). Disetujui 30 Nov 2026: database tiap 6 jam (RPO 6 jam), database + berkas tiap 03.15 WIB.
 // Langkah server (kunci publik GPG, rclone, Better Stack): docs/infrastructure/DEPLOYMENT_RUNBOOK.md bagian Backup dan Restore.

@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Storage;
  * Masa simpan berkas video (D-170), dijalankan `videos:prune` tiap hari supaya disk server tidak menumpuk:
  * 1. Preview: hanya `marketing.preview_keep` versi terakhir yang punya preview, ditambah versi lama yang sedang dipilih (rollback).
  * 2. Final dan cover: dihapus permanen `marketing.final_keep_days` hari setelah diunggah, bersama semua preview; caption tetap.
- * 3. Bahan Studio Video: pemberitahuan `asset_notice_days` hari sebelumnya, lalu dihapus `asset_keep_days` hari setelah final.
+ * 3. Bahan Studio Video dan lampiran revisi draf (D-182): pemberitahuan `asset_notice_days` hari sebelumnya, lalu dihapus `asset_keep_days` hari setelah final.
  * Setiap penghapusan tercatat di audit log (pelaku sistem). Subjek yang sedang dikerjakan laptop editor dilewati.
  */
 class VideoRetentionService
@@ -37,22 +37,26 @@ class VideoRetentionService
                 });
         }
 
+        // Bahan Studio Video dan lampiran revisi draf (D-182) memakai aturan yang sama.
         $keep = (int) config('marketing.asset_keep_days');
         $notice = (int) config('marketing.asset_notice_days');
-        StudioVideo::whereNotNull('final_uploaded_at')->whereNull('assets_purge_notified_at')->has('assets')
-            ->where('final_uploaded_at', '<', now()->subDays($keep - $notice))->get()
-            ->each(function (StudioVideo $studio) use ($notice, &$count) {
-                $studio->forceFill(['assets_purge_notified_at' => now()])->save();
-                $this->notifier->toRoles($studio->videoNotifyRoles(), new StaffEvent('studio_video_update', 'studio', $studio->title,
-                    'Bahan akan dihapus: '.$studio->title, "Bahan video ini dihapus otomatis {$notice} hari lagi. Unduh dulu bila masih perlu."));
-                $count['notices']++;
-            });
-        // Bahan baru dihapus setelah pemberitahuan berumur `asset_notice_days`, jadi jadwal yang terlewat tidak memangkas masa tunggu.
-        StudioVideo::whereNotNull('final_uploaded_at')->has('assets')->where('final_uploaded_at', '<', now()->subDays($keep))
-            ->where('assets_purge_notified_at', '<=', now()->subDays($notice))->pluck('id')
-            ->each(function (int $id) use (&$count) {
-                $count['assets'] += $this->purgeAssets($id);
-            });
+        foreach ([MarketingDraft::class => MarketingDraft::query(), StudioVideo::class => StudioVideo::query()] as $model => $query) {
+            $studio = $model === StudioVideo::class;
+            $query->whereNotNull('final_uploaded_at')->whereNull('assets_purge_notified_at')->has('assets')
+                ->where('final_uploaded_at', '<', now()->subDays($keep - $notice))->get()
+                ->each(function (MarketingDraft|StudioVideo $subject) use ($studio, $notice, &$count) {
+                    $subject->forceFill(['assets_purge_notified_at' => now()])->save();
+                    $this->notifier->toRoles($subject->videoNotifyRoles(), new StaffEvent($studio ? 'studio_video_update' : 'video_update', $studio ? 'studio' : 'draft', $subject->title,
+                        ($studio ? 'Bahan akan dihapus: ' : 'Lampiran revisi akan dihapus: ').$subject->title, "Berkas video ini dihapus otomatis {$notice} hari lagi. Unduh dulu bila masih perlu."));
+                    $count['notices']++;
+                });
+            // Bahan baru dihapus setelah pemberitahuan berumur `asset_notice_days`, jadi jadwal yang terlewat tidak memangkas masa tunggu.
+            $model::whereNotNull('final_uploaded_at')->has('assets')->where('final_uploaded_at', '<', now()->subDays($keep))
+                ->where('assets_purge_notified_at', '<=', now()->subDays($notice))->pluck('id')
+                ->each(function (int $id) use ($model, &$count) {
+                    $count['assets'] += $this->purgeAssets($model, $id);
+                });
+        }
 
         return $count;
     }
@@ -109,14 +113,15 @@ class VideoRetentionService
         return count($paths);
     }
 
-    private function purgeAssets(int $id): int
+    /** @param class-string<MarketingDraft|StudioVideo> $model */
+    private function purgeAssets(string $model, int $id): int
     {
-        $paths = DB::transaction(function () use ($id) {
-            $studio = StudioVideo::lockForUpdate()->with(['videoJobs', 'assets'])->find($id);
+        $paths = DB::transaction(function () use ($model, $id) {
+            $studio = $model::lockForUpdate()->with(['videoJobs', 'assets'])->find($id);
             if (! $studio || $studio->assets->isEmpty() || $this->busy($studio)) {
                 return [];
             }
-            AuditLog::record('studio_video.assets_expired', $studio, [
+            AuditLog::record($studio->videoAuditPrefix().'.assets_expired', $studio, [
                 'assets' => $studio->assets->map(fn ($asset) => ['id' => $asset->public_id, 'kind' => $asset->kind, 'size' => $asset->size_bytes])->values()->all(),
                 'keep_days' => (int) config('marketing.asset_keep_days'),
             ]);

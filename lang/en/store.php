@@ -564,6 +564,22 @@ trying*',
                     'captcha_failed' => 'The security check is not finished. Try again.',
                 ],
             ],
+            // D-186: personal data requests.
+            'privacy' => [
+                'title' => 'Personal data',
+                'note' => 'Ask for a copy of your data, or ask us to delete your account. The Tuffero team handles requests within 3 days.',
+                'export' => 'Request a copy',
+                'erase' => 'Request account deletion',
+                'eraseConfirm' => 'Delete your account? Once processed, your account, addresses, and vouchers are deleted and cannot be restored. Order history is kept for bookkeeping without your name, email, phone number, or street address. The request is declined while an order or refund is still in progress.',
+                'sent' => 'Request sent. We will email you once it is processed.',
+                'pending' => 'The same request is still being processed.',
+                'failed' => 'The request was not sent. Please try again.',
+                'history' => 'Request history',
+                'types' => ['export' => 'Data copy', 'erase' => 'Account deletion'],
+                'statuses' => ['pending' => 'In progress', 'completed' => 'Done', 'rejected' => 'Declined'],
+                'download' => 'Download copy',
+                'until' => 'Available until',
+            ],
             // D-144: install the app, signed-in customers only.
             'app' => [
                 'title' => 'Tuffero app',

@@ -437,6 +437,63 @@ export const addressesPage = () => mix(addressPicker('ad'), {
     },
 });
 
+// Kartu Data pribadi di /akun (D-186): minta salinan data atau hapus akun, lihat riwayat, unduh salinan yang siap.
+export const privacyCard = () => ({
+    words: {},
+    items: [],
+    busy: false,
+    status: '',
+    failed: '',
+
+    init() {
+        this.words = JSON.parse(this.$el.dataset.words || '{}');
+        this.load();
+    },
+
+    async load() {
+        try {
+            const { data } = await api.get('/account/privacy-requests');
+            this.items = data.data.items.map((item) => ({
+                ...item,
+                typeText: this.words.types[item.type],
+                statusText: this.words.statuses[item.status],
+                date: new Date(item.created_at).toLocaleDateString(document.documentElement.lang || 'id'),
+                href: `/api/v1/account/privacy-requests/${item.id}/download`,
+                untilText: item.export_expires_at ? `${this.words.until} ${new Date(item.export_expires_at).toLocaleDateString(document.documentElement.lang || 'id')}` : '',
+            }));
+        } catch {
+            this.items = [];
+        }
+    },
+
+    get hasItems() {
+        return this.items.length > 0;
+    },
+
+    requestExport() {
+        this.send('export');
+    },
+
+    requestErase() {
+        if (window.confirm(this.words.eraseConfirm)) this.send('erase');
+    },
+
+    async send(type) {
+        this.busy = true;
+        this.status = '';
+        this.failed = '';
+        try {
+            await api.post('/account/privacy-requests', { type });
+            this.status = this.words.sent;
+            await this.load();
+        } catch (e) {
+            this.failed = e.response?.status === 422 ? this.words.pending : this.words.failed;
+        } finally {
+            this.busy = false;
+        }
+    },
+});
+
 // Kartu Aplikasi Tuffero di /akun (D-144). Kartu hanya dirender bila aplikasi toko menyala; manifest ada di layout untuk pelanggan yang sudah masuk.
 export const installApp = () => ({
     state: installState(),

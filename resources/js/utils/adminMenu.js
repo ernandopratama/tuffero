@@ -46,13 +46,14 @@ const MENU = [
             { label: 'Performa Konten', short: 'Performa', icon: 'chart', any: ['marketing_drafts.manage', 'marketing_drafts.approve', 'content_metrics.manage'], to: { name: 'AdminContentMetrics' } },
             { label: 'Performa Akun', short: 'Akun', icon: 'users', any: ['marketing_drafts.manage', 'marketing_drafts.approve', 'content_metrics.manage', 'social_metrics.manage'], to: { name: 'AdminSocialMetrics' } },
             { label: 'Generator Caption', short: 'Caption', icon: 'sparkles', any: ['marketing_drafts.manage'], to: { name: 'AdminCaptionGenerator' } },
-            { label: 'Studio Video', short: 'Studio', icon: 'video', any: ['studio.manage'], to: { name: 'AdminStudioVideo' } },
+            { label: 'Studio Video', short: 'Studio', icon: 'video', any: ['studio.manage', 'studio.shared'], to: { name: 'AdminStudioVideo' } },
         ],
     },
     {
         label: 'Laporan',
         items: [
             { label: 'Laporan', icon: 'chart', any: ['reports.view', 'reports.view_summary'], to: { name: 'AdminReports' } },
+            { label: 'Pengunjung', icon: 'users', any: ['visitors.view'], to: { name: 'AdminVisitors' } },
             { label: 'Audit Log', icon: 'shield', any: ['audit.view'], to: { name: 'AdminAudit' } },
         ],
     },
@@ -69,6 +70,9 @@ const MENU = [
         label: 'Sistem',
         items: [
             { label: 'Pengguna', icon: 'users', any: ['users.manage'], to: { name: 'AdminUsers' } },
+            { label: 'Sesi Aktif Staf', short: 'Sesi', icon: 'clock', any: ['users.manage'], to: { name: 'AdminStaffSessions' } },
+            { label: 'Persetujuan', icon: 'check', any: ['approvals.decide', 'products.manage', 'stock.adjust', 'vouchers.manage', 'users.manage'], to: { name: 'AdminApprovals' } },
+            { label: 'Permintaan Data', short: 'Data', icon: 'document', any: ['privacy.manage'], to: { name: 'AdminPrivacyRequests' } },
             { label: 'Role dan Izin', short: 'Role', icon: 'shield', any: ['roles.manage'], to: { name: 'AdminRoles' } },
             { label: 'Syarat dan Ketentuan', short: 'S&K', icon: 'document', any: ['terms.manage'], to: { name: 'AdminTerms' } },
             { label: 'Kebijakan Privasi', short: 'Privasi', icon: 'shield', any: ['terms.manage'], to: { name: 'AdminPrivacy' } },

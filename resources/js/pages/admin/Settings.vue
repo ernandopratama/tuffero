@@ -182,6 +182,7 @@ async function copyUrl(url) {
 
 const GROUPS = {
     access: { label: 'Kunci situs', icon: 'shield', text: 'Toko hanya bisa dibuka dengan password. Halaman admin tidak ikut terkunci. Hanya Super Admin yang bisa mengubahnya.' },
+    admin_access: { label: 'Batas akses dashboard staf', icon: 'shield', text: 'Batasi dari mana dan kapan staf bisa membuka dashboard (D-185). Super Admin tidak pernah dibatasi; pelanggan tidak terpengaruh. Hanya Super Admin yang bisa mengubahnya.' },
     payment: { label: 'Gateway pembayaran', icon: 'wallet', text: 'Pilih penyedia untuk pembayaran baru. Setting keduanya tetap tersimpan. Hanya Super Admin yang bisa mengubahnya.' },
     contact: { label: 'Kontak', icon: 'chat', text: 'Kontak toko yang tampil ke pelanggan.' },
     security: { label: 'Keamanan akun', icon: 'shield', text: 'Tujuan pesan Lupa kata sandi admin. Hanya Super Admin yang bisa mengubahnya.' },
@@ -252,6 +253,12 @@ const FIELDS = {
     'cancellation.process_days_max': { label: 'Batas proses pembatalan (hari)', hint: 'Sejak pengajuan sampai dana diterima pelanggan.', input: 'number' },
     'marketing.videos_per_week': { label: 'Target video per minggu', hint: 'Rencana video. Bawaan 2 (D-062: 1 sampai 2 video). Hanya target tampilan.', input: 'number' },
     'site.lock_enabled': { label: 'Kunci toko dengan password', hint: 'Bawaan mati. Aktif: semua halaman dan API toko meminta password situs, dan mesin pencari diminta tidak mengindeks. Simpan password dulu sebelum menyalakan. Foto dan berkas statis tetap bisa dibuka lewat alamat langsung.', input: 'switch' },
+    'admin_access.ips': { label: 'Daftar IP yang diizinkan', hint: 'IP atau rentang CIDR, dipisah koma. Contoh 103.21.44.9, 182.253.0.0/16. Simpan daftar dulu sebelum menyalakan batas IP.', input: 'text' },
+    'admin_access.ip_enabled': { label: 'Hanya dari IP di daftar', hint: 'Bawaan mati. Nyala: staf selain Super Admin hanya bisa masuk dan memakai dashboard dari IP di daftar. Di belakang Cloudflare, TRUSTED_PROXIES harus benar supaya IP asli terbaca.', input: 'switch' },
+    'admin_access.hours_enabled': { label: 'Hanya di jam kerja', hint: 'Bawaan mati. Nyala: staf selain Super Admin hanya bisa masuk dan memakai dashboard pada hari dan jam di bawah (WIB). Di luar jam, permintaan ditolak walau sudah masuk.', input: 'switch' },
+    'admin_access.hours_start': { label: 'Jam mulai (WIB)', hint: 'Format 24 jam, contoh 08:00.', input: 'time' },
+    'admin_access.hours_end': { label: 'Jam selesai (WIB)', hint: 'Format 24 jam, contoh 17:00. Boleh lebih kecil dari jam mulai untuk shift malam (mis. 22:00 sampai 06:00).', input: 'time' },
+    'admin_access.days': { label: 'Hari kerja', hint: 'Angka hari dipisah koma: 1 Senin, 2 Selasa, 3 Rabu, 4 Kamis, 5 Jumat, 6 Sabtu, 7 Minggu. Contoh 1,2,3,4,5,6.', input: 'text' },
     'pwa.store_enabled': { label: 'Aplikasi toko untuk pelanggan', hint: 'Bawaan 0. Bila aktif, pelanggan yang sudah masuk bisa memasang aplikasi Tuffero dari halaman Akun; tamu tidak. Mematikannya menghentikan pemasangan baru, tetapi aplikasi yang sudah terpasang di HP tidak ikut terhapus dan hanya membuka website biasa.', input: 'switch' },
     'registration.whatsapp_required': { label: 'Daftar wajib verifikasi WhatsApp', hint: 'Bawaan 0 (D-146). Mati: pelanggan baru cukup verifikasi email dan nomor tidak diminta. Nyala: email dan WhatsApp keduanya wajib (D-145). Hanya bisa dinyalakan setelah kunci WhatsApp dan Turnstile terisi di server. Akun yang sudah ada tidak terpengaruh.', input: 'switch' },
     'notifications.customer_whatsapp_template': { label: 'Nama template WhatsApp', hint: 'Nama template Meta (huruf kecil, angka, garis bawah). Isi template: {{1}} nomor pesanan dan {{2}} status. Satu nama untuk bahasa id dan en.', input: 'text' },

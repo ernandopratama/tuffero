@@ -8,6 +8,7 @@ use App\Models\InventoryStock;
 use App\Models\ProductVariant;
 use App\Models\StockMovement;
 use App\Models\Warehouse;
+use App\Services\ApprovalService;
 use App\Services\DashboardService;
 use App\Services\InventoryService;
 use App\Traits\ApiResponse;
@@ -200,13 +201,17 @@ class StockController extends Controller
             ->orderByDesc('stock_movements.id');
     }
 
-    public function adjust(AdjustStockRequest $request, InventoryService $inventory): JsonResponse
+    public function adjust(AdjustStockRequest $request, InventoryService $inventory, ApprovalService $approvals): JsonResponse
     {
         $validated = $request->validated();
+        $variant = ProductVariant::where('public_id', $validated['product_variant_id'])->firstOrFail();
+        $warehouseId = (int) $this->warehouseKey($validated['warehouse_id']);
+        // D-186: perubahan lebih dari 50 pcs sekaligus menunggu persetujuan (202).
+        $approvals->checkStockAdjust($warehouseId, $variant, $validated['type'], $validated['quantity_change'], $validated['note'], $request->user());
 
         $stock = $inventory->adjust(
-            (int) $this->warehouseKey($validated['warehouse_id']),
-            (int) ProductVariant::where('public_id', $validated['product_variant_id'])->value('id'),
+            $warehouseId,
+            $variant->id,
             $validated['type'],
             $validated['quantity_change'],
             $validated['note'],
@@ -224,7 +229,7 @@ class StockController extends Controller
      * Menetapkan stok fisik banyak varian ke satu jumlah (hitung ulang). Tiap varian diproses sendiri; yang gagal
      * (misalnya jumlah di bawah stok yang sedang dipesan) dilaporkan tanpa menggagalkan yang lain.
      */
-    public function bulkSet(Request $request, InventoryService $inventory): JsonResponse
+    public function bulkSet(Request $request, InventoryService $inventory, ApprovalService $approvals): JsonResponse
     {
         $data = $request->validate([
             'warehouse_id' => ['required', 'string', 'ulid', Rule::exists('warehouses', 'public_id')->where('is_active', true)],
@@ -238,8 +243,16 @@ class StockController extends Controller
         $done = 0;
         $unchanged = 0;
         $failed = [];
+        $pending = [];
 
         foreach (ProductVariant::whereIn('public_id', $data['variant_ids'])->orderBy('sku')->get() as $variant) {
+            // D-186: selisih lebih dari 50 pcs menunggu persetujuan; varian lain tetap dijalankan.
+            if ($approvals->holdStockSet($warehouseId, $variant, $data['quantity'], $data['note'], $request->user())) {
+                $pending[] = ['id' => $variant->public_id, 'sku' => $variant->sku];
+
+                continue;
+            }
+
             try {
                 $inventory->setQuantity($warehouseId, $variant->id, $data['quantity'], $data['note'], $request->user()) ? $done++ : $unchanged++;
             } catch (ValidationException $e) {
@@ -247,7 +260,7 @@ class StockController extends Controller
             }
         }
 
-        return $this->success('Stock set.', ['done' => $done, 'unchanged' => $unchanged, 'failed' => $failed]);
+        return $this->success('Stock set.', ['done' => $done, 'unchanged' => $unchanged, 'failed' => $failed, 'pending' => $pending]);
     }
 
     /** ID publik gudang ke ID internal; null bila kosong atau tidak dikenal (D-143). */

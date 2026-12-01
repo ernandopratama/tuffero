@@ -198,8 +198,10 @@ class MarketingStoryboardTest extends TestCase
         Queue::fake();
         $marketing = $this->staff('marketing');
 
-        $id = $this->actingAs($marketing)->postJson(self::URL, ['type' => 'video_script', 'title' => 'Video AI', 'body' => 'Isi', 'video_tool' => 'veo'])
-            ->assertCreated()->assertJsonPath('data.storyboard_status', 'waiting')->assertJsonPath('data.visual_mode', 'ai')->assertJsonPath('data.video_tool', 'veo')->json('data.id');
+        // Suara narasi (D-177): hanya kunci dari daftar suara yang diterima.
+        $this->actingAs($marketing)->postJson(self::URL, ['type' => 'video_script', 'title' => 'Video AI', 'body' => 'Isi', 'video_tool' => 'veo', 'voice' => 'bebas'])->assertUnprocessable()->assertJsonValidationErrors('voice');
+        $id = $this->actingAs($marketing)->postJson(self::URL, ['type' => 'video_script', 'title' => 'Video AI', 'body' => 'Isi', 'video_tool' => 'veo', 'voice' => 'achird'])
+            ->assertCreated()->assertJsonPath('data.voice', 'achird')->assertJsonPath('data.storyboard_status', 'waiting')->assertJsonPath('data.visual_mode', 'ai')->assertJsonPath('data.video_tool', 'veo')->json('data.id');
         Queue::assertNothingPushed();
 
         $this->actingAs($marketing)->post(self::URL."/{$id}/references", ['image' => $this->photo()], ['Accept' => 'application/json'])->assertJsonPath('data.storyboard_status', 'waiting');

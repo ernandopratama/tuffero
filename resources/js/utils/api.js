@@ -28,6 +28,15 @@ let lastPermissionSync = 0;
 // Response Interceptor
 api.interceptors.response.use(
     (response) => {
+        // D-186: 202 = perubahan ditahan menunggu persetujuan. Ditolak sebagai galat supaya halaman tidak memperlakukannya
+        // sebagai tersimpan (data lama tetap tampil); pesannya tampil sebagai toast info dan di galat halaman.
+        if (response.status === 202 && response.data?.data?.approval_pending) {
+            toast.info(response.data.message);
+            const pending = new Error(response.data.message);
+            pending.response = response;
+            pending.approvalPending = true;
+            return Promise.reject(pending);
+        }
         notifySuccess(response);
         return response;
     },

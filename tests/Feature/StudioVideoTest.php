@@ -94,6 +94,10 @@ class StudioVideoTest extends TestCase
         $this->actingAs($owner)->postJson(self::URL, [...self::FORM, 'narration_language' => null])->assertUnprocessable()->assertJsonValidationErrors('narration_language');
         $this->actingAs($owner)->postJson(self::URL, [...self::FORM, 'narration_language' => 'xx'])->assertUnprocessable()->assertJsonValidationErrors('narration_language');
         $this->actingAs($owner)->postJson(self::URL, [...self::FORM, 'prompt' => 'pendek'])->assertUnprocessable()->assertJsonValidationErrors('prompt');
+        $this->actingAs($owner)->postJson(self::URL, [...self::FORM, 'voice' => 'arunika'])->assertUnprocessable()->assertJsonValidationErrors('voice');
+        // Suara pilihan tersimpan; tanpa narasi, suara dikosongkan (D-177).
+        $this->actingAs($owner)->postJson(self::URL, [...self::FORM, 'voice' => 'satria'])->assertCreated()->assertJsonPath('data.item.voice', 'satria');
+        $this->actingAs($owner)->postJson(self::URL, [...self::FORM, 'narration' => false, 'voice' => 'satria'])->assertCreated()->assertJsonPath('data.item.voice', null);
 
         $id = $this->actingAs($owner)->postJson(self::URL, [...self::FORM, 'narration' => false, 'narration_language' => null, 'video_tool' => 'veo', 'video_style' => ''])->assertCreated()
             ->assertJsonPath('data.item.video_style', null)->assertJsonPath('data.item.narration', false)->assertJsonPath('data.item.narration_language', 'id')
@@ -118,7 +122,7 @@ class StudioVideoTest extends TestCase
         $job = $this->postJson(self::WORKER.'/claim', [], $this->worker())->assertOk()
             ->assertJsonPath('data.subject', 'studio')->assertJsonPath('data.brand', false)->assertJsonPath('data.folder', 'studio-'.StudioVideo::first()->id)
             ->assertJsonPath('data.draft.body', self::FORM['prompt'])->assertJsonPath('data.draft.narration_language', 'en')
-            ->assertJsonPath('data.draft.video_style', 'caption-news')->assertJsonPath('data.draft.references', [])->json('data.id');
+            ->assertJsonPath('data.draft.video_style', 'caption-news')->assertJsonPath('data.draft.references', [])->assertJsonPath('data.draft.voice', 'velora')->json('data.id');
 
         $this->post(self::WORKER."/{$job}/preview", ['video' => $this->mp4()], $this->worker())->assertOk()->assertJsonPath('data.status', 'review');
         $this->assertStringStartsWith('studio-videos/', StudioVideo::first()->videoJobs()->first()->preview_path);

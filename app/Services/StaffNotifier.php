@@ -49,7 +49,22 @@ class StaffNotifier
         'draft_waiting' => ['Draf konten menunggu keputusan lebih dari 2 hari', ['owner']],
         'video_update' => ['Video draf: preview siap, pekerja bertanya, gagal, atau final siap', ['marketing']],
         'studio_video_update' => ['Studio Video: preview siap, pekerja bertanya, gagal, atau final siap', ['owner', 'super-admin']],
+        // D-186: persetujuan dua orang. Pengaju bisa role mana saja yang mengubah harga, stok, voucher, atau akun.
+        'approval_requested' => ['Perubahan menunggu persetujuan Anda (harga, stok, voucher, role tinggi)', ['owner', 'super-admin']],
+        'approval_decided' => ['Permintaan persetujuan Anda diputuskan', ['super-admin', 'store-admin', 'warehouse', 'marketing']],
+        // D-186: permintaan data pribadi pelanggan (UU PDP) untuk Super Admin.
+        'privacy_request' => ['Permintaan data pribadi pelanggan baru', ['super-admin']],
+        // D-183: penerima bisa akun admin mana saja, jadi semua role bisa mengatur notifikasi ini.
+        'studio_video_shared' => ['Studio Video dibagikan ke Anda, hak aksesnya diubah, atau dicabut', ['owner', 'super-admin', 'store-admin', 'warehouse', 'customer-service', 'marketing']],
     ];
+
+    /** Kirim ke satu akun tertentu (mis. penerima bagikan Studio Video), tetap menghormati notifikasi yang dimatikan. */
+    public function toUser(User $user, StaffEvent $event): void
+    {
+        if ($user->is_active && ! in_array($event->event(), $user->notification_muted ?? [], true)) {
+            Notification::sendNow($user, $event);
+        }
+    }
 
     /** @param  list<string>  $roles */
     public function toRoles(array $roles, StaffEvent $event, ?User $except = null): void

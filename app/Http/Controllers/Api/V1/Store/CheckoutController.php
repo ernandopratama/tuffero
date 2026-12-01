@@ -9,10 +9,12 @@ use App\Services\CartService;
 use App\Services\CheckoutService;
 use App\Services\PhoneOtpService;
 use App\Services\Shipping\ShippingProvider;
+use App\Services\VisitorTracker;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class CheckoutController extends Controller
 {
@@ -33,7 +35,7 @@ class CheckoutController extends Controller
         return $this->success('Rates retrieved.', ['rates' => $shipping->rates($address, $weight)]);
     }
 
-    public function store(CheckoutRequest $request, CheckoutService $checkout, PhoneOtpService $otp): JsonResponse
+    public function store(CheckoutRequest $request, CheckoutService $checkout, PhoneOtpService $otp, VisitorTracker $tracker, CartService $cart): JsonResponse
     {
         $key = (string) $request->header('Idempotency-Key');
 
@@ -88,6 +90,16 @@ class CheckoutController extends Controller
         }
 
         $request->session()->put("order_access.{$order->public_ref}", true);
+
+        // Statistik pengunjung (D-184): langkah corong "pesanan dibuat" dan sisa keranjang pelanggan. Tidak boleh menggagalkan pesanan.
+        if ($token) {
+            try {
+                $tracker->event($request, 'order', $order->id);
+                $tracker->snapshotCart($member, $cart->summary());
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }
 
         return $this->success('Order placed.', ['public_ref' => $order->public_ref, 'token' => $token], $token ? 201 : 200);
     }

@@ -29,6 +29,9 @@ class EnsureSiteUnlocked
             $response = $next($request);
         } elseif ($request->is('api/*')) {
             $response = response()->json(['success' => false, 'message' => 'site_locked', 'errors' => []], 401);
+        } elseif ($comingSoon = config('security.site_lock_redirect')) {
+            // Tanpa noindex: redirect sementara ke halaman Segera Hadir, supaya hasil Google untuk alamat ini tidak dibuang.
+            return redirect()->away($comingSoon, 302)->header('Cache-Control', 'no-store, private');
         } else {
             // Dialihkan, bukan dirender di sini: middleware global berjalan sebelum sesi dimulai, jadi @csrf di formulir akan kosong (419).
             $response = redirect('/akses?'.http_build_query(['next' => $request->getRequestUri()]));

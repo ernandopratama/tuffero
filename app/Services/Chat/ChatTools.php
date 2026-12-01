@@ -5,6 +5,7 @@ namespace App\Services\Chat;
 use App\Models\Order;
 use App\Models\ProductVariant;
 use App\Services\Shipping\ShippingProvider;
+use App\Services\VisitorTracker;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 
@@ -101,6 +102,8 @@ class ChatTools
             ["chat-ai-order-ip|{$this->ip}", 10, 60],
         ];
         if (++$this->orderLookups > self::MAX_ORDER_LOOKUPS || collect($keys)->contains(fn (array $k) => RateLimiter::tooManyAttempts($k[0], $k[1]))) {
+            VisitorTracker::limitHit('chat-order', $this->ip);
+
             return ['found' => false, 'error' => 'too_many_attempts'];
         }
         foreach ($keys as [$key, , $decay]) {
@@ -138,6 +141,8 @@ class ChatTools
         // Tiap cek memotong saldo penyedia ongkir: batas sama dengan chat-rates (5 per jam per IP, D-076).
         $key = "chat-ai-rates|{$this->ip}";
         if (RateLimiter::tooManyAttempts($key, 5)) {
+            VisitorTracker::limitHit('chat-rates', $this->ip);
+
             return ['available' => false, 'error' => 'too_many_attempts'];
         }
 

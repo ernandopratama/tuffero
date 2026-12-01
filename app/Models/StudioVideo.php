@@ -18,9 +18,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property CarbonInterface|null $video_approved_at
  * @property CarbonInterface|null $final_deleted_at
  * @property int|null $video_base_version
+ * @property string|null $voice
  */
 // Hasil, persetujuan, dan caption tidak fillable: hanya berubah lewat VideoProductionService.
-#[Fillable(['title', 'prompt', 'video_tool', 'video_style', 'narration', 'narration_language', 'platform'])]
+#[Fillable(['title', 'prompt', 'video_tool', 'video_style', 'voice', 'narration', 'narration_language', 'platform'])]
 class StudioVideo extends Model
 {
     use HasPublicId;

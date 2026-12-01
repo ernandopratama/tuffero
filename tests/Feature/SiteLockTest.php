@@ -62,6 +62,26 @@ class SiteLockTest extends TestCase
         $this->postJson('/api/v1/auth/register/send', [])->assertStatus(401)->assertJsonPath('message', 'site_locked');
     }
 
+    public function test_locked_visitors_go_to_the_coming_soon_page_while_the_team_keeps_access(): void
+    {
+        $this->lock();
+        config(['security.site_lock_redirect' => 'https://comingsoon.tuffero.com']);
+
+        foreach (['/', '/produk', '/sitemap.xml'] as $path) {
+            $this->get($path)->assertStatus(302)->assertRedirect('https://comingsoon.tuffero.com')->assertHeaderMissing('X-Robots-Tag');
+        }
+
+        $this->getJson('/api/v1/catalog')->assertStatus(401)->assertJsonPath('message', 'site_locked');
+        $this->get('/akses')->assertStatus(401)->assertSee('name="password"', false);
+        $this->get('/login')->assertOk();
+
+        $cookie = $this->post('/akses', ['password' => 'rahasia-situs', 'next' => '/'])->assertRedirect('/')->getCookie(SiteLock::COOKIE, false);
+        $this->withUnencryptedCookie(SiteLock::COOKIE, $cookie->getValue())->get('/')->assertOk();
+
+        Setting::where('key', SiteLock::ENABLED_KEY)->update(['value' => '0']);
+        $this->get('/')->assertOk();
+    }
+
     public function test_admin_machine_endpoints_stay_open(): void
     {
         $this->lock();

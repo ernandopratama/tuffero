@@ -155,6 +155,38 @@
 					</section>
 					</template>
 
+					{{-- D-186: permintaan data pribadi (UU PDP). Salinan diunduh lewat API dengan sesi pemilik akun. --}}
+					<section class="tf-shop-card tf-acct-card" aria-labelledby="ac-s-privacy" x-data="privacyCard" data-words="{{ json_encode($c['privacy']) }}">
+						<div class="tf-acct-tile-head">
+							<span class="tf-acct-ico">@include('store.partials.account-icon', ['name' => 'password'])</span>
+							<h2 id="ac-s-privacy">{{ $c['privacy']['title'] }}</h2>
+						</div>
+						<p class="tf-shop-note">{{ $c['privacy']['note'] }}</p>
+						<div class="tf-acct-privacy-actions">
+							<button type="button" class="tf-btn tf-btn-block" :disabled="busy" @click="requestExport">{{ $c['privacy']['export'] }}</button>
+							<button type="button" class="tf-od-outline tf-btn-block" :disabled="busy" @click="requestErase">{{ $c['privacy']['erase'] }}</button>
+						</div>
+						<div aria-live="polite">
+							<template x-if="status"><p class="tf-auth-notice" role="status" x-text="status"></p></template>
+							<template x-if="failed"><p class="tf-auth-notice" role="alert" x-text="failed"></p></template>
+						</div>
+						<template x-if="hasItems">
+							<div class="tf-acct-privacy-list">
+								<h3>{{ $c['privacy']['history'] }}</h3>
+								<ul>
+									<template x-for="item in items" :key="item.id">
+										<li>
+											<span><strong x-text="item.typeText"></strong> · <span x-text="item.date"></span> · <span x-text="item.statusText"></span></span>
+											<template x-if="item.download"><a class="tf-acct-link" :href="item.href" download>{{ $c['privacy']['download'] }}</a></template>
+											<template x-if="item.download"><small x-text="item.untilText"></small></template>
+											<template x-if="item.decision_note"><small x-text="item.decision_note"></small></template>
+										</li>
+									</template>
+								</ul>
+							</div>
+						</template>
+					</section>
+
 					@if ($pwaStore)
 						{{-- D-144: pasang aplikasi toko. Android dan Chrome memakai dialog bawaan; iPhone hanya petunjuk. --}}
 						<section class="tf-shop-card tf-acct-card" aria-labelledby="ac-s-app" x-data="installApp">
