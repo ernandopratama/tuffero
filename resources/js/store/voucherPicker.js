@@ -28,8 +28,12 @@ export const voucherPicker = () => ({
     picked: [],
     applied: [],
     voucherTotal: 0,
+    // Potongan gratis ongkir (D-126), terpisah dari voucherTotal yang memotong subtotal.
+    shippingDiscount: 0,
     voucherBusy: false,
     voucherError: '',
+    // Pemberitahuan tetap tampil (bukan toast) saat voucher dilepas karena sudah pernah dipakai nomor atau alamat ini (D-147).
+    voucherNotice: '',
     voucherCode: '',
 
     get vw() { return this.words.voucher; },
@@ -46,29 +50,46 @@ export const voucherPicker = () => ({
     voucherTitle(item) { return card.title(this.vw, item); },
     voucherMeta(item) { return card.meta(this.vw, item); },
     voucherDescription(item) { return item.description || ''; },
-    appliedLine(item) { return `${this.vw.title} ${item.code}`; },
+    isShippingVoucher(item) { return item.kind === 'shipping'; },
+    appliedLine(item) { return `${this.isShippingVoucher(item) ? this.vw.shippingTag : this.vw.title} ${item.code}`; },
     appliedText(item) { return '-' + rp(item.discount); },
+    // Konteks tambahan untuk pratinjau gratis ongkir (ongkir dan provinsi). Checkout menimpanya; keranjang belum tahu ongkir.
+    voucherContext() { return {}; },
+    // Nomor, jalan, dan kode pos pelanggan hanya lewat badan POST (bukan URL), untuk batas pakai per nomor dan per alamat (D-147).
+    voucherIdentity() {
+        return { customer_phone: this.form?.customer_phone || undefined, street: this.form?.street || undefined, postal_code: this.form?.postal_code || undefined };
+    },
 
     // Status kartu di pilihan: on = terpilih, off = belum memenuhi minimum, full = sudah 2, nostack = tidak bisa digabung, ok = bisa dipilih.
+    // D-126: maksimal 1 gratis ongkir; dua voucher biasa harus sama-sama bisa digabung; gratis ongkir + 1 voucher biasa selalu boleh.
     pickState(item) {
         if (this.picked.includes(item.code)) return 'on';
         if (!item.eligible) return 'off';
         if (this.picked.length >= MAX_VOUCHERS) return 'full';
         const chosen = this.vouchers.filter((other) => this.picked.includes(other.code));
-        if (chosen.length && (!item.stackable || chosen.some((other) => !other.stackable))) return 'nostack';
+        if (this.isShippingVoucher(item)) return chosen.some((other) => this.isShippingVoucher(other)) ? 'oneship' : 'ok';
+        const regular = chosen.filter((other) => !this.isShippingVoucher(other));
+        if (regular.length && (!item.stackable || regular.some((other) => !other.stackable))) return 'nostack';
         return 'ok';
     },
     isPicked(item) { return this.picked.includes(item.code); },
     pickBlocked(item) { return !['on', 'ok'].includes(this.pickState(item)); },
-    pickClass(item) { return `is-${this.pickState(item)}`; },
+    pickClass(item) {
+        const state = this.pickState(item);
+        // Kartu yang terhalang memakai gaya is-nostack yang sudah ada.
+        return [`is-${state === 'oneship' ? 'nostack' : state}`, this.isShippingVoucher(item) ? 'is-shipping' : ''].join(' ');
+    },
     pickNote(item) {
         const state = this.pickState(item);
         if (state === 'off') return this.vw.needMore.replace('{amount}', rp(item.missing));
         if (state === 'nostack') return this.vw.noStack;
+        if (state === 'oneship') return this.vw.oneShipping;
         if (state === 'full') return this.vw.full;
+        // Di keranjang ongkir belum diketahui: potongan pasti dihitung di checkout.
+        if (this.isShippingVoucher(item) && this.voucherContext().shipping_fee === undefined) return this.vw.shippingLater;
         return this.vw.save.replace('{amount}', rp(item.discount));
     },
-    pickNoteClass(item) { return ['off', 'nostack', 'full'].includes(this.pickState(item)) ? 'is-warn' : 'is-ok'; },
+    pickNoteClass(item) { return ['off', 'nostack', 'oneship', 'full'].includes(this.pickState(item)) ? 'is-warn' : 'is-ok'; },
     togglePick(item) {
         this.voucherError = '';
         if (this.picked.includes(item.code)) this.picked = this.picked.filter((code) => code !== item.code);
@@ -77,7 +98,7 @@ export const voucherPicker = () => ({
 
     async loadVoucherList() {
         try {
-            const { data } = await api.get('/vouchers');
+            const { data } = await api.get('/vouchers', { params: this.voucherContext() });
             this.vouchers = data.data.vouchers;
             this.vouchersLoaded = true;
         } catch {
@@ -86,6 +107,7 @@ export const voucherPicker = () => ({
     },
     async openVouchers() {
         this.voucherError = '';
+        this.voucherNotice = '';
         this.voucherCode = '';
         this.picked = [...this.appliedCodes];
         this.$refs.voucherDialog.showModal();
@@ -107,9 +129,10 @@ export const voucherPicker = () => ({
         }
         return this.applyCodes(codes, true);
     },
-    setApplied(rows, total) {
+    setApplied(rows, total, shipping = 0) {
         this.applied = rows;
         this.voucherTotal = total;
+        this.shippingDiscount = shipping;
         writeStored(rows.map((item) => item.code));
     },
     clearVouchers() { this.setApplied([], 0); },
@@ -122,8 +145,8 @@ export const voucherPicker = () => ({
             if (!codes.length) {
                 this.clearVouchers();
             } else {
-                const { data } = await api.post('/vouchers/check', { codes, customer_phone: this.form?.customer_phone || undefined });
-                this.setApplied(data.data.vouchers, data.data.discount);
+                const { data } = await api.post('/vouchers/check', { codes, ...this.voucherIdentity(), ...this.voucherContext() });
+                this.setApplied(data.data.vouchers, data.data.discount, data.data.shipping_discount);
                 if (typed) this.voucherCode = '';
             }
             if (this.errors) delete this.errors.voucher_code;
@@ -141,13 +164,36 @@ export const voucherPicker = () => ({
         const codes = this.applied.length ? this.appliedCodes : readStored();
         if (!codes.length) return;
         try {
-            const { data } = await api.post('/vouchers/check', { codes, customer_phone: this.form?.customer_phone || undefined });
-            this.setApplied(data.data.vouchers, data.data.discount);
+            const { data } = await api.post('/vouchers/check', { codes, ...this.voucherIdentity(), ...this.voucherContext() });
+            this.setApplied(data.data.vouchers, data.data.discount, data.data.shipping_discount);
         } catch (e) {
-            if (e.response?.status === 422) {
-                this.clearVouchers();
-                this.$store.toast.show(this.vw.dropped, 'info');
+            if (e.response?.status !== 422) return;
+            // Sudah pernah dipakai nomor atau alamat ini: lepas hanya yang terpakai dan jelaskan (D-147). Alasan lain: lepas semua seperti biasa.
+            if (e.response.data?.errors?.voucher_code?.[0] === 'voucher_used') {
+                await this.dropUsedVouchers(codes);
+                return;
+            }
+            this.clearVouchers();
+            this.$store.toast.show(this.vw.dropped, 'info');
+        }
+    },
+    usedNoticeText(codes) { return this.vw.usedNotice.replace('{codes}', codes.join(', ')); },
+    // Server hanya menyebut alasan, bukan kode mana yang gagal, jadi tiap kode diperiksa sendiri (maksimal 2). Yang terpakai dilepas dan
+    // dijelaskan; yang lolos dipertahankan; gagal sementara (bukan 422) dibiarkan; alasan 422 lain dilepas tanpa penjelasan khusus.
+    async dropUsedVouchers(codes) {
+        const keep = [];
+        const used = [];
+        for (const code of codes) {
+            try {
+                await api.post('/vouchers/check', { codes: [code], ...this.voucherIdentity(), ...this.voucherContext() });
+                keep.push(code);
+            } catch (e) {
+                if (e.response?.status !== 422) keep.push(code);
+                else if (e.response.data?.errors?.voucher_code?.[0] === 'voucher_used') used.push(code);
             }
         }
+        if (keep.length) await this.applyCodes(keep, false, true);
+        else this.clearVouchers();
+        if (used.length) this.voucherNotice = this.usedNoticeText(used);
     },
 });

@@ -2,8 +2,8 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Rules\StaffPassword;
 use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rules\Password;
 
 class ChangePasswordRequest extends FormRequest
 {
@@ -17,7 +17,7 @@ class ChangePasswordRequest extends FormRequest
     {
         return [
             'current_password' => ['required', 'string', 'current_password'],
-            'password' => ['required', 'string', Password::min(12)->mixedCase()->numbers(), 'confirmed', 'different:current_password'],
+            'password' => ['required', 'string', StaffPassword::rule(), 'confirmed', 'different:current_password'],
         ];
     }
 

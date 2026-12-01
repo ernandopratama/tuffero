@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\AuditLog;
 use App\Models\User;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -81,7 +83,69 @@ class SessionService
         });
     }
 
-    private function table(): \Illuminate\Database\Query\Builder
+    /**
+     * D-185: semua sesi staf (akun ber-role) untuk Super Admin, terbaru dulu. Sesi pelanggan tidak ikut.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function staffSessions(string $currentId): array
+    {
+        if (! $this->supported()) {
+            return [];
+        }
+
+        $rows = $this->table()->whereIn('user_id', $this->staffIds())->orderByDesc('last_activity')->limit(200)->get();
+        $users = User::with('roles:id,name')->whereIn('id', $rows->pluck('user_id')->unique())->get(['id', 'name', 'public_id'])->keyBy('id');
+
+        return $rows->map(function (\stdClass $row) use ($currentId, $users) {
+            $device = $this->describe((string) $row->user_agent);
+            $user = $users->get($row->user_id);
+
+            return [
+                'token' => $this->token($row->id),
+                'current' => $row->id === $currentId,
+                'user' => $user?->name,
+                'user_id' => $user?->public_id,
+                'role' => $user?->getRoleNames()->first(),
+                'browser' => $device['browser'],
+                'os' => $device['os'],
+                'mobile' => $device['mobile'],
+                'ip' => $row->ip_address,
+                'last_active' => date(DATE_ATOM, (int) $row->last_activity),
+            ];
+        })->values()->all();
+    }
+
+    /** D-185: Super Admin mengeluarkan satu sesi staf. False bila token tidak cocok, bukan sesi staf, atau sesi yang sedang dipakai. */
+    public function revokeStaff(User $actor, string $token, string $currentId): bool
+    {
+        if (! $this->supported()) {
+            return false;
+        }
+
+        $session = $this->table()->whereIn('user_id', $this->staffIds())->where('id', '!=', $currentId)->get()
+            ->first(fn (object $row) => hash_equals($this->token($row->id), $token));
+        $owner = $session ? User::find($session->user_id) : null;
+
+        if (! $session || ! $owner) {
+            return false;
+        }
+
+        DB::transaction(function () use ($actor, $session, $owner) {
+            $this->table()->where('id', $session->id)->delete();
+            AuditLog::record('user.session_revoked', $owner, ['ip' => $session->ip_address, 'device' => implode(' di ', array_slice($this->describe((string) $session->user_agent), 0, 2))], $actor->id);
+        });
+
+        return true;
+    }
+
+    /** @return Collection<int, int> */
+    private function staffIds(): Collection
+    {
+        return DB::table(config('permission.table_names.model_has_roles'))->where('model_type', User::class)->distinct()->pluck(config('permission.column_names.model_morph_key'));
+    }
+
+    private function table(): Builder
     {
         return DB::table(config('session.table', 'sessions'));
     }

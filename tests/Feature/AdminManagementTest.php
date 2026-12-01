@@ -121,19 +121,20 @@ class AdminManagementTest extends TestCase
         $this->assertTrue($user->is_active);
     }
 
+    /** Role biasa langsung berubah; Super Admin dan Pemilik lewat persetujuan (D-186, ApprovalAndPrivacyTest). */
     public function test_update_changes_role_status_and_records_old_and_new(): void
     {
         $admin = $this->staff('super-admin');
         $target = $this->staff('marketing');
 
-        $this->actingAs($admin)->patchJson("/api/v1/admin/users/{$target->id}", ['role' => 'owner', 'mfa_required' => false])
+        $this->actingAs($admin)->patchJson("/api/v1/admin/users/{$target->public_id}", ['role' => 'store-admin', 'mfa_required' => false])
             ->assertOk()
-            ->assertJsonPath('data.role', 'owner')
+            ->assertJsonPath('data.role', 'store-admin')
             ->assertJsonPath('data.mfa_required', false);
 
         $changes = AuditLog::where('action', 'user.updated')->firstOrFail()->changes;
 
-        $this->assertSame(['old' => 'marketing', 'new' => 'owner'], $changes['role']);
+        $this->assertSame(['old' => 'marketing', 'new' => 'store-admin'], $changes['role']);
         $this->assertFalse($changes['mfa_required']['new']);
         $this->assertFalse($target->fresh()->hasRole('marketing'));
     }
@@ -153,7 +154,7 @@ class AdminManagementTest extends TestCase
     {
         $admin = $this->staff('super-admin');
 
-        $this->actingAs($admin)->patchJson("/api/v1/admin/users/{$admin->id}", $body)
+        $this->actingAs($admin)->patchJson("/api/v1/admin/users/{$admin->public_id}", $body)
             ->assertUnprocessable()
             ->assertJsonValidationErrors([$field]);
 
@@ -165,7 +166,7 @@ class AdminManagementTest extends TestCase
     {
         $admin = $this->staff('super-admin');
 
-        $this->actingAs($admin)->postJson("/api/v1/admin/users/{$admin->id}/reset-mfa")->assertUnprocessable();
+        $this->actingAs($admin)->postJson("/api/v1/admin/users/{$admin->public_id}/reset-mfa")->assertUnprocessable();
         $this->assertNotNull($admin->fresh()->mfa_totp_confirmed_at);
     }
 
@@ -174,10 +175,65 @@ class AdminManagementTest extends TestCase
         $admin = $this->staff('super-admin');
         $target = $this->staff('warehouse', ['mfa_totp_secret' => 'GEZDGNBVGY3TQOJQ']);
 
-        $this->actingAs($admin)->postJson("/api/v1/admin/users/{$target->id}/reset-mfa")->assertOk()->assertJsonPath('data.mfa_enrolled', false);
+        $this->actingAs($admin)->postJson("/api/v1/admin/users/{$target->public_id}/reset-mfa")->assertOk()->assertJsonPath('data.mfa_enrolled', false);
 
         $this->assertNull($target->fresh()->mfa_totp_secret);
         $this->assertSame($admin->id, AuditLog::where('action', 'mfa.reset')->value('actor_user_id'));
+    }
+
+    public function test_username_is_lowercased_unique_and_validated(): void
+    {
+        $admin = $this->staff('super-admin');
+        $body = ['name' => 'Budi', 'email' => 'budi@example.com', 'password' => self::STRONG_PASSWORD, 'role' => 'warehouse'];
+
+        $this->actingAs($admin)->postJson('/api/v1/admin/users', [...$body, 'username' => '  Budi.Gudang '])->assertCreated()->assertJsonPath('data.username', 'budi.gudang');
+        $this->actingAs($admin)->postJson('/api/v1/admin/users', [...$body, 'email' => 'b2@example.com', 'username' => 'BUDI.gudang'])->assertUnprocessable()->assertJsonValidationErrors('username');
+        $this->actingAs($admin)->postJson('/api/v1/admin/users', [...$body, 'email' => 'b3@example.com', 'username' => 'a@b'])->assertUnprocessable()->assertJsonValidationErrors('username');
+        $this->actingAs($admin)->postJson('/api/v1/admin/users', [...$body, 'email' => 'b4@example.com', 'username' => 'ab'])->assertUnprocessable()->assertJsonValidationErrors('username');
+
+        $id = User::where('email', 'budi@example.com')->value('public_id');
+        $this->actingAs($admin)->patchJson("/api/v1/admin/users/{$id}", ['username' => null])->assertOk()->assertJsonPath('data.username', null);
+    }
+
+    public function test_super_admin_deletes_staff_and_audit_keeps_identity(): void
+    {
+        $admin = $this->staff('super-admin');
+        $target = $this->staff('warehouse');
+        $target->createToken('t');
+
+        $this->actingAs($admin)->deleteJson("/api/v1/admin/users/{$target->public_id}")->assertOk();
+
+        $this->assertDatabaseMissing('users', ['id' => $target->id]);
+        $this->assertDatabaseMissing('personal_access_tokens', ['tokenable_id' => $target->id]);
+        $log = AuditLog::where('action', 'user.deleted')->firstOrFail();
+        $this->assertSame($admin->id, $log->actor_user_id);
+        $this->assertSame($target->email, $log->changes['email']);
+        $this->assertSame('warehouse', $log->changes['role']);
+    }
+
+    public function test_cannot_delete_self_customer_or_user_with_internal_notes(): void
+    {
+        $admin = $this->staff('super-admin');
+        $customer = User::factory()->create();
+        $writer = $this->staff('marketing');
+        DB::table('admin_comments')->insert(['public_id' => strtolower((string) str()->ulid()), 'user_id' => $writer->id, 'commentable_type' => 'x', 'commentable_id' => 1, 'body' => 'catatan', 'created_at' => now()]);
+
+        $this->actingAs($admin)->deleteJson("/api/v1/admin/users/{$admin->public_id}")->assertUnprocessable();
+        $this->actingAs($admin)->deleteJson("/api/v1/admin/users/{$customer->public_id}")->assertUnprocessable();
+        $this->actingAs($admin)->deleteJson("/api/v1/admin/users/{$writer->public_id}")->assertUnprocessable();
+
+        foreach ([$admin, $customer, $writer] as $user) {
+            $this->assertDatabaseHas('users', ['id' => $user->id]);
+        }
+        $this->assertSame(0, AuditLog::where('action', 'user.deleted')->count());
+    }
+
+    public function test_only_super_admin_can_delete_users(): void
+    {
+        $target = $this->staff('warehouse');
+
+        $this->actingAs($this->staff('owner'))->deleteJson("/api/v1/admin/users/{$target->public_id}")->assertForbidden();
+        $this->assertDatabaseHas('users', ['id' => $target->id]);
     }
 
     public function test_deactivated_user_loses_existing_session_and_cannot_log_in(): void
@@ -202,7 +258,7 @@ class AdminManagementTest extends TestCase
         $this->actingAs($admin);
         config(['session.driver' => 'database']);
 
-        $this->patchJson("/api/v1/admin/users/{$target->id}", ['password' => self::STRONG_PASSWORD])->assertOk();
+        $this->patchJson("/api/v1/admin/users/{$target->public_id}", ['password' => self::STRONG_PASSWORD])->assertOk();
 
         $this->assertDatabaseMissing('sessions', ['id' => 'sesi-uji']);
         $this->assertTrue(AuditLog::where('action', 'user.updated')->firstOrFail()->changes['password_changed']);
@@ -243,17 +299,37 @@ class AdminManagementTest extends TestCase
         $this->assertTrue($keys->every(fn (string $key) => str_starts_with($key, 'contact.') || str_starts_with($key, 'reviews.') || str_starts_with($key, 'discount.')));
         $this->assertContains('contact.whatsapp_number', $keys->all());
 
-        $this->patchJson('/api/v1/admin/settings/contact.whatsapp_number', ['value' => '+6281231481755'])->assertOk();
+        $this->patchJson('/api/v1/admin/settings/contact.whatsapp_number', ['value' => '+6281252507880'])->assertOk();
         $this->patchJson('/api/v1/admin/settings/contact.whatsapp_number', ['value' => '0812345'])->assertUnprocessable();
         $this->patchJson('/api/v1/admin/settings/checkout.reservation_minutes', ['value' => 30])->assertForbidden();
         $this->patchJson('/api/v1/admin/settings/refund.claim_window_hours', ['value' => 24])->assertForbidden();
+    }
+
+    public function test_super_admin_whatsapp_is_public_for_the_forgot_password_page_but_only_super_admin_changes_it(): void
+    {
+        $key = 'security.super_admin_whatsapp';
+
+        // Halaman Lupa kata sandi (tanpa login) membacanya dari pengaturan publik, bukan dari kode.
+        $this->assertSame('+6285117452317', $this->getJson('/api/v1/settings/public')->assertOk()->json('data.settings')[$key]);
+
+        foreach (['store-admin', 'owner', 'marketing'] as $role) {
+            $this->actingAs($this->staff($role))->patchJson("/api/v1/admin/settings/{$key}", ['value' => '+6281200000000'])->assertForbidden();
+        }
+
+        $super = $this->staff('super-admin');
+        $this->actingAs($super)->patchJson("/api/v1/admin/settings/{$key}", ['value' => '0812345'])->assertUnprocessable();
+        $this->actingAs($super)->patchJson("/api/v1/admin/settings/{$key}", ['value' => '+6281200000000'])->assertOk();
+
+        $this->assertSame('+6281200000000', $this->getJson('/api/v1/settings/public')->json('data.settings')[$key]);
+        // Admin Toko tidak melihat grup keamanan di halaman Pengaturan.
+        $this->assertNotContains($key, collect($this->actingAs($this->staff('store-admin'))->getJson('/api/v1/admin/settings')->json('data.settings'))->pluck('key')->all());
     }
 
     public function test_public_settings_expose_only_public_values_without_login(): void
     {
         $settings = $this->getJson('/api/v1/settings/public')->assertOk()->json('data.settings');
 
-        $this->assertSame('+6281231481755', $settings['contact.whatsapp_number']);
+        $this->assertSame('+6281252507880', $settings['contact.whatsapp_number']);
         $this->assertArrayHasKey('contact.admin_email', $settings);
         $this->assertArrayNotHasKey('checkout.reservation_minutes', $settings);
         $this->assertArrayNotHasKey('refund.claim_window_hours', $settings);

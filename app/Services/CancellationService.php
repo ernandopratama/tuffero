@@ -2,28 +2,37 @@
 
 namespace App\Services;
 
+use App\Models\AuditLog;
 use App\Models\Order;
 use App\Models\OrderCancellationRequest as CancellationRequest;
 use App\Models\Setting;
 use App\Models\User;
 use App\Notifications\StaffEvent;
+use App\Services\Shipping\BiteshipShipmentService;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 /**
  * Alur pembatalan D-043 dan D-044. Sistem tidak pernah menyetujui apa pun secara otomatis.
  */
 class CancellationService
 {
-    public function __construct(private InventoryService $inventory, private VoucherService $vouchers, private StaffNotifier $notifier) {}
+    public function __construct(private InventoryService $inventory, private VoucherService $vouchers, private StaffNotifier $notifier, private BiteshipShipmentService $biteship, private PaymentRefundService $refunds, private CustomerNotifier $customers) {}
 
-    /** @param array{reason: string, channel: string} $data */
+    /**
+     * Pengajuan pelanggan hanya untuk pesanan dibayar yang belum dikirim (paid, processing). Belum dibayar memakai cancelUnpaid,
+     * tanpa jalur cadangan lewat CS (diputuskan pengguna 24 Nov 2026).
+     *
+     * @param  array{reason: string, channel: string, reason_code?: string}  $data
+     */
     public function submit(Order $order, array $data): CancellationRequest
     {
         return DB::transaction(function () use ($order, $data) {
             $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
 
-            if (! $locked->canBeCancelled()) {
+            if (! $locked->canBeCancelled() || $locked->isUnpaid()) {
                 throw ValidationException::withMessages(['order' => 'not_cancellable']);
             }
 
@@ -36,12 +45,16 @@ class CancellationService
             $request = $locked->cancellationRequests()->create([
                 'request_number' => $this->requestNumber(),
                 'reason' => $data['reason'],
+                'reason_code' => $data['reason_code'] ?? null,
                 'channel' => $data['channel'],
                 'status' => CancellationRequest::SUBMITTED,
                 'due_at' => now()->addDays($days),
             ]);
 
             $this->notify(['customer-service'], 'cancellation_submitted', $request, $locked, "Pengajuan pembatalan {$request->request_number} menunggu validasi", $data['reason']);
+            // Pengajuan terbuka = hold otomatis: Admin Toko dan Gudang jangan mengemas atau mengirim dulu.
+            $this->notifier->toRoles(['store-admin', 'warehouse'], new StaffEvent('order_hold', 'order', $locked->order_number, "Pesanan {$locked->order_number} ditahan: ada pengajuan pembatalan {$request->request_number}", 'Jangan dikemas atau dikirim sampai pengajuan selesai'));
+            $this->customers->cancellation($request, 'submitted');
 
             return $request;
         });
@@ -60,34 +73,49 @@ class CancellationService
         });
     }
 
+    /** ACC Admin Toko menyelesaikan pembatalan, baik pesanan sudah dibayar maupun belum (D-123). Tidak ada ACC kedua. */
     public function approveByStore(CancellationRequest $request, User $actor): CancellationRequest
     {
-        return $this->step($request, CancellationRequest::VALIDATED, function (CancellationRequest $locked, Order $order) use ($actor) {
+        $approved = $this->step($request, CancellationRequest::VALIDATED, function (CancellationRequest $locked, Order $order) use ($actor) {
             $locked->forceFill(['store_approved_by_user_id' => $actor->id, 'store_approved_at' => now()]);
 
-            // Pesanan belum dibayar selesai di ACC Admin Toko; Pemilik hanya memantau (D-044).
-            if ($order->payment_status === 'paid') {
-                $locked->forceFill(['status' => CancellationRequest::STORE_APPROVED])->save();
-                $this->notify(['owner'], 'cancellation_store_approved', $locked, $order, "Pengajuan {$locked->request_number} menunggu ACC Pemilik", "Pesanan {$order->order_number}", $actor);
-
-                return;
-            }
-
             $this->finalize($locked, $order, $actor);
         });
+
+        // Sesudah transaksi (kunci sudah dilepas): refund otomatis lewat Midtrans bila menyala dan metodenya didukung (D-138 tahap 4).
+        // Gagal atau galat tak terduga tidak membatalkan ACC; dana tetap menunggu dikembalikan manual.
+        try {
+            $this->refunds->attempt($approved, $actor);
+        } catch (Throwable $e) {
+            Log::warning('Auto refund attempt crashed', ['request' => $approved->request_number, 'error' => $e->getMessage()]);
+        }
+
+        $fresh = $approved->fresh();
+
+        // Satu pesan untuk satu klik ACC: bila refund otomatis langsung berhasil, pelanggan hanya menerima kabar "dana dikembalikan".
+        if ($fresh->status === CancellationRequest::APPROVED) {
+            $this->customers->cancellation($fresh, 'approved');
+        }
+
+        return $fresh;
     }
 
-    public function approveByOwner(CancellationRequest $request, User $actor): CancellationRequest
+    /** Tombol "Coba refund otomatis": percobaan eksplisit oleh Admin Toko atau Super Admin; hasilnya tersimpan di pengajuan. */
+    public function retryAutoRefund(CancellationRequest $request, User $actor): CancellationRequest
     {
-        return $this->step($request, CancellationRequest::STORE_APPROVED, function (CancellationRequest $locked, Order $order) use ($actor) {
-            if ($locked->store_approved_by_user_id === $actor->id) {
-                throw ValidationException::withMessages(['request' => 'Dua ACC harus dari orang yang berbeda.']);
-            }
+        $result = $this->refunds->attempt($request, $actor);
 
-            $locked->forceFill(['owner_approved_by_user_id' => $actor->id, 'owner_approved_at' => now()]);
+        if ($result === 'skipped') {
+            throw ValidationException::withMessages(['request' => 'Refund otomatis tidak tersedia untuk pengajuan ini (dimatikan, metode bayar tidak didukung, atau dana sudah dikembalikan).']);
+        }
 
-            $this->finalize($locked, $order, $actor);
-        });
+        $fresh = $request->fresh();
+
+        if ($result === 'failed') {
+            throw ValidationException::withMessages(['request' => 'Refund otomatis gagal: '.($fresh->auto_refund_error ?: 'alasan tidak diketahui').'. Kembalikan manual bila perlu.']);
+        }
+
+        return $fresh;
     }
 
     public function reject(CancellationRequest $request, string $reason, User $actor): CancellationRequest
@@ -105,6 +133,9 @@ class CancellationService
                 'rejected_at' => now(),
                 'rejection_reason' => $reason,
             ])->save();
+
+            // Alasan yang ditulis staf tidak ikut dikirim (bisa berisi catatan internal).
+            $this->customers->cancellation($locked, 'rejected');
 
             return $locked;
         });
@@ -125,7 +156,34 @@ class CancellationService
             $order->forceFill(['status' => Order::REFUNDED, 'payment_status' => 'refunded'])->save();
             $order->histories()->create(['status_type' => 'payment', 'from_status' => 'refund_pending', 'to_status' => 'refunded', 'source' => 'admin', 'actor_user_id' => $actor->id]);
             $order->histories()->create(['status_type' => 'order', 'from_status' => Order::CANCELLED, 'to_status' => Order::REFUNDED, 'source' => 'admin', 'actor_user_id' => $actor->id]);
+            $this->customers->cancellation($locked, 'refunded');
         });
+    }
+
+    /**
+     * Dana masuk untuk pesanan yang sudah ditutup (kedaluwarsa atau dibatalkan sebelum bayar) sudah dikembalikan ke pelanggan.
+     * Pesanan ini tidak punya pengajuan pembatalan, jadi tidak lewat markRefunded. Cukup satu Admin Toko; catatan wajib (misalnya
+     * referensi transfer) dan tercatat di riwayat status dan audit log. Hanya mengubah payment_status; status pesanan, stok,
+     * dan voucher tidak disentuh (sudah dilepas saat pesanan ditutup). Transfernya dilakukan manual di luar sistem (D-031).
+     */
+    public function markLatePaymentRefunded(Order $order, string $note, User $actor): Order
+    {
+        return DB::transaction(function () use ($order, $note, $actor) {
+            $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+
+            // Diperiksa ulang di dalam kunci: klik ganda atau dua admin bersamaan tidak mencatat dua kali.
+            if (! Order::latePaymentClosed()->whereKey($locked->id)->exists()) {
+                throw ValidationException::withMessages(['order' => 'Pesanan ini tidak punya dana masuk yang perlu dikembalikan.']);
+            }
+
+            $from = $locked->payment_status;
+            $locked->forceFill(['payment_status' => 'refunded'])->save();
+            $locked->histories()->create(['status_type' => 'payment', 'from_status' => $from, 'to_status' => 'refunded', 'source' => 'admin', 'actor_user_id' => $actor->id, 'reason' => $note]);
+            AuditLog::record('order.late_payment_refunded', $locked, ['note' => $note, 'total' => (int) $locked->total], $actor->id);
+            $this->customers->latePaymentRefunded($locked);
+
+            return $locked;
+        }, 3);
     }
 
     /** @param callable(CancellationRequest, Order): void $action */
@@ -153,6 +211,11 @@ class CancellationService
         }
 
         $note = "Pembatalan {$request->request_number}";
+
+        // Order kurir Biteship (pesanan sudah diproses) dibatalkan lebih dulu: bila Biteship menolak karena kurir sudah mengambil,
+        // seluruh ACC gagal dan tidak ada yang berubah (transaksi dibatalkan). Resi manual tidak punya order untuk dibatalkan.
+        $this->cancelCourier($request, $order, $actor);
+
         $wasPaid = $order->payment_status === 'paid';
         $fromStatus = $order->status;
         $fromPayment = $order->payment_status;
@@ -174,7 +237,124 @@ class CancellationService
 
         if ($wasPaid) {
             $this->notify(['store-admin'], 'refund_pending', $request, $order, "Dana pesanan {$order->order_number} menunggu dikembalikan", "Pengajuan {$request->request_number}", $actor);
+            // Pemilik tidak lagi memberi ACC, tetapi uang pelanggan ini harus terlihat olehnya (D-123).
+            $this->notify(['owner'], 'cancellation_store_approved', $request, $order, "Admin Toko menyetujui pembatalan pesanan dibayar {$order->order_number}", "Pengajuan {$request->request_number}", $actor);
         }
+    }
+
+    /** Jendela hitung pembatalan langsung per nomor (D-138). */
+    private const AUTO_WINDOW_DAYS = 30;
+
+    public static function autoEnabled(): bool
+    {
+        return (string) (Setting::where('key', 'cancellation.auto_unpaid_enabled')->value('value') ?? '1') === '1';
+    }
+
+    public static function autoLimit(): int
+    {
+        return max(1, (int) (Setting::where('key', 'cancellation.auto_max_per_phone')->value('value') ?: 2));
+    }
+
+    /** Berapa pesanan nomor ini yang sudah dibatalkan langsung oleh pelanggan dalam 30 hari terakhir. */
+    public function autoCancelsFor(string $phone): int
+    {
+        return Order::where('customer_phone', $phone)->whereHas('histories', fn ($query) => $query
+            ->where('status_type', 'order')->where('to_status', Order::CANCELLED)->where('source', 'customer')
+            ->where('created_at', '>=', now()->subDays(self::AUTO_WINDOW_DAYS)))->count();
+    }
+
+    /** Pelanggan boleh membatalkan langsung: belum dibayar, fitur menyala, dan batas per nomor belum tercapai. */
+    public function canCancelUnpaid(Order $order): bool
+    {
+        return $order->isUnpaid() && self::autoEnabled() && $this->autoCancelsFor($order->customer_phone) < self::autoLimit();
+    }
+
+    /**
+     * Pembatalan langsung pesanan yang belum dibayar, tanpa persetujuan (D-123, D-138). Dalam satu transaksi dengan kunci baris:
+     * status diperiksa ulang, transaksi di gateway pesanan ditutup dulu (sudah dibayar = ditolak), lalu stok dan voucher dilepas.
+     * Klik ganda dan pembayaran bersamaan aman: yang kedua melihat status baru dan ditolak. Pengajuan lama yang masih terbuka ditutup.
+     */
+    public function cancelUnpaid(Order $order): Order
+    {
+        return DB::transaction(function () use ($order) {
+            $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+
+            if (! $locked->isUnpaid()) {
+                throw ValidationException::withMessages(['order' => $locked->payment_status === 'paid' ? 'already_paid' : 'not_cancellable']);
+            }
+
+            if (! $this->canCancelUnpaid($locked)) {
+                throw ValidationException::withMessages(['order' => 'auto_unavailable']);
+            }
+
+            if (PaymentGateways::service(PaymentGateways::for($locked))->cancelTransaction($locked) === 'paid') {
+                throw ValidationException::withMessages(['order' => 'already_paid']);
+            }
+
+            $note = 'Dibatalkan pelanggan sebelum dibayar';
+            $fromStatus = $locked->status;
+            $fromPayment = $locked->payment_status;
+
+            $this->inventory->releaseOrder($locked, $note);
+            $this->vouchers->release($locked);
+
+            $locked->forceFill(['status' => Order::CANCELLED, 'payment_status' => 'cancelled', 'cancelled_at' => now()])->save();
+            $locked->histories()->create(['status_type' => 'order', 'from_status' => $fromStatus, 'to_status' => Order::CANCELLED, 'source' => 'customer', 'reason' => $note]);
+            $locked->histories()->create(['status_type' => 'payment', 'from_status' => $fromPayment, 'to_status' => 'cancelled', 'source' => 'customer']);
+
+            foreach ($locked->cancellationRequests()->whereIn('status', CancellationRequest::OPEN)->lockForUpdate()->get() as $open) {
+                $open->forceFill(['status' => CancellationRequest::REJECTED, 'rejected_at' => now(), 'rejection_reason' => 'Pesanan dibatalkan sendiri oleh pelanggan sebelum dibayar.'])->save();
+            }
+
+            AuditLog::record('order.customer_cancelled', $locked, ['total' => (int) $locked->total, 'from_status' => $fromStatus]);
+            $this->customers->orderCancelled($locked);
+
+            return $locked;
+        }, 3);
+    }
+
+    /**
+     * Tombol "Batalkan order kurir": membatalkan order Biteship saja (pesanan tetap sampai ACC). Berguna untuk memastikan
+     * kurir belum mengambil sebelum ACC; ACC terakhir tidak memanggil Biteship lagi karena status resi sudah `cancelled`.
+     */
+    public function cancelCourierOrder(CancellationRequest $request, User $actor): CancellationRequest
+    {
+        return DB::transaction(function () use ($request, $actor) {
+            $order = Order::whereKey($request->order_id)->lockForUpdate()->firstOrFail();
+            $locked = CancellationRequest::whereKey($request->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->status !== CancellationRequest::VALIDATED) {
+                throw ValidationException::withMessages(['request' => 'Order kurir hanya bisa dibatalkan setelah pengajuan divalidasi CS dan sebelum ACC Admin Toko.']);
+            }
+
+            $shipment = $order->shipment;
+
+            if (! $shipment || $shipment->provider !== 'biteship' || $shipment->status === 'cancelled') {
+                throw ValidationException::withMessages(['request' => 'Pesanan ini tidak punya order kurir Biteship yang aktif.']);
+            }
+
+            $this->cancelCourier($locked, $order, $actor);
+
+            return $locked;
+        }, 3);
+    }
+
+    /** Membatalkan order kurir Biteship pesanan ini bila ada; galat Biteship tampil di baris pengajuan (kunci `request`). */
+    private function cancelCourier(CancellationRequest $request, Order $order, User $actor): void
+    {
+        $shipment = $order->shipment;
+
+        if (! $shipment || $shipment->provider !== 'biteship' || $shipment->status === 'cancelled') {
+            return;
+        }
+
+        try {
+            $this->biteship->cancelOrder($shipment, "Pembatalan {$request->request_number}");
+        } catch (ValidationException $e) {
+            throw ValidationException::withMessages(['request' => (string) collect($e->errors())->flatten()->first()]);
+        }
+
+        AuditLog::record('shipment.biteship_cancelled', $shipment, ['request' => $request->request_number, 'order' => $order->order_number], $actor->id);
     }
 
     /**

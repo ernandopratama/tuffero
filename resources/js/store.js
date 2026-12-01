@@ -2,7 +2,7 @@
 // Build CSP: logika ada di modul ini, bukan di atribut HTML, supaya CSP kelak tidak perlu unsafe-eval (WEB-10).
 import Alpine from '@alpinejs/csp';
 import { loadLegacyScripts } from './legacy';
-import { accountOrdersPage, accountPage, addressesPage } from './store/account';
+import { accountOrdersPage, accountPage, addressesPage, installApp, privacyCard } from './store/account';
 import { authPage } from './store/auth';
 import { cartButton, cartStore, initAddButtons } from './store/cart';
 import { catalog, product } from './store/catalog';
@@ -12,6 +12,7 @@ import bottomNav from './store/bottomNav';
 import { initHome } from './store/home';
 import { initNewsPopup } from './store/newsPopup';
 import { contactPage, gallery, pinnedMap, reels } from './store/pages';
+import { refundPage } from './store/refund';
 import { cartPage, checkoutPage, lookupPage, orderPage } from './store/shop';
 import { initSite, pageData, scrollToHash } from './store/site';
 import { accountVouchersPage, vouchersPage } from './store/vouchers';
@@ -22,7 +23,7 @@ const shared = pageData('tf-store-data');
 Alpine.store('toast', toastStore(shared.toast));
 Alpine.store('cart', cartStore(shared.cartCount, shared.cart, Alpine.store('toast')));
 Object.entries({
-    siteHeader: header, bottomNav, pinnedMap, contactPage, gallery, reels, catalog, product, cartPage, checkoutPage, orderPage, lookupPage, authPage, accountPage, accountOrdersPage, addressesPage, chatWidget, vouchersPage, accountVouchersPage, countdown, cartButton,
+    siteHeader: header, bottomNav, pinnedMap, contactPage, gallery, reels, catalog, product, cartPage, checkoutPage, orderPage, lookupPage, refundPage, authPage, accountPage, accountOrdersPage, addressesPage, installApp, privacyCard, chatWidget, vouchersPage, accountVouchersPage, countdown, cartButton,
 }).forEach(([name, component]) => Alpine.data(name, component));
 
 window.Alpine = Alpine;
@@ -32,5 +33,11 @@ initSite();
 initAddButtons(Alpine.store('cart'));
 initHome();
 initNewsPopup();
-// Skrip template mengubah tinggi bagian (SplitText, Swiper), jadi jangkar dihitung ulang setelahnya.
-loadLegacyScripts().then(() => setTimeout(scrollToHash, 200));
+if (window.tufferoLegacy === false) {
+    // Halaman tanpa animasi templat (layout menandai 'legacy' => false): jQuery dan GSAP tidak dimuat, jadi loader dilepas di sini.
+    window.dispatchEvent(new Event('tuffero:app-ready'));
+    setTimeout(scrollToHash, 0);
+} else {
+    // Skrip template mengubah tinggi bagian (SplitText, Swiper), jadi jangkar dihitung ulang setelahnya.
+    loadLegacyScripts().then(() => setTimeout(scrollToHash, 200));
+}

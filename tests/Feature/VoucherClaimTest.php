@@ -40,7 +40,10 @@ class VoucherClaimTest extends TestCase
 
     private function member(): User
     {
-        return User::factory()->create();
+        $user = User::factory()->create();
+        $user->forceFill(['phone' => '+62813'.fake()->unique()->numerify('#######'), 'phone_verified_at' => now()])->save();
+
+        return $user;
     }
 
     private function codes($response, string $key = 'data.vouchers'): array
@@ -175,8 +178,8 @@ class VoucherClaimTest extends TestCase
     {
         $this->withoutVite();
 
-        $this->get('/voucher')->assertOk()->assertSee('Voucher | Tuffero Bakery', false);
-        $this->get('/voucher?lang=en')->assertOk()->assertSee('Vouchers | Tuffero Bakery', false);
+        $this->get('/voucher')->assertOk()->assertSee('Voucher Belanja | Tuffero Bakery', false);
+        $this->get('/voucher?lang=en')->assertOk()->assertSee('Shopping Vouchers | Tuffero Bakery', false);
         $this->get('/akun/voucher')->assertRedirect();
 
         $this->actingAs($this->member())->get('/akun/voucher')->assertOk()->assertSee('Voucher Saya');

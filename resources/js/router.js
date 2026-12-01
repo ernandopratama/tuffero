@@ -16,10 +16,25 @@ const routes = [
     },
     {
         // Label resi untuk dicetak: halaman penuh tanpa kerangka admin.
-        path: '/admin/label/:id(\\d+)',
+        // :id = UUID public_ref pesanan (D-143), bukan ID angka.
+        path: '/admin/label/:id',
         name: 'AdminOrderLabel',
         component: () => import('./pages/admin/OrderLabel.vue'),
         meta: { requiresAuth: true, permission: 'shipments.manage' },
+    },
+    {
+        // Cetak resi banyak pesanan sekaligus (id dipisah koma di ?ids=).
+        path: '/admin/label-massal',
+        name: 'AdminOrderLabels',
+        component: () => import('./pages/admin/OrderLabel.vue'),
+        meta: { requiresAuth: true, permission: 'shipments.manage' },
+    },
+    {
+        // Daftar ambil barang untuk beberapa pesanan, halaman penuh untuk dicetak.
+        path: '/admin/daftar-ambil',
+        name: 'AdminPickList',
+        component: () => import('./pages/admin/PickList.vue'),
+        meta: { requiresAuth: true, permission: 'orders.view_fulfillment' },
     },
     {
         path: '/admin',
@@ -38,7 +53,7 @@ const routes = [
                 meta: { permission: 'products.view' },
             },
             {
-                path: 'produk/:id(\\d+)',
+                path: 'produk/:id',
                 name: 'AdminProductEdit',
                 component: () => import('./pages/admin/ProductEdit.vue'),
                 meta: { permission: 'products.view', menu: 'AdminProducts' },
@@ -62,10 +77,34 @@ const routes = [
                 meta: { permission: 'faqs.manage' },
             },
             {
+                path: 'template-balasan',
+                name: 'AdminReplyTemplates',
+                component: () => import('./pages/admin/ReplyTemplates.vue'),
+                meta: { permission: 'templates.manage' },
+            },
+            {
                 path: 'stok',
                 name: 'AdminStock',
                 component: () => import('./pages/admin/Stock.vue'),
                 meta: { permission: 'stock.view' },
+            },
+            {
+                path: 'stok/riwayat',
+                name: 'AdminStockHistory',
+                component: () => import('./pages/admin/StockHistory.vue'),
+                meta: { permission: 'stock.view', menu: 'AdminStock', crumb: ['Katalog dan Promo', 'Riwayat Stok'] },
+            },
+            {
+                path: 'pelanggan-diblokir',
+                name: 'AdminCustomerBlocks',
+                component: () => import('./pages/admin/CustomerBlocks.vue'),
+                meta: { permission: 'customer_blocks.view' },
+            },
+            {
+                path: 'gudang',
+                name: 'AdminWarehouses',
+                component: () => import('./pages/admin/Warehouses.vue'),
+                meta: { permission: 'warehouses.view' },
             },
             {
                 path: 'pesanan',
@@ -95,7 +134,26 @@ const routes = [
                 path: 'pembatalan',
                 name: 'AdminCancellations',
                 component: () => import('./pages/admin/Cancellations.vue'),
-                meta: { anyPermission: ['orders.cancel_request', 'orders.cancel', 'orders.cancel_final'] },
+                meta: { anyPermission: ['orders.cancel_request', 'orders.cancel', 'cancellations.view'] },
+            },
+            {
+                path: 'syarat-ketentuan',
+                name: 'AdminTerms',
+                component: () => import('./pages/admin/Terms.vue'),
+                meta: { permission: 'terms.manage' },
+            },
+            {
+                path: 'kebijakan-privasi',
+                name: 'AdminPrivacy',
+                component: () => import('./pages/admin/Terms.vue'),
+                props: { kind: 'privacy' },
+                meta: { permission: 'terms.manage' },
+            },
+            {
+                path: 'refund',
+                name: 'AdminRefunds',
+                component: () => import('./pages/admin/Refunds.vue'),
+                meta: { permission: 'refunds.view' },
             },
             {
                 path: 'voucher',
@@ -128,13 +186,19 @@ const routes = [
                 meta: { permission: 'reviews.manage' },
             },
             {
+                path: 'ulasan-produk',
+                name: 'AdminProductReviews',
+                component: () => import('./pages/admin/ProductReviews.vue'),
+                meta: { permission: 'product_reviews.view' },
+            },
+            {
                 path: 'pelanggan',
                 name: 'AdminCustomers',
                 component: () => import('./pages/admin/Customers.vue'),
                 meta: { permission: 'customers.view' },
             },
             {
-                path: 'pelanggan/:id(\\d+)',
+                path: 'pelanggan/:id',
                 name: 'AdminCustomerDetail',
                 component: () => import('./pages/admin/CustomerDetail.vue'),
                 meta: { permission: 'customers.view', menu: 'AdminCustomers' },
@@ -146,10 +210,101 @@ const routes = [
                 meta: { permission: 'users.manage' },
             },
             {
+                path: 'role-izin',
+                name: 'AdminRoles',
+                component: () => import('./pages/admin/Roles.vue'),
+                meta: { permission: 'roles.manage' },
+            },
+            {
                 path: 'pengaturan',
                 name: 'AdminSettings',
                 component: () => import('./pages/admin/Settings.vue'),
                 meta: { anyPermission: ['settings.manage', 'settings.manage_contact'] },
+            },
+            {
+                path: 'draf-konten',
+                name: 'AdminMarketingDrafts',
+                component: () => import('./pages/admin/MarketingDrafts.vue'),
+                meta: { permission: 'marketing_drafts.view' },
+            },
+            {
+                path: 'performa-konten',
+                name: 'AdminContentMetrics',
+                component: () => import('./pages/admin/ContentMetrics.vue'),
+                meta: { anyPermission: ['marketing_drafts.manage', 'marketing_drafts.approve', 'content_metrics.manage'] },
+            },
+            {
+                path: 'performa-akun',
+                name: 'AdminSocialMetrics',
+                component: () => import('./pages/admin/SocialMetrics.vue'),
+                meta: { anyPermission: ['marketing_drafts.manage', 'marketing_drafts.approve', 'content_metrics.manage', 'social_metrics.manage'] },
+            },
+            {
+                path: 'generator-caption',
+                name: 'AdminCaptionGenerator',
+                component: () => import('./pages/admin/CaptionGenerator.vue'),
+                meta: { permission: 'marketing_drafts.manage' },
+            },
+            {
+                path: 'studio-video',
+                name: 'AdminStudioVideo',
+                component: () => import('./pages/admin/StudioVideo.vue'),
+                // D-183: pembuat (studio.manage) atau penerima bagikan (penanda studio.shared dari server).
+                meta: { anyPermission: ['studio.manage', 'studio.shared'] },
+            },
+            {
+                path: 'studio-video/:id',
+                name: 'AdminStudioVideoDetail',
+                component: () => import('./pages/admin/StudioVideoDetail.vue'),
+                meta: { anyPermission: ['studio.manage', 'studio.shared'], menu: 'AdminStudioVideo' },
+            },
+            {
+                path: 'laporan',
+                name: 'AdminReports',
+                component: () => import('./pages/admin/Reports.vue'),
+                meta: { anyPermission: ['reports.view', 'reports.view_summary'] },
+            },
+            {
+                path: 'seo',
+                name: 'AdminSeo',
+                component: () => import('./pages/admin/Seo.vue'),
+                meta: { permission: 'reports.view' },
+            },
+            {
+                path: 'seo/konten',
+                name: 'AdminSeoContent',
+                component: () => import('./pages/admin/SeoContent.vue'),
+                meta: { permission: 'reports.view' },
+            },
+            {
+                path: 'seo/search-console',
+                name: 'AdminSeoGoogle',
+                component: () => import('./pages/admin/SeoGoogle.vue'),
+                meta: { permission: 'reports.view' },
+            },
+            {
+                path: 'persetujuan',
+                name: 'AdminApprovals',
+                component: () => import('./pages/admin/Approvals.vue'),
+                meta: { anyPermission: ['approvals.decide', 'products.manage', 'stock.adjust', 'vouchers.manage', 'users.manage'] },
+            },
+            {
+                path: 'permintaan-data',
+                name: 'AdminPrivacyRequests',
+                component: () => import('./pages/admin/PrivacyRequests.vue'),
+                meta: { permission: 'privacy.manage' },
+            },
+            {
+                path: 'sesi-staf',
+                name: 'AdminStaffSessions',
+                component: () => import('./pages/admin/StaffSessions.vue'),
+                meta: { permission: 'users.manage' },
+            },
+            {
+                path: 'pengunjung',
+                name: 'AdminVisitors',
+                component: () => import('./pages/admin/Visitors.vue'),
+                meta: { permission: 'visitors.view' },
             },
             {
                 path: 'audit-log',
@@ -167,6 +322,12 @@ const routes = [
                 path: 'forbidden',
                 name: 'AccessDenied',
                 component: () => import('./pages/AccessDenied.vue'),
+            },
+            {
+                // Harus terakhir: menangkap semua alamat /admin/... yang tidak dikenal.
+                path: ':pathMatch(.*)*',
+                name: 'AdminNotFound',
+                component: () => import('./pages/admin/NotFound.vue'),
             },
         ],
     },

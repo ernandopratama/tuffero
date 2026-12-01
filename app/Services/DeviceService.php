@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AuditLog;
 use App\Models\LoginDevice;
 use App\Models\User;
 use App\Notifications\StaffEvent;
@@ -23,6 +24,7 @@ class DeviceService
         }
 
         $device = $this->sessions->describe((string) $request->userAgent());
+        AuditLog::record('auth.login', $user, ['browser' => $device['browser'], 'os' => $device['os']], $user->id);
         $fingerprint = hash('sha256', $device['browser'].'|'.$device['os'].'|'.($device['mobile'] ? 'm' : 'd'));
         $known = LoginDevice::where('user_id', $user->id)->exists();
 

@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\AuditLog;
+use App\Models\InventoryStock;
+use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductImage;
 use App\Models\ProductType;
@@ -98,6 +100,29 @@ class ProductService
         });
     }
 
+    /**
+     * Menghapus produk (soft delete, data dan riwayat pesanan tetap). Ditolak selama masih ada pesanan yang berjalan
+     * (belum dibayar sampai dikirim) atau stok yang sedang ditahan untuk varian produk ini.
+     */
+    public function deleteProduct(Product $product, User $actor): void
+    {
+        DB::transaction(function () use ($product, $actor) {
+            $locked = Product::whereKey($product->id)->lockForUpdate()->firstOrFail();
+            $variantIds = $locked->variants()->pluck('id');
+
+            $open = Order::whereIn('status', [Order::AWAITING_APPROVAL, Order::PENDING_PAYMENT, Order::PAID, Order::PROCESSING, Order::SHIPPED])
+                ->whereHas('items', fn ($query) => $query->whereIn('product_variant_id', $variantIds))
+                ->exists();
+
+            if ($open || InventoryStock::whereIn('product_variant_id', $variantIds)->where('reserved', '>', 0)->exists()) {
+                throw ValidationException::withMessages(['product' => 'Masih ada pesanan berjalan untuk produk ini. Selesaikan atau batalkan dulu.']);
+            }
+
+            AuditLog::record('product.deleted', $locked, ['name' => $locked->name], $actor->id);
+            $locked->delete();
+        });
+    }
+
     /** @param array<string, mixed> $data */
     public function createVariant(Product $product, array $data, ?User $actor): ProductVariant
     {
@@ -155,7 +180,7 @@ class ProductService
 
     public function addImage(Product $product, UploadedFile $file, string $alt, User $actor): ProductImage
     {
-        $path = $this->images->storeWebp($file, "products/{$product->id}", 1600);
+        $path = $this->images->storeWebp($file, 'products', 1600);
 
         return DB::transaction(function () use ($product, $path, $alt, $actor) {
             $image = $product->images()->create([
@@ -167,6 +192,29 @@ class ProductService
             AuditLog::record('product.image_added', $product, ['image_id' => $image->id], $actor->id);
 
             return $image;
+        });
+    }
+
+    /**
+     * Urutan foto produk; foto pertama menjadi foto utama (dipakai toko). `$ids` harus memuat persis semua foto produk ini,
+     * tanpa kurang, lebih, atau ganda, supaya urutan tidak pernah menyisakan foto tanpa posisi.
+     *
+     * @param  list<int>  $ids
+     */
+    public function reorderImages(Product $product, array $ids, User $actor): void
+    {
+        DB::transaction(function () use ($product, $ids, $actor) {
+            $current = $product->images()->lockForUpdate()->pluck('id')->all();
+
+            if (count($ids) !== count($current) || array_diff($ids, $current) !== [] || count(array_unique($ids)) !== count($ids)) {
+                throw ValidationException::withMessages(['ids' => 'Daftar foto tidak cocok dengan foto produk ini. Muat ulang halaman.']);
+            }
+
+            foreach ($ids as $position => $id) {
+                ProductImage::whereKey($id)->update(['sort_order' => $position + 1]);
+            }
+
+            AuditLog::record('product.images_reordered', $product, ['order' => $ids, 'main_image_id' => $ids[0] ?? null], $actor->id);
         });
     }
 

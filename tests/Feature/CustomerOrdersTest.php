@@ -46,10 +46,19 @@ class CustomerOrdersTest extends TestCase
         return Order::where('public_ref', $ref)->firstOrFail();
     }
 
+    /** Member yang boleh checkout: email dan nomor WhatsApp terverifikasi (kontak pemesan diambil dari akun). */
+    private function customer(array $attributes = []): User
+    {
+        $user = User::factory()->create($attributes);
+        $user->forceFill(['phone' => '+62813'.fake()->unique()->numerify('#######'), 'phone_verified_at' => now()])->save();
+
+        return $user;
+    }
+
     public function test_customer_checkout_links_order_to_session_user_only(): void
     {
-        $user = User::factory()->create();
-        $victim = User::factory()->create();
+        $user = $this->customer();
+        $victim = $this->customer();
 
         $order = $this->actingAs($user)->placeOrder(['user_id' => $victim->id]);
 
@@ -58,7 +67,7 @@ class CustomerOrdersTest extends TestCase
 
     public function test_guest_checkout_stays_unlinked_even_with_user_id_in_body(): void
     {
-        $victim = User::factory()->create();
+        $victim = $this->customer();
 
         $this->assertNull($this->placeOrder(['user_id' => $victim->id])->user_id);
     }
@@ -72,8 +81,8 @@ class CustomerOrdersTest extends TestCase
 
     public function test_list_shows_only_own_orders(): void
     {
-        $user = User::factory()->create();
-        $other = User::factory()->create();
+        $user = $this->customer();
+        $other = $this->customer();
         $mine = $this->actingAs($user)->placeOrder();
         $theirs = $this->actingAs($other)->placeOrder();
 
@@ -92,13 +101,16 @@ class CustomerOrdersTest extends TestCase
     public function test_home_hero_greets_signed_in_customer_with_own_active_order_only(): void
     {
         $this->withoutVite();
-        $user = User::factory()->create(['name' => 'Sinta <Uji> Rahayu']);
-        $other = User::factory()->create();
+        $user = $this->customer(['name' => 'Sinta <Uji> Rahayu']);
+        $other = $this->customer();
         $order = $this->actingAs($user)->placeOrder();
         $theirs = $this->actingAs($other)->placeOrder();
 
         $this->actingAs($user)->get('/')->assertOk()
             ->assertSee('tf-hero-content is-welcome', false)
+            // Sapaan berupa pil berlatar langit sesuai jam: salah satu dari empat fase, hanya tampilan.
+            ->assertSeeText('Selamat', false)
+            ->assertSee('tf-hero-hello tf-sky-', false)
             ->assertSee('<em>Sinta</em>', false)
             ->assertSee('/pesanan/'.$order->public_ref, false)
             ->assertDontSee($theirs->public_ref);
@@ -127,7 +139,7 @@ class CustomerOrdersTest extends TestCase
 
     public function test_owner_can_open_order_without_session_grant_or_token(): void
     {
-        $user = User::factory()->create();
+        $user = $this->customer();
         $order = $this->actingAs($user)->placeOrder();
         $this->flushSession();
 
@@ -138,7 +150,7 @@ class CustomerOrdersTest extends TestCase
 
     public function test_order_shows_waybill_and_status_times_for_the_tracking_card(): void
     {
-        $user = User::factory()->create();
+        $user = $this->customer();
         $order = $this->actingAs($user)->placeOrder();
 
         $this->actingAs($user)->getJson("/api/v1/orders/{$order->public_ref}")
@@ -174,7 +186,7 @@ class CustomerOrdersTest extends TestCase
             ['note' => 'Paket diambil kurir', 'status' => 'picked', 'updated_at' => '2026-11-09T08:00:00+07:00'],
             ['note' => 'Paket tiba di hub <b>Surabaya</b>', 'status' => 'dropping_off', 'updated_at' => '2026-11-09T14:30:00+07:00'],
         ]])]);
-        $user = User::factory()->create();
+        $user = $this->customer();
         $order = $this->shippedOrder($user);
 
         foreach ([1, 2] as $_) {
@@ -192,7 +204,7 @@ class CustomerOrdersTest extends TestCase
     public function test_tracking_is_unavailable_without_waybill_or_key_and_never_calls_biteship(): void
     {
         Http::fake();
-        $user = User::factory()->create();
+        $user = $this->customer();
         $order = $this->actingAs($user)->placeOrder();
 
         config(['services.biteship.key' => 'test-key']);
@@ -209,7 +221,7 @@ class CustomerOrdersTest extends TestCase
     {
         config(['services.biteship.key' => 'test-key']);
         Http::fake(['api.biteship.com/*' => Http::response(['success' => false, 'error' => 'x'], 500)]);
-        $user = User::factory()->create();
+        $user = $this->customer();
         $order = $this->shippedOrder($user);
 
         foreach ([1, 2] as $_) {
@@ -223,7 +235,7 @@ class CustomerOrdersTest extends TestCase
     {
         config(['services.biteship.key' => 'test-key', 'services.biteship.daily_tracking_limit' => 1]);
         Http::fake(['api.biteship.com/*' => Http::response(['success' => true, 'history' => [['note' => 'ok', 'status' => 'picked', 'updated_at' => '2026-11-09T08:00:00+07:00']]])]);
-        $user = User::factory()->create();
+        $user = $this->customer();
         $first = $this->shippedOrder($user);
         $second = $this->actingAs($user)->placeOrder();
         $second->shipment()->create(['provider' => 'manual', 'courier_code' => 'sicepat', 'service_code' => 'reg', 'waybill_id' => 'SC999', 'status' => 'shipped', 'shipping_fee' => 11000, 'shipped_at' => now()]);
@@ -238,13 +250,13 @@ class CustomerOrdersTest extends TestCase
 
     public function test_other_customer_and_guest_cannot_open_order(): void
     {
-        $user = User::factory()->create();
-        $other = User::factory()->create();
+        $user = $this->customer();
+        $other = $this->customer();
         $order = $this->actingAs($user)->placeOrder();
         $this->flushSession();
 
         $this->actingAs($other)->getJson("/api/v1/orders/{$order->public_ref}")->assertNotFound();
-        $this->actingAs($other)->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['reason' => 'x', 'channel' => 'email'])->assertNotFound();
+        $this->actingAs($other)->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['order_number' => $order->order_number, 'contact' => $order->customer_email, 'reason_code' => 'changed_mind', 'reason' => 'x'])->assertNotFound();
 
         $this->app['auth']->forgetGuards();
         $this->flushSession();
@@ -257,6 +269,6 @@ class CustomerOrdersTest extends TestCase
         $this->flushSession();
 
         $this->getJson("/api/v1/orders/{$order->public_ref}")->assertNotFound();
-        $this->actingAs(User::factory()->create())->getJson("/api/v1/orders/{$order->public_ref}")->assertNotFound();
+        $this->actingAs($this->customer())->getJson("/api/v1/orders/{$order->public_ref}")->assertNotFound();
     }
 }

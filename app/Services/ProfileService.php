@@ -22,6 +22,7 @@ class ProfileService
         return [
             'name' => $user->name,
             'email' => $user->email,
+            'username' => $user->username,
             'phone' => $user->phone,
             'phone_verified' => $user->phone_verified_at !== null,
             'avatar_url' => $user->avatarUrl(),
@@ -68,11 +69,25 @@ class ProfileService
         return $user;
     }
 
+    /** Dipanggil setelah kode OTP terbukti benar. Null menghapus username (hanya email yang bisa dipakai masuk). */
+    public function setUsername(User $user, ?string $username): User
+    {
+        if ($user->username !== $username) {
+            DB::transaction(function () use ($user, $username) {
+                $old = $user->username;
+                $user->forceFill(['username' => $username])->save();
+                AuditLog::record('profile.username_changed', $user, ['username' => ['old' => $old, 'new' => $username]], $user->id);
+            });
+        }
+
+        return $user;
+    }
+
     /** Foto profil: JPG/JPEG/PNG, dipotong persegi 512 px, disimpan WebP. Berkas lama dihapus. */
     public function setAvatar(User $user, UploadedFile $file): User
     {
         $old = $user->avatar_path;
-        $path = $this->images->storeWebp($file, "avatars/{$user->id}", 512, 85, true);
+        $path = $this->images->storeWebp($file, 'avatars', 512, 85, true);
 
         DB::transaction(function () use ($user, $path) {
             $user->forceFill(['avatar_path' => $path])->save();

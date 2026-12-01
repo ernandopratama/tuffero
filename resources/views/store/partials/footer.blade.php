@@ -12,7 +12,7 @@
 			</div>
 			<div class="tf-footer-fine">
 				<p>{{ $site->fill($t['footer']['copyright'], ['year' => now('Asia/Jakarta')->year]) }}</p>
-				<div>@foreach ($t['footer']['legal'] as $label)<a href="#">{{ $label }}</a>@endforeach</div>
+				<div>{{-- Kunci = id bagian S&K/Privasi di halaman Kontak. --}}@foreach ($t['footer']['legal'] as $anchor => $label)<a href="/kontak#{{ $anchor }}">{{ $label }}</a>@endforeach</div>
 			</div>
 		</div>
 		<div class="tf-footer-main">
@@ -23,7 +23,7 @@
 				</div>
 				<div class="tf-footer-col">
 					<h3>{{ $t['footer']['helpTitle'] }}</h3>
-					<ul><li><a href="#">{{ $t['top']['track'] }}</a></li><li><a href="{{ $site->route('contact') }}">{{ $t['top']['help'] }}</a></li></ul>
+					<ul><li><a href="{{ $site->route('track') }}">{{ $t['top']['track'] }}</a></li><li><a href="{{ $site->route('contact') }}">{{ $t['top']['help'] }}</a></li></ul>
 				</div>
 				<div class="tf-footer-col">
 					<h3>{{ $t['footer']['contactTitle'] }}</h3>

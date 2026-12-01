@@ -1,7 +1,7 @@
-@extends('store.layouts.app', ['footer' => false, 'mainbar' => false])
+@extends('store.layouts.app', ['footer' => false, 'mainbar' => false, 'legacy' => false])
 
 @section('content')
-	<script type="application/json" id="tf-auth-data">{{ $site->json(['words' => $a, 'mode' => $mode, 'dev' => app()->isLocal(), 'demoCode' => app()->isLocal() ? '123456' : null]) }}</script>
+	<script type="application/json" id="tf-auth-data">{{ $site->json(['words' => $a, 'mode' => $mode, 'dev' => app()->isLocal(), 'whatsappRequired' => \App\Services\RegistrationService::whatsappRequired(), 'siteKey' => config('services.turnstile.site_key'), 'google' => \App\Http\Controllers\Store\GoogleAuthController::enabled(), 'googleStatus' => in_array(request('google'), ['failed', 'unavailable'], true) ? request('google') : null]) }}</script>
 	<main class="tf-wrap tf-auth" x-data="authPage">
 		<aside class="tf-auth-photo">
 			<img src="/images/Produk/gallery/Nastar Sultan 1.webp" alt="" width="800" height="800" fetchpriority="high">
@@ -22,7 +22,7 @@
 				<div class="tf-auth-top">@include('store.partials.home-button', ['label' => $a['backHome']])</div>
 				<p class="tf-eyebrow">{{ $a['eyebrow'] }}</p>
 				<h1 x-text="words.title"></h1>
-				<p class="tf-auth-lead" x-text="words.lead"></p>
+				<p class="tf-auth-lead" x-text="leadText"></p>
 
 				<div class="tf-auth-tabs" role="group" aria-label="{{ $a['modeLabel'] }}">
 					<button type="button" :aria-pressed="!isRegister" @click="tabLogin">{{ $a['login']['tab'] }}</button>
@@ -40,14 +40,14 @@
 								</div>
 								<p id="tf-auth-email-hint" :role="fieldError ? 'alert' : null" x-text="fieldError"></p>
 							</div>
-							<div class="tf-auth-field" :class="phoneError ? 'is-error' : ''">
+							<template x-if="whatsappRequired"><div class="tf-auth-field" :class="phoneError ? 'is-error' : ''">
 								<label for="tf-auth-phone">{{ $a['identity']['phoneLabel'] }}</label>
 								<div class="tf-auth-input">
 									<span aria-hidden="true">+62</span>
 									<input id="tf-auth-phone" x-model="phone" type="tel" name="tel" autocomplete="tel-national" inputmode="tel" placeholder="{{ $a['identity']['phonePlaceholder'] }}" :aria-invalid="!!phoneError" aria-describedby="tf-auth-phone-hint" @input="clearPhone">
 								</div>
 								<p id="tf-auth-phone-hint" :role="phoneError ? 'alert' : null" x-text="phoneHint"></p>
-							</div>
+							</div></template>
 						</div>
 					</template>
 					<template x-if="!isRegister">
@@ -83,18 +83,47 @@
 				</button>
 				<a href="{{ $site->route('products') }}" class="tf-auth-link">{{ $a['guest'] }}</a>
 				<p class="tf-auth-terms">{{ $a['termsA'] }} <a href="{{ $site->route('contact') }}#syarat">{{ $a['terms'] }}</a> {{ $a['termsB'] }} <a href="{{ $site->route('contact') }}#privasi">{{ $a['privacy'] }}</a>{{ $a['termsC'] && $a['termsC'] !== '.' ? ' ' : '' }}{{ $a['termsC'] }}</p>
+
 			</div>
 		</template>
 
-		<template x-if="showDone">
+		<!-- Pilih saluran verifikasi (D-145): email dan WhatsApp keduanya wajib; urutan bebas. "Ubah data" kembali ke formulir -->
+		<template x-if="showMethod">
 			<div class="tf-auth-panel">
-				<p class="tf-eyebrow">{{ $a['otp']['eyebrow'] }}</p>
-				<h1>{{ $a['otp']['doneTitle'] }}</h1>
-				<p class="tf-auth-lead" role="status">{{ $a['otp']['doneText'] }}</p>
-				<a href="/" class="tf-btn tf-btn-block">{{ $a['otp']['home'] }}</a>
+				<div class="tf-auth-top is-split">
+					<button type="button" class="tf-auth-back" :disabled="busy" @click="closeMethods">
+						<span aria-hidden="true">←</span> {{ $a['methods']['back'] }}
+					</button>
+					@include('store.partials.home-button', ['label' => $a['backHome']])
+				</div>
+				<p class="tf-eyebrow">{{ $a['otp']['eyebrow'] }}<span x-show="whatsappRequired"> · <span x-text="stepText"></span></span></p>
+				<h1>{{ $a['methods']['title'] }}</h1>
+				<p class="tf-auth-lead">{{ $a['methods']['lead'] }}</p>
+
+				<div class="tf-vm-progress" role="status">
+					<span class="tf-vm-bar" aria-hidden="true"><i :class="segClass(0)"></i><i :class="segClass(1)"></i></span>
+					<span x-text="progressText"></span>
+				</div>
+				<div class="tf-sq-wrap" x-show="busy" x-cloak role="status" aria-live="polite">
+					<div class="tf-sq" aria-hidden="true">@for ($i = 0; $i < 15; $i++)<i></i>@endfor</div>
+					<p>{{ $a['methods']['sending'] }}</p>
+				</div>
+				<div class="tf-vm-list" x-show="!busy">
+					<button type="button" class="tf-vm-card" :class="emailDone ? 'is-done' : ''" :disabled="busy || emailDone" @click="chooseMethod('email')">
+						<span class="tf-vm-icon is-mail" aria-hidden="true">{{ $site->lineIcon('mail', 22) }}</span>
+						<span class="tf-vm-text"><strong>{{ $a['methods']['email'] }}</strong><small x-text="email.trim()"></small></span>
+						<span class="tf-vm-state" x-text="emailDone ? '{{ $a['methods']['done'] }}' : '{{ $a['methods']['send'] }}'"></span>
+					</button>
+					<button type="button" class="tf-vm-card" :class="phoneDone ? 'is-done' : ''" :disabled="busy || phoneDone || !canWhatsapp" @click="chooseMethod('phone')">
+						<span class="tf-vm-icon is-wa" aria-hidden="true">{{ $site->lineIcon('whatsapp', 22) }}</span>
+						<span class="tf-vm-text"><strong>{{ $a['methods']['phone'] }}</strong><small x-text="whatsappTarget"></small></span>
+						<span class="tf-vm-state" x-text="phoneDone ? '{{ $a['methods']['done'] }}' : '{{ $a['methods']['send'] }}'"></span>
+					</button>
+				</div>
+				<div id="tf-auth-turnstile"></div>
+				<template x-if="notice"><p class="tf-auth-notice" role="alert" x-text="notice"></p></template>
 			</div>
 		</template>
-
 		<template x-if="showOtp">
 			<div class="tf-auth-panel">
 				<div class="tf-auth-top is-split">
@@ -103,10 +132,9 @@
 					</button>
 					@include('store.partials.home-button', ['label' => $a['backHome']])
 				</div>
-				<p class="tf-eyebrow" x-text="otpEyebrow"></p>
+				<p class="tf-eyebrow">{{ $a['otp']['eyebrow'] }}<span x-show="whatsappRequired"> · <span x-text="stepText"></span></span></p>
 				<h1 x-text="otpTitle"></h1>
 				<p class="tf-auth-lead" x-text="otpLead"></p>
-				<template x-if="showDemo"><p class="tf-auth-demo" x-text="demoText"></p></template>
 
 				<form novalidate @submit.prevent="verify">
 					<label for="tf-otp-input" class="visually-hidden">{{ $a['otp']['inputLabel'] }}</label>
@@ -124,8 +152,9 @@
 					</div>
 					<button type="submit" class="tf-btn tf-btn-block" :disabled="busy || locked" x-text="submitOtpText"></button>
 				</form>
-				<template x-if="locked"><a href="{{ $site->route('contact') }}" class="tf-auth-link">{{ $a['otp']['help'] }}</a></template>
+				<template x-if="locked">@include('store.partials.slide-button', ['href' => $site->route('contact'), 'label' => $a['otp']['help'], 'class' => 'tf-auth-link'])</template>
 				<template x-if="!locked"><p class="tf-auth-terms" x-text="channelWords.noCode"></p></template>
+				<div id="tf-auth-turnstile"></div>
 			</div>
 		</template>
 	</main>

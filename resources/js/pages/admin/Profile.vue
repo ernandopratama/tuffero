@@ -4,12 +4,14 @@ import AdminIcon from '../../components/AdminIcon.vue';
 import AvatarEditor from '../../components/ui/AvatarEditor.vue';
 import ActivityCard from '../../components/ActivityCard.vue';
 import MfaResetDialog from '../../components/MfaResetDialog.vue';
+import UsernameDialog from '../../components/UsernameDialog.vue';
 import NotificationPrefsCard from '../../components/NotificationPrefsCard.vue';
+import InstallAppCard from '../../components/InstallAppCard.vue';
 import SessionsCard from '../../components/SessionsCard.vue';
 import { useAuthStore } from '../../stores/auth';
 import api from '../../utils/api';
 import { apiError } from '../../utils/apiError';
-import { ROLE_LABELS } from '../../utils/adminMenu';
+import { roleLabel } from '../../utils/adminMenu';
 
 const auth = useAuthStore();
 
@@ -54,7 +56,10 @@ const rules = computed(() => [
 ]);
 const pwReady = computed(() => pw.current_password !== '' && rules.value.every((r) => r.ok));
 
+const usernameDialog = ref(null);
+
 function fill(data) {
+    // Respons simpan profil tidak memuat saluran kode; WhatsApp hanya untuk nomor yang sudah terverifikasi.
     profile.value = data;
     form.name = data.name;
     form.email = data.email;
@@ -151,18 +156,18 @@ onMounted(load);
           <h1 class="truncate font-heading text-headline-md">{{ profile.name }}</h1>
           <p class="truncate text-body-sm text-secondary">{{ profile.email }}</p>
           <p class="mt-2 flex flex-wrap items-center gap-2 text-label-md">
-            <span class="rounded-full bg-accent-tint-20 px-3 py-1">{{ ROLE_LABELS[profile.role] || 'Tanpa role' }}</span>
+            <span class="rounded-full bg-accent-tint-20 px-3 py-1">{{ roleLabel(profile.role, profile.role_label || auth.user?.role_label) }}</span>
             <span v-if="since" class="text-secondary">Akun sejak {{ since }}</span>
           </p>
         </div>
       </header>
 
-      <div class="mt-4 grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <div class="grid content-start gap-4">
+      <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div class="grid min-w-0 grid-cols-1 content-start gap-4">
           <!-- Data akun -->
           <section class="animate-rise rounded-card border border-border bg-surface p-6 shadow-card" style="animation-delay: 60ms" aria-labelledby="account-title">
             <h2 id="account-title" class="font-heading text-headline-sm">Data akun</h2>
-            <form class="mt-4 grid gap-4" novalidate @submit.prevent="save">
+            <form class="mt-4 grid grid-cols-1 gap-4" novalidate @submit.prevent="save">
               <div>
                 <label for="profile-name" class="text-label-md">Nama</label>
                 <input id="profile-name" v-model="form.name" required maxlength="255" autocomplete="name" :class="[input, fieldErrors.name ? 'border-error' : 'border-secondary']" :aria-invalid="!!fieldErrors.name" :aria-describedby="fieldErrors.name ? 'profile-name-error' : undefined">
@@ -181,6 +186,15 @@ onMounted(load);
                 <input id="profile-phone" v-model="form.phone" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" placeholder="081234567890" :class="[input, fieldErrors.phone ? 'border-error' : 'border-secondary']" :aria-invalid="!!fieldErrors.phone" aria-describedby="profile-phone-hint">
                 <p id="profile-phone-hint" class="mt-1 text-body-sm text-secondary">Nomor seluler Indonesia. Disimpan sebagai +628xxx dan belum terverifikasi.</p>
                 <p v-if="fieldErrors.phone" role="alert" class="mt-1 text-body-sm text-error">{{ fieldErrors.phone[0] }}</p>
+              </div>
+
+              <div>
+                <span class="text-label-md">Username <span class="font-normal text-secondary">(opsional)</span></span>
+                <div class="mt-1 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-background/60 px-4 py-2">
+                  <span class="min-w-0 truncate" :class="profile.username ? 'font-mono text-body-md' : 'text-body-sm text-secondary'">{{ profile.username || 'Belum diatur, masuk memakai email' }}</span>
+                  <button type="button" class="inline-flex min-h-9 pointer-coarse:min-h-11 shrink-0 items-center rounded-full border border-secondary px-4 text-label-md transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary active:scale-[0.97]" @click="usernameDialog.open()">{{ profile.username ? 'Ubah' : 'Atur' }}</button>
+                </div>
+                <p class="mt-1 text-body-sm text-secondary">Bisa dipakai masuk selain email. Mengubahnya perlu kode konfirmasi yang dikirim ke email akun.</p>
               </div>
 
               <!-- Mengganti email atau nomor HP: konfirmasi identitas dulu -->
@@ -221,7 +235,7 @@ onMounted(load);
               </button>
             </div>
 
-            <form class="mt-4 grid gap-4" novalidate @submit.prevent="changePassword">
+            <form class="mt-4 grid grid-cols-1 gap-4" novalidate @submit.prevent="changePassword">
               <div>
                 <label for="pw-current" class="text-label-md">Password saat ini</label>
                 <input id="pw-current" v-model="pw.current_password" :type="reveal ? 'text' : 'password'" required autocomplete="current-password" :class="[input, pwFieldErrors.current_password ? 'border-error' : 'border-secondary']" :aria-invalid="!!pwFieldErrors.current_password" @input="pwSaved = false">
@@ -255,7 +269,7 @@ onMounted(load);
         </div>
 
         <!-- Keamanan -->
-        <section class="animate-rise content-start rounded-card border border-border bg-surface p-6 shadow-card lg:self-start" style="animation-delay: 160ms" aria-labelledby="security-title">
+        <section class="animate-rise min-w-0 content-start rounded-card border border-border bg-surface p-6 shadow-card lg:self-start" style="animation-delay: 160ms" aria-labelledby="security-title">
           <h2 id="security-title" class="font-heading text-headline-sm">Keamanan</h2>
           <dl class="mt-4 grid gap-4">
             <div class="flex items-center justify-between gap-3">
@@ -282,9 +296,11 @@ onMounted(load);
       </div>
 
       <SessionsCard class="mt-4" />
+      <InstallAppCard class="mt-4" />
       <NotificationPrefsCard class="mt-4" />
       <ActivityCard class="mt-4" />
       <MfaResetDialog ref="mfaDialog" @replaced="onMfaReplaced" />
+      <UsernameDialog ref="usernameDialog" :current="profile.username" :email="profile.email" @changed="fill" />
     </template>
   </div>
 </template>

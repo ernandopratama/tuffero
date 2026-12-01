@@ -7,6 +7,9 @@ export const ROLE_LABELS = {
     marketing: 'Marketing',
 };
 
+// Nama tampilan role; role kustom buatan Super Admin (D-129) memakai label dari server.
+export const roleLabel = (name, label) => ROLE_LABELS[name] || label || name || 'Tanpa role';
+
 // `short`: label pendek untuk tab navbar bawah smartphone.
 // Menu tanpa `to` belum dibangun dan tampil sebagai "Segera". Ini hanya tampilan; izin sebenarnya dijaga di server.
 const MENU = [
@@ -16,11 +19,14 @@ const MENU = [
             { label: 'Pesanan', icon: 'receipt', any: ['orders.view'], to: { name: 'AdminOrders' } },
             { label: 'Pengemasan', icon: 'box', any: ['orders.view_fulfillment'], to: { name: 'AdminFulfillment' } },
             { label: 'Pengiriman', icon: 'truck', any: ['shipments.view'], to: { name: 'AdminShipments' } },
+            { label: 'Gudang', icon: 'warehouse', any: ['warehouses.view'], to: { name: 'AdminWarehouses' } },
             { label: 'Pembayaran', icon: 'wallet', any: ['payments.view'], to: { name: 'AdminPayments' } },
             { label: 'Pelanggan', icon: 'user', any: ['customers.view'], to: { name: 'AdminCustomers' } },
-            { label: 'Pembatalan', icon: 'x', any: ['orders.cancel_request', 'orders.cancel', 'orders.cancel_final'], to: { name: 'AdminCancellations' } },
-            { label: 'Refund', icon: 'undo', any: ['refunds.view'] },
+            { label: 'Pelanggan Diblokir', short: 'Blokir', icon: 'shield', any: ['customer_blocks.view'], to: { name: 'AdminCustomerBlocks' } },
+            { label: 'Pembatalan', icon: 'x', any: ['orders.cancel_request', 'orders.cancel', 'cancellations.view'], to: { name: 'AdminCancellations' } },
+            { label: 'Refund', icon: 'undo', any: ['refunds.view'], to: { name: 'AdminRefunds' } },
             { label: 'FAQ Chat', icon: 'chat', any: ['faqs.manage'], to: { name: 'AdminFaqs' } },
+            { label: 'Template Balasan', short: 'Template', icon: 'mail', any: ['templates.manage'], to: { name: 'AdminReplyTemplates' } },
         ],
     },
     {
@@ -33,21 +39,43 @@ const MENU = [
             { label: 'Voucher', icon: 'ticket', any: ['vouchers.view'], to: { name: 'AdminVouchers' } },
             { label: 'Konten Promo', short: 'Konten', icon: 'image', any: ['content.view'], to: { name: 'AdminContents' } },
             { label: 'Galeri Website', short: 'Galeri', icon: 'photos', any: ['content.view'], to: { name: 'AdminGallery' } },
-            { label: 'Ulasan Toko', short: 'Ulasan', icon: 'sparkles', any: ['reviews.manage'], to: { name: 'AdminReviews' } },
+            { label: 'Ulasan Toko', short: 'Ulasan', icon: 'store', any: ['reviews.manage'], to: { name: 'AdminReviews' } },
+            { label: 'Ulasan Produk', short: 'Ulasan', icon: 'star', any: ['product_reviews.view'], to: { name: 'AdminProductReviews' } },
             { label: 'Berita Popup', short: 'Berita', icon: 'bell', any: ['news.view'], to: { name: 'AdminNews' } },
+            { label: 'Draf Konten', short: 'Draf', icon: 'edit', any: ['marketing_drafts.view'], to: { name: 'AdminMarketingDrafts' } },
+            { label: 'Performa Konten', short: 'Performa', icon: 'chart', any: ['marketing_drafts.manage', 'marketing_drafts.approve', 'content_metrics.manage'], to: { name: 'AdminContentMetrics' } },
+            { label: 'Performa Akun', short: 'Akun', icon: 'users', any: ['marketing_drafts.manage', 'marketing_drafts.approve', 'content_metrics.manage', 'social_metrics.manage'], to: { name: 'AdminSocialMetrics' } },
+            { label: 'Generator Caption', short: 'Caption', icon: 'sparkles', any: ['marketing_drafts.manage'], to: { name: 'AdminCaptionGenerator' } },
+            { label: 'Studio Video', short: 'Studio', icon: 'video', any: ['studio.manage', 'studio.shared'], to: { name: 'AdminStudioVideo' } },
         ],
     },
     {
         label: 'Laporan',
         items: [
-            { label: 'Laporan', icon: 'chart', any: ['reports.view', 'reports.view_summary'] },
+            { label: 'Laporan', icon: 'chart', any: ['reports.view', 'reports.view_summary'], to: { name: 'AdminReports' } },
+            { label: 'Pengunjung', icon: 'users', any: ['visitors.view'], to: { name: 'AdminVisitors' } },
             { label: 'Audit Log', icon: 'shield', any: ['audit.view'], to: { name: 'AdminAudit' } },
+        ],
+    },
+    {
+        // Super Admin dan Pemilik (izin reports.view yang sudah ada).
+        label: 'SEO',
+        items: [
+            { label: 'Ringkasan SEO', short: 'SEO', icon: 'search', any: ['reports.view'], to: { name: 'AdminSeo' } },
+            { label: 'Konten dan Pratinjau', short: 'Pratinjau', icon: 'eye', any: ['reports.view'], to: { name: 'AdminSeoContent' } },
+            { label: 'Search Console', short: 'Google', icon: 'chart', any: ['reports.view'], to: { name: 'AdminSeoGoogle' } },
         ],
     },
     {
         label: 'Sistem',
         items: [
-            { label: 'Pengguna dan Role', short: 'Pengguna', icon: 'users', any: ['users.manage'], to: { name: 'AdminUsers' } },
+            { label: 'Pengguna', icon: 'users', any: ['users.manage'], to: { name: 'AdminUsers' } },
+            { label: 'Sesi Aktif Staf', short: 'Sesi', icon: 'clock', any: ['users.manage'], to: { name: 'AdminStaffSessions' } },
+            { label: 'Persetujuan', icon: 'check', any: ['approvals.decide', 'products.manage', 'stock.adjust', 'vouchers.manage', 'users.manage'], to: { name: 'AdminApprovals' } },
+            { label: 'Permintaan Data', short: 'Data', icon: 'document', any: ['privacy.manage'], to: { name: 'AdminPrivacyRequests' } },
+            { label: 'Role dan Izin', short: 'Role', icon: 'shield', any: ['roles.manage'], to: { name: 'AdminRoles' } },
+            { label: 'Syarat dan Ketentuan', short: 'S&K', icon: 'document', any: ['terms.manage'], to: { name: 'AdminTerms' } },
+            { label: 'Kebijakan Privasi', short: 'Privasi', icon: 'shield', any: ['terms.manage'], to: { name: 'AdminPrivacy' } },
             { label: 'Pengaturan', icon: 'sliders', any: ['settings.manage', 'settings.manage_contact'], to: { name: 'AdminSettings' } },
         ],
     },
@@ -65,9 +93,13 @@ export function menuFor(permissions) {
 }
 
 // Ikon dan grup menu untuk judul halaman (PageHeader), dicari dari nama rute.
+// Halaman turunan memakai ikon dan grup induknya.
+const PAGE_PARENT = { AdminStockHistory: 'AdminStock' };
+
 export function pageMeta(routeName) {
+    const name = PAGE_PARENT[routeName] || routeName;
     for (const group of MENU) {
-        const item = group.items.find((entry) => entry.to?.name === routeName);
+        const item = group.items.find((entry) => entry.to?.name === name);
         if (item) return { group: group.label, icon: item.icon };
     }
     return null;

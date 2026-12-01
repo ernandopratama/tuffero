@@ -3,6 +3,8 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Models\Concerns\HasPublicId;
+use App\Services\RoleService;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -21,7 +23,10 @@ use Spatie\Permission\Traits\HasRoles;
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasApiTokens, HasFactory, HasRoles, Notifiable;
+    use HasApiTokens, HasFactory, HasPublicId, HasRoles, Notifiable;
+
+    /** Sama dengan default kolom, supaya model baru (sebelum dimuat ulang) tidak dianggap tanpa kata sandi. */
+    protected $attributes = ['has_password' => true];
 
     /**
      * Get the attributes that should be cast.
@@ -34,6 +39,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'phone_verified_at' => 'datetime',
             'password' => 'hashed',
+            'has_password' => 'boolean',
             'is_active' => 'boolean',
             'mfa_required' => 'boolean',
             'mfa_totp_secret' => 'encrypted',
@@ -56,12 +62,12 @@ class User extends Authenticatable
         return $this->hasMany(Order::class);
     }
 
-    /** @return array<string, mixed> */
     public function avatarUrl(): ?string
     {
         return $this->avatar_path ? '/storage/'.$this->avatar_path : null;
     }
 
+    /** @return array<string, mixed> */
     public function accessProfile(): array
     {
         $this->unsetRelation('roles');
@@ -69,13 +75,18 @@ class User extends Authenticatable
         $roles = $this->getRoleNames()->values();
 
         return [
-            'id' => $this->id,
+            'id' => $this->public_id,
             'name' => $this->name,
             'email' => $this->email,
             'avatar_url' => $this->avatarUrl(),
             'role' => $roles->first(),
+            // Nama tampilan role, termasuk role kustom buatan Super Admin (D-129).
+            'role_label' => RoleService::roleLabel($this->roles->first()),
             'roles' => $roles,
-            'permissions' => $this->getAllPermissions()->pluck('name')->sort()->values(),
+            // `studio.shared` bukan izin Spatie: penanda bahwa akun ini menerima bagikan Studio Video (D-183), untuk menu dan rute.
+            'permissions' => $this->getAllPermissions()->pluck('name')
+                ->when(StudioVideoShare::where('user_id', $this->id)->exists(), fn ($p) => $p->push('studio.shared'))
+                ->sort()->values(),
         ];
     }
 }

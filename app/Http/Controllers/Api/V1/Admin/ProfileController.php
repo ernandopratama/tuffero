@@ -4,13 +4,15 @@ namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ChangePasswordRequest;
+use App\Http\Requests\Admin\ChangeUsernameRequest;
 use App\Http\Requests\Admin\UpdateProfileRequest;
 use App\Models\AuditLog;
 use App\Services\ImageService;
 use App\Services\MfaService;
-use App\Services\StaffNotifier;
+use App\Services\ProfileOtpService;
 use App\Services\ProfileService;
 use App\Services\SessionService;
+use App\Services\StaffNotifier;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -37,6 +39,27 @@ class ProfileController extends Controller
         $user = $this->profiles->update($request->user(), $request->safe()->only(['name', 'email', 'phone']));
 
         return $this->success('Profile updated.', [...$this->profiles->show($user), 'user' => $user->accessProfile()]);
+    }
+
+    /** Langkah 1 ganti username sendiri: kirim kode ke email akun. */
+    public function usernameCode(ChangeUsernameRequest $request, ProfileOtpService $otp): JsonResponse
+    {
+        // Username (format, unik) dan saluran sudah diperiksa FormRequest sebelum kode dikirim.
+        return $this->success('Code sent.', $otp->send($request->user(), $request->validated('channel')));
+    }
+
+    /** Langkah 2: kode benar, maka username diganti. Perubahan oleh Super Admin (halaman Pengguna) tidak lewat sini dan tanpa OTP. */
+    public function username(ChangeUsernameRequest $request, ProfileOtpService $otp): JsonResponse
+    {
+        $user = $request->user();
+
+        if (! $otp->verify($user, $request->validated('channel'), $request->validated('code'))) {
+            throw ValidationException::withMessages(['code' => 'Kode salah atau sudah kedaluwarsa.']);
+        }
+
+        $user = $this->profiles->setUsername($user, $request->validated('username'));
+
+        return $this->success('Username updated.', $this->profiles->show($user));
     }
 
     public function avatar(Request $request): JsonResponse
@@ -157,11 +180,11 @@ class ProfileController extends Controller
     {
         abort_unless($request->user()->getRoleNames()->isNotEmpty(), 403);
 
-        $page = AuditLog::where('actor_user_id', $request->user()->id)->latest('id')->paginate($this->perPage($request, 15));
+        $page = AuditLog::where('actor_user_id', $request->user()->id)->whereNotIn('action', AuditLog::LOGIN_ACTIONS)->latest('id')->paginate($this->perPage($request, 15));
 
         return $this->success('Activity retrieved.', [
             'items' => $page->getCollection()->map(fn (AuditLog $log) => [
-                'id' => $log->id,
+                'id' => $log->public_id,
                 'action' => $log->action,
                 'target' => $log->auditable_type ? class_basename($log->auditable_type) : null,
                 'ip' => $log->ip_address,

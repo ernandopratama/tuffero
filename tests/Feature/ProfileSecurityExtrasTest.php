@@ -176,7 +176,7 @@ class ProfileSecurityExtrasTest extends TestCase
 
         $keys = array_column($this->getJson('/api/v1/admin/profile/notifications')->assertOk()->json('data.events'), 'key');
 
-        $this->assertEqualsCanonicalizing(['order_paid', 'shipment_problem', 'low_stock'], $keys);
+        $this->assertEqualsCanonicalizing(['order_paid', 'shipment_problem', 'low_stock', 'order_hold', 'order_hold_released', 'studio_video_shared', 'approval_decided'], $keys);
     }
 
     public function test_muting_an_event_stops_it_for_that_user_only(): void

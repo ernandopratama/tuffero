@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Setting;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\HtmlString;
 
 /**
@@ -33,8 +34,17 @@ class StoreSite
 
     public const ROUTES = [
         'about' => '/tentang-kami', 'services' => '/layanan', 'products' => '/produk', 'offers' => '/#offers', 'gallery' => '/galeri', 'contact' => '/kontak',
-        'account' => '/masuk', 'profile' => '/akun', 'orders' => '/akun/pesanan', 'addresses' => '/akun/alamat', 'vouchers' => '/voucher', 'promos' => '/promo', 'myVouchers' => '/akun/voucher', 'cart' => '/keranjang', 'checkout' => '/checkout', 'track' => '/cek-pesanan',
+        'account' => '/masuk', 'profile' => '/akun', 'orders' => '/akun/pesanan', 'addresses' => '/akun/alamat', 'vouchers' => '/voucher', 'promos' => '/promo', 'myVouchers' => '/akun/voucher', 'cart' => '/keranjang', 'checkout' => '/checkout', 'track' => '/cek-pesanan', 'refund' => '/ajukan-refund',
     ];
+
+    /** Halaman statis yang masuk sitemap dan daftar pratinjau SEO di dashboard. */
+    public const STATIC_PAGES = ['/', '/tentang-kami', '/layanan', '/produk', '/galeri', '/kontak'];
+
+    /**
+     * Kategori yang punya halaman sendiri, `/kategori/{slug}` (R-08). Pia (1 produk) dan Hampers (kosong) belum, dan
+     * Produk Lainnya (selai, terasi, sambal) bukan pastry. Tambah slug di sini setelah ada keputusan.
+     */
+    public const CATEGORY_PAGES = ['nastar', 'macaron', 'brownies-cake', 'cookies'];
 
     public const NAV_LINKS = ['/', '/tentang-kami', '/layanan', '/produk', '/promo', '/#offers', '/galeri', '/kontak'];
 
@@ -45,7 +55,7 @@ class StoreSite
     // Senin = indeks 0; null = tutup. Angka = jam, waktu Malang (WIB).
     public const OPEN_HOURS = [[9, 16], [9, 16], [9, 16], [9, 16], [9, 16], [9, 16], null];
 
-    private const FALLBACK_WHATSAPP = '+6281231481755';
+    private const FALLBACK_WHATSAPP = '+6281252507880';
 
     private ?string $whatsapp = null;
 
@@ -110,17 +120,22 @@ class StoreSite
      * JSON-LD Bakery untuk beranda (local SEO). Hanya fakta yang sudah ada di StoreSite dan teks footer.
      * Tanpa aggregateRating: Google tidak menampilkan ulasan yang dipasang sendiri oleh bisnis lokal.
      *
+     * @param  array<int, int>  $prices  harga produk tayang, untuk priceRange
      * @return array<string, mixed>
      */
-    public function businessJsonLd(): array
+    public function businessJsonLd(array $prices = []): array
     {
         $days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+        $range = $prices ? array_unique([$this->rupiah(min($prices)), $this->rupiah(max($prices))]) : [];
 
-        return [
+        return array_filter([
             '@context' => 'https://schema.org',
             '@type' => 'Bakery',
+            '@id' => url('/#bakery'),
             'name' => 'Tuffero Bakery',
             'url' => url('/'),
+            // Wordmark hitam berlatar transparan (terbaca di latar putih); Pth putih tidak cocok untuk logo mesin pencari.
+            'logo' => url('/images/Logo/Logo%20Tuffero%20Bakery-Htm.webp'),
             'image' => url(str_replace(' ', '%20', $this->productPhoto('Nastar Classic 2'))),
             'telephone' => $this->whatsappNumber(),
             'foundingDate' => '2021-06-08',
@@ -143,7 +158,180 @@ class StoreSite
                 ] : null)
                 ->filter()->values()->all(),
             'sameAs' => [self::INSTAGRAM_URL, self::TIKTOK_URL],
+            'priceRange' => implode('–', $range),
+            'servesCuisine' => ['Kue Kering', 'Pastry', 'Macaron'],
+        ]);
+    }
+
+    /**
+     * JSON-LD beranda (R-11): Bakery (subtipe Organization, kini dengan logo) dan WebSite yang merujuknya sebagai penerbit.
+     * Nama mengikuti nama situs saat ini; tinjau ulang bila nama merek kanonis diputuskan (R-03).
+     *
+     * @param  array<int, int>  $prices
+     * @return array<string, mixed>
+     */
+    public function homeJsonLd(array $prices = []): array
+    {
+        $bakery = $this->businessJsonLd($prices);
+        unset($bakery['@context']);
+
+        return [
+            '@context' => 'https://schema.org',
+            '@graph' => [
+                $bakery,
+                [
+                    '@type' => 'WebSite',
+                    '@id' => url('/#website'),
+                    'url' => url('/'),
+                    'name' => 'Tuffero Bakery',
+                    'inLanguage' => ['id', 'en'],
+                    'publisher' => ['@id' => url('/#bakery')],
+                ],
+            ],
         ];
+    }
+
+    /**
+     * JSON-LD katalog (R-11): CollectionPage dengan ItemList seluruh produk yang tampil di HTML, plus BreadcrumbList.
+     * shortcut: semua produk didaftar karena katalog dirender utuh di server; batasi bila katalog diberi halaman.
+     *
+     * @param  Collection<int, array<string, mixed>>  $items
+     * @param  array{name: string, path: string}|null  $category  halaman kategori: ubah alamat dan tambah satu tingkat breadcrumb
+     * @return array<string, mixed>
+     */
+    public function catalogJsonLd(Collection $items, string $title, string $locale, ?array $category = null): array
+    {
+        $crumbs = trans('store.pages.product');
+        $trail = [['@type' => 'ListItem', 'position' => 1, 'name' => $crumbs['home'], 'item' => url('/')]];
+        $trail[] = $category
+            ? ['@type' => 'ListItem', 'position' => 2, 'name' => $crumbs['products'], 'item' => url('/produk')]
+            : ['@type' => 'ListItem', 'position' => 2, 'name' => $crumbs['products']];
+        if ($category) {
+            $trail[] = ['@type' => 'ListItem', 'position' => 3, 'name' => $category['name']];
+        }
+
+        return [
+            '@context' => 'https://schema.org',
+            '@graph' => [
+                [
+                    '@type' => 'CollectionPage',
+                    'name' => $title,
+                    'url' => url($category['path'] ?? '/produk'),
+                    'mainEntity' => [
+                        '@type' => 'ItemList',
+                        'numberOfItems' => $items->count(),
+                        'itemListElement' => $items->values()->map(fn (array $item, int $i) => [
+                            '@type' => 'ListItem',
+                            'position' => $i + 1,
+                            'url' => url($item['path']),
+                            'name' => $item['name'][$locale],
+                        ])->all(),
+                    ],
+                ],
+                ['@type' => 'BreadcrumbList', 'itemListElement' => $trail],
+            ],
+        ];
+    }
+
+    /**
+     * Teks pembuka halaman kategori (R-08), hanya dari fakta produk di database: jumlah, nama, berat kemasan, masa simpan.
+     * Tanpa klaim rasa, bahan, atau halal; itu menunggu konfirmasi tim. Mengembalikan paragraf dan ringkasan berat untuk meta.
+     *
+     * @param  Collection<int, array<string, mixed>>  $items
+     * @return array{intro: string, pack: string}
+     */
+    public function categoryFacts(Collection $items, string $name, string $locale): array
+    {
+        $g = trans('store.pages.category');
+        $names = $items->map(fn (array $x) => $x['name'][$locale])->values();
+        $shown = $names->take(5)->all();
+        $more = $names->count() - count($shown);
+
+        if ($more > 0) {
+            $list = implode(', ', $shown).' '.$this->fill($g['andMore'], ['more' => $more]);
+        } elseif (count($shown) > 1) {
+            $list = implode(', ', array_slice($shown, 0, -1)).' '.$g['and'].' '.end($shown);
+        } else {
+            $list = (string) ($shown[0] ?? '');
+        }
+
+        $packs = $items->pluck('pack')->filter();
+        $pack = $packs->isEmpty() ? '' : ($packs->min() === $packs->max()
+            ? $this->fill($g['packOne'], ['a' => $packs->min()])
+            : $this->fill($g['packRange'], ['a' => $packs->min(), 'b' => $packs->max()]));
+        $shelf = $this->shelfRange($items);
+
+        $parts = [$this->fill($g['intro'], ['count' => $items->count(), 'name' => $name, 'list' => $list])];
+        if ($pack !== '') {
+            $parts[] = $this->fill($g['introPack'], ['pack' => $pack]);
+        }
+        if ($shelf !== null) {
+            $parts[] = $this->fill($g['introShelf'], ['shelf' => $shelf]);
+        }
+        $parts[] = $g['introShip'];
+
+        return ['intro' => implode(' ', $parts), 'pack' => $pack];
+    }
+
+    /**
+     * Rentang masa simpan dari data produk, mis. "14 sampai 21 hari" atau "1 bulan sampai 2 bulan".
+     *
+     * @param  Collection<int, array<string, mixed>>  $items
+     */
+    private function shelfRange(Collection $items): ?string
+    {
+        $perUnit = ['day' => 1, 'month' => 30, 'year' => 365];
+        $rows = $items->filter(fn (array $x) => $x['shelf'])
+            ->map(fn (array $x) => ['days' => $x['shelf'][0] * $perUnit[$x['shelf'][1]], 'item' => $x])
+            ->sortBy('days')->values();
+        if ($rows->isEmpty()) {
+            return null;
+        }
+
+        $lo = $rows->first();
+        $hi = $rows->last();
+        if ($lo['days'] === $hi['days']) {
+            return $this->shelfPlain($lo['item']);
+        }
+
+        $to = trans('store.pages.category.to');
+        [$a, $unitA] = $lo['item']['shelf'];
+        [$b, $unitB] = $hi['item']['shelf'];
+        if ($unitA === $unitB) {
+            return $a.' '.$to.' '.$b.' '.trans('store.pages.catalog.units')[$unitA][$b > 1 ? 1 : 0];
+        }
+
+        return $this->shelfPlain($lo['item']).' '.$to.' '.$this->shelfPlain($hi['item']);
+    }
+
+    /**
+     * Kebijakan retur D-097: maksimal 3 hari kalender setelah diterima, produk utuh dan belum dibuka.
+     * Ongkir retur dan cara kirim balik belum diputuskan, jadi returnFees dan returnMethod sengaja kosong.
+     *
+     * @return array<string, mixed>
+     */
+    public function returnPolicyJsonLd(): array
+    {
+        return [
+            '@type' => 'MerchantReturnPolicy',
+            'applicableCountry' => 'ID',
+            'returnPolicyCategory' => 'https://schema.org/MerchantReturnFiniteReturnWindow',
+            'merchantReturnDays' => 3,
+            'itemCondition' => 'https://schema.org/NewCondition',
+            'merchantReturnLink' => url('/kontak#syarat'),
+        ];
+    }
+
+    /**
+     * Atribut width dan height dari ukuran asli berkas di public/, agar browser menyiapkan ruang gambar
+     * sebelum dimuat (mencegah tata letak bergeser, CLS). Berkas tidak ada: atribut kosong.
+     */
+    public function imageSize(string $path): HtmlString
+    {
+        static $sizes = [];
+        $sizes[$path] ??= @getimagesize(public_path(rawurldecode(ltrim($path, '/')))) ?: null;
+
+        return new HtmlString($sizes[$path] ? 'width="'.$sizes[$path][0].'" height="'.$sizes[$path][1].'"' : '');
     }
 
     public function productPhoto(string $name): string
@@ -228,6 +416,19 @@ class StoreSite
         }
 
         return new HtmlString($html);
+    }
+
+    /**
+     * Font Awesome Free (resources/svg/fa), SVG per berkas tanpa webfont. Nama dan gaya hanya dari kode: selain huruf kecil dan strip ditolak.
+     */
+    public function fa(string $name, int $size = 18, string $style = 'solid'): HtmlString
+    {
+        abort_unless(preg_match('/^[a-z0-9-]+$/', $name) === 1 && in_array($style, ['solid', 'brands'], true), 500);
+
+        static $cache = [];
+        $svg = $cache["{$style}/{$name}"] ??= (string) preg_replace('/<!--.*?-->/s', '', (string) file_get_contents(resource_path("svg/fa/{$style}/{$name}.svg")));
+
+        return new HtmlString(str_replace('<svg ', '<svg class="tf-fa" width="'.$size.'" height="'.$size.'" aria-hidden="true" focusable="false" ', $svg));
     }
 
     /**

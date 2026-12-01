@@ -2,7 +2,7 @@ import api from './api';
 import { rupiah } from './shop';
 import { pageData, reducedMotion } from './site';
 import { enableLauncherDrag } from '../utils/chatDrag';
-import { FLOWS, chatHistory, scrollRowWithWheel, describeOrder, failMessage, matchFaq, persistable, pickFlow, productOptions, ratesFailure, ratesText, whatsappLink } from '../utils/chatShared';
+import { FLOWS, POSE_HEAD, POSE_TYPING, aiMessage, greetingText, headPose, lidOf, swapPose, wantsAi, chatHistory, scrollRowWithWheel, describeOrder, failMessage, matchFaq, persistable, pickFlow, poseFor, productOptions, ratesFailure, ratesText, whatsappLink } from '../utils/chatShared';
 
 // Widget chat toko. Admin (Pemilik, Super Admin) memakai komponen Vue terpisah (D-056) dengan CSS yang sama.
 // Logika chat (pencocokan FAQ, ringkasan WhatsApp, form cek pesanan dan cek ongkir) dipakai bersama lewat utils/chatShared.js;
@@ -42,6 +42,9 @@ export const chatWidget = () => ({
     timers: new Set(),
     status: 'idle', // idle -> press -> opening -> open -> closing -> idle
     panelVisible: false,
+    head: { a: POSE_HEAD, b: POSE_HEAD, front: 'a', want: POSE_HEAD },
+    // Pemberitahuan AI: null = tampil 3 detik lalu hilang sendiri; 'shown' / 'hidden' = dibuka atau ditutup lewat tombol i.
+    noticeState: null,
     attention: false,
     draft: '',
     attentionTimer: null,
@@ -78,6 +81,8 @@ export const chatWidget = () => ({
             this.scrollToEnd();
         });
         this.$watch('status', (value) => { if (value !== 'idle') this.attention = false; });
+        this.$watch('headPose', (src) => swapPose(this.head, src));
+        swapPose(this.head, this.headPose);
         if (!reducedMotion()) this.schedule(FIRST_ATTENTION);
         // Pada mobile keyboard mengecilkan visual viewport, bukan layout viewport: panel dinaikkan agar kolom pesan tetap terlihat.
         window.visualViewport?.addEventListener('resize', () => this.fitViewport());
@@ -113,9 +118,12 @@ export const chatWidget = () => ({
 
     get typing() { return this.pending > 0; },
     get isOpen() { return this.status === 'open'; },
+    get noticeClass() { return this.noticeState ? `is-${this.noticeState}` : ''; },
+    get noticeExpanded() { return this.noticeState === 'shown' ? 'true' : 'false'; },
+    toggleNotice() { this.noticeState = this.noticeState === 'shown' ? 'hidden' : 'shown'; },
     get backdropClass() { return this.status === 'opening' || this.status === 'open' ? 'is-on' : ''; },
     get attentionValue() { return this.attention ? 'true' : null; },
-    get avatarClass() { return this.status === 'open' ? '' : 'is-hidden'; },
+    get avatarClass() { return (this.status === 'open' ? '' : 'is-hidden') + (this.typing ? ' is-thinking' : ''); },
     get hasMessages() { return this.messages.length > 0; },
     get chipsClass() { return this.messages.length > 1 ? 'is-compact' : ''; },
     // Setelah percakapan berjalan, menu dan FAQ pindah ke baris ringkas di atas kolom pesan.
@@ -135,9 +143,17 @@ export const chatWidget = () => ({
     labelFor(key) { return this.c.labels[key]; },
     isUser(m) { return m.from === 'user'; },
     isCs(m) { return m.from !== 'user'; },
+    avatarFor(m) { return poseFor(m, this.c.flow); },
+    // Maskot di kepala panel ikut berpikir selama jawaban ditunggu.
+    // Maskot di kepala panel: dua lapis gambar bergantian (swapPose) supaya pergantian pose bisa crossfade.
+    get headPose() { return headPose(this.messages, this.typing, this.c.flow); },
+    get headClassA() { return this.head.front === 'a' ? 'is-front' : ''; },
+    get headClassB() { return this.head.front === 'b' ? 'is-front' : ''; },
+    lidOf(pose, i) { return lidOf(pose, i); },
+    get typingAvatar() { return POSE_TYPING; },
     answerText(m) {
         if (m.result) return m.text;
-        return m.key === 'greeting' ? this.c.greeting : this.c.answers[m.key];
+        return m.key === 'greeting' ? greetingText(this.c) : this.c.answers[m.key];
     },
     whatsappHref() { return whatsappLink(this.whatsapp, this.c.summary, this.messages, this.lastOrder); },
     linksFor(m) {
@@ -185,6 +201,7 @@ export const chatWidget = () => ({
         const usePress = event.detail > 0 && !reducedMotion();
         if (usePress) { this.status = 'press'; await wait(PRESS_MS); }
         this.status = 'opening';
+        this.noticeState = null;
         this.panelVisible = true;
         await this.$nextTick();
         const finish = await this.settle(this.play(OPEN_MS, false));
@@ -246,14 +263,15 @@ export const chatWidget = () => ({
         this.draft = '';
         await this.loadFaqs();
         const faq = this.matchFaq(text);
-        const flow = pickFlow(this.c, text, faq);
+        const direct = this.ai && wantsAi(text);
+        const flow = direct ? null : pickFlow(this.c, text, faq);
         if (flow) {
             this.reply({ from: 'cs', key: flow });
             this.startFlow(flow);
             return;
         }
         this.endFlow();
-        if (faq) this.say(faq.answer, 'help');
+        if (faq && !direct) this.say(faq.answer, 'help');
         else if (this.ai) await this.askAi(text);
         else this.reply({ from: 'cs', key: 'unsent', draft: text });
     },
@@ -273,18 +291,31 @@ export const chatWidget = () => ({
         this.messages = [...this.messages, { from: 'user', text: faq.title }];
         this.say(faq.answer, 'help');
     },
-    // Pertanyaan yang tidak cocok dengan menu atau FAQ dijawab asisten AI (D-081). Gagal atau ditolak: jatuh ke tawaran WhatsApp.
+    // Pertanyaan yang tidak cocok dengan menu atau FAQ dijawab asisten AI (D-081, D-164). Gagal atau ditolak: jatuh ke tawaran WhatsApp.
     async askAi(text) {
         this.pending += 1;
         this.scrollToEnd();
-        let reply = null;
+        let answer = null;
         try {
-            const { data } = await api.post('/chat/ask', { messages: chatHistory(this.messages, (m) => (m.from === 'user' ? m.text : this.answerText(m))) });
-            reply = data.data.reply;
+            const { data } = await api.post('/chat/ask', {
+                messages: chatHistory(this.messages, (m) => (m.from === 'user' ? m.text : this.answerText(m))),
+                lang: document.documentElement.lang === 'en' ? 'en' : 'id',
+            });
+            if (data.data.reply) answer = data.data;
         } catch { /* batas percobaan, AI mati, atau gagal: tawarkan WhatsApp */ }
         this.pending -= 1;
-        this.messages = [...this.messages, reply ? { from: 'cs', result: true, text: reply, linkKey: 'help' } : { from: 'cs', key: 'unsent', draft: text }];
+        if (answer?.order_number) this.lastOrder = answer.order_number;
+        this.messages = [...this.messages, answer ? aiMessage(answer) : { from: 'cs', key: 'unsent', draft: text }];
     },
+    // Saran lanjutan hanya dari jawaban terakhir; mengetuknya sama seperti mengetik pertanyaan itu.
+    get lastSuggestions() {
+        const last = this.messages[this.messages.length - 1];
+        return !this.typing && last?.from === 'cs' ? (last.suggestions || []) : [];
+    },
+    askSuggestion(text) { this.draft = text; this.submit(); },
+    cardsFor(m) { return m.cards || []; },
+    cardPrice(card) { return rupiah(card.price); },
+    cardNormal(card) { return card.normal > card.price ? rupiah(card.normal) : ''; },
     say(text, linkKey) { this.reply({ from: 'cs', result: true, text, linkKey }); },
 
     startFlow(key) {

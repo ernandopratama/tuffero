@@ -30,6 +30,9 @@
 				<ol>
 					<li><a href="/">{{ $p['home'] }}</a></li>
 					<li><a href="{{ $site->route('products') }}">{{ $p['products'] }}</a></li>
+					@if ($categoryPage)
+						<li><a href="/kategori/{{ $x['cat'] }}">{{ $x['cat_name'][$locale] }}</a></li>
+					@endif
 					<li aria-current="page">{{ $name }}</li>
 				</ol>
 			</nav>
@@ -52,15 +55,7 @@
 							@endforeach
 						</ul>
 					@endif
-					<div class="tf-pd-share">
-						<span>{{ $p['share'] }}</span>
-						<a href="{{ $waHref }}" target="_blank" rel="noopener noreferrer" aria-label="{{ $p['shareWa'] }} ({{ $newTab }})">
-							<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"></path></svg>WhatsApp
-						</a>
-						<button type="button" @click="copyLink">
-							<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>{{ $p['copyLink'] }}
-						</button>
-					</div>
+					@include('store.partials.product-share', ['class' => 'is-gallery'])
 				</div>
 
 				<div class="tf-pd-info wow fadeInUp" data-wow-delay="0.1s">
@@ -109,6 +104,7 @@
 						<button type="button" class="tf-pd-add" @click="addCurrent">{{ $site->icon('shopping_bag', 20) }}{{ $p['addShort'] }}</button>
 						<button type="button" class="tf-btn" @click="buyNow">{{ $p['buyShort'] }}</button>
 					</div>
+					@include('store.partials.product-share', ['class' => 'is-info'])
 				</div>
 			</div>
 		</section>
@@ -149,6 +145,34 @@
 						@endforeach
 					</ul>
 					<a href="{{ $site::MAPS_URL }}" target="_blank" rel="noopener noreferrer" class="tf-more" aria-label="{{ $p['reviewsOpen'] }} ({{ $newTab }})">{{ $p['reviewsOpen'] }} {{ $site->icon('north_east', 12) }}</a>
+				</article>
+
+				<article id="ulasan-pembeli" class="tf-pd-card">
+					<h2>{{ $p['buyerTitle'] }}</h2>
+					@if ($buyer['count'] > 0)
+						@php($buyerPct = (($buyer['rating'] / 5) * 100).'%')
+						<div class="tf-pd-score">
+							<div class="tf-pd-score-num"><strong>{{ str_replace('.', $locale === 'id' ? ',' : '.', (string) $buyer['rating']) }}</strong><span>{{ $p['reviewsOutOf'] }}</span></div>
+							<div>
+								<span class="tf-stars-bar is-lg" style="--pct: {{ $buyerPct }}" role="img" aria-label="{{ $buyer['rating'] }} {{ $p['reviewsOutOf'] }}"><i>@for ($n = 0; $n < 5; $n++){{ $site->icon('star', 22) }}@endfor</i><b>@for ($n = 0; $n < 5; $n++){{ $site->icon('star', 22) }}@endfor</b></span>
+								<p>{{ $site->fill($p['buyerCount'], ['n' => $buyer['count']]) }}</p>
+							</div>
+						</div>
+						<ul class="tf-pd-reviews">
+							@foreach ($buyer['items'] as $r)
+								<li>
+									<span class="tf-pd-avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr($r->author_name, 0, 1)) }}</span>
+									<div>
+										<strong>{{ $r->author_name }}</strong>
+										<span class="tf-stars-bar" style="--pct: {{ $r->rating * 20 }}%" role="img" aria-label="{{ $r->rating }} {{ $p['reviewsOutOf'] }}"><i>@for ($n = 0; $n < 5; $n++){{ $site->icon('star', 14) }}@endfor</i><b>@for ($n = 0; $n < 5; $n++){{ $site->icon('star', 14) }}@endfor</b></span>
+										@if ($r->body)<p lang="id">{{ $r->body }}</p>@endif
+									</div>
+								</li>
+							@endforeach
+						</ul>
+					@else
+						<p class="tf-pd-source">{{ $p['buyerEmpty'] }}</p>
+					@endif
 				</article>
 			</div>
 

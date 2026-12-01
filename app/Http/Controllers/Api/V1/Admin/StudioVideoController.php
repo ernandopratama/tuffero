@@ -1,0 +1,332 @@
+<?php
+
+namespace App\Http\Controllers\Api\V1\Admin;
+
+use App\Http\Requests\Admin\StudioVideoRequest;
+use App\Models\AuditLog;
+use App\Models\MarketingDraft;
+use App\Models\MarketingVideoJob;
+use App\Models\StudioVideo;
+use App\Models\StudioVideoAsset;
+use App\Models\StudioVideoShare;
+use App\Models\User;
+use App\Notifications\StaffEvent;
+use App\Services\RoleService;
+use App\Services\StaffNotifier;
+use App\Services\StudioAccess;
+use App\Services\VideoProductionService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\Response;
+
+/**
+ * Studio Video (D-167): pembuat (`studio.manage`) membuat video bebas dari prompt (tidak harus tentang Tuffero). MFA wajib; tiap video
+ * dijaga StudioVideoPolicy (D-183: pembuat, Super Admin, atau penerima bagikan lihat/edit). Produksi (mulai, revisi, setujui, batal, caption, preview, unduh) sama dengan draf Marketing lewat metode
+ * bersama VideoProductionController. Tidak ada auto post (BR-19).
+ */
+class StudioVideoController extends VideoProductionController
+{
+    private const LIST = 100;
+
+    /**
+     * Daftar video yang terlihat akun ini (D-183): milik sendiri + yang dibagikan; Super Admin melihat semua. Filter `owner`
+     * (public_id pembuat) dan urutan `sort` = newest (bawaan) atau oldest.
+     */
+    public function index(Request $request, StudioAccess $access): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless($access->canOpen($user), 403);
+        $filters = $request->validate(['owner' => ['nullable', 'string', 'max:26'], 'sort' => ['nullable', 'in:newest,oldest']]);
+        $visible = $access->visible($user);
+        $owners = User::whereIn('id', (clone $visible)->select('created_by_user_id'))->orderBy('name')->get(['id', 'public_id', 'name']);
+        $owner = isset($filters['owner']) ? $owners->firstWhere('public_id', $filters['owner']) : null;
+
+        $items = $visible->with(['creator:id,name,public_id', 'videoJobs.requester:id,name', 'captionGeneration', 'videoApprover:id,name', 'assets'])
+            ->when($owner, fn ($q) => $q->where('created_by_user_id', $owner->id))
+            ->orderBy('id', ($filters['sort'] ?? 'newest') === 'oldest' ? 'asc' : 'desc')->limit(self::LIST)->get();
+
+        return $this->success('Studio videos retrieved.', [
+            'tools' => StudioVideo::tools(),
+            'languages' => config('marketing.studio_languages'),
+            'voices' => config('marketing.voices'),
+            'voice_default' => config('marketing.voice_default'),
+            'platforms' => MarketingDraft::PLATFORMS,
+            'prompt_max' => (int) config('marketing.studio_prompt_max'),
+            'can_create' => $user->can('studio.manage'),
+            'owners' => $owners->map(fn (User $u) => ['id' => $u->public_id, 'name' => $u->id === $user->id ? "{$u->name} (saya)" : $u->name])->values(),
+            'items' => $items->map(fn (StudioVideo $studio) => self::presentStudio($studio))->values(),
+        ]);
+    }
+
+    /** Satu video untuk halaman detail, plus daftar alat dan bahasa untuk label. */
+    public function show(StudioVideo $studio): JsonResponse
+    {
+        $studio->load(['creator:id,name,public_id', 'videoJobs.requester:id,name', 'captionGeneration', 'videoApprover:id,name', 'assets']);
+
+        return $this->success('Studio video retrieved.', [
+            'tools' => StudioVideo::tools(),
+            'languages' => config('marketing.studio_languages'),
+            'voices' => config('marketing.voices'),
+            'voice_default' => config('marketing.voice_default'),
+            'platforms' => MarketingDraft::PLATFORMS,
+            'item' => self::presentStudio($studio),
+            'shares' => app(StudioAccess::class)->can(request()->user(), $studio, 'owner') ? self::sharesFor($studio) : null,
+        ]);
+    }
+
+    // ---------------------------------------------------------------- bagikan (D-183)
+
+    /** Akun admin yang bisa menerima bagikan: punya role, aktif, bukan diri sendiri. */
+    public function shareTargets(Request $request, StudioAccess $access): JsonResponse
+    {
+        abort_unless($access->canOpen($request->user()), 403);
+        $users = User::whereHas('roles')->where('is_active', true)->whereKeyNot($request->user()->id)->with('roles')->orderBy('name')->get();
+
+        return $this->success('Share targets retrieved.', ['items' => $users->map(fn (User $u) => [
+            'id' => $u->public_id, 'name' => $u->name, 'role' => RoleService::roleLabel($u->roles->first()),
+        ])->values()]);
+    }
+
+    /** Bagikan "semua video saya" yang sudah diberikan. */
+    public function listShares(Request $request): JsonResponse
+    {
+        $shares = StudioVideoShare::with('user:id,public_id,name')->where('owner_user_id', $request->user()->id)->whereNull('studio_video_id')->orderBy('id')->get();
+
+        return $this->success('Shares retrieved.', ['items' => $shares->map(self::presentShare(...))->values()]);
+    }
+
+    /**
+     * Beri atau ubah bagikan. Dengan `studio`: satu video (hanya pembuat/Super Admin). Tanpa `studio`: semua video saya
+     * (butuh studio.manage). Mengirim ulang ke user yang sama mengubah haknya.
+     */
+    public function storeShare(Request $request, StudioAccess $access, StaffNotifier $notifier): JsonResponse
+    {
+        $data = $request->validate([
+            'user' => ['required', 'string', 'max:26'],
+            'can_edit' => ['required', 'boolean'],
+            'studio' => ['nullable', 'string', 'max:26'],
+        ], ['user.required' => 'Pilih akun penerima.']);
+        $me = $request->user();
+        $target = User::where('public_id', $data['user'])->whereHas('roles')->where('is_active', true)->first();
+        if (! $target || $target->id === $me->id) {
+            throw ValidationException::withMessages(['user' => 'Akun penerima tidak ditemukan.']);
+        }
+        if (! empty($data['studio'])) {
+            $studio = StudioVideo::where('public_id', $data['studio'])->firstOrFail();
+            abort_unless($access->can($me, $studio, 'owner'), 403);
+            if ((int) $studio->created_by_user_id === (int) $target->id) {
+                throw ValidationException::withMessages(['user' => 'Akun ini pembuat video.']);
+            }
+            $key = ['owner_user_id' => $studio->created_by_user_id, 'studio_video_id' => $studio->id, 'user_id' => $target->id];
+        } else {
+            abort_unless($me->can('studio.manage'), 403);
+            $studio = null;
+            $key = ['owner_user_id' => $me->id, 'studio_video_id' => null, 'user_id' => $target->id];
+        }
+        // Kunci baris supaya dua klik bersamaan tidak membuat bagikan ganda (unik MySQL tidak berlaku untuk studio_video_id NULL).
+        [$share, $changed] = DB::transaction(function () use ($key, $data) {
+            $share = StudioVideoShare::where($key)->lockForUpdate()->first() ?? new StudioVideoShare($key);
+            $changed = ! $share->exists || $share->can_edit !== (bool) $data['can_edit'];
+            $share->fill(['can_edit' => (bool) $data['can_edit']])->save();
+
+            return [$share, $changed];
+        });
+        // Beri tahu penerima hanya bila bagikan baru atau haknya berubah (kirim ulang yang sama tidak mengulang notifikasi).
+        if ($changed) {
+            $right = $share->can_edit ? 'Edit' : 'Lihat';
+            $what = $studio ? "video \"{$studio->title}\"" : 'semua videonya';
+            $notifier->toUser($target, new StaffEvent('studio_video_shared', 'studio', $studio->title ?? 'Semua video',
+                ($share->wasRecentlyCreated ? "{$me->name} membagikan {$what} ke Anda" : "Akses Anda ke {$what} dari {$me->name} diubah").' (hak '.$right.')',
+                $right === 'Edit' ? 'Anda bisa melihat, merevisi, menambah bahan, dan menyetujui.' : 'Anda bisa melihat preview, mengunduh hasil, dan menyalin caption.'));
+        }
+        AuditLog::record('studio_video.shared', $studio ?? $me, ['to' => $target->public_id, 'can_edit' => (bool) $data['can_edit'], 'scope' => $studio ? 'video' : 'semua'], $me->id);
+
+        return $this->success('Share saved.', ['share' => self::presentShare($share->load('user:id,public_id,name'))], 201);
+    }
+
+    public function destroyShare(Request $request, StudioVideoShare $share, StudioAccess $access, StaffNotifier $notifier): JsonResponse
+    {
+        $me = $request->user();
+        abort_unless((int) $share->owner_user_id === (int) $me->id || $access->isSuperAdmin($me), 404);
+        $share->delete();
+        AuditLog::record('studio_video.unshared', $share->studioVideo ?? $me, ['to' => $share->user?->public_id], $me->id);
+        // Beri tahu penerima bahwa aksesnya dicabut (peristiwa yang sama dengan bagikan, jadi ikut pengaturan notifikasinya).
+        if ($share->user) {
+            $what = $share->studioVideo ? "video \"{$share->studioVideo->title}\"" : 'semua video';
+            $notifier->toUser($share->user, new StaffEvent('studio_video_shared', 'studio', $share->studioVideo->title ?? 'Semua video',
+                "{$me->name} mencabut akses Anda ke {$what}", self::revokeNote($share)));
+        }
+
+        return $this->success('Share removed.');
+    }
+
+    /**
+     * Keterangan pencabutan yang jujur: bila penerima masih punya bagikan lain dari pembuat yang sama (satu video vs semua
+     * video), sebutkan bahwa video tetap terlihat lewat bagikan itu.
+     */
+    private static function revokeNote(StudioVideoShare $share): string
+    {
+        $rest = StudioVideoShare::where('owner_user_id', $share->owner_user_id)->where('user_id', $share->user_id)->get();
+        $all = $rest->firstWhere('studio_video_id', null);
+        if ($share->studio_video_id && $all) {
+            return 'Video ini masih bisa Anda buka lewat bagikan semua video (hak '.($all->can_edit ? 'Edit' : 'Lihat').').';
+        }
+        if (! $share->studio_video_id && $rest->isNotEmpty()) {
+            return $rest->count().' video yang dibagikan satu per satu tetap terlihat di Studio Video Anda.';
+        }
+
+        return $share->studio_video_id ? 'Video ini tidak lagi muncul di Studio Video Anda.' : 'Video-video ini tidak lagi muncul di Studio Video Anda.';
+    }
+
+    /** @return array<int, array<string, mixed>> bagikan satu video ini + bagikan "semua video" dari pembuatnya */
+    private static function sharesFor(StudioVideo $studio): array
+    {
+        return StudioVideoShare::with('user:id,public_id,name')->where('owner_user_id', $studio->created_by_user_id)
+            ->where(fn ($q) => $q->where('studio_video_id', $studio->id)->orWhereNull('studio_video_id'))->orderBy('id')->get()
+            ->map(self::presentShare(...))->values()->all();
+    }
+
+    /** @return array<string, mixed> */
+    private static function presentShare(StudioVideoShare $share): array
+    {
+        return ['id' => $share->public_id, 'user' => ['id' => $share->user?->public_id, 'name' => $share->user?->name], 'can_edit' => $share->can_edit, 'scope' => $share->studio_video_id ? 'video' : 'semua'];
+    }
+
+    public function store(StudioVideoRequest $request): JsonResponse
+    {
+        $studio = new StudioVideo($request->studio());
+        $studio->forceFill(['created_by_user_id' => $request->user()->id])->save();
+        AuditLog::record('studio_video.created', $studio, ['tool' => $studio->video_tool, 'style' => $studio->video_style], $request->user()->id);
+
+        return $this->success('Studio video created.', ['item' => self::presentStudio($studio)], 201);
+    }
+
+    /** Isian hanya bisa diubah sebelum produksi dimulai atau setelah gagal; selebihnya lewat revisi prompt. */
+    public function update(StudioVideoRequest $request, StudioVideo $studio): JsonResponse
+    {
+        if (! in_array($studio->videoState(), ['idle', 'failed'], true)) {
+            throw ValidationException::withMessages(['video' => 'Video sedang atau sudah diproduksi. Ubah lewat revisi prompt.']);
+        }
+        $studio->update($request->studio());
+        AuditLog::record('studio_video.updated', $studio, ['tool' => $studio->video_tool, 'style' => $studio->video_style], $request->user()->id);
+
+        return $this->success('Studio video updated.', ['item' => self::presentStudio($studio->refresh())]);
+    }
+
+    public function destroy(Request $request, StudioVideo $studio): JsonResponse
+    {
+        $this->videos->destroyStudio($studio, $request->user());
+
+        return $this->success('Studio video deleted.');
+    }
+
+    /** Bahan (D-168): foto, video, PDF, atau catatan teks yang dipakai laptop editor. Jenis diperiksa dari isi berkas di service. */
+    public function storeAsset(Request $request, StudioVideo $studio): JsonResponse
+    {
+        $request->validate(
+            ['file' => ['required', 'file', 'max:'.(int) config('marketing.video_max_kb'), 'mimetypes:'.implode(',', array_keys(VideoProductionService::STUDIO_ASSET_TYPES))]],
+            ['file.required' => 'Pilih berkas.', 'file.mimetypes' => 'Berkas harus foto JPG/PNG, video MP4/MOV/WebM, PDF, atau teks TXT.', 'file.max' => 'Berkas terlalu besar.'],
+        );
+
+        return $this->success('Asset added.', ['item' => self::presentStudio($this->videos->addStudioAsset($studio, $request->file('file'), $request->user()))], 201);
+    }
+
+    public function showAsset(StudioVideo $studio, StudioVideoAsset $asset): Response
+    {
+        abort_unless((int) $asset->studio_video_id === (int) $studio->id && Storage::disk('local')->exists($asset->path), 404);
+
+        // Hanya foto dan video yang ditampilkan langsung; PDF dan teks selalu diunduh.
+        return $asset->kind === 'image' || $asset->kind === 'video'
+            ? Storage::disk('local')->response($asset->path, $asset->original_name, ['Content-Type' => $asset->mime, 'Cache-Control' => 'private, max-age=600', 'X-Content-Type-Options' => 'nosniff'])
+            : Storage::disk('local')->download($asset->path, $asset->original_name, ['Content-Type' => $asset->mime, 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+    }
+
+    public function destroyAsset(Request $request, StudioVideo $studio, StudioVideoAsset $asset): JsonResponse
+    {
+        return $this->success('Asset deleted.', ['item' => self::presentStudio($this->videos->deleteStudioAsset($studio, $asset, $request->user()))]);
+    }
+
+    public function startStudio(Request $request, StudioVideo $studio): JsonResponse
+    {
+        return $this->done('Video production started.', $this->videos->start($studio, $request->user()), 201);
+    }
+
+    public function reviseStudio(Request $request, StudioVideo $studio): JsonResponse
+    {
+        return $this->reviseFor($request, $studio);
+    }
+
+    public function approveStudio(Request $request, StudioVideo $studio): JsonResponse
+    {
+        return $this->done('Video approved.', $this->videos->approve($studio, $request->user()));
+    }
+
+    public function baseStudio(Request $request, StudioVideo $studio): JsonResponse
+    {
+        return $this->baseFor($request, $studio);
+    }
+
+    public function cancelStudio(Request $request, StudioVideo $studio, MarketingVideoJob $job): JsonResponse
+    {
+        return $this->done('Video job cancelled.', $this->videos->cancel($studio, $job, $request->user()));
+    }
+
+    public function captionStudio(Request $request, StudioVideo $studio): JsonResponse
+    {
+        return $this->done('Caption regenerated.', $this->videos->regenerateCaption($studio, $request->user()));
+    }
+
+    public function previewStudio(StudioVideo $studio, MarketingVideoJob $job): BinaryFileResponse
+    {
+        return $this->previewFor($studio, $job);
+    }
+
+    public function fileStudio(Request $request, StudioVideo $studio, string $kind): BinaryFileResponse
+    {
+        return $this->fileFor($request, $studio, $kind);
+    }
+
+    /** @return array<string, mixed> */
+    public static function presentStudio(StudioVideo $studio): array
+    {
+        $studio->loadMissing('creator:id,name,public_id');
+
+        return [
+            'id' => $studio->public_id,
+            'title' => $studio->title,
+            'prompt' => $studio->prompt,
+            'video_tool' => $studio->video_tool,
+            'video_style' => $studio->video_style,
+            'voice' => $studio->voice,
+            'narration' => $studio->narration,
+            'narration_language' => $studio->narration_language,
+            'platform' => $studio->platform,
+            'creator' => $studio->creator?->name,
+            'creator_id' => $studio->creator?->public_id,
+            // Level akun yang sedang login: owner, edit, atau view (D-183).
+            'access' => ($user = auth()->user()) ? app(StudioAccess::class)->level($user, $studio) : null,
+            'created_at' => $studio->created_at,
+            'max_assets' => StudioVideoAsset::MAX_PER_VIDEO,
+            'assets' => $studio->assets->map(fn (StudioVideoAsset $asset) => [
+                'id' => $asset->public_id,
+                'kind' => $asset->kind,
+                'name' => $asset->original_name,
+                'size' => $asset->size_bytes,
+                'url' => "/api/v1/admin/studio-videos/{$studio->public_id}/assets/{$asset->public_id}",
+            ])->values(),
+            // Bahan dihapus otomatis sekian hari setelah final diunggah (D-170).
+            'assets_delete_at' => $studio->final_uploaded_at && $studio->assets->isNotEmpty() ? $studio->final_uploaded_at->copy()->addDays((int) config('marketing.asset_keep_days')) : null,
+            'video' => self::present($studio),
+            // Gambar kecil untuk kartu daftar: cover final, atau preview terakhir (diputar sebagai bingkai pertama).
+            'thumb' => $studio->final_cover_path
+                ? ['type' => 'image', 'url' => $studio->videoApiBase().'/final/cover']
+                : (($job = $studio->videoJobs->whereNotNull('preview_path')->sortByDesc('version')->first())
+                    ? ['type' => 'video', 'url' => $studio->videoApiBase()."/jobs/{$job->public_id}/preview"]
+                    : null),
+        ];
+    }
+}

@@ -1,9 +1,16 @@
 <script setup>
-import { computed, nextTick, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import AdminComments from '../../components/AdminComments.vue';
+import CustomerHistory from '../../components/CustomerHistory.vue';
+import FollowUps from '../../components/FollowUps.vue';
+import ReplyPicker from '../../components/ReplyPicker.vue';
+import { customerWaLink } from '../../utils/whatsapp';
 import AdminIcon from '../../components/AdminIcon.vue';
 import OrderActions from '../../components/OrderActions.vue';
+import OrderReviewCard from '../../components/OrderReviewCard.vue';
+import OrderHoldCard from '../../components/OrderHoldCard.vue';
+import { HOLD_ROW, holdLabel, holdRowClass } from '../../utils/orderHold';
 import AppModal from '../../components/ui/AppModal.vue';
 import IconAction from '../../components/ui/IconAction.vue';
 import DataTable from '../../components/ui/DataTable.vue';
@@ -17,6 +24,25 @@ import { formatDate } from '../../utils/datetime';
 import { CANCELLATION_STATUS, CARRIER_STATUS, ORDER_STATUS, ORDER_STATUS_TONE, PAYMENT_STATUS, SHIPPING_STATUS, TONE_CLASS, rupiah } from '../../utils/orderLabels';
 import PageHeader from '../../components/ui/PageHeader.vue';
 
+// Lencana status di ringkasan detail: warna penuh dan tegas (bukan pastel) supaya status terbaca sekilas.
+const SOLID_TONE = { ok: 'bg-success text-surface', info: 'bg-info text-surface', warn: 'bg-warning text-surface', bad: 'bg-error text-surface', neutral: 'bg-secondary text-surface' };
+// Satu warna per status: tidak ada dua status berbeda yang sama warnanya. Hanya kata yang sama di dua kolom (Kedaluwarsa, Dibatalkan, Menunggu pembayaran, Dana dikembalikan) berbagi warna.
+const BADGE = 'text-surface';
+const ORDER_COLOR = {
+    awaiting_approval: 'bg-st-yellow-700', rejected: 'bg-st-pink-800', pending_payment: 'bg-st-orange-700', paid: 'bg-success', processing: 'bg-st-blue-700',
+    shipped: 'bg-st-violet-700', completed: 'bg-st-teal-700', expired: 'bg-secondary', cancelled: 'bg-error', refunded: 'bg-st-fuchsia-800',
+};
+const PAYMENT_COLOR = { pending: 'bg-st-orange-700', paid: 'bg-st-lime-700', expired: 'bg-secondary', cancelled: 'bg-error', refund_pending: 'bg-st-cyan-700', refunded: 'bg-st-fuchsia-800' };
+// Warna badge pengiriman per label (status internal dan status paket Biteship), semuanya berbeda.
+const SHIPPING_COLOR = {
+    'Belum diproses': 'bg-st-slate-500', Dikemas: 'bg-st-emerald-700', Dikirim: 'bg-st-violet-800', Diterima: 'bg-st-lime-700',
+    'Menunggu kurir': 'bg-st-sky-700', 'Kurir ditugaskan': 'bg-st-teal-800', 'Kurir menjemput': 'bg-st-blue-900', 'Paket diambil': 'bg-st-indigo-600',
+    'Dalam pengiriman': 'bg-st-blue-600', 'Sedang diantar': 'bg-st-purple-600', Tertahan: 'bg-st-yellow-800',
+    'Kurir belum ditemukan': 'bg-st-orange-700', 'Paket dalam pengembalian': 'bg-st-pink-600', 'Paket dikembalikan': 'bg-st-fuchsia-800', 'Ditolak kurir': 'bg-st-fuchsia-950',
+    'Dibatalkan kurir': 'bg-st-red-800', Dimusnahkan: 'bg-st-gray-800',
+};
+const orderBadge = (status) => `${BADGE} ${ORDER_COLOR[status] || 'bg-secondary'}`;
+const paymentBadge = (status) => `${BADGE} ${PAYMENT_COLOR[status] || 'bg-secondary'}`;
 const HISTORY_TYPES = { order: 'Pesanan', payment: 'Pembayaran', shipping: 'Pengiriman' };
 const HISTORY_LABELS = { order: ORDER_STATUS, payment: PAYMENT_STATUS, shipping: SHIPPING_STATUS };
 
@@ -30,7 +56,12 @@ const COLUMNS = [
     { key: 'actions', label: 'Aksi' },
 ];
 
-const { rows, meta, page, perPage, search, filter, loading, error, load } = useDataTable('/admin/orders', { filters: { status: '', payment_status: '' } });
+// ?review=pending (dari peringatan tinjau) membuka daftar pesanan yang belum ditinjau (D-132).
+const route = useRoute();
+const { rows, meta, page, perPage, search, filter, loading, error, load } = useDataTable('/admin/orders', { filters: { status: '', payment_status: '', review: route.query.review === 'pending' ? 'pending' : '' } });
+watch(() => route.query.review, (value) => { filter.review = value === 'pending' ? 'pending' : ''; });
+const REVIEW_FILTER = { pending: 'Belum ditinjau' };
+const reviewOverdue = (row) => !!row.review?.pending && new Date(row.review.due_at) <= new Date();
 
 // Cetak Resi: resi sudah ada dan paket belum sampai (Diproses/Dikirim). Selesai/dibatalkan tidak perlu label baru.
 const PRINTABLE = ['processing', 'shipped'];
@@ -42,10 +73,13 @@ const printLabel = (row) => window.open(`${router.resolve({ name: 'AdminOrderLab
 const dialog = ref(null);
 const detail = ref(null);
 const detailError = ref('');
+// Detail pesanan ikut ?buka=<id>: bisa dibagikan, ditandai, dan bertahan saat halaman dimuat ulang. replace, bukan push, supaya riwayat browser tidak penuh.
+const opened = ref(false);
+const setBuka = (id) => router.replace({ query: { ...route.query, buka: id ? String(id) : undefined } });
 
 const historyLabel = (history) => HISTORY_LABELS[history.status_type]?.[history.to_status] || history.to_status;
 const HISTORY_TONE = { order: 'bg-info-surface text-info', payment: 'bg-success-surface text-success', shipping: 'bg-warning-surface text-warning' };
-const SOURCE_NAME = { biteship_webhook: 'Biteship', midtrans: 'Midtrans' };
+const SOURCE_NAME = { biteship_webhook: 'Biteship', midtrans: 'Midtrans', midtrans_webhook: 'Midtrans', doku_webhook: 'DOKU' };
 const historyActor = (history) => history.actor || SOURCE_NAME[history.source] || 'Sistem';
 
 const PAYMENT_TONE = { pending: 'warn', paid: 'ok', expired: 'neutral', cancelled: 'bad', refund_pending: 'warn', refunded: 'neutral' };
@@ -119,14 +153,26 @@ async function loadDetail(id) {
 }
 
 async function open(order) {
+    opened.value = true;
     detail.value = null;
     counts.value = { notes: undefined, history: undefined };
     tab.value = 'notes';
+    if (String(route.query.buka || '') !== String(order.id)) setBuka(order.id);
     dialog.value.showModal();
     await loadDetail(order.id);
     loadSeen();
     setCount('history', detail.value?.histories?.length ?? 0);
 }
+
+function onClose() {
+    opened.value = false;
+    if (route.query.buka) setBuka(null);
+}
+watch(() => route.query.buka, (id) => {
+    if (id && !opened.value) open({ id });
+    else if (!id && opened.value) dialog.value.close();
+});
+onMounted(() => { if (route.query.buka) open({ id: route.query.buka }); });
 
 async function refresh() {
     await loadDetail(detail.value.id);
@@ -138,10 +184,11 @@ async function refresh() {
 
 <template>
   <div class="flex flex-wrap items-end justify-between gap-space-md">
-    <PageHeader title="Pesanan" description="Status pembayaran berubah hanya dari notifikasi Midtrans yang terverifikasi." />
+    <PageHeader title="Pesanan" description="Status pembayaran berubah hanya dari notifikasi gateway pembayaran yang terverifikasi." />
     <TableToolbar v-model="search" placeholder="Cari nomor, nama, email, atau HP">
       <FilterSelect v-model="filter.status" label="Status" :options="ORDER_STATUS" />
       <FilterSelect v-model="filter.payment_status" label="Pembayaran" :options="PAYMENT_STATUS" />
+      <FilterSelect v-if="auth.can('orders.review_alert')" v-model="filter.review" label="Tinjauan" :options="REVIEW_FILTER" />
     </TableToolbar>
   </div>
 
@@ -156,43 +203,68 @@ async function refresh() {
     :meta="meta"
     :loading="loading"
     :error="error"
+    :row-class="holdRowClass"
     @retry="load"
   >
     <template #cell-order_number="{ row }"><span class="whitespace-nowrap font-mono">{{ row.order_number }}</span></template>
-    <template #cell-total="{ row }"><span class="whitespace-nowrap">{{ rupiah(row.total) }}</span></template>
+    <template #cell-customer_name="{ row }">
+      <span class="block">{{ row.customer_name }}</span>
+      <span v-if="row.repeat_order" class="mt-1 inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-success-surface px-2 py-0.5 text-label-sm text-success" :title="`${row.completed_orders} pesanan selesai atas nomor WhatsApp ini`"><AdminIcon name="sparkles" :size="12" />Repeat order</span>
+    </template>
+    <template #cell-total="{ row }">
+      <span class="whitespace-nowrap">{{ rupiah(row.total) }}</span>
+      <!-- Penanda Rp1 juta ke atas yang belum ditinjau (D-132); merah dan teks berbeda bila lewat tenggat. -->
+      <span v-if="row.review?.pending" class="mt-1 flex items-center justify-center gap-1 whitespace-nowrap text-label-sm" :class="reviewOverdue(row) ? 'text-error' : 'text-warning'" :title="`Tenggat tinjau ${formatDate(row.review.due_at)}`">
+        <AdminIcon name="alert" :size="14" />{{ reviewOverdue(row) ? 'Lewat tenggat' : 'Perlu ditinjau' }}
+      </span>
+    </template>
     <template #cell-status="{ row }">
-      <span class="inline-flex rounded-full px-2.5 py-1 text-label-sm" :class="TONE_CLASS[orderTone(row.status)]">{{ ORDER_STATUS[row.status] || row.status }}</span>
+      <span class="inline-flex rounded-full px-3 py-1 text-label-sm" :class="orderBadge(row.status)">{{ ORDER_STATUS[row.status] || row.status }}</span>
+      <span v-if="row.hold" class="mt-1 flex items-center justify-center gap-1 whitespace-nowrap text-label-sm text-warning"><AdminIcon name="alert" :size="14" />{{ holdLabel(row.hold) }}</span>
       <span v-if="carrierOf(row.carrier_status)" class="mt-1 flex items-center justify-center gap-1.5 text-label-sm text-secondary" title="Status paket dari Biteship">
         <i class="size-1.5 rounded-full" :class="DOT_CLASS[carrierOf(row.carrier_status).tone]" aria-hidden="true"></i>{{ carrierOf(row.carrier_status).label }}
       </span>
     </template>
-    <template #cell-payment_status="{ row }">{{ PAYMENT_STATUS[row.payment_status] || row.payment_status }}</template>
+    <template #cell-payment_status="{ row }"><span class="inline-flex whitespace-nowrap rounded-full px-3 py-1 text-label-sm" :class="paymentBadge(row.payment_status)">{{ PAYMENT_STATUS[row.payment_status] || row.payment_status }}</span></template>
     <template #cell-created_at="{ row }"><span class="whitespace-nowrap">{{ formatDate(row.created_at) }}</span></template>
     <template #cell-actions="{ row }">
       <div class="flex items-center justify-center gap-1"><IconAction v-if="canPrint(row)" icon="printer" label="Cetak resi" :subject="row.order_number" @click="printLabel(row)" /><IconAction icon="eye" label="Lihat detail" :subject="row.order_number" @click="open(row)" /></div>
     </template>
   </DataTable>
+  <p class="mt-2 flex items-center gap-2 text-label-sm text-secondary"><i class="inline-block h-3 w-5 rounded" :class="HOLD_ROW" aria-hidden="true"></i>Baris berwarna: pesanan ditahan (Hold) karena pengajuan pembatalan atau ditahan staf. Buka detail untuk melepasnya.</p>
 
-  <AppModal ref="dialog" variant="read" size="2xl" :title="detail?.order_number || 'Detail pesanan'" subtitle="Detail pesanan">
+  <AppModal ref="dialog" variant="read" size="4xl" :title="detail?.order_number || 'Detail pesanan'" subtitle="Detail pesanan" @close="onClose">
     <p v-if="detailError" role="alert" class="text-body-sm text-error">{{ detailError }}</p>
     <p v-else-if="!detail" role="status" class="text-secondary">Memuat detail...</p>
     <div v-else class="space-y-space-md text-body-sm">
-      <!-- Ringkasan status: tiga kartu sejajar, warna menandai arti -->
-      <dl class="grid gap-2 sm:grid-cols-3">
-        <div class="rounded-2xl border border-border bg-background/60 p-3">
-          <dt class="text-label-sm uppercase tracking-wide text-secondary">Pesanan</dt>
-          <dd class="mt-1.5"><span class="inline-flex rounded-full px-2.5 py-1 text-label-md" :class="TONE_CLASS[orderTone(detail.status)]">{{ ORDER_STATUS[detail.status] || detail.status }}</span></dd>
+      <!-- Ringkasan: total besar di kiri, tiga status di kanan -->
+      <div class="grid gap-space-md rounded-3xl border border-border bg-gradient-to-br from-accent-tint-12 to-background/60 p-4 sm:p-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-center">
+        <div class="min-w-0">
+          <p class="text-label-sm uppercase tracking-wide text-secondary">Total pesanan</p>
+          <p class="mt-1 truncate font-heading text-headline-md tabular-nums">{{ rupiah(detail.total) }}</p>
+          <p class="mt-1 text-secondary">{{ formatDate(detail.created_at) }} · {{ detail.items.length }} jenis item</p>
         </div>
-        <div class="rounded-2xl border border-border bg-background/60 p-3">
-          <dt class="text-label-sm uppercase tracking-wide text-secondary">Pembayaran</dt>
-          <dd class="mt-1.5"><span class="inline-flex rounded-full px-2.5 py-1 text-label-md" :class="TONE_CLASS[PAYMENT_TONE[detail.payment_status] || 'neutral']">{{ PAYMENT_STATUS[detail.payment_status] || detail.payment_status }}</span></dd>
-        </div>
-        <div class="rounded-2xl border border-border bg-background/60 p-3">
-          <dt class="text-label-sm uppercase tracking-wide text-secondary">Pengiriman<template v-if="shipment?.provider === 'biteship'"> · Biteship</template></dt>
-          <dd class="mt-1.5"><span class="inline-flex rounded-full px-2.5 py-1 text-label-md" :class="TONE_CLASS[shippingBadge.tone]">{{ shippingBadge.label }}</span></dd>
-        </div>
-      </dl>
+        <dl class="grid gap-3 sm:grid-cols-3">
+          <div class="max-sm:flex max-sm:items-center max-sm:justify-between max-sm:gap-3 rounded-2xl border border-primary bg-info-surface p-3 shadow-[4px_4px_0_0_var(--color-primary)] transition-[transform,box-shadow] duration-150 ease-out-strong [@media(hover:hover)]:hover:-translate-x-px [@media(hover:hover)]:hover:-translate-y-px [@media(hover:hover)]:hover:shadow-[6px_6px_0_0_var(--color-primary)]">
+            <dt class="text-label-sm uppercase tracking-wide text-info">Pesanan</dt>
+            <dd class="mt-1.5 max-sm:mt-0"><span class="inline-flex rounded-full px-3 py-1 text-label-md" :class="orderBadge(detail.status)">{{ ORDER_STATUS[detail.status] || detail.status }}</span></dd>
+          </div>
+          <div class="max-sm:flex max-sm:items-center max-sm:justify-between max-sm:gap-3 rounded-2xl border border-primary bg-accent-tint-20 p-3 shadow-[4px_4px_0_0_var(--color-primary)] transition-[transform,box-shadow] duration-150 ease-out-strong [@media(hover:hover)]:hover:-translate-x-px [@media(hover:hover)]:hover:-translate-y-px [@media(hover:hover)]:hover:shadow-[6px_6px_0_0_var(--color-primary)]">
+            <dt class="text-label-sm uppercase tracking-wide text-primary">Pembayaran</dt>
+            <dd class="mt-1.5 max-sm:mt-0"><span class="inline-flex rounded-full px-3 py-1 text-label-md" :class="paymentBadge(detail.payment_status)">{{ PAYMENT_STATUS[detail.payment_status] || detail.payment_status }}</span></dd>
+          </div>
+          <div class="max-sm:flex max-sm:items-center max-sm:justify-between max-sm:gap-3 rounded-2xl border border-primary bg-success-surface p-3 shadow-[4px_4px_0_0_var(--color-primary)] transition-[transform,box-shadow] duration-150 ease-out-strong [@media(hover:hover)]:hover:-translate-x-px [@media(hover:hover)]:hover:-translate-y-px [@media(hover:hover)]:hover:shadow-[6px_6px_0_0_var(--color-primary)]">
+            <dt class="text-label-sm uppercase tracking-wide text-success">Pengiriman<template v-if="shipment?.provider === 'biteship'"> · Biteship</template></dt>
+            <dd class="mt-1.5 max-sm:mt-0"><span class="inline-flex rounded-full px-3 py-1 text-label-md" :class="`${BADGE} ${SHIPPING_COLOR[shippingBadge.label] || 'bg-secondary'}`">{{ shippingBadge.label }}</span></dd>
+          </div>
+        </dl>
+      </div>
 
+      <!-- Dua kolom di layar lebar: pekerjaan (pengiriman, item) di kiri, konteks pelanggan dan riwayat di kanan -->
+      <div class="grid items-start gap-space-md lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div class="min-w-0 space-y-space-md animate-rise">
+      <OrderHoldCard :order="detail" @updated="refresh" />
+      <OrderReviewCard v-if="detail.review" :order="detail" @updated="refresh" />
       <!-- Kartu pengiriman: kurir, resi, waktu, lalu aksi -->
       <section class="rounded-2xl border border-border p-4" aria-labelledby="od-ship">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -215,21 +287,6 @@ async function refresh() {
         </dl>
         <div class="mt-space-sm"><OrderActions :order="detail" :show-waybill="false" @updated="refresh" /></div>
       </section>
-
-      <section class="grid gap-space-md rounded-2xl border border-border p-4 sm:grid-cols-2">
-        <div>
-          <h3 class="font-heading text-headline-sm">Pemesan</h3>
-          <p class="mt-1 text-label-md">{{ detail.customer_name }}</p>
-          <p>{{ detail.customer_phone }}</p>
-          <p class="break-all text-secondary">{{ detail.customer_email }}</p>
-        </div>
-        <div>
-          <h3 class="font-heading text-headline-sm">Alamat tujuan</h3>
-          <p class="mt-1">{{ detail.shipping_address.street }}, {{ detail.shipping_address.district }}, {{ detail.shipping_address.city }}, {{ detail.shipping_address.province }} {{ detail.shipping_address.postal_code }}</p>
-          <a v-if="detail.shipping_address.latitude != null" :href="`https://www.google.com/maps?q=${Number(detail.shipping_address.latitude)},${Number(detail.shipping_address.longitude)}`" target="_blank" rel="noopener noreferrer" class="mt-1 inline-flex items-center gap-1 text-label-md underline focus-visible:outline-2 focus-visible:outline-primary"><AdminIcon name="pin" :size="16" />Lihat titik rumah di peta</a>
-        </div>
-      </section>
-
       <section class="rounded-2xl border border-border p-4">
         <h3 class="font-heading text-headline-sm">Item</h3>
         <ul class="mt-1 space-y-1">
@@ -242,16 +299,50 @@ async function refresh() {
           <div class="flex justify-between"><dt class="text-secondary">Subtotal</dt><dd>{{ rupiah(detail.subtotal) }}</dd></div>
           <div v-if="detail.discount_total" class="flex justify-between"><dt class="text-secondary">Diskon</dt><dd>-{{ rupiah(detail.discount_total) }}</dd></div>
           <div class="flex justify-between"><dt class="text-secondary">Ongkir</dt><dd>{{ rupiah(detail.shipping_fee) }}</dd></div>
+          <div v-if="detail.shipping_discount" class="flex justify-between text-success"><dt>Diskon ongkir <span class="font-mono">{{ detail.shipping_voucher_code }}</span></dt><dd>-{{ rupiah(detail.shipping_discount) }}</dd></div>
           <div class="flex justify-between text-label-md"><dt>Total</dt><dd>{{ rupiah(detail.total) }}</dd></div>
         </dl>
       </section>
-
+      <CustomerHistory :url="`/admin/orders/${detail.id}/customer-history`" @navigate="dialog.close()" />
       <section v-if="detail.cancellations.length" class="rounded-2xl border border-border p-4">
         <h3 class="font-heading text-headline-sm">Pengajuan pembatalan</h3>
         <ul class="mt-1 space-y-1">
           <li v-for="item in detail.cancellations" :key="item.request_number"><span class="font-mono">{{ item.request_number }}</span>: {{ CANCELLATION_STATUS[item.status] || item.status }}</li>
         </ul>
       </section>
+        </div>
+
+        <div class="min-w-0 space-y-space-md animate-rise" style="animation-delay: 60ms">
+          <section class="grid gap-space-md rounded-2xl border border-border p-4">
+            <div class="flex items-start gap-3">
+              <span class="grid size-11 shrink-0 place-items-center rounded-full bg-accent-tint-20 text-label-md text-primary" aria-hidden="true">{{ detail.customer_name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase() }}</span>
+              <div class="min-w-0">
+                <h3 class="font-heading text-headline-sm">Pemesan</h3>
+                <p class="text-label-md">{{ detail.customer_name }}</p>
+                <span v-if="detail.repeat_order" class="mt-1 inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-success-surface px-2 py-0.5 text-label-sm text-success" :title="`${detail.completed_orders} pesanan selesai atas nomor WhatsApp ini`"><AdminIcon name="sparkles" :size="12" />Repeat order</span>
+                <p>{{ detail.customer_phone }}</p>
+                <p class="break-all text-secondary">{{ detail.customer_email }}</p>
+              </div>
+            </div>
+            <a
+              v-if="auth.can('templates.manage') && customerWaLink(detail.customer_phone, `Halo ${detail.customer_name}, kami dari Tuffero terkait pesanan ${detail.order_number}.`)"
+              :href="customerWaLink(detail.customer_phone, `Halo ${detail.customer_name}, kami dari Tuffero terkait pesanan ${detail.order_number}.`)"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full border border-secondary px-4 text-label-md transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]"
+            ><AdminIcon name="chat" :size="16" />Hubungi pelanggan</a>
+            <div class="border-t border-border pt-space-md">
+              <h3 class="flex items-center gap-2 font-heading text-headline-sm"><AdminIcon name="pin" :size="18" />Alamat tujuan</h3>
+              <p class="mt-1">{{ detail.shipping_address.street }}, {{ detail.shipping_address.district }}, {{ detail.shipping_address.city }}, {{ detail.shipping_address.province }} {{ detail.shipping_address.postal_code }}</p>
+              <a v-if="detail.shipping_address.latitude != null" :href="`https://www.google.com/maps?q=${Number(detail.shipping_address.latitude)},${Number(detail.shipping_address.longitude)}`" target="_blank" rel="noopener noreferrer" class="mt-1 inline-flex min-h-10 items-center gap-1 text-label-md underline focus-visible:outline-2 focus-visible:outline-primary">Lihat titik rumah di peta</a>
+              <!-- Titik wajib di checkout kecuali peta gagal dimuat: pesanan tanpa titik perlu ditanyakan arahnya lewat WhatsApp. -->
+              <p v-else class="mt-1 text-label-md text-warning">Tanpa titik peta. Hubungi pembeli lewat WhatsApp bila kurir perlu arahan.</p>
+            </div>
+          </section>
+      <ReplyPicker :url="`/admin/orders/${detail.id}/reply-templates`" />
+      <FollowUps :url="`/admin/orders/${detail.id}/follow-ups`" />
+        </div>
+      </div>
 
       <!-- Dua tab: catatan staf dan riwayat. Panel memakai hidden supaya jumlah catatan tetap termuat untuk lencana -->
       <section aria-label="Catatan dan riwayat">

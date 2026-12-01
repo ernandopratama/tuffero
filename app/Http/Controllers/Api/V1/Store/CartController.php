@@ -5,14 +5,18 @@ namespace App\Http\Controllers\Api\V1\Store;
 use App\Http\Controllers\Controller;
 use App\Models\ProductVariant;
 use App\Services\CartService;
+use App\Services\VisitorTracker;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class CartController extends Controller
 {
     use ApiResponse;
+
+    public function __construct(private VisitorTracker $tracker) {}
 
     public function show(CartService $cart): JsonResponse
     {
@@ -36,8 +40,9 @@ class CartController extends Controller
         }
 
         $cart->add($validated['sku'], $validated['quantity']);
+        $this->track(fn () => $this->tracker->event($request, 'cart_add'));
 
-        return $this->respond($cart);
+        return $this->respond($cart, $request);
     }
 
     public function update(Request $request, string $sku, CartService $cart): JsonResponse
@@ -46,7 +51,7 @@ class CartController extends Controller
 
         $cart->set($sku, $validated['quantity']);
 
-        return $this->respond($cart);
+        return $this->respond($cart, $request);
     }
 
     public function select(Request $request, CartService $cart): JsonResponse
@@ -61,16 +66,31 @@ class CartController extends Controller
         return $this->respond($cart);
     }
 
-    public function destroy(string $sku, CartService $cart): JsonResponse
+    public function destroy(Request $request, string $sku, CartService $cart): JsonResponse
     {
         $cart->remove($sku);
 
-        return $this->respond($cart);
+        return $this->respond($cart, $request);
     }
 
-    private function respond(CartService $cart): JsonResponse
+    /** Statistik pengunjung (D-184) tidak boleh menggagalkan keranjang. */
+    private function track(callable $write): void
+    {
+        try {
+            $write();
+        } catch (Throwable $e) {
+            report($e);
+        }
+    }
+
+    /** `$request` diisi bila keranjang berubah: salinan keranjang pelanggan yang masuk ikut diperbarui. */
+    private function respond(CartService $cart, ?Request $request = null): JsonResponse
     {
         $summary = $cart->summary();
+
+        if ($request) {
+            $this->track(fn () => $this->tracker->snapshotCart($request->user(), $summary));
+        }
 
         return $this->success('Cart retrieved.', [
             ...$summary,

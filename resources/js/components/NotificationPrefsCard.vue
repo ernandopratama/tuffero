@@ -67,7 +67,7 @@ onMounted(load);
     </div>
     <div v-else-if="loadError" role="alert" class="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-error-surface p-4 text-on-error-surface">
       <AdminIcon name="alert" /><span class="flex-1">{{ loadError }}</span>
-      <button type="button" :class="`rounded-full border border-on-error-surface px-4 py-1.5 text-label-md hover:bg-error/10 ${press}`" @click="load">Coba lagi</button>
+      <button type="button" :class="`rounded-full border border-on-error-surface px-4 py-1.5 pointer-coarse:min-h-11 text-label-md hover:bg-error/10 ${press}`" @click="load">Coba lagi</button>
     </div>
     <p v-else-if="!events.length" class="mt-4 rounded-2xl border border-dashed border-border p-4 text-center text-body-sm text-secondary">Peran akun ini tidak menerima notifikasi operasional.</p>
     <form v-else class="mt-4 space-y-2" @submit.prevent="save">

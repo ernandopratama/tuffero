@@ -6,12 +6,21 @@ use App\Http\Controllers\Controller;
 use App\Models\Campaign;
 use App\Models\GalleryPhoto;
 use App\Models\Order;
+use App\Models\ProductReview;
+use App\Models\ProductVariant;
 use App\Models\PromoContent;
+use App\Models\Setting;
+use App\Models\TermsSection;
+use App\Services\AccountCompletion;
+use App\Services\DokuService;
 use App\Services\MidtransService;
 use App\Services\NewsService;
 use App\Services\StoreCatalogService;
+use App\Services\TermsService;
 use App\Support\StoreSite;
+use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
@@ -36,7 +45,7 @@ class StorefrontController extends Controller
         $google = $this->catalog->reviews();
 
         return view('store.pages.home', [
-            'seo' => ['title' => $t['meta']['title'], 'description' => $t['hero']['text'], 'jsonld' => $this->site->businessJsonLd()],
+            'seo' => ['title' => $t['meta']['title'], 'description' => $t['meta']['description'], 'jsonld' => $this->site->homeJsonLd($items->pluck('price')->all())],
             'google' => ['rating' => number_format($google['rating'], 1, ',', ''), 'count' => $google['count']],
             // Popup berita (D-085): data saja; JS membangun popup setelah halaman siap.
             'newsPopup' => $this->news->popup(app()->getLocale()),
@@ -53,7 +62,7 @@ class StorefrontController extends Controller
      * Staf dan tamu mendapat null sehingga hero tampil seperti biasa; mesin pencari selalu melihat versi tamu.
      *
      * @param  array<string, string>  $greet
-     * @return array{greeting: string, name: string, initials: string, order: ?Order}|null
+     * @return array{greeting: string, phase: string, name: string, order: ?Order}|null
      */
     private function welcome(Request $request, array $greet): ?array
     {
@@ -65,14 +74,16 @@ class StorefrontController extends Controller
         $hour = now('Asia/Jakarta')->hour;
         $words = preg_split('/\s+/', trim($user->name), -1, PREG_SPLIT_NO_EMPTY) ?: [''];
 
+        $phase = match (true) {
+            $hour >= 4 && $hour < 11 => 'morning', $hour >= 11 && $hour < 15 => 'midday', $hour >= 15 && $hour < 18 => 'afternoon', default => 'night'
+        };
+
         return [
-            'greeting' => $greet[match (true) {
-                $hour >= 4 && $hour < 11 => 'morning', $hour >= 11 && $hour < 15 => 'midday', $hour >= 15 && $hour < 18 => 'afternoon', default => 'night'
-            }],
+            'greeting' => $greet[$phase],
+            'phase' => $phase,
             'name' => $words[0],
-            'initials' => collect($words)->take(2)->map(fn (string $w) => mb_strtoupper(mb_substr($w, 0, 1)))->implode(''),
             'order' => $user->orders()
-                ->whereIn('status', [Order::PENDING_PAYMENT, Order::PAID, Order::PROCESSING, Order::SHIPPED])
+                ->whereIn('status', [Order::AWAITING_APPROVAL, Order::PENDING_PAYMENT, Order::PAID, Order::PROCESSING, Order::SHIPPED])
                 ->latest('id')
                 ->first(['public_ref', 'order_number', 'status']),
         ];
@@ -119,19 +130,115 @@ class StorefrontController extends Controller
     public function contact(): View
     {
         $p = trans('store.pages.contact');
+        $terms = $this->terms($p);
 
-        return view('store.pages.contact', ['p' => $p, 'status' => $this->site->openStatus(), 'seo' => ['title' => $p['meta'], 'description' => $p['hero']['text'], 'image' => $this->site->productPhoto('Nastar Classic 5')]]);
+        return view('store.pages.contact', ['p' => $p, 'terms' => $terms, 'status' => $this->site->openStatus(), 'seo' => ['title' => $p['meta'], 'description' => $p['hero']['text'], 'image' => $this->site->productPhoto('Nastar Classic 5')]]);
+    }
+
+    /**
+     * S&K dan Kebijakan Privasi dari dashboard (butir tayang, urut, D-139). Dokumen tanpa butir tayang memakai teks bawaan di berkas
+     * bahasa, jadi halaman tidak pernah kosong. Versi dan tanggal tiap dokumen ditampilkan supaya jelas teks mana yang berlaku;
+     * versi S&K juga yang disetujui pelanggan saat mengajukan refund.
+     *
+     * @param  array<string, mixed>  $p
+     * @return array<string, array{version: string, date: string}> menurut id dokumen ('syarat', 'privasi'); hanya dokumen dari dashboard
+     */
+    private function terms(array &$p): array
+    {
+        $en = app()->getLocale() === 'en';
+        $types = ['syarat' => TermsSection::TERMS, 'privasi' => TermsSection::PRIVACY];
+        $versions = [];
+
+        foreach ($p['legal']['docs'] as $i => $doc) {
+            $type = $types[$doc['id']] ?? null;
+            $sections = $type ? TermsSection::published($type)->get() : collect();
+
+            if ($sections->isEmpty()) {
+                continue;
+            }
+
+            $p['legal']['docs'][$i]['items'] = $sections->map(fn (TermsSection $s) => $en ? [$s->title_en, $s->body_en] : [$s->title_id, $s->body_id])->all();
+
+            $updated = Setting::where('key', TermsService::versionKey($type))->value('updated_at');
+            $versions[$doc['id']] = [
+                'version' => app(TermsService::class)->version($type),
+                'date' => ($updated ? Carbon::parse($updated) : now())->locale($en ? 'en' : 'id')->translatedFormat('j F Y'),
+            ];
+        }
+
+        return $versions;
     }
 
     public function catalog(): View
     {
         $c = trans('store.pages.catalog');
 
-        return view('store.pages.catalog', ['c' => $c, 'items' => $this->catalog->items(), 'categories' => $this->catalog->categories(), 'seo' => ['title' => $c['meta'], 'description' => $c['lead'], 'image' => $this->site->productPhoto('Nastar Classic 3')]]);
+        $items = $this->catalog->items();
+        $categories = $this->catalog->categories();
+
+        return view('store.pages.catalog', ['c' => $c, 'items' => $items, 'categories' => $categories, 'categoryPages' => $categories->whereIn('slug', StoreSite::CATEGORY_PAGES)->values(), 'seo' => [
+            'title' => $c['meta'],
+            'description' => $c['lead'],
+            'image' => $this->site->productPhoto('Nastar Classic 3'),
+            'jsonld' => $this->site->catalogJsonLd($items, $c['meta'], app()->getLocale()),
+        ]]);
     }
 
-    public function product(string $sku): Response
+    /**
+     * Halaman kategori (R-08): daftar produk satu kategori dengan teks pembuka dari fakta produk. Hanya kategori di
+     * `StoreSite::CATEGORY_PAGES` yang punya produk tayang; selebihnya 404. Slug huruf besar dialihkan permanen.
+     */
+    public function category(Request $request, string $slug): View|Response|RedirectResponse
     {
+        if ($slug !== strtolower($slug)) {
+            $query = $request->getQueryString();
+
+            return redirect()->to('/kategori/'.strtolower($slug).($query ? '?'.$query : ''), 301);
+        }
+
+        $category = in_array($slug, StoreSite::CATEGORY_PAGES, true) ? $this->catalog->categories()->firstWhere('slug', $slug) : null;
+        $items = $this->catalog->items()->where('cat', $slug)->values();
+        if (! $category || $items->isEmpty()) {
+            return $this->missing($request);
+        }
+
+        $locale = app()->getLocale();
+        $g = trans('store.pages.category');
+        $name = $category['name'][$locale];
+        $facts = $this->site->categoryFacts($items, $name, $locale);
+        $title = $this->site->fill($g['title'], ['name' => $name]);
+
+        return view('store.pages.category', [
+            'g' => $g,
+            'catalog' => trans('store.pages.catalog'),
+            'p' => trans('store.pages.product'),
+            'slug' => $slug,
+            'name' => $name,
+            'intro' => $facts['intro'],
+            'items' => $items,
+            'others' => $this->catalog->categories()->whereIn('slug', StoreSite::CATEGORY_PAGES)->where('slug', '!=', $slug)->values(),
+            'seo' => [
+                'title' => $title,
+                'description' => $this->site->fill($g['metaDescription'], [
+                    'name' => $name,
+                    'count' => $items->count(),
+                    'pack' => $facts['pack'] === '' ? '' : $this->site->fill($g['metaPack'], ['pack' => $facts['pack']]),
+                ]),
+                'image' => $items->first()['photos'][0]['src'] ?? null,
+                'jsonld' => $this->site->catalogJsonLd($items, $title, $locale, ['name' => $name, 'path' => '/kategori/'.$slug]),
+            ],
+        ]);
+    }
+
+    public function product(Request $request, string $sku): Response|RedirectResponse
+    {
+        // Satu alamat per produk (R-07): SKU huruf besar dialihkan permanen ke huruf kecil, query ikut.
+        if ($sku !== strtolower($sku)) {
+            $query = $request->getQueryString();
+
+            return redirect()->to('/produk/'.strtolower($sku).($query ? '?'.$query : ''), 301);
+        }
+
         $c = trans('store.pages.catalog');
         $p = trans('store.pages.product');
         $locale = app()->getLocale();
@@ -147,6 +254,17 @@ class StorefrontController extends Controller
         $description = $this->productDescription($item, $p, $locale);
         $items = $this->catalog->items();
 
+        // R-08: bila kategori produk punya halaman sendiri, breadcrumb (tampilan dan JSON-LD) memuatnya.
+        $categoryPage = $item['cat'] && in_array($item['cat'], StoreSite::CATEGORY_PAGES, true);
+        $crumbs = [
+            ['@type' => 'ListItem', 'position' => 1, 'name' => $p['home'], 'item' => url('/')],
+            ['@type' => 'ListItem', 'position' => 2, 'name' => $p['products'], 'item' => url('/produk')],
+        ];
+        if ($categoryPage) {
+            $crumbs[] = ['@type' => 'ListItem', 'position' => 3, 'name' => $item['cat_name'][$locale], 'item' => url('/kategori/'.$item['cat'])];
+        }
+        $crumbs[] = ['@type' => 'ListItem', 'position' => count($crumbs) + 1, 'name' => $item['name'][$locale]];
+
         // Dua daftar tanpa produk yang sama: pilihan toko (samping) dan produk lain (kategori yang sama lebih dulu).
         $picks = collect(['NAS-TOP-01', 'MAC-MIN-31', 'CHO-DUB-01', 'NAS-APEL-01', 'PIA-OLH-02', 'MAC-REG-06'])
             ->map(fn (string $code) => $items->firstWhere('sku', $code))
@@ -159,8 +277,17 @@ class StorefrontController extends Controller
 
         $photo = $item['photos'][0]['src'] ?? null;
 
+        // Ulasan pembeli untuk produk ini (semua varian), terpisah dari ulasan toko.
+        $productId = ProductVariant::where('sku', $item['sku'])->value('product_id');
+        $buyerReviews = ProductReview::where('product_id', $productId)->where('is_published', true);
+        $buyer = [
+            'count' => (clone $buyerReviews)->count(),
+            'rating' => round((float) (clone $buyerReviews)->avg('rating'), 1),
+            'items' => $buyerReviews->latest('id')->limit(10)->get(['author_name', 'rating', 'body']),
+        ];
+
         return response()->view('store.pages.product', [
-            'c' => $c, 'p' => $p, 'x' => $item, 'description' => $description, 'picks' => $picks, 'also' => $also, 'reviews' => $this->catalog->reviews(),
+            'c' => $c, 'p' => $p, 'x' => $item, 'categoryPage' => $categoryPage, 'description' => $description, 'picks' => $picks, 'also' => $also, 'reviews' => $this->catalog->reviews(), 'buyer' => $buyer,
             'seo' => [
                 'title' => $item['name'][$locale].$p['metaSuffix'],
                 'description' => $description,
@@ -179,15 +306,12 @@ class StorefrontController extends Controller
                             'offers' => [
                                 '@type' => 'Offer', 'priceCurrency' => 'IDR', 'price' => $item['price'], 'url' => url($item['path']),
                                 'availability' => $item['in_stock'] ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+                                'hasMerchantReturnPolicy' => $this->site->returnPolicyJsonLd(),
                             ],
                         ]),
                         [
                             '@type' => 'BreadcrumbList',
-                            'itemListElement' => [
-                                ['@type' => 'ListItem', 'position' => 1, 'name' => $p['home'], 'item' => url('/')],
-                                ['@type' => 'ListItem', 'position' => 2, 'name' => $p['products'], 'item' => url('/produk')],
-                                ['@type' => 'ListItem', 'position' => 3, 'name' => $item['name'][$locale]],
-                            ],
+                            'itemListElement' => $crumbs,
                         ],
                     ],
                 ],
@@ -209,8 +333,17 @@ class StorefrontController extends Controller
         return view('store.pages.cart', ['c' => $c, 'seo' => ['title' => $c['meta'], 'noindex' => true]]);
     }
 
-    public function checkout(): View
+    public function checkout(Request $request): View|RedirectResponse
     {
+        $user = $request->user();
+
+        // Member yang email atau nomor WhatsApp-nya belum terverifikasi melengkapinya di /akun (kartu kelengkapan), bukan di checkout.
+        if ($user && $user->roles()->doesntExist() && ! AccountCompletion::checkoutReady($user)) {
+            $request->session()->put(AccountCompletion::PROMPT_KEY, true);
+
+            return redirect()->to($this->site->route('profile'));
+        }
+
         $c = trans('store.pages.checkout');
 
         return view('store.pages.checkout', ['c' => $c, 'seo' => ['title' => $c['meta'], 'noindex' => true]]);
@@ -219,11 +352,14 @@ class StorefrontController extends Controller
     /**
      * Status pesanan tidak dirender server: token tamu ada di fragmen URL (D-050), jadi data diambil browser lewat API yang memeriksa aksesnya.
      */
-    public function order(string $ref, MidtransService $midtrans): View
+    public function order(string $ref, MidtransService $midtrans, DokuService $doku): View
     {
         $c = trans('store.pages.order');
-        // Client key Midtrans memang publik (dipakai snap.js); server key tidak pernah ke browser.
-        $pay = $midtrans->enabled() ? ['clientKey' => config('services.midtrans.client_key'), 'snapJs' => $midtrans->snapJsUrl()] : null;
+        // Client key Midtrans memang publik (dipakai snap.js); server key Midtrans dan secret key DOKU tidak pernah ke browser.
+        // Dua-duanya disiapkan karena pesanan lama bisa memakai gateway yang bukan pilihan saklar (D-169).
+        $pay = $midtrans->enabled() || $doku->enabled()
+            ? ['clientKey' => config('services.midtrans.client_key'), 'snapJs' => $midtrans->snapJsUrl()]
+            : null;
 
         return view('store.pages.order', ['c' => $c, 'ref' => $ref, 'pay' => $pay, 'seo' => ['title' => $c['meta'], 'noindex' => true]]);
     }
@@ -233,6 +369,14 @@ class StorefrontController extends Controller
         $c = trans('store.pages.lookup');
 
         return view('store.pages.lookup', ['c' => $c, 'seo' => ['title' => $c['meta'], 'noindex' => true]]);
+    }
+
+    public function refund(): View
+    {
+        $c = trans('store.pages.refund');
+
+        // Halaman alur pribadi (data pesanan): tidak diindeks dan tidak masuk sitemap.
+        return view('store.pages.refund', ['c' => $c, 'seo' => ['title' => $c['meta'], 'noindex' => true]]);
     }
 
     public function signIn(): View
@@ -255,8 +399,10 @@ class StorefrontController extends Controller
     public function account(): View
     {
         $c = trans('store.pages.account');
+        // Popup kelengkapan hanya setelah masuk: penanda dipasang saat masuk dan dipakai sekali.
+        $prompt = (bool) session()->pull(AccountCompletion::PROMPT_KEY, false);
 
-        return view('store.pages.account', ['c' => $c, 'seo' => ['title' => $c['meta'], 'noindex' => true]]);
+        return view('store.pages.account', ['c' => $c, 'prompt' => $prompt, 'seo' => ['title' => $c['meta'], 'noindex' => true]]);
     }
 
     public function accountOrders(): View
@@ -275,7 +421,8 @@ class StorefrontController extends Controller
         return view('store.pages.promos', [
             'c' => $c,
             'campaigns' => $campaigns,
-            'seo' => ['title' => $c['meta'], 'description' => $c['lead']],
+            // R-12: halaman daftar tipis, tidak diindeks dan tidak ada di sitemap. Halaman tiap promo tetap diindeks.
+            'seo' => ['title' => $c['meta'], 'description' => $c['description'], 'noindex' => true],
         ]);
     }
 
@@ -293,7 +440,7 @@ class StorefrontController extends Controller
             'campaign' => $campaign,
             'live' => $campaign->starts_at->lte(now()),
             'items' => $this->catalog->campaignItems($campaign),
-            'seo' => ['title' => $campaign->title.$c['metaSuffix'], 'description' => $campaign->description ?: $c['lead']],
+            'seo' => ['title' => $campaign->title.$c['metaSuffix'], 'description' => $campaign->description ?: $c['description']],
         ]);
     }
 
@@ -301,7 +448,8 @@ class StorefrontController extends Controller
     {
         $c = [...trans('store.pages.voucherCard'), ...trans('store.pages.vouchers')];
 
-        return view('store.pages.vouchers', ['c' => $c, 'seo' => ['title' => $c['meta'], 'description' => $c['lead']]]);
+        // R-12: halaman tipis, tidak diindeks dan tidak ada di sitemap.
+        return view('store.pages.vouchers', ['c' => $c, 'seo' => ['title' => $c['meta'], 'description' => $c['description'], 'noindex' => true]]);
     }
 
     public function accountVouchers(): View
@@ -321,8 +469,9 @@ class StorefrontController extends Controller
     public function sitemap(): Response
     {
         // lastmod hanya untuk halaman yang punya tanggal ubah di database; halaman statis tanpa lastmod.
-        $urls = collect(['/', '/tentang-kami', '/layanan', '/produk', '/promo', '/voucher', '/galeri', '/kontak'])
+        $urls = collect(StoreSite::STATIC_PAGES)
             ->map(fn (string $path) => ['path' => $path, 'lastmod' => null])
+            ->merge($this->catalog->categories()->whereIn('slug', StoreSite::CATEGORY_PAGES)->map(fn (array $category) => ['path' => '/kategori/'.$category['slug'], 'lastmod' => null]))
             ->merge(Campaign::visible()->get(['slug', 'updated_at'])->map(fn (Campaign $campaign) => ['path' => '/promo/'.$campaign->slug, 'lastmod' => $campaign->updated_at]))
             ->merge($this->catalog->publishedProducts()->flatMap(fn ($product) => $product->variants->map(fn ($variant) => [
                 'path' => '/produk/'.strtolower($variant->sku),
@@ -339,7 +488,7 @@ class StorefrontController extends Controller
 
         $p = trans('store.pages.product');
 
-        return response()->view('store.pages.not-found', ['seo' => ['title' => $p['notFoundTitle'].$p['metaSuffix'], 'noindex' => true], 'p' => $p], 404);
+        return response()->view('store.pages.not-found', ['seo' => ['title' => trans('errors.404.title').$p['metaSuffix'], 'noindex' => true]], 404);
     }
 
     /**

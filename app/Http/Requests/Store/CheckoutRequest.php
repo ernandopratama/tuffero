@@ -2,7 +2,10 @@
 
 namespace App\Http\Requests\Store;
 
+use App\Models\User;
+use App\Services\AccountCompletion;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\ValidationException;
 
 class CheckoutRequest extends FormRequest
 {
@@ -11,8 +14,33 @@ class CheckoutRequest extends FormRequest
         return true;
     }
 
+    /** Pelanggan yang masuk (bukan staf). Staf yang berbelanja diperlakukan sebagai tamu, sama seperti CheckoutController. */
+    public function member(): ?User
+    {
+        $user = $this->user();
+
+        return $user instanceof User && $user->getRoleNames()->isEmpty() ? $user : null;
+    }
+
     protected function prepareForValidation(): void
     {
+        $address = $this->input('address');
+
+        if (is_array($address) && is_string($address['phone'] ?? null)) {
+            $this->merge(['address' => [...$address, 'phone' => self::normalizePhone($address['phone'])]]);
+        }
+
+        // Member: kontak pemesan selalu dari akun; isian browser untuk nama, email, dan nomor diabaikan (tidak dipercaya).
+        if ($member = $this->member()) {
+            if (! AccountCompletion::checkoutReady($member)) {
+                throw ValidationException::withMessages(['account' => 'account_incomplete']);
+            }
+
+            $this->merge(['customer_name' => $member->name, 'customer_email' => $member->email, 'customer_phone' => self::normalizePhone((string) $member->phone)]);
+
+            return;
+        }
+
         $this->merge(array_filter([
             'customer_email' => is_string($this->input('customer_email')) ? strtolower(trim($this->input('customer_email'))) : null,
             'customer_phone' => is_string($this->input('customer_phone')) ? self::normalizePhone($this->input('customer_phone')) : null,
@@ -38,6 +66,9 @@ class CheckoutRequest extends FormRequest
             'address.city' => ['required', 'string', 'max:100'],
             'address.province' => ['required', 'string', 'max:100'],
             'address.postal_code' => ['required', 'string', 'regex:/^\d{5}$/'],
+            // Penerima di label kurir, hanya untuk member (alamat tersimpan bisa untuk orang lain). Tidak pernah dipakai untuk pesan otomatis.
+            'address.recipient_name' => ['nullable', 'string', 'max:120'],
+            'address.phone' => ['nullable', 'string', 'regex:/^\+628\d{8,11}$/'],
             // Titik rumah dari peta checkout, opsional. Batas kasar wilayah Indonesia supaya titik asal-asalan ditolak.
             'address.latitude' => ['nullable', 'required_with:address.longitude', 'numeric', 'between:-11.5,6.5'],
             'address.longitude' => ['nullable', 'required_with:address.latitude', 'numeric', 'between:94,141.5'],
@@ -69,6 +100,8 @@ class CheckoutRequest extends FormRequest
         'address.province.required' => 'province_required',
         'address.postal_code.required' => 'postal_invalid',
         'address.postal_code.regex' => 'postal_invalid',
+        'address.recipient_name.*' => 'name_required',
+        'address.phone.*' => 'phone_invalid',
         'address.latitude.*' => 'pin_invalid',
         'address.longitude.*' => 'pin_invalid',
         'courier.required' => 'courier_required',

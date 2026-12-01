@@ -4,11 +4,16 @@ import { useRoute, useRouter } from 'vue-router';
 import AdminIcon from '../components/AdminIcon.vue';
 import ActionTooltip from '../components/ui/ActionTooltip.vue';
 import AdminBottomNav from '../components/AdminBottomNav.vue';
+import ThemeRow from '../components/ui/ThemeRow.vue';
+import FlipClock from '../components/ui/FlipClock.vue';
+import ThemeSwitch from '../components/ui/ThemeSwitch.vue';
 import NotificationBell from '../components/NotificationBell.vue';
+import QuickSearch from '../components/QuickSearch.vue';
 import { useAuthStore } from '../stores/auth';
-import { menuFor, OVERVIEW, ROLE_LABELS } from '../utils/adminMenu';
+import { menuFor, OVERVIEW, roleLabel as labelOf } from '../utils/adminMenu';
 
 // Widget CS hanya untuk Pemilik dan Super Admin. Dimuat terpisah supaya role lain tidak mengunduhnya.
+const ReviewAlert = defineAsyncComponent(() => import('../components/ReviewAlert.vue'));
 const CustomerServiceWidget = defineAsyncComponent(() => import('../components/customer-service/CustomerServiceWidget.vue'));
 const CS_WIDGET_ROLES = ['owner', 'super-admin'];
 
@@ -26,7 +31,7 @@ const profileWrap = ref(null);
 const profileButton = ref(null);
 
 const menu = computed(() => menuFor(auth.permissions));
-const roleLabel = computed(() => ROLE_LABELS[auth.activeRole] || 'Tanpa role');
+const roleLabel = computed(() => labelOf(auth.activeRole, auth.user?.role_label));
 // Dock hanya berisi tautan; menu yang belum dibangun tampil sebagai "Segera" di panel menu.
 const railItems = computed(() => [OVERVIEW, ...menu.value.flatMap((group) => group.items)].filter((item) => item.to));
 
@@ -239,7 +244,7 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
 </script>
 
 <template>
-  <div class="min-h-screen bg-background font-sans text-body-md text-primary">
+  <div class="min-h-dvh bg-background font-sans text-body-md text-primary">
     <a href="#admin-main" class="sr-only z-[60] rounded-full bg-primary px-4 py-2 text-label-md text-background focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus-visible:outline-2 focus-visible:outline-accent">Lewati ke konten</a>
     <p class="sr-only" role="status" aria-live="polite">{{ crumb[1] }}</p>
 
@@ -259,7 +264,7 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
         <AdminIcon name="menu" />
       </button>
 
-      <router-link :to="{ name: 'Dashboard' }" class="flex shrink-0 items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" aria-label="Tuffero, ke Ringkasan">
+      <router-link :to="{ name: 'Dashboard' }" class="flex shrink-0 items-center rounded-full pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" aria-label="Tuffero, ke Ringkasan">
         <img src="/images/Logo/Tuffero Script Logo Black - NoBckgrnd.webp" alt="" class="h-8 w-auto lg:ml-1">
       </router-link>
 
@@ -270,6 +275,7 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
       </nav>
 
       <div class="ml-auto flex items-center gap-1 md:ml-0">
+      <QuickSearch />
       <NotificationBell />
       <div ref="profileWrap" class="relative">
         <button
@@ -343,7 +349,7 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
       <!-- Dock ikon (desktop) -->
       <aside ref="dock" class="sticky top-[92px] z-20 hidden max-h-[calc(100vh-108px)] shrink-0 flex-col gap-3 [@media(max-height:820px)]:gap-2" :class="panelOpen || panelLeaving ? 'lg:hidden' : 'lg:flex'" aria-label="Navigasi cepat">
         <!-- Perluas menu di paling atas, tema di bawahnya -->
-        <div class="flex shrink-0 flex-col gap-2 rounded-[28px] border border-border bg-surface p-2 shadow-card [@media(max-height:820px)]:gap-1.5">
+        <div class="flex shrink-0 flex-col items-center gap-2 rounded-[28px] border border-border bg-surface p-2 shadow-card [@media(max-height:820px)]:gap-1.5">
           <div @pointerenter="showTip($event, 'Perluas menu')" @pointerleave="hideTip" @focusin="showTip($event, 'Perluas menu')" @focusout="hideTip">
             <button
               type="button"
@@ -357,22 +363,13 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
             </button>
           </div>
 
-          <!-- Tema gelap dan terang: tombolnya sudah ada, fungsinya masih akan datang -->
-          <div @pointerenter="showTip($event, 'Tema gelap dan terang · Segera')" @pointerleave="hideTip" @focusin="showTip($event, 'Tema gelap dan terang · Segera')" @focusout="hideTip">
-            <button
-              type="button"
-              class="flex size-10 cursor-not-allowed items-center justify-center rounded-2xl text-secondary/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [@media(max-height:820px)]:size-9"
-              aria-disabled="true"
-              aria-label="Tema gelap dan terang, segera hadir"
-              @click.prevent
-            >
-              <AdminIcon name="sun" />
-            </button>
+          <div class="flex justify-center" @pointerenter="showTip($event, 'Tema gelap dan terang')" @pointerleave="hideTip" @focusin="showTip($event, 'Tema gelap dan terang')" @focusout="hideTip">
+            <ThemeSwitch />
           </div>
         </div>
 
         <!-- Bila daftar lebih tinggi dari layar, hanya bagian ini yang menggulir; tooltip fixed jadi tidak ikut terpotong -->
-        <nav ref="dockNav" class="flex min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain rounded-[28px] border border-border bg-surface p-2 shadow-card [scrollbar-width:none] [@media(max-height:820px)]:gap-1.5" aria-label="Menu admin" @scroll.passive="hideTip">
+        <nav ref="dockNav" class="flex min-h-0 flex-col items-center gap-2 overflow-y-auto overscroll-contain rounded-[28px] border border-border bg-surface p-2 shadow-card [scrollbar-width:none] [@media(max-height:820px)]:gap-1.5" aria-label="Menu admin" @scroll.passive="hideTip">
           <router-link
             v-for="item in railItems"
             :key="item.label"
@@ -410,15 +407,15 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
           v-if="panelOpen"
           id="admin-menu-panel"
           ref="panel"
-          class="fixed inset-y-3 left-3 z-50 flex w-72 max-w-[calc(100vw-1.5rem)] origin-left flex-col gap-3 lg:sticky lg:inset-y-auto lg:left-auto lg:top-[92px] lg:z-20 lg:h-[calc(100vh-108px)] lg:shrink-0 [@media(max-height:820px)]:gap-2"
+          class="fixed inset-y-3 left-[max(0.75rem,env(safe-area-inset-left))] z-50 flex w-72 max-w-[calc(100vw-1.5rem)] origin-left flex-col gap-3 lg:sticky lg:inset-y-auto lg:left-auto lg:top-[92px] lg:z-20 lg:h-[calc(100vh-108px)] lg:shrink-0 [@media(max-height:820px)]:gap-2"
           :role="desktop ? 'navigation' : 'dialog'"
           :aria-modal="desktop ? undefined : 'true'"
           aria-label="Menu admin"
         >
           <!-- Dua kartu, sama seperti dock, supaya saat menyusut bentuknya sudah sama dan tidak terbelah -->
           <div class="flex shrink-0 flex-col gap-2 overflow-hidden rounded-[28px] border border-border bg-surface shadow-float lg:shadow-card p-2 [@media(max-height:820px)]:gap-1.5">
-            <div data-panel-fade class="flex min-w-[268px] items-center justify-between pl-3 [@media(max-height:820px)]:h-9">
-              <img src="/images/Logo/Tuffero Script Logo Black - NoBckgrnd.webp" alt="Tuffero" class="h-8 w-auto">
+            <div data-panel-fade class="flex min-w-[268px] items-center justify-between pl-2 pt-1">
+              <FlipClock />
               <button
                 type="button"
                 class="flex size-10 items-center justify-center rounded-full text-secondary transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] [@media(max-height:820px)]:size-9"
@@ -428,18 +425,7 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
                 <AdminIcon name="collapse" />
               </button>
             </div>
-            <!-- Tema gelap dan terang: fungsinya masih akan datang -->
-            <button
-              type="button"
-              data-panel-fade
-              class="flex h-10 min-w-[268px] cursor-not-allowed items-center gap-3 rounded-2xl px-2 text-label-md text-secondary/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [@media(max-height:820px)]:h-9"
-              aria-disabled="true"
-              @click.prevent
-            >
-              <AdminIcon name="sun" />
-              <span class="whitespace-nowrap">Tema gelap</span>
-              <span class="ml-auto rounded-full bg-secondary-tint-12 px-2 py-0.5 text-label-sm normal-case">Segera</span>
-            </button>
+            <ThemeRow data-panel-fade class="min-w-[268px] border-t border-border pt-2 [@media(max-height:820px)]:pt-1.5" />
           </div>
 
           <div data-panel-nav class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[28px] border border-border bg-surface shadow-float lg:shadow-card">
@@ -496,5 +482,6 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
     <AdminBottomNav :menu="menu" :is-active="isActive" />
     <ActionTooltip />
     <CustomerServiceWidget v-if="CS_WIDGET_ROLES.includes(auth.activeRole)" />
+    <ReviewAlert v-if="auth.can('orders.review_alert')" />
   </div>
 </template>

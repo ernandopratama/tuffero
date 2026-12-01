@@ -1,18 +1,39 @@
 <?php
 
+use App\Http\Controllers\PwaManifestController;
+use App\Http\Controllers\SiteLockController;
+use App\Http\Controllers\Store\GoogleAuthController;
 use App\Http\Controllers\Store\StorefrontController;
+use App\Http\Middleware\RecordVisit;
 use App\Http\Middleware\SetStoreContext;
 use Illuminate\Support\Facades\Route;
 
+// Manifest PWA (D-144). Didaftarkan sebelum /admin/{any?} supaya tidak tertangkap SPA.
+Route::get('/manifest.webmanifest', PwaManifestController::class)->defaults('app', 'store');
+Route::get('/admin/manifest.webmanifest', PwaManifestController::class)->defaults('app', 'admin');
+
 // Area admin: Vue 3 SPA dengan Blade sendiri (D-053). CSS Bootstrap template toko menimpa token design system.
-Route::view('/login', 'admin');
-Route::view('/lupa-kata-sandi', 'admin');
-Route::view('/admin/{any?}', 'admin')->where('any', '.*');
+// Pelanggan yang sudah masuk melihat 404 toko di sini (HideAdminFromCustomers), bukan kerangka admin.
+Route::middleware('admin.area')->group(function () {
+    Route::view('/login', 'admin');
+    Route::view('/lupa-kata-sandi', 'admin');
+    Route::view('/admin/{any?}', 'admin')->where('any', '.*');
+});
+
+// Password situs (D-162). Didaftarkan sebelum fallback toko.
+Route::get('/akses', [SiteLockController::class, 'show']);
+Route::post('/akses', [SiteLockController::class, 'unlock'])->middleware('throttle:site-lock');
 
 Route::get('/sitemap.xml', [StorefrontController::class, 'sitemap']);
 
-// Halaman toko: Blade + Alpine (D-053).
-Route::middleware(SetStoreContext::class)->controller(StorefrontController::class)->group(function () {
+// Masuk pelanggan dengan Google. Hanya pengunjung yang belum masuk; dibatasi agar tidak dipakai membanjiri Google atau log.
+Route::middleware(['store.account:guest', 'throttle:20,1'])->prefix('auth/google')->controller(GoogleAuthController::class)->group(function () {
+    Route::get('/', 'redirect');
+    Route::get('/callback', 'callback');
+});
+
+// Halaman toko: Blade + Alpine (D-053). RecordVisit: statistik pengunjung tanpa cookie (D-184).
+Route::middleware([SetStoreContext::class, RecordVisit::class])->controller(StorefrontController::class)->group(function () {
     Route::get('/', 'home');
     Route::get('/tentang-kami', 'about');
     Route::get('/layanan', 'services');
@@ -20,6 +41,7 @@ Route::middleware(SetStoreContext::class)->controller(StorefrontController::clas
     Route::get('/kontak', 'contact');
     Route::get('/produk', 'catalog');
     Route::get('/produk/{sku}', 'product');
+    Route::get('/kategori/{slug}', 'category');
     Route::get('/voucher', 'vouchers');
     Route::get('/promo', 'promos');
     Route::get('/promo/{slug}', 'promo');
@@ -27,6 +49,7 @@ Route::middleware(SetStoreContext::class)->controller(StorefrontController::clas
     Route::get('/checkout', 'checkout');
     Route::get('/pesanan/{ref}', 'order');
     Route::get('/cek-pesanan', 'lookup');
+    Route::get('/ajukan-refund', 'refund');
 
     Route::middleware('store.account:guest')->group(function () {
         Route::get('/masuk', 'signIn');

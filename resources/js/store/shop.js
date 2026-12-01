@@ -1,5 +1,6 @@
 import api from './api';
 import { addressPicker, mix } from './addressPicker';
+import { phoneOtp } from './phoneOtp';
 import { pageData } from './site';
 import { clearStoredVouchers, voucherPicker } from './voucherPicker';
 
@@ -150,24 +151,36 @@ export const cartPage = () => mix(voucherPicker(), {
 
 const ADDRESS_FIELDS = ['street', 'district', 'city', 'province', 'postal_code'];
 const CONTACT_FIELDS = ['customer_name', 'customer_email', 'customer_phone'];
-const localPhone = (phone) => (phone || '').replace(/^\+62/, '');
-const contactFrom = (address) => ({ customer_name: address.recipient_name, customer_phone: localPhone(address.phone) });
+// Nomor boleh diketik 0812..., 62812..., +62812..., atau 812... (server menyeragamkan ke +628...). Tampil sebagai 0812-3456-7890, bentuk yang dikenal semua usia.
+const phoneDigits = (phone) => String(phone || '').replace(/\D/g, '').replace(/^(62|0)/, '');
+const prettyPhone = (phone) => { const d = phoneDigits(phone); return d ? `0${d}`.replace(/^(\d{4})(\d{4})(\d+)$/, '$1-$2-$3') : ''; };
+const contactFrom = (address) => ({ customer_name: address.recipient_name, customer_phone: prettyPhone(address.phone) });
+// Tinggi kotak Alamat lengkap mengikuti isinya; CSS field-sizing menangani browser baru, ini untuk yang belum mendukungnya.
+const fitArea = (el) => {
+    if (!el || CSS.supports?.('field-sizing', 'content')) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+};
 
 const COURIER_LOGOS = ['jnt', 'sicepat'];
 // Posisi truk (0 sampai 1) per status paket Biteship. Status bermasalah tidak maju: tertahan di titik terakhir, kembali ke gudang bila dikembalikan.
-const CARRIER_ROUTE = { confirmed: 0.08, allocated: 0.18, picking_up: 0.3, picked: 0.5, dropping_off: 0.85, delivered: 1, on_hold: 0.55, courier_not_found: 0.08, cancelled: 0, return_in_transit: 0.5, returned: 0, rejected: 0, disposed: 0 };
+const CARRIER_ROUTE = { confirmed: 0.08, allocated: 0.18, picking_up: 0.3, picked: 0.5, in_transit: 0.65, dropping_off: 0.85, delivered: 1, on_hold: 0.55, courier_not_found: 0.08, cancelled: 0, return_in_transit: 0.5, returned: 0, rejected: 0, disposed: 0 };
 // Paket tidak akan sampai ke pelanggan: tahap 4 berhenti.
 const FAILED_CARRIER = ['cancelled', 'return_in_transit', 'returned', 'rejected', 'disposed'];
 const PROBLEM_CARRIER = ['on_hold', 'courier_not_found', 'cancelled', 'return_in_transit', 'returned', 'rejected', 'disposed'];
 
-export const checkoutPage = () => mix(addressPicker('co'), voucherPicker(), {
+export const checkoutPage = () => mix(addressPicker('co'), voucherPicker(), phoneOtp(), {
         cart: null,
         loading: true,
         loadFailed: false,
         form: { customer_name: '', customer_email: '', customer_phone: '', street: '', district: '', city: '', province: '', postal_code: '' },
         errors: {},
         formError: '',
+        // D-161: batas pesanan belum dibayar tercapai; pesannya punya tautan sendiri di halaman.
+        unpaidLimit: false,
         submitting: false,
+        // Tombol bayar di ringkasan sudah terlihat: bilah bayar menempel (HP dan tablet) disembunyikan.
+        submitInView: false,
         rates: [],
         ratesLoading: false,
         ratesFailed: false,
@@ -195,7 +208,20 @@ export const checkoutPage = () => mix(addressPicker('co'), voucherPicker(), {
             this.initAddressPicker();
             this.cartReady = this.loadCart();
             this.loadAccount();
+            this.watchSubmitInView();
+            // Dialog konfirmasi alamat ada di body (di luar .tf): selama terbuka, halaman di belakangnya inert supaya fokus keyboard dan pembaca layar tidak keluar dari dialog.
+            this.$watch('confirming', (open) => document.querySelector('.tf')?.toggleAttribute('inert', open));
+            this.$watch('form.street', () => this.$nextTick(() => fitArea(document.getElementById('co-street'))));
         },
+        fitArea,
+        // Nomor dirapikan saat kolom ditinggalkan, hanya bila sudah lengkap; ketikan yang belum lengkap dibiarkan apa adanya.
+        tidyPhone() {
+            if (/^8\d{8,11}$/.test(phoneDigits(this.form.customer_phone))) this.form.customer_phone = prettyPhone(this.form.customer_phone);
+        },
+        // Selama peta mencari alamat, tombol lanjut dikunci supaya titik yang setengah jadi tidak ikut terkirim.
+        get mapBusy() { return !this.addressConfirmed && this.pinFinding; },
+        get confirmPinText() { return this.pinAddress || this.words.map.confirmPinSet; },
+        get lockSubmit() { return this.submitting || this.mapBusy; },
         rupiah,
         productName,
         get ready() { return !this.loading && !this.loadFailed; },
@@ -207,7 +233,10 @@ export const checkoutPage = () => mix(addressPicker('co'), voucherPicker(), {
         get fee() { return this.selected?.fee ?? null; },
         get hasSaving() { return (this.cart?.saving ?? 0) > 0; },
         get savingText() { return rupiah(this.cart.saving); },
-        get total() { return (this.cart?.subtotal ?? 0) - this.discount + (this.fee ?? 0); },
+        // Potongan gratis ongkir tidak pernah melebihi ongkir yang dipilih; server menghitung ulang saat pesanan dibuat.
+        get shipDiscount() { return Math.min(this.shippingDiscount, this.fee ?? 0); },
+        get total() { return (this.cart?.subtotal ?? 0) - this.discount + (this.fee ?? 0) - this.shipDiscount; },
+        voucherContext() { return this.selected ? { shipping_fee: this.selected.fee, province: this.form.province } : {}; },
         get feeText() { return this.fee === null ? this.words.shippingPending : rupiah(this.fee); },
         get subtotalText() { return rupiah(this.cart?.subtotal ?? 0); },
         get totalText() { return rupiah(this.total); },
@@ -216,12 +245,34 @@ export const checkoutPage = () => mix(addressPicker('co'), voucherPicker(), {
             if (this.submitting) return this.words.submitting;
             return this.fee === null ? this.words.submit : `${this.words.submit} (${this.totalText})`;
         },
+        // Teks bantu di atas tombol bayar: langkah berikutnya yang belum selesai. Tombol tetap aktif; submit() menjelaskan dan mengarahkan ke langkahnya.
+        get submitHint() {
+            if (!this.addressConfirmed) return this.words.hint.address;
+            if (!this.phoneOk) return this.words.otp.needed;
+            if (!this.selected) return this.words.hint.courier;
+            return '';
+        },
+        // Tamu: setelah alamat dibenarkan, tombol bayar tidak bisa dipakai sebelum verifikasi WhatsApp dan kurir selesai. Ditekan saat belum siap, tombol berubah abu-abu bergaris merah 2 detik (submitFlash). Server tetap memeriksa semuanya.
+        // Sebelum alamat dibenarkan, tombol bayar justru langkahnya: memeriksa isian lalu membuka konfirmasi alamat dan ongkir.
+        submitFlash: false,
+        get submitBlocked() { return !this.isCustomer && this.addressConfirmed && (!this.phoneOk || !this.selected); },
+        get submitClass() { return this.submitFlash ? 'is-blocked' : ''; },
+        flashSubmit() {
+            this.submitFlash = true;
+            clearTimeout(this.submitFlashTimer);
+            this.submitFlashTimer = setTimeout(() => { this.submitFlash = false; }, 2000);
+        },
+        // Tombol simpan alamat sudah digabung ke tombol bayar, jadi bilah bayar menempel juga tampil sebelum alamat dibenarkan.
+        get barOn() { return !this.submitInView; },
+        get barClass() { return this.barOn ? 'is-on' : ''; },
+        get barLabel() { return this.fee === null ? this.words.barNoShipping : this.words.grandTotal; },
+        get barButtonText() { return this.submitting ? this.words.submitting : this.words.submitShort; },
         // Tampilan FigCraft 04: kartu alamat, kartu kurir, daftar item, ringkasan tagihan.
         get itemsCount() { return this.lines.length; },
         get itemsTitle() { return this.words.itemsTitle.replace(':count', this.itemsCount); },
         get productsTotalText() { return this.words.productsTotal.replace(':count', this.itemsCount); },
         get shippingText() { return this.selected ? `${this.words.shippingTotal} (${this.selected.label})` : this.words.shippingTotal; },
-        get phoneText() { return this.form.customer_phone ? `+62 ${this.form.customer_phone}` : ''; },
+        get phoneText() { return prettyPhone(this.form.customer_phone); },
         get addressBadge() { return this.addresses.find((a) => a.id === this.addressId)?.label || this.words.addressSaved; },
         get courierTileClass() { return { 'is-set': !!this.selected, 'is-error': !!this.errors.courier }; },
         hasVariant(item) { return item.variant_name && item.variant_name !== 'Standar'; },
@@ -232,6 +283,7 @@ export const checkoutPage = () => mix(addressPicker('co'), voucherPicker(), {
         // Modal 04b: pilihan baru dipakai hanya setelah Terapkan, Batal mengembalikan pilihan lama.
         draft: null,
         openShipping() {
+            if (!this.phoneOk) return;
             if (this.ratesFailed && !this.ratesLoading) this.retryRates();
             this.draft = this.selected;
             this.$refs.shipDialog.showModal();
@@ -252,6 +304,23 @@ export const checkoutPage = () => mix(addressPicker('co'), voucherPicker(), {
         },
         get canSaveAddress() { return this.isCustomer && !this.addressId && this.addresses.length < 10; },
         get hasRates() { return this.rates.length > 0; },
+        // Hanya urutan tampilan: termurah dulu. Pilihan, ongkir, dan hitungan server tidak berubah.
+        get sortedRates() { return [...this.rates].sort((a, b) => a.fee - b.fee); },
+        isCheapest(rate) { return this.rates.length > 1 && rate.fee === Math.min(...this.rates.map((r) => r.fee)); },
+        watchSubmitInView() {
+            let frame = 0;
+            const check = () => {
+                frame = 0;
+                const button = document.querySelector('.tf-co-submit');
+                const box = button?.getBoundingClientRect();
+                this.submitInView = !!box && box.top < window.innerHeight && box.bottom > 0;
+            };
+            const schedule = () => { if (!frame) frame = requestAnimationFrame(check); };
+            window.addEventListener('scroll', schedule, { passive: true });
+            window.addEventListener('resize', schedule);
+            this.$watch('addressConfirmed', () => this.$nextTick(schedule));
+            schedule();
+        },
         get courierHint() { return !this.addressConfirmed; },
         get noRates() { return this.addressConfirmed && !this.ratesLoading && !this.ratesFailed && !this.rates.length; },
         get addressSummary() {
@@ -260,17 +329,26 @@ export const checkoutPage = () => mix(addressPicker('co'), voucherPicker(), {
         },
         // Pemeriksaan ringan sebelum memanggil ongkir; server tetap memvalidasi ulang saat pesanan dibuat.
         confirmAddress() {
-            if (this.confirming) return;
+            if (this.confirming || this.mapBusy) return;
             const f = this.form;
             const errors = {};
+            // Semua isian wajib diperiksa sebelum ongkir. Titik peta wajib selama peta bisa dimuat; bila peta gagal, pesanan tetap boleh lanjut tanpa titik.
+            if (!f.customer_name.trim()) errors.customer_name = 'name_required';
+            if (!this.isCustomer && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.customer_email.trim())) errors.customer_email = 'email_invalid';
+            if (!/^8\d{8,11}$/.test(phoneDigits(f.customer_phone))) errors.customer_phone = 'phone_invalid';
             if (!f.street.trim()) errors.street = 'street_required';
             if (!f.province.trim()) errors.province = 'province_required';
             if (!f.district.trim()) errors.district = 'district_required';
             if (!f.city.trim()) errors.city = 'city_required';
             if (!/^\d{5}$/.test(f.postal_code)) errors.postal_code = 'postal_invalid';
+            if (!this.mapFailed && !this.pin) errors.latitude = 'pin_required';
             Object.entries(errors).forEach(([key, code]) => { this.errors[key] = this.words.errors[code]; });
             if (Object.keys(errors).length) {
-                this.$nextTick(() => document.querySelector('.tf-checkout [aria-invalid="true"]')?.focus());
+                this.$nextTick(() => {
+                    const target = document.querySelector('.tf-checkout [aria-invalid="true"]') || document.getElementById('co-map-gps');
+                    target?.focus();
+                    target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                });
                 return;
             }
             this.combo = '';
@@ -291,7 +369,11 @@ export const checkoutPage = () => mix(addressPicker('co'), voucherPicker(), {
             this.confirming = false;
             this.accepting = false;
             this.addressConfirmed = true;
+            // Voucher yang dipilih sebelum nomor dan alamat diisi (mis. dari keranjang) diperiksa ulang sekarang, supaya batas per nomor
+            // dan per alamat (D-147) ketahuan sebelum membayar, bukan saat tombol bayar ditekan.
+            if (this.applied.length) this.restoreVouchers();
             this.$nextTick(() => document.getElementById('co-courier')?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+            this.probeOtp();
         },
         onEscape() { if (this.confirming) this.editAddress(); },
         get confirmChecking() { return this.ratesLoading; },
@@ -306,6 +388,7 @@ export const checkoutPage = () => mix(addressPicker('co'), voucherPicker(), {
             this.selected = null;
             this.ratesFailed = false;
             this.ratesLoading = false;
+            this.resetOtp();
             this.$nextTick(() => document.getElementById('co-street')?.focus());
         },
         retryRates() { return this.loadRates(this.form.postal_code); },
@@ -316,10 +399,19 @@ export const checkoutPage = () => mix(addressPicker('co'), voucherPicker(), {
             delete this.errors.courier;
             delete this.errors.service;
             this.formError = this.errors.cart || this.errors.shipping || '';
+            // Potongan gratis ongkir bergantung pada ongkir dan provinsi: periksa ulang voucher yang dipakai.
+            if (this.applied.some((item) => this.isShippingVoucher(item))) this.restoreVouchers();
         },
         courierLogo(rate) { return COURIER_LOGOS.includes(rate.courier) ? `/images/Logo/kurir/${rate.courier}.webp` : ''; },
         courierInitials(rate) { return String(rate.courier).slice(0, 2).toUpperCase(); },
-        etdText(rate) { return rate.etd ? this.words.etd[rate.etd_unit === 'hours' ? 'hours' : 'days'].replace(':range', rate.etd) : ''; },
+        etdText(rate) {
+            if (!rate.etd) return '';
+            const unit = rate.etd_unit === 'hours' ? 'hours' : 'days';
+            // Tepat "1" memakai bentuk tunggal bila bahasanya punya (Inggris: "1 day"); Indonesia tidak membedakan.
+            const one = String(rate.etd).trim() === '1' ? this.words.etd[`${unit}One`] : null;
+
+            return (one ?? this.words.etd[unit]).replace(':range', rate.etd);
+        },
         rateClass(rate) { return this.isSelected(rate) ? 'is-selected' : ''; },
         addressLabel(address) { return `${address.label} · ${address.street}`; },
         lineLabel(item) { return `${item.quantity} × ${productName(item)}`; },
@@ -361,23 +453,37 @@ export const checkoutPage = () => mix(addressPicker('co'), voucherPicker(), {
             }
         },
         async submit() {
-            if (this.submitting) return;
+            if (this.submitting || this.mapBusy) return;
             if (!this.addressConfirmed) {
-                this.formError = this.words.confirmFirst;
-                document.getElementById('co-confirm')?.focus();
+                this.formError = '';
+                this.confirmAddress();
+                return;
+            }
+            if (this.submitBlocked) this.flashSubmit();
+            if (!this.phoneOk) {
+                this.formError = this.words.otp.needed;
+                document.getElementById('co-otp')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                return;
+            }
+            if (!this.selected) {
+                this.errors.courier = this.words.hint.courier;
+                document.getElementById('co-courier')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                 return;
             }
             this.submitting = true;
             this.errors = {};
             this.formError = '';
+            this.unpaidLimit = false;
             const form = this.form;
             try {
+                // Member: kontak pemesan diambil server dari akun; nama dan nomor di formulir hanya untuk label pengiriman.
+                const contact = this.isCustomer ? {} : { customer_name: form.customer_name, customer_email: form.customer_email, customer_phone: form.customer_phone };
+                const recipient = this.isCustomer ? { recipient_name: form.customer_name, phone: form.customer_phone } : {};
                 const { data } = await api.post('/checkout', {
-                    customer_name: form.customer_name,
-                    customer_email: form.customer_email,
-                    customer_phone: form.customer_phone,
+                    ...contact,
                     address: {
                         street: form.street, district: form.district, city: form.city, province: form.province, postal_code: form.postal_code,
+                        ...recipient,
                         ...this.pinPayload(),
                     },
                     courier: this.selected?.courier ?? '',
@@ -393,11 +499,26 @@ export const checkoutPage = () => mix(addressPicker('co'), voucherPicker(), {
                 const status = e.response?.status;
                 if (status === 422) {
                     const fields = e.response.data.errors || {};
+                    // Akun belum lengkap (email atau WhatsApp belum terverifikasi): lengkapi di halaman Akun.
+                    if (fields.account?.[0] === 'account_incomplete') {
+                        window.location.href = '/akun';
+                        return;
+                    }
+                    if (fields.orders?.[0] === 'unpaid_limit_reached') {
+                        this.unpaidLimit = true;
+                        // Dikirim dari bilah bayar menempel (HP): bawa pesan ke layar.
+                        this.$nextTick(() => document.getElementById('co-unpaid')?.scrollIntoView({ behavior: 'smooth', block: 'center' }));
+                        return;
+                    }
                     this.errors = Object.fromEntries(Object.entries(fields).map(([key, [value]]) => [key.replace('address.', ''), this.words.errors[value] || value]));
+                    // Penerima member (address.recipient_name, address.phone) memakai kolom nama dan nomor di formulir.
+                    if (this.errors.recipient_name) this.errors.customer_name = this.errors.recipient_name;
+                    if (this.errors.phone) this.errors.customer_phone = this.errors.phone;
                     this.formError = this.errors.cart || this.errors.shipping || this.errors.courier || this.errors.voucher_code || '';
                     // Alamat atau data pemesan ditolak server: buka lagi isiannya supaya pesan galat terlihat.
                     if ([...ADDRESS_FIELDS, ...CONTACT_FIELDS].some((key) => this.errors[key])) this.addressConfirmed = false;
                     // Voucher ditolak server: lepas supaya pelanggan bisa memilih ulang tanpa terjebak.
+                    if (fields.voucher_code?.[0] === 'voucher_used') this.voucherNotice = this.usedNoticeText(this.appliedCodes);
                     if (this.errors.voucher_code) this.clearVouchers();
                     this.$nextTick(() => document.querySelector('.tf-checkout [aria-invalid="true"]')?.focus());
                 } else {
@@ -409,10 +530,35 @@ export const checkoutPage = () => mix(addressPicker('co'), voucherPicker(), {
         fillEmpty(values) {
             Object.entries(values).forEach(([key, value]) => { if (!this.form[key] && value) this.form[key] = value; });
         },
-        chooseAddress(event) {
-            const id = event.target.value === '' ? '' : Number(event.target.value);
+        // Alamat tersimpan dipilih lewat modal (ala Shopee): pilihan baru dipakai hanya setelah "Gunakan alamat ini"; "Isi alamat lain" membuka formulir manual.
+        addrDraft: '',
+        get hasSaved() { return this.isCustomer && this.addresses.length > 0; },
+        get savedCountText() { return this.words.savedCount.replace(':count', this.addresses.length); },
+        openAddresses() {
+            this.addrDraft = this.addresses.some((a) => a.id === this.addressId) ? this.addressId : (this.addresses[0]?.id ?? '');
+            this.$refs.addrDialog.showModal();
+        },
+        closeAddresses() { this.$refs.addrDialog.close(); },
+        clearAddrDraft() { this.addrDraft = ''; },
+        addrBackdrop(event) { if (event.target === this.$refs.addrDialog) this.closeAddresses(); },
+        isAddrDraft(address) { return this.addrDraft === address.id; },
+        pickAddrDraft(address) { this.addrDraft = address.id; },
+        addrWho(address) { return `${address.recipient_name} · ${prettyPhone(address.phone)}`; },
+        addrLines(address) { return [address.street, `${address.district}, ${address.city}`, `${address.province} ${address.postal_code}`]; },
+        applyAddress() {
+            const id = this.addrDraft;
+            this.closeAddresses();
+            if (id !== '') this.selectAddress(id);
+        },
+        manualAddress() {
+            this.closeAddresses();
+            this.selectAddress('');
+            this.$nextTick(() => document.getElementById('co-street')?.focus());
+        },
+        // Id kosong = alamat baru: formulir dikosongkan dan alamatnya disimpan ke akun (bisa dimatikan) setelah pesanan dibuat.
+        selectAddress(id) {
             this.addressId = id;
-            this.saveAddress = false;
+            this.saveAddress = id === '';
             const address = this.addresses.find((a) => a.id === id);
             ADDRESS_FIELDS.forEach((key) => { this.form[key] = address ? address[key] : ''; delete this.errors[key]; });
             if (address) Object.assign(this.form, contactFrom(address));
@@ -433,12 +579,14 @@ export const checkoutPage = () => mix(addressPicker('co'), voucherPicker(), {
         async loadAccount() {
             if (!this.words.customer) return;
             this.isCustomer = true;
+            // Alamat baru dari member disimpan otomatis setelah pesanan dibuat; kotaknya bisa dimatikan.
+            this.saveAddress = true;
             try {
                 const [profile, saved] = await Promise.all([api.get('/account/profile'), api.get('/account/addresses')]);
                 this.addresses = saved.data.data.items;
                 const main = this.addresses[0];
                 this.fillEmpty({ ...(main ? contactFrom(main) : {}), customer_email: profile.data.data.email });
-                this.fillEmpty({ customer_name: profile.data.data.name, customer_phone: localPhone(profile.data.data.phone) });
+                this.fillEmpty({ customer_name: profile.data.data.name, customer_phone: prettyPhone(profile.data.data.phone) });
                 if (main && ADDRESS_FIELDS.every((key) => !this.form[key])) {
                     this.addressId = main.id;
                     ADDRESS_FIELDS.forEach((key) => { this.form[key] = main[key]; });
@@ -449,6 +597,9 @@ export const checkoutPage = () => mix(addressPicker('co'), voucherPicker(), {
         // Pesanan sudah dibuat, jadi gagal menyimpan alamat tidak boleh menghalangi pelanggan.
         async storeAddress() {
             if (!this.isCustomer || this.addressId || !this.saveAddress) return;
+            // Alamat yang sama persis sudah tersimpan: tidak ditambah lagi, supaya pesanan berikutnya tidak menumpuk duplikat.
+            const f = this.form;
+            if (this.addresses.some((a) => a.recipient_name === f.customer_name && phoneDigits(a.phone) === phoneDigits(f.customer_phone) && ADDRESS_FIELDS.every((key) => a[key] === f[key]))) return;
             try {
                 await api.post('/account/addresses', {
                     label: this.saveLabel || this.words.saveLabelDefault,
@@ -477,7 +628,7 @@ const STEP_INDEX = { pending_payment: 1, paid: 2, processing: 2, shipped: 3, com
 // Langkah atas (Keranjang, Pembayaran, Pengiriman, Selesai) dan tahap kartu status (FigCraft 05/06).
 const FLOW_INDEX = { pending_payment: 1, paid: 2, processing: 2, shipped: 2, completed: 3 };
 const STAGE_INDEX = { paid: 1, processing: 1, shipped: 2, completed: 4 };
-const VIEW = { pending_payment: 'pay', expired: 'expired', paid: 'progress', processing: 'progress', shipped: 'progress', completed: 'done', cancelled: 'closed', refunded: 'closed' };
+const VIEW = { awaiting_approval: 'review', rejected: 'closed', pending_payment: 'pay', expired: 'expired', paid: 'progress', processing: 'progress', shipped: 'progress', completed: 'done', cancelled: 'closed', refunded: 'closed' };
 const locale = () => (document.documentElement.lang === 'en' ? 'en-GB' : 'id-ID');
 // Toko di Malang: waktu ditampilkan dalam WIB apa pun zona waktu perangkat.
 const wib = (value, options) => `${new Date(value).toLocaleString(locale(), { timeZone: 'Asia/Jakarta', ...options })} WIB`;
@@ -496,9 +647,13 @@ export const orderPage = () => ({
     // Selisih jam server terhadap jam perangkat (dari header Date), supaya batas bayar tidak salah di perangkat dengan jam meleset.
     skew: 0,
     reason: '',
+    reasonCode: '',
+    contact: '',
     channel: 'whatsapp',
     cancelBusy: false,
     cancelError: '',
+    cancelNowBusy: false,
+    cancelNowError: '',
     cancelDone: null,
     words: {},
     payConfig: null,
@@ -514,10 +669,16 @@ export const orderPage = () => ({
     payStarted: false,
     syncing: null,
     lastSync: 0,
+    // Tamu wajib menyimpan tautan bertoken sebelum membayar. linkSaved diingat per pesanan di perangkat ini (localStorage); linkAck hanya kotak centang di modal.
+    linkSaved: false,
+    linkAck: false,
+    linkCopied: false,
+    linkCopyFailed: false,
 
     init() {
         const data = pageData('tf-order-data');
         this.ref = data.ref;
+        try { this.linkSaved = localStorage.getItem(`tf-link-saved-${this.ref}`) === '1'; } catch { /* storage diblokir: modal tampil lagi di kunjungan berikutnya */ }
         this.words = data.words;
         this.payConfig = data.pay;
         try { this.payStarted = sessionStorage.getItem(`tf-pay-${this.ref}`) === '1'; } catch { /* sessionStorage diblokir: tombol muncul lagi setelah Bayar ditekan */ }
@@ -525,6 +686,8 @@ export const orderPage = () => ({
         setInterval(() => { this.now = Date.now(); }, 1000);
         // Setiap 10 detik selama panel bayar terbuka dan tab terlihat; server membatasi panggilan ke Midtrans (cooldown 5 detik).
         setInterval(() => { this.autoCheck(); }, 10000);
+        // Selama dicek admin: muat ulang tiap 30 detik supaya tombol Bayar muncul sendiri setelah disetujui.
+        setInterval(() => { if (this.view === 'review' && !document.hidden) this.load(); }, 30000);
     },
     rupiah,
     productName,
@@ -536,11 +699,15 @@ export const orderPage = () => ({
     get shown() { return !this.loading && !this.notFound && !this.failed && !!this.order; },
     get hasDiscount() { return (this.order?.discount_total ?? 0) > 0; },
     get discountText() { return '-' + rupiah(this.order.discount_total); },
+    get hasShippingDiscount() { return (this.order?.shipping_discount ?? 0) > 0; },
+    get shippingDiscountText() { return '-' + rupiah(this.order.shipping_discount); },
     get stepIndex() { return STEP_INDEX[this.order?.status] ?? -1; },
     get statusText() { return this.words.status[this.order?.status] || [this.order?.status, '']; },
     // Pesanan Dikirim: badge dan kalimat pembuka mengikuti status paket Biteship (this.carrier), bukan hanya status pesanan.
-    get statusTitle() { return this.carrier ? this.track.carrier[this.carrier] : this.statusText[0]; },
-    get statusNote() { return this.carrier ? this.track.carrierMessage[this.carrier].replace(':courier', this.courierText) : this.statusText[1]; },
+    // Pengajuan batal masih berjalan: pesanan ditahan, jadi hero menampilkan itu dan bukan status kurir.
+    get cancelOpen() { return ['submitted', 'validated'].includes(this.order?.cancellation?.status); },
+    get statusTitle() { return this.cancelOpen ? this.words.cancelHold.badge : (this.carrier ? this.track.carrier[this.carrier] : this.statusText[0]); },
+    get statusNote() { return this.cancelOpen ? this.words.cancelHold.note : (this.carrier ? this.track.carrierMessage[this.carrier].replace(':courier', this.courierText) : this.statusText[1]); },
     get isPending() { return this.order?.status === 'pending_payment'; },
     get showCancel() { return !!(this.order?.cancellation || this.order?.can_cancel); },
     get clock() {
@@ -560,9 +727,19 @@ export const orderPage = () => ({
     lineLabel(item) { return `${item.quantity} × ${productName(item)}`; },
     setChannel(value) { this.channel = value; },
     get reasonCount() { return `${this.reason.length}/500`; },
-    openCancel() { this.cancelError = ''; this.$refs.cancelDialog.showModal(); },
+    // Kontak balasan diisi dari data pesanan sesuai kanal; server tetap mencocokkannya.
+    prefillContact() { this.contact = (this.channel === 'email' ? this.order?.customer_email : this.order?.customer_phone) || ''; },
+    openCancel() { this.cancelError = ''; this.prefillContact(); this.$refs.cancelDialog.showModal(); },
     closeCancel() { this.$refs.cancelDialog.close(); },
     cancelBackdrop(event) { if (event.target === this.$refs.cancelDialog) this.closeCancel(); },
+    closeDone() { this.$refs.doneDialog?.close(); },
+    get isMemberOrder() { return this.order?.is_guest === false; },
+    get doneContactLabel() { return this.words.cancelDone[this.cancelDone?.channel === 'email' ? 'email' : 'whatsapp']; },
+    doneBackdrop(event) { if (event.target === this.$refs.doneDialog) this.closeDone(); },
+    // Pesanan belum dibayar: batal langsung tanpa persetujuan (D-138).
+    openCancelNow() { this.cancelNowError = ''; this.$refs.cancelNowDialog.showModal(); },
+    closeCancelNow() { this.$refs.cancelNowDialog.close(); },
+    cancelNowBackdrop(event) { if (event.target === this.$refs.cancelNowDialog) this.closeCancelNow(); },
     // Waktu bayar habis menurut jam server: halaman langsung berganti ke "kedaluwarsa" tanpa menunggu penjadwal menutup pesanan.
     get timeUp() { return this.order?.status === 'pending_payment' && !!this.order.expires_at && new Date(this.order.expires_at) <= this.now + this.skew; },
     get view() {
@@ -590,6 +767,8 @@ export const orderPage = () => ({
         return `${this.words.stageLabel.replace(':n', i + 1)} · ${this.words.stageState[state]}`;
     },
     get payEyebrow() { return this.words.payEyebrow.replace(':number', this.order.order_number); },
+    // Menunggu persetujuan Admin Toko (D-132): tenggat cek = batas tahan stok (expires_at).
+    get reviewDueText() { return this.words.reviewDue.replace(':date', wib(this.order.expires_at, { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })); },
     get payBeforeText() { return this.words.payBefore.replace(':date', wib(this.order.expires_at, { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' })); },
     get howSteps() { return this.words.how.map((step) => step.replace(':amount', rupiah(this.order.total))); },
     get productsText() { return this.words.products.replace(':count', this.order.items.length); },
@@ -598,8 +777,12 @@ export const orderPage = () => ({
     get failedText() {
         return this.words.failedText.replace(':number', this.order.order_number).replace(':time', wib(this.order.expires_at, { hour: '2-digit', minute: '2-digit' }));
     },
-    get headingText() { return (this.carrier && this.words.carrierHeading?.[this.carrier]) || this.words.heading[this.order.status] || this.statusTitle; },
-    get thanksText() { return this.words.thanks.replace(':name', this.order.customer_name); },
+    get headingText() { return this.cancelOpen ? this.words.cancelHold.heading : ((this.carrier && this.words.carrierHeading?.[this.carrier]) || this.words.heading[this.order.status] || this.statusTitle); },
+    get thanksText() { return this.cancelOpen ? '' : this.words.thanks.replace(':name', this.order.customer_name); },
+    get contactWhatsapp() { return this.order?.cancellation?.contact?.whatsapp || ''; },
+    get contactEmail() { return this.order?.cancellation?.contact?.email || ''; },
+    // Master koneksi bisa mematikan kedua saluran: kartu hubungi CS disembunyikan, nomor pengajuan tetap tampil.
+    get hasContact() { return !!(this.contactWhatsapp || this.contactEmail); },
     get doneTitleText() { return this.words.doneTitle.replace(':name', this.order.customer_name); },
     get createdText() { return wib(this.order.created_at, { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }); },
     // Baris alamat tanpa nama dan nomor penerima (sudah tampil di recipientText).
@@ -708,6 +891,31 @@ export const orderPage = () => ({
         return this.pay();
     },
 
+    // Ulasan produk setelah pesanan selesai: satu per barang, dikirim ke server yang memeriksa status pesanan.
+    drafts: {},
+    reviewBusy: '',
+    reviewError: '',
+    get reviewItems() { return (this.order?.items || []).filter((item) => item.can_review || item.review); },
+    rateOf(sku) { return this.drafts[sku]?.rating || 0; },
+    bodyOf(sku) { return this.drafts[sku]?.body || ''; },
+    starOn(sku, n) { return n <= this.rateOf(sku); },
+    starLabel(n) { return this.words.review.star.replace(':n', n); },
+    setRate(sku, n) { this.drafts = { ...this.drafts, [sku]: { ...this.drafts[sku], rating: n } }; this.reviewError = ''; },
+    setBody(sku, event) { this.drafts = { ...this.drafts, [sku]: { ...this.drafts[sku], body: event.target.value } }; },
+    async sendReview(sku) {
+        if (!this.rateOf(sku)) { this.reviewError = this.words.review.pick; return; }
+        this.reviewBusy = sku;
+        this.reviewError = '';
+        try {
+            await api.post(`/orders/${this.ref}/reviews`, { sku, rating: this.rateOf(sku), body: this.bodyOf(sku) }, this.headers());
+            await this.load();
+        } catch (e) {
+            this.reviewError = e.response?.status === 429 ? this.words.tooMany : this.words.review.failed;
+        } finally {
+            this.reviewBusy = '';
+        }
+    },
+
     async load() {
         // Muat ulang (setelah Snap ditutup atau cek status) tidak mengosongkan halaman.
         this.loading = !this.order;
@@ -729,34 +937,65 @@ export const orderPage = () => ({
         this.cancelBusy = true;
         this.cancelError = '';
         try {
-            const { data } = await api.post(`/orders/${this.ref}/cancellation`, { reason: this.reason, channel: this.channel }, this.headers());
+            const { data } = await api.post(`/orders/${this.ref}/cancellation`, { order_number: this.order.order_number, contact: this.contact, reason_code: this.reasonCode, reason: this.reason }, this.headers());
             this.cancelDone = data.data;
             this.reason = '';
+            this.reasonCode = '';
             this.$refs.cancelDialog?.close();
             await this.load();
-            // Pengguna langsung diarahkan ke CS; bila pop-up diblokir, tombol Hubungi CS tetap tampil.
-            window.open(data.data.contact_url, '_blank', 'noopener,noreferrer');
+            // Modal "pengajuan diterima": pelanggan memilih sendiri lanjut ke CS atau kembali (tidak ada pop-up otomatis).
+            await this.$nextTick();
+            this.$refs.doneDialog?.showModal();
         } catch (e) {
-            const key = e.response?.data?.errors?.order?.[0];
+            const errors = e.response?.data?.errors || {};
+            const key = (errors.order || errors.reason_code || errors.reason)?.[0];
             this.cancelError = this.words.cancelErrors[key] || (e.response?.status === 429 ? this.words.tooMany : this.words.cancelFailed);
+            // Galat ada di bawah formulir panjang: gulir ke sana supaya terlihat di HP.
+            this.$nextTick(() => this.$refs.cancelDialog?.querySelector('.tf-cx-error')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
         } finally {
             this.cancelBusy = false;
         }
     },
-    // Hasil popup Snap bukan bukti bayar (BR-11): status selalu dimuat ulang dari server, yang diperbarui notifikasi Midtrans.
+    async cancelNow() {
+        this.cancelNowBusy = true;
+        this.cancelNowError = '';
+        try {
+            await api.post(`/orders/${this.ref}/cancel`, {}, this.headers());
+            this.$refs.cancelNowDialog?.close();
+            await this.load();
+        } catch (e) {
+            const key = e.response?.data?.errors?.order?.[0];
+            this.cancelNowError = this.words.cancelNowErrors[key] || (e.response?.status === 429 ? this.words.tooMany : this.words.cancelNowFailed);
+            // Status bisa sudah berubah (mis. baru dibayar): muat ulang supaya halaman mengikuti server.
+            if (key) await this.load();
+        } finally {
+            this.cancelNowBusy = false;
+        }
+    },
+    get gatewayName() { return this.order?.payment_gateway_name || ''; },
+    // Hasil popup bukan bukti bayar (BR-11): status selalu dimuat ulang dari server, yang diperbarui notifikasi gateway.
     async pay() {
         if (this.payBusy || !this.payConfig) return;
         this.payBusy = true;
         this.payError = '';
         try {
-            const [{ data }] = await Promise.all([api.post(`/orders/${this.ref}/payment`, {}, this.headers()), loadSnap(this.payConfig)]);
+            const { data } = await api.post(`/orders/${this.ref}/payment`, {}, this.headers());
+            const doku = data.data.gateway === 'doku';
+            if (!doku) await loadSnap(this.payConfig);
             const done = () => { this.payBusy = false; this.syncPayment(); };
             const failed = () => { this.payFailed = true; done(); };
             this.embedded = true;
             this.payStarted = true;
             try { sessionStorage.setItem(`tf-pay-${this.ref}`, '1'); } catch { /* abaikan */ }
             await this.$nextTick();
-            window.snap.embed(data.data.snap_token, { embedId: 'snap-container', onSuccess: done, onPending: done, onError: failed, onClose: done });
+            if (doku) {
+                // Halaman bayar DOKU ditanam di kotak yang sama dengan Snap. Tidak ada callback: status datang dari pemeriksaan berkala dan tombol "Saya sudah membayar".
+                // clipboard-write untuk tombol salin nomor VA di dalam halaman DOKU.
+                const frame = Object.assign(document.createElement('iframe'), { src: data.data.payment_url, title: 'DOKU', allow: 'clipboard-write; payment' });
+                document.getElementById('snap-container').replaceChildren(frame);
+            } else {
+                window.snap.embed(data.data.snap_token, { embedId: 'snap-container', onSuccess: done, onPending: done, onError: failed, onClose: done });
+            }
             this.payBusy = false;
             document.getElementById('snap-container')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         } catch (e) {
@@ -764,6 +1003,28 @@ export const orderPage = () => ({
             // 422 = pesanan sudah tidak bisa dibayar (waktu habis atau sudah ditutup): mencoba lagi tidak membantu.
             this.payError = e.response?.status === 422 ? this.words.payExpired : this.words.payFailed;
             if (e.response?.status === 422) this.load();
+        }
+    },
+    get linkUrl() { return window.location.href; },
+    get hasToken() { return window.location.hash.startsWith('#t=') && window.location.hash.length > 3; },
+    get needsLinkSave() { return this.view === 'pay' && !!this.order?.is_guest && this.hasToken && !this.linkSaved; },
+    get linkCopyText() { return this.linkCopied ? this.words.link.copied : this.words.link.copy; },
+    openLink() { this.linkAck = false; this.$nextTick(() => { const d = this.$refs.linkDialog; if (d && !d.open) { d.showModal(); d.querySelector('.tf-lm-copy')?.focus(); } }); },
+    // Modal tidak bisa ditutup Esc atau klik latar; hanya tombol X, dan X baru aktif setelah kotak dicentang.
+    closeLink() {
+        if (!this.linkAck) return;
+        try { localStorage.setItem(`tf-link-saved-${this.ref}`, '1'); } catch { /* abaikan */ }
+        this.$refs.linkDialog?.close();
+        this.linkSaved = true;
+    },
+    async copyLinkField() {
+        this.linkCopyFailed = false;
+        try {
+            await navigator.clipboard.writeText(window.location.href);
+            this.linkCopied = true;
+        } catch {
+            this.linkCopyFailed = true;
+            this.$refs.linkField?.select();
         }
     },
     async copyLink() {

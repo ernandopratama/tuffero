@@ -101,15 +101,18 @@ class StaffEventNotificationTest extends TestCase
         $this->assertSame(["Pengajuan pembatalan {$request->request_number} menunggu validasi"], $this->titles($cs));
 
         $service->validateRequest($request, $cs);
-        $this->assertSame(["Pengajuan {$request->request_number} menunggu ACC Admin Toko"], $this->titles($storeAdmin));
+        // Pengajuan terbuka menahan pesanan (Hold): Admin Toko diberi tahu lebih dulu.
+        $this->assertSame([
+            "Pesanan {$order->order_number} ditahan: ada pengajuan pembatalan {$request->request_number}",
+            "Pengajuan {$request->request_number} menunggu ACC Admin Toko",
+        ], $this->titles($storeAdmin));
         $this->assertCount(1, $cs->notifications, 'Pelaku sendiri tidak dinotifikasi ulang.');
 
+        // ACC Admin Toko menyelesaikan pembatalan (D-123): Pemilik hanya diberi tahu, tanpa ACC kedua.
         $service->approveByStore($request->fresh(), $storeAdmin);
-        $this->assertSame(["Pengajuan {$request->request_number} menunggu ACC Pemilik"], $this->titles($owner));
-
-        $service->approveByOwner($request->fresh(), $owner);
-        $this->assertContains("Dana pesanan {$order->order_number} menunggu dikembalikan", $this->titles($storeAdmin));
-        $this->assertCount(1, $owner->notifications, 'Pemilik yang meng-ACC tidak menerima notifikasi dananya sendiri.');
+        $this->assertSame(["Admin Toko menyetujui pembatalan pesanan dibayar {$order->order_number}"], $this->titles($owner));
+        $this->assertNotContains("Dana pesanan {$order->order_number} menunggu dikembalikan", $this->titles($storeAdmin), 'Pelaku sendiri tidak dinotifikasi.');
+        $this->assertSame(Order::CANCELLED, $order->fresh()->status);
     }
 
     public function test_overdue_cancellation_reminds_cs_and_store_admin_once(): void
@@ -117,7 +120,9 @@ class StaffEventNotificationTest extends TestCase
         $cs = $this->staff('customer-service');
         $storeAdmin = $this->staff('store-admin');
         $service = app(CancellationService::class);
-        $request = $service->submit($this->order(), ['reason' => 'Berubah pikiran', 'channel' => 'whatsapp']);
+        // Pengajuan pelanggan hanya untuk pesanan dibayar (24 Nov 2026).
+        $order = app(OrderStatusService::class)->markPaid($this->order());
+        $request = $service->submit($order, ['reason' => 'Berubah pikiran', 'channel' => 'whatsapp']);
         $cs->notifications()->delete();
 
         $this->assertSame(0, $service->remindOverdue(), 'Belum lewat batas.');

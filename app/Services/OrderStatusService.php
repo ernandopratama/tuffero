@@ -17,7 +17,7 @@ use Illuminate\Validation\ValidationException;
  */
 class OrderStatusService
 {
-    public function __construct(private InventoryService $inventory, private StaffNotifier $notifier, private BiteshipShipmentService $biteship) {}
+    public function __construct(private InventoryService $inventory, private StaffNotifier $notifier, private BiteshipShipmentService $biteship, private CustomerNotifier $customers) {}
 
     /**
      * Pembayaran terverifikasi. Hanya untuk dipanggil dari notifikasi Midtrans (BR-11), tidak ada route admin untuk ini.
@@ -90,6 +90,7 @@ class OrderStatusService
                     'courier_code' => $locked->shipping_courier,
                     'service_code' => $locked->shipping_service,
                     'waybill_id' => $created['waybill_id'],
+                    'routing_code' => $created['routing_code'],
                     'status' => $created['status'],
                     'shipping_fee' => $locked->shipping_fee,
                 ]);
@@ -108,6 +109,9 @@ class OrderStatusService
             if ($locked->status === Order::PAID) {
                 $this->transition($locked, Order::PROCESSING, 'packing', $actor);
             }
+
+            // Pesan resi ke pelanggan bila resi sudah ada (resi Biteship bisa baru datang lewat webhook).
+            $this->customers->shipped($locked, $locked->shipment()->value('waybill_id'));
 
             return $locked;
         });
@@ -134,6 +138,7 @@ class OrderStatusService
 
             $shipment->update(['shipped_at' => now(), ...($shipment->provider === 'manual' ? ['status' => 'shipped'] : [])]);
             $this->transition($locked, Order::SHIPPED, 'shipped', $actor);
+            $this->customers->shipped($locked, $shipment->waybill_id);
 
             return $locked;
         });
@@ -151,6 +156,8 @@ class OrderStatusService
             if ($locked->status === Order::SHIPPED) {
                 $shipment = $locked->shipment()->firstOrFail();
                 AuditLog::saveWithAudit($shipment, ['waybill_id' => $waybill], 'shipment.waybill_corrected', $actor);
+                // Koreksi tidak mengirim ulang; hanya mengirim bila pesan resi belum pernah ada (pesanan dikirim tanpa resi).
+                $this->customers->shipped($locked, $waybill);
 
                 return $locked;
             }
@@ -177,6 +184,7 @@ class OrderStatusService
             }
 
             $this->transition($locked, Order::SHIPPED, 'shipped', $actor);
+            $this->customers->shipped($locked, $waybill);
 
             return $locked;
         });
@@ -215,12 +223,14 @@ class OrderStatusService
                 'courier_code' => $locked->shipping_courier,
                 'service_code' => $locked->shipping_service,
                 'waybill_id' => $created['waybill_id'],
+                'routing_code' => $created['routing_code'],
                 'status' => $created['status'],
                 'shipping_fee' => $locked->shipping_fee,
                 'shipped_at' => now(),
             ]);
 
             $this->transition($locked, Order::SHIPPED, 'shipped', $actor);
+            $this->customers->shipped($locked, $created['waybill_id']);
 
             return $locked;
         });
@@ -250,22 +260,32 @@ class OrderStatusService
                 }
             }
 
-            // Kurir sudah mengambil paket: pesanan yang menunggu diserahkan otomatis menjadi Dikirim.
-            if ($order->status === Order::PROCESSING && in_array($shipment->status, ['picked', 'dropping_off', 'delivered'], true)) {
+            // Kurir sudah dialokasikan Biteship (atau lebih jauh): pesanan yang menunggu diserahkan otomatis menjadi Dikirim.
+            if ($order->status === Order::PROCESSING && in_array($shipment->status, ['allocated', 'picking_up', 'picked', 'in_transit', 'dropping_off', 'delivered'], true)) {
                 $shipment->shipped_at ??= now();
                 $from = $order->shipping_status;
                 $order->forceFill(['status' => Order::SHIPPED, 'shipping_status' => 'shipped'])->save();
                 $order->histories()->create(['status_type' => 'order', 'from_status' => Order::PROCESSING, 'to_status' => Order::SHIPPED, 'source' => 'biteship_webhook']);
                 $order->histories()->create(['status_type' => 'shipping', 'from_status' => $from, 'to_status' => 'shipped', 'source' => 'biteship_webhook']);
+
+                // Kurir mengambil paket sementara ada pengajuan pembatalan yang belum selesai: pesanan tidak lagi bisa dibatalkan (D-043),
+                // jadi staf diberi tahu supaya pengajuan ditolak atau pelanggan dihubungi, bukan dibiarkan menggantung.
+                if ($order->cancellationRequests()->whereIn('status', OrderCancellationRequest::OPEN)->exists()) {
+                    $this->notifier->toRoles(['customer-service', 'store-admin'], new StaffEvent('shipment_problem', 'order', $order->order_number, "Pesanan {$order->order_number} sudah diambil kurir padahal ada pengajuan pembatalan yang belum selesai. Pengajuan tidak bisa disetujui: tolak atau hubungi pelanggan", $order->customer_name));
+                }
             }
 
             $shipment->save();
+
+            // Resi Biteship sering baru terisi lewat webhook: pesan resi dikirim saat resi pertama kali ada (sekali per pesanan).
+            $this->customers->shipped($order, $shipment->waybill_id);
 
             if ($shipment->status === 'delivered' && $order->status === Order::SHIPPED) {
                 $from = $order->shipping_status;
                 $order->forceFill(['status' => Order::COMPLETED, 'shipping_status' => 'delivered'])->save();
                 $order->histories()->create(['status_type' => 'order', 'from_status' => Order::SHIPPED, 'to_status' => Order::COMPLETED, 'source' => 'biteship_webhook']);
                 $order->histories()->create(['status_type' => 'shipping', 'from_status' => $from, 'to_status' => 'delivered', 'source' => 'biteship_webhook']);
+                $this->notifyCompleted($order);
             }
         });
     }
@@ -281,9 +301,16 @@ class OrderStatusService
             $shipment->update(['status' => 'delivered', 'delivered_at' => now()]);
 
             $this->transition($locked, Order::COMPLETED, 'delivered', $actor);
+            $this->notifyCompleted($locked, $actor);
 
             return $locked;
         });
+    }
+
+    /** OQ-25: Admin Toko dan Super Admin diberi tahu setiap pesanan selesai; yang menandainya sendiri tidak. */
+    private function notifyCompleted(Order $order, ?User $actor = null): void
+    {
+        $this->notifier->toRoles(['store-admin', 'super-admin'], new StaffEvent('order_completed', 'order', $order->order_number, "Pesanan {$order->order_number} selesai", $order->customer_name), $actor);
     }
 
     private function lock(Order $order): Order
@@ -302,6 +329,11 @@ class OrderStatusService
     {
         if ($order->cancellationRequests()->whereIn('status', OrderCancellationRequest::OPEN)->exists()) {
             throw ValidationException::withMessages(['status' => 'Ada pengajuan pembatalan yang belum selesai.']);
+        }
+
+        // Hold manual staf menahan langkah yang sama dengan hold otomatis dari pengajuan batal.
+        if ($order->held_at !== null) {
+            throw ValidationException::withMessages(['status' => 'Pesanan sedang ditahan staf. Lepas hold dulu.']);
         }
     }
 

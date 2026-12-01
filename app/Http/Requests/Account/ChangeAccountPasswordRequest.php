@@ -8,7 +8,8 @@ class ChangeAccountPasswordRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return (bool) $this->user()?->getRoleNames()->isEmpty();
+        // Akun Google tanpa kata sandi yang diketahui tidak punya form ini (kartu disembunyikan).
+        return (bool) $this->user()?->getRoleNames()->isEmpty() && $this->user()->has_password;
     }
 
     /** @return array<string, mixed> */

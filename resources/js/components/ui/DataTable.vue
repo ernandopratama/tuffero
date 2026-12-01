@@ -16,10 +16,22 @@ const props = defineProps({
     rowKey: { type: String, default: 'id' },
     minWidth: { type: String, default: 'min-w-[720px]' },
     pageSizes: { type: Array, default: () => [10, 25, 50, 75, 100] },
+    // Di layar sempit (di bawah md) tiap baris menjadi kartu: judul kolom tampil di depan isi sel, tanpa geser mendatar.
+    // Bawaan aktif (audit UI 2026-11-21, A-02): tabel tanpa mode kartu menyembunyikan kolom Status dan Aksi di HP. Pakai :stack="false" hanya bila kartu tidak cocok.
+    stack: { type: Boolean, default: true },
+    // Kelas tambahan per baris, mis. penanda Hold di daftar pesanan: (row) => string.
+    rowClass: { type: Function, default: null },
 });
+// Kelas statis (bukan hasil rakitan string) supaya Tailwind mendeteksinya.
+// Tabel lebar (min-w >= 760px) tidak muat di tablet potret (~744px): mode kartu sampai lg, bukan md (DESIGN_SYSTEM §4.5).
+const STACK = {
+    md: { table: 'max-md:block max-md:min-w-0', head: 'max-md:hidden', block: 'max-md:block', skel: 'max-md:block max-md:py-2', row: 'max-md:block max-md:px-4 max-md:py-3', cell: 'max-md:block max-md:px-0 max-md:py-1.5 max-md:text-left max-md:before:mb-0.5 max-md:before:block max-md:before:text-label-sm max-md:before:uppercase max-md:before:tracking-wide max-md:before:text-secondary max-md:before:content-[attr(data-label)]' },
+    lg: { table: 'max-lg:block max-lg:min-w-0', head: 'max-lg:hidden', block: 'max-lg:block', skel: 'max-lg:block max-lg:py-2', row: 'max-lg:block max-lg:px-4 max-lg:py-3', cell: 'max-lg:block max-lg:px-0 max-lg:py-1.5 max-lg:text-left max-lg:before:mb-0.5 max-lg:before:block max-lg:before:text-label-sm max-lg:before:uppercase max-lg:before:tracking-wide max-lg:before:text-secondary max-lg:before:content-[attr(data-label)]' },
+};
 const page = defineModel('page', { type: Number, default: 1 });
 const perPage = defineModel('perPage', { type: Number, default: 25 });
 const emit = defineEmits(['retry']);
+const sc = computed(() => (props.stack ? STACK[Number(props.minWidth.match(/\d+/)?.[0] ?? 0) >= 760 ? 'lg' : 'md'] : {}));
 
 const from = computed(() => (props.meta.total ? (props.meta.current_page - 1) * perPage.value + 1 : 0));
 const to = computed(() => Math.min(props.meta.total, props.meta.current_page * perPage.value));
@@ -38,32 +50,32 @@ const pages = computed(() => {
     <div v-if="error" role="alert" class="m-4 flex flex-wrap items-center gap-3 rounded-2xl bg-error-surface p-4 text-on-error-surface">
       <AdminIcon name="alert" />
       <span class="flex-1">{{ error }}</span>
-      <button type="button" class="rounded-full border border-on-error-surface px-4 py-1.5 text-label-md hover:bg-error/10 focus-visible:outline-2 focus-visible:outline-primary" @click="emit('retry')">Coba lagi</button>
+      <button type="button" class="rounded-full border border-on-error-surface px-4 py-1.5 pointer-coarse:min-h-11 text-label-md hover:bg-error/10 focus-visible:outline-2 focus-visible:outline-primary" @click="emit('retry')">Coba lagi</button>
     </div>
 
     <template v-else>
       <div class="relative overflow-x-auto" :aria-busy="loading">
-        <table class="w-full text-center text-body-sm" :class="minWidth">
+        <table class="w-full text-center text-body-sm" :class="[minWidth, sc.table]">
           <caption class="sr-only">{{ caption }}</caption>
-          <thead class="bg-background/70 text-label-sm uppercase tracking-wide text-secondary">
+          <thead class="bg-background/70 text-label-sm uppercase tracking-wide text-secondary" :class="sc.head">
             <tr>
               <th v-for="c in columns" :key="c.key" scope="col" class="whitespace-nowrap px-5 py-3.5" :class="c.class">
-                <span :class="c.srOnly ? 'sr-only' : ''">{{ c.label }}</span>
+                <slot :name="`head-${c.key}`"><span :class="c.srOnly ? 'sr-only' : ''">{{ c.label }}</span></slot>
               </th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-border">
+          <tbody class="divide-y divide-border" :class="sc.block">
             <template v-if="loading">
-              <tr v-for="n in 5" :key="n" aria-hidden="true">
-                <td v-for="c in columns" :key="c.key" class="px-5 py-4"><span class="block h-4 animate-pulse-soft rounded-full bg-secondary-tint-12" :class="c.srOnly ? 'mx-auto w-12' : 'mx-auto w-4/5'"></span></td>
+              <tr v-for="n in 5" :key="n" aria-hidden="true" :class="sc.block">
+                <td v-for="c in columns" :key="c.key" class="px-5 py-4" :class="sc.skel"><span class="block h-4 animate-pulse-soft rounded-full bg-secondary-tint-12" :class="c.srOnly ? 'mx-auto w-12' : 'mx-auto w-4/5'"></span></td>
               </tr>
             </template>
-            <tr v-else-if="!rows.length">
-              <td :colspan="columns.length" class="px-5 py-12 text-center text-secondary">{{ emptyText }}</td>
+            <tr v-else-if="!rows.length" :class="sc.block">
+              <td :colspan="columns.length" class="px-5 py-12 text-center text-secondary" :class="sc.block">{{ emptyText }}</td>
             </tr>
             <template v-else>
-              <tr v-for="row in rows" :key="row[rowKey]" class="transition-colors duration-150 hover:bg-accent-tint-12">
-                <td v-for="c in columns" :key="c.key" class="px-5 py-3.5" :class="c.cellClass ?? c.class">
+              <tr v-for="row in rows" :key="row[rowKey]" class="transition-colors duration-150 hover:bg-accent-tint-12" :class="[sc.row, rowClass?.(row)]">
+                <td v-for="c in columns" :key="c.key" class="px-5 py-3.5" :class="[c.cellClass ?? c.class, sc.cell]" :data-label="stack && !c.srOnly ? c.label : undefined">
                   <slot :name="`cell-${c.key}`" :row="row">{{ row[c.key] }}</slot>
                 </td>
               </tr>
@@ -81,13 +93,13 @@ const pages = computed(() => {
         <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
           <label class="flex items-center gap-2">
             Baris
-            <select v-model.number="perPage" class="h-9 cursor-pointer rounded-full border border-border bg-surface px-3 text-body-sm text-primary focus:border-primary focus:outline-2 focus:outline-offset-1 focus:outline-primary">
+            <select v-model.number="perPage" class="h-9 pointer-coarse:h-11 cursor-pointer rounded-full border border-secondary bg-surface px-3 text-body-sm text-primary focus:border-primary focus:outline-2 focus:outline-offset-1 focus:outline-primary">
               <option v-for="n in pageSizes" :key="n" :value="n">{{ n }}</option>
             </select>
           </label>
 
           <nav class="flex items-center gap-1" aria-label="Halaman">
-            <button type="button" :disabled="page <= 1" class="flex size-9 items-center justify-center rounded-full border border-border text-primary transition-colors hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40 disabled:hover:bg-transparent" aria-label="Halaman sebelumnya" @click="page -= 1">
+            <button type="button" :disabled="page <= 1" class="flex size-9 pointer-coarse:size-11 items-center justify-center rounded-full border border-secondary text-primary transition-colors hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40 disabled:hover:bg-transparent" aria-label="Halaman sebelumnya" @click="page -= 1">
               <AdminIcon name="chevron-down" :size="16" class="rotate-90" />
             </button>
             <template v-for="(n, i) in pages" :key="i">
@@ -95,13 +107,13 @@ const pages = computed(() => {
               <button
                 v-else
                 type="button"
-                class="h-9 min-w-9 rounded-full px-3 text-label-md transition-colors focus-visible:outline-2 focus-visible:outline-primary"
+                class="h-9 min-w-9 pointer-coarse:h-11 pointer-coarse:min-w-11 rounded-full px-3 text-label-md transition-colors focus-visible:outline-2 focus-visible:outline-primary"
                 :class="n === page ? 'bg-accent text-primary' : 'text-primary hover:bg-accent-tint-15'"
                 :aria-current="n === page ? 'page' : undefined"
                 @click="page = n"
               >{{ n }}</button>
             </template>
-            <button type="button" :disabled="page >= meta.last_page" class="flex size-9 items-center justify-center rounded-full border border-border text-primary transition-colors hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40 disabled:hover:bg-transparent" aria-label="Halaman berikutnya" @click="page += 1">
+            <button type="button" :disabled="page >= meta.last_page" class="flex size-9 pointer-coarse:size-11 items-center justify-center rounded-full border border-secondary text-primary transition-colors hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40 disabled:hover:bg-transparent" aria-label="Halaman berikutnya" @click="page += 1">
               <AdminIcon name="chevron-down" :size="16" class="-rotate-90" />
             </button>
           </nav>

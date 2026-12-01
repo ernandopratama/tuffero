@@ -12,6 +12,7 @@ use App\Models\Warehouse;
 use App\Services\OrderStatusService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -64,7 +65,7 @@ class AdminOrderTest extends TestCase
     private function cancellation(Order $order): Request
     {
         $this->withSession(["order_access.{$order->public_ref}" => true])
-            ->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['reason' => 'Salah pesan', 'channel' => 'whatsapp'])
+            ->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['order_number' => $order->order_number, 'contact' => $order->customer_phone, 'reason_code' => 'changed_mind', 'reason' => 'Salah pesan'])
             ->assertCreated();
 
         return Request::latest('id')->firstOrFail();
@@ -85,7 +86,7 @@ class AdminOrderTest extends TestCase
             'gudang bukan pesanan penuh' => ['warehouse', 'orders', 403],
             'marketing bukan pesanan' => ['marketing', 'orders', 403],
             'gudang pengemasan' => ['warehouse', 'fulfillment', 200],
-            'admin toko bukan pengemasan' => ['store-admin', 'fulfillment', 403],
+            'admin toko pengemasan (D-134)' => ['store-admin', 'fulfillment', 200],
             'cs bukan pengemasan' => ['customer-service', 'fulfillment', 403],
             'gudang pengiriman' => ['warehouse', 'shipments', 200],
             'cs lihat pengiriman' => ['customer-service', 'shipments', 200],
@@ -94,7 +95,8 @@ class AdminOrderTest extends TestCase
             'admin toko pembayaran' => ['store-admin', 'payments', 200],
             'pemilik pembayaran' => ['owner', 'payments', 200],
             'gudang bukan pembayaran' => ['warehouse', 'payments', 403],
-            'cs bukan pembayaran' => ['customer-service', 'payments', 403],
+            'cs lihat pembayaran' => ['customer-service', 'payments', 200],
+            'marketing bukan pembayaran' => ['marketing', 'payments', 403],
             'cs pembatalan' => ['customer-service', 'cancellations', 200],
             'pemilik pembatalan' => ['owner', 'cancellations', 200],
             'gudang bukan pembatalan' => ['warehouse', 'cancellations', 403],
@@ -147,8 +149,8 @@ class AdminOrderTest extends TestCase
         $response = $this->actingAs($this->staff('store-admin'))->getJson('/api/v1/admin/payments')->assertJsonPath('data.items.0.payment_status', 'paid');
 
         $this->assertStringNotContainsString('Budi', $response->getContent());
-        $this->postJson("/api/v1/admin/orders/{$order->id}/pay")->assertStatus(405);
-        $this->patchJson("/api/v1/admin/orders/{$order->id}", ['payment_status' => 'paid', 'status' => 'paid'])->assertStatus(405);
+        $this->postJson("/api/v1/admin/orders/{$order->public_ref}/pay")->assertStatus(405);
+        $this->patchJson("/api/v1/admin/orders/{$order->public_ref}", ['payment_status' => 'paid', 'status' => 'paid'])->assertStatus(405);
     }
 
     public function test_mark_paid_consumes_stock_once_and_ignores_other_status(): void
@@ -183,10 +185,10 @@ class AdminOrderTest extends TestCase
         $this->actingAs($this->staff('store-admin'));
 
         $rows = collect($this->getJson('/api/v1/admin/orders')->assertOk()->json('data.items'));
-        $this->assertSame('picked', $rows->firstWhere('id', $order->id)['carrier_status']);
-        $this->assertNull($rows->firstWhere('id', $manual->id)['carrier_status']);
+        $this->assertSame('picked', $rows->firstWhere('id', $order->public_ref)['carrier_status']);
+        $this->assertNull($rows->firstWhere('id', $manual->public_ref)['carrier_status']);
 
-        $this->getJson("/api/v1/admin/orders/{$order->id}")
+        $this->getJson("/api/v1/admin/orders/{$order->public_ref}")
             ->assertOk()
             ->assertJsonPath('data.shipment.provider', 'biteship')
             ->assertJsonPath('data.shipment.status', 'picked')
@@ -196,17 +198,17 @@ class AdminOrderTest extends TestCase
     public function test_full_status_flow_with_history(): void
     {
         $order = $this->paidOrder();
-        $user = $this->staff('warehouse');
+        $user = $this->staff('store-admin');
         $this->actingAs($user);
 
-        $this->postJson("/api/v1/admin/orders/{$order->id}/ship", ['waybill_id' => 'JT123'])->assertUnprocessable();
-        $this->postJson("/api/v1/admin/orders/{$order->id}/complete")->assertUnprocessable();
+        $this->postJson("/api/v1/admin/orders/{$order->public_ref}/ship", ['waybill_id' => 'JT123'])->assertUnprocessable();
+        $this->postJson("/api/v1/admin/orders/{$order->public_ref}/complete")->assertUnprocessable();
 
-        $this->postJson("/api/v1/admin/orders/{$order->id}/process")->assertOk();
-        $this->postJson("/api/v1/admin/orders/{$order->id}/process")->assertUnprocessable();
-        $this->postJson("/api/v1/admin/orders/{$order->id}/ship", ['waybill_id' => 'JT123'])->assertOk();
-        $this->postJson("/api/v1/admin/orders/{$order->id}/ship", ['waybill_id' => 'JT124'])->assertOk();
-        $this->postJson("/api/v1/admin/orders/{$order->id}/complete")->assertOk();
+        $this->postJson("/api/v1/admin/orders/{$order->public_ref}/process")->assertOk();
+        $this->postJson("/api/v1/admin/orders/{$order->public_ref}/process")->assertUnprocessable();
+        $this->postJson("/api/v1/admin/orders/{$order->public_ref}/ship", ['waybill_id' => 'JT123'])->assertOk();
+        $this->postJson("/api/v1/admin/orders/{$order->public_ref}/ship", ['waybill_id' => 'JT124'])->assertOk();
+        $this->postJson("/api/v1/admin/orders/{$order->public_ref}/complete")->assertOk();
 
         $order->refresh();
         $this->assertSame(Order::COMPLETED, $order->status);
@@ -221,7 +223,7 @@ class AdminOrderTest extends TestCase
     {
         $order = $this->order();
 
-        $this->actingAs($this->staff('store-admin'))->postJson("/api/v1/admin/orders/{$order->id}/process")->assertUnprocessable();
+        $this->actingAs($this->staff('store-admin'))->postJson("/api/v1/admin/orders/{$order->public_ref}/process")->assertUnprocessable();
     }
 
     /** @return array<string, array{string, string}> */
@@ -242,25 +244,25 @@ class AdminOrderTest extends TestCase
     {
         $order = $this->paidOrder();
 
-        $this->actingAs($this->staff($role))->postJson("/api/v1/admin/orders/{$order->id}/{$action}", ['waybill_id' => 'X1'])->assertForbidden();
+        $this->actingAs($this->staff($role))->postJson("/api/v1/admin/orders/{$order->public_ref}/{$action}", ['waybill_id' => 'X1'])->assertForbidden();
     }
 
     public function test_waybill_format_is_validated(): void
     {
         $order = $this->paidOrder();
 
-        $this->actingAs($this->staff('warehouse'))->postJson("/api/v1/admin/orders/{$order->id}/ship", ['waybill_id' => '<script>'])->assertUnprocessable();
+        $this->actingAs($this->staff('warehouse'))->postJson("/api/v1/admin/orders/{$order->public_ref}/ship", ['waybill_id' => '<script>'])->assertUnprocessable();
     }
 
     public function test_customer_request_requires_access_and_contact_url_has_only_request_number(): void
     {
-        $order = $this->order();
+        $order = $this->paidOrder();
         $this->flushSession();
 
-        $this->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['reason' => 'x', 'channel' => 'whatsapp'])->assertNotFound();
+        $this->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['order_number' => $order->order_number, 'contact' => $order->customer_phone, 'reason_code' => 'changed_mind', 'reason' => 'x'])->assertNotFound();
 
         $url = $this->withSession(["order_access.{$order->public_ref}" => true])
-            ->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['reason' => 'Salah pesan', 'channel' => 'whatsapp'])
+            ->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['order_number' => $order->order_number, 'contact' => $order->customer_phone, 'reason_code' => 'changed_mind', 'reason' => 'Salah pesan'])
             ->assertCreated()
             ->json('data.contact_url');
 
@@ -268,7 +270,7 @@ class AdminOrderTest extends TestCase
         $this->assertStringNotContainsString('Budi', urldecode($url));
         $this->assertStringNotContainsString('budi@example.com', urldecode($url));
 
-        $this->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['reason' => 'Lagi', 'channel' => 'email'])->assertUnprocessable();
+        $this->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['order_number' => $order->order_number, 'contact' => $order->customer_email, 'reason_code' => 'changed_mind', 'reason' => 'Lagi'])->assertUnprocessable();
         $this->getJson("/api/v1/orders/{$order->public_ref}")->assertJsonPath('data.can_cancel', false);
     }
 
@@ -278,20 +280,21 @@ class AdminOrderTest extends TestCase
         $order->forceFill(['status' => Order::SHIPPED])->save();
 
         $this->withSession(["order_access.{$order->public_ref}" => true])
-            ->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['reason' => 'x', 'channel' => 'email'])
+            ->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['order_number' => $order->order_number, 'contact' => $order->customer_email, 'reason_code' => 'changed_mind', 'reason' => 'x'])
             ->assertUnprocessable();
     }
 
     public function test_unpaid_cancellation_finishes_at_store_approval_and_releases_stock(): void
     {
         $order = $this->order();
-        $request = $this->cancellation($order);
+        // Pengajuan lama untuk pesanan belum dibayar (jalur ini ditutup 24 Nov 2026) tetap bisa diselesaikan admin.
+        $request = $order->cancellationRequests()->create(['request_number' => 'BTL0000-000001', 'reason' => 'Salah pesan', 'channel' => 'whatsapp', 'status' => Request::SUBMITTED, 'due_at' => now()->addDays(7)]);
 
         $this->assertSame(2, $this->stock->fresh()->reserved);
 
-        $this->act('store-admin', "cancellations/{$request->id}/approve", [], 422);
-        $this->act('customer-service', "cancellations/{$request->id}/validate");
-        $this->act('store-admin', "cancellations/{$request->id}/approve");
+        $this->act('store-admin', "cancellations/{$request->public_id}/approve", [], 422);
+        $this->act('customer-service', "cancellations/{$request->public_id}/validate");
+        $this->act('store-admin', "cancellations/{$request->public_id}/approve");
 
         $this->assertSame(Request::APPROVED, $request->fresh()->status);
         $this->assertSame(Order::CANCELLED, $order->fresh()->status);
@@ -300,46 +303,43 @@ class AdminOrderTest extends TestCase
         $this->assertSame(10, $this->stock->fresh()->quantity);
     }
 
-    public function test_paid_cancellation_needs_two_approvals_and_returns_stock(): void
+    public function test_paid_cancellation_finishes_at_store_approval_and_returns_stock(): void
     {
         $order = $this->paidOrder();
         $request = $this->cancellation($order);
 
-        $this->act('customer-service', "cancellations/{$request->id}/validate");
-        $this->act('store-admin', "cancellations/{$request->id}/approve");
-
-        $this->assertSame(Request::STORE_APPROVED, $request->fresh()->status);
-        $this->assertSame(Order::PAID, $order->fresh()->status);
+        $this->act('customer-service', "cancellations/{$request->public_id}/validate");
         $this->assertSame(8, $this->stock->fresh()->quantity);
-
-        $this->act('owner', "cancellations/{$request->id}/final-approve");
+        $this->act('store-admin', "cancellations/{$request->public_id}/approve");
 
         $order->refresh();
+        $this->assertSame(Request::APPROVED, $request->fresh()->status);
         $this->assertSame(Order::CANCELLED, $order->status);
         $this->assertSame('refund_pending', $order->payment_status);
         $this->assertSame(10, $this->stock->fresh()->quantity);
         $this->assertSame('return', $this->stock->movements()->latest('id')->value('type'));
 
-        $this->act('store-admin', "cancellations/{$request->id}/refunded");
+        $this->act('store-admin', "cancellations/{$request->public_id}/refunded");
 
         $this->assertSame(Order::REFUNDED, $order->fresh()->status);
         $this->assertSame('refunded', $order->fresh()->payment_status);
         $this->assertSame(Request::REFUNDED, $request->fresh()->status);
     }
 
-    public function test_two_approvals_must_be_from_different_people(): void
+    public function test_owner_can_see_cancellations_but_cannot_act_on_them(): void
     {
-        $order = $this->paidOrder();
-        $request = $this->cancellation($order);
-        $superAdmin = $this->staff('super-admin');
-        $this->act('customer-service', "cancellations/{$request->id}/validate");
+        $request = $this->cancellation($this->paidOrder());
+        $this->act('customer-service', "cancellations/{$request->public_id}/validate");
 
-        $this->actingAs($superAdmin)->postJson("/api/v1/admin/cancellations/{$request->id}/approve")->assertOk();
-        $this->actingAs($superAdmin)->postJson("/api/v1/admin/cancellations/{$request->id}/final-approve")->assertUnprocessable();
+        $owner = $this->staff('owner');
+        $this->actingAs($owner)->getJson('/api/v1/admin/cancellations')->assertOk()->assertJsonPath('data.items.0.request_number', $request->request_number);
 
-        $this->assertSame(Request::STORE_APPROVED, $request->fresh()->status);
-        $this->act('owner', "cancellations/{$request->id}/final-approve");
-        $this->assertSame(Order::CANCELLED, $order->fresh()->status);
+        foreach (['validate', 'approve', 'reject', 'courier-cancel', 'refunded'] as $action) {
+            $this->actingAs($owner)->postJson("/api/v1/admin/cancellations/{$request->public_id}/{$action}", ['reason' => 'x'])->assertForbidden();
+        }
+        $this->assertFalse($owner->can('orders.cancel_final'), 'Izin ACC Pemilik sudah dihapus (D-123).');
+        $this->assertNotContains('api/v1/admin/cancellations/{cancellation}/final-approve', collect(Route::getRoutes()->getRoutes())->map(fn ($route) => $route->uri())->all(), 'Rute ACC Pemilik sudah dihapus.');
+        $this->assertSame(Request::VALIDATED, $request->fresh()->status);
     }
 
     /** @return array<string, array{string, string}> */
@@ -349,8 +349,8 @@ class AdminOrderTest extends TestCase
             'admin toko validasi' => ['store-admin', 'validate'],
             'cs acc pertama' => ['customer-service', 'approve'],
             'pemilik acc pertama' => ['owner', 'approve'],
-            'cs acc kedua' => ['customer-service', 'final-approve'],
-            'admin toko acc kedua' => ['store-admin', 'final-approve'],
+            'pemilik tolak' => ['owner', 'reject'],
+            'pemilik validasi' => ['owner', 'validate'],
             'gudang tolak' => ['warehouse', 'reject'],
             'marketing validasi' => ['marketing', 'validate'],
         ];
@@ -361,15 +361,15 @@ class AdminOrderTest extends TestCase
     {
         $request = $this->cancellation($this->paidOrder());
 
-        $this->act($role, "cancellations/{$request->id}/{$action}", ['reason' => 'x'], 403);
+        $this->act($role, "cancellations/{$request->public_id}/{$action}", ['reason' => 'x'], 403);
     }
 
     public function test_steps_cannot_be_skipped(): void
     {
         $request = $this->cancellation($this->paidOrder());
 
-        $this->act('owner', "cancellations/{$request->id}/final-approve", [], 422);
-        $this->act('store-admin', "cancellations/{$request->id}/refunded", [], 422);
+        $this->act('store-admin', "cancellations/{$request->public_id}/approve", [], 422);
+        $this->act('store-admin', "cancellations/{$request->public_id}/refunded", [], 422);
     }
 
     public function test_rejection_keeps_order_and_allows_new_request(): void
@@ -377,14 +377,14 @@ class AdminOrderTest extends TestCase
         $order = $this->paidOrder();
         $request = $this->cancellation($order);
 
-        $this->act('customer-service', "cancellations/{$request->id}/reject", [], 422);
-        $this->act('customer-service', "cancellations/{$request->id}/reject", ['reason' => 'Sudah dikemas']);
+        $this->act('customer-service', "cancellations/{$request->public_id}/reject", [], 422);
+        $this->act('customer-service', "cancellations/{$request->public_id}/reject", ['reason' => 'Sudah dikemas']);
 
         $this->assertSame(Request::REJECTED, $request->fresh()->status);
         $this->assertSame(Order::PAID, $order->fresh()->status);
         $this->assertSame(8, $this->stock->fresh()->quantity);
 
-        $this->act('customer-service', "cancellations/{$request->id}/validate", [], 422);
+        $this->act('customer-service', "cancellations/{$request->public_id}/validate", [], 422);
         $this->cancellation($order);
     }
 
@@ -393,22 +393,22 @@ class AdminOrderTest extends TestCase
         $order = $this->paidOrder();
         $request = $this->cancellation($order);
 
-        $this->act('warehouse', "orders/{$order->id}/process", [], 422);
+        $this->act('warehouse', "orders/{$order->public_ref}/process", [], 422);
 
-        $this->act('customer-service', "cancellations/{$request->id}/reject", ['reason' => 'Batal ajukan']);
-        $this->act('warehouse', "orders/{$order->id}/process");
+        $this->act('customer-service', "cancellations/{$request->public_id}/reject", ['reason' => 'Batal ajukan']);
+        $this->act('warehouse', "orders/{$order->public_ref}/process");
     }
 
     public function test_approval_fails_if_order_already_shipped(): void
     {
         $order = $this->paidOrder();
         $request = $this->cancellation($order);
-        $this->act('customer-service', "cancellations/{$request->id}/validate");
+        $this->act('customer-service', "cancellations/{$request->public_id}/validate");
         $order->forceFill(['status' => Order::SHIPPED])->save();
-        $this->act('store-admin', "cancellations/{$request->id}/approve");
 
-        $this->act('owner', "cancellations/{$request->id}/final-approve", [], 422);
+        $this->act('store-admin', "cancellations/{$request->public_id}/approve", [], 422);
 
+        $this->assertSame(Request::VALIDATED, $request->fresh()->status);
         $this->assertSame(Order::SHIPPED, $order->fresh()->status);
         $this->assertSame(8, $this->stock->fresh()->quantity);
     }
@@ -431,16 +431,16 @@ class AdminOrderTest extends TestCase
     {
         $order = $this->paidOrder();
 
-        $this->actingAs($this->staff('warehouse'))->postJson("/api/v1/admin/orders/{$order->id}/comments", ['body' => 'Sudah dikemas'])->assertCreated();
-        $this->actingAs($this->staff('owner'))->getJson("/api/v1/admin/orders/{$order->id}/comments")->assertJsonCount(1, 'data.comments');
-        $this->actingAs($this->staff('marketing'))->getJson("/api/v1/admin/orders/{$order->id}/comments")->assertForbidden();
+        $this->actingAs($this->staff('warehouse'))->postJson("/api/v1/admin/orders/{$order->public_ref}/comments", ['body' => 'Sudah dikemas'])->assertCreated();
+        $this->actingAs($this->staff('owner'))->getJson("/api/v1/admin/orders/{$order->public_ref}/comments")->assertJsonCount(1, 'data.comments');
+        $this->actingAs($this->staff('marketing'))->getJson("/api/v1/admin/orders/{$order->public_ref}/comments")->assertForbidden();
     }
 
     public function test_detail_contains_history_and_hides_secrets(): void
     {
         $order = $this->paidOrder();
 
-        $this->actingAs($this->staff('customer-service'))->getJson("/api/v1/admin/orders/{$order->id}")
+        $this->actingAs($this->staff('customer-service'))->getJson("/api/v1/admin/orders/{$order->public_ref}")
             ->assertOk()
             ->assertJsonPath('data.customer_email', 'budi@example.com')
             ->assertJsonPath('data.items.0.line_total', 100000)
@@ -455,6 +455,6 @@ class AdminOrderTest extends TestCase
         $user = User::factory()->create(['mfa_totp_confirmed_at' => null]);
         $user->assignRole('warehouse');
 
-        $this->actingAs($user)->postJson("/api/v1/admin/orders/{$order->id}/process")->assertForbidden();
+        $this->actingAs($user)->postJson("/api/v1/admin/orders/{$order->public_ref}/process")->assertForbidden();
     }
 }

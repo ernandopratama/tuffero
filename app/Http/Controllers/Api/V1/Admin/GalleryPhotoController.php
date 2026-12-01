@@ -6,10 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\GalleryPhotoRequest;
 use App\Models\GalleryPhoto;
 use App\Services\GalleryService;
+use App\Services\ImageService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use App\Services\ImageService;
 
 class GalleryPhotoController extends Controller
 {
@@ -68,7 +68,8 @@ class GalleryPhotoController extends Controller
     private function present(GalleryPhoto $photo): array
     {
         return [
-            ...$photo->only(['id', 'title', 'title_en', 'category', 'is_featured', 'sort_order', 'is_published']),
+            'id' => $photo->public_id,
+            ...$photo->only(['title', 'title_en', 'category', 'is_featured', 'sort_order', 'is_published']),
             'image_url' => $photo->imageUrl(),
         ];
     }

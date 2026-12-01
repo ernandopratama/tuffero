@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import AdminIcon from '../../components/AdminIcon.vue';
 import AppModal from '../../components/ui/AppModal.vue';
 import PageHeader from '../../components/ui/PageHeader.vue';
@@ -10,6 +10,7 @@ import { ORDER_STATUS, ORDER_STATUS_TONE, TONE_CLASS, rupiah } from '../../utils
 import { useAuthStore } from '../../stores/auth';
 
 const route = useRoute();
+const router = useRouter();
 const auth = useAuthStore();
 const customer = ref(null);
 const loading = ref(true);
@@ -27,6 +28,8 @@ const stats = computed(() => customer.value && [
     { icon: 'receipt', label: 'Total pesanan', value: customer.value.orders_count },
     { icon: 'clock', label: 'Pesanan terakhir', value: customer.value.orders[0] ? date(customer.value.orders[0].created_at) : 'Belum ada' },
     { icon: 'pin', label: 'Alamat tersimpan', value: customer.value.addresses.length },
+    // D-135: dihitung per nomor WhatsApp, termasuk pesanan tamu; pesanan dengan retur atau refund disetujui tidak dihitung.
+    { icon: 'sparkles', label: 'Pesanan selesai (repeat order)', value: customer.value.repeat_order ? `${customer.value.completed_orders} · Repeat order` : customer.value.completed_orders },
 ]);
 
 const contacts = computed(() => customer.value && [
@@ -67,6 +70,54 @@ function toggleActive() {
     else setActive(true);
 }
 
+// Hapus permanen hanya untuk Super Admin dan hanya bila pelanggan belum punya pesanan; selain itu cukup dinonaktifkan.
+const canDelete = computed(() => auth.can('users.manage') && customer.value?.orders_count === 0);
+const deleteDialog = ref(null);
+const deleting = ref(false);
+const deleteError = ref('');
+
+function askDelete() {
+    deleteError.value = '';
+    deleteDialog.value.showModal();
+}
+
+async function removeCustomer() {
+    deleting.value = true;
+    deleteError.value = '';
+    try {
+        await api.delete(`/admin/customers/${customer.value.id}`, { toast: 'Pelanggan dihapus.' });
+        router.push({ name: 'AdminCustomers' });
+    } catch (e) {
+        const { message, fields } = apiError(e);
+        deleteError.value = fields.user?.[0] || message;
+    } finally {
+        deleting.value = false;
+    }
+}
+
+// D-186: CS mencatat permintaan data pribadi atas nama pelanggan setelah memeriksa identitasnya; diproses Super Admin.
+const privacyDialog = ref(null);
+const privacy = ref({ type: 'export', note: '', busy: false, error: '' });
+
+function askPrivacy() {
+    privacy.value = { type: 'export', note: '', busy: false, error: '' };
+    privacyDialog.value.showModal();
+}
+
+async function recordPrivacy() {
+    privacy.value.busy = true;
+    privacy.value.error = '';
+    try {
+        await api.post(`/admin/customers/${customer.value.id}/privacy-requests`, { type: privacy.value.type, note: privacy.value.note.trim() }, { toast: 'Permintaan dicatat dan dikirim ke Super Admin.' });
+        privacyDialog.value.close();
+    } catch (e) {
+        const { message, fields } = apiError(e);
+        privacy.value.error = fields.note?.[0] || fields.type?.[0] || message;
+    } finally {
+        privacy.value.busy = false;
+    }
+}
+
 onMounted(load);
 </script>
 
@@ -87,7 +138,7 @@ onMounted(load);
   <div v-else-if="loadError" role="alert" class="mt-space-lg flex flex-wrap items-center gap-3 rounded-2xl bg-error-surface p-4 text-on-error-surface">
     <AdminIcon name="alert" />
     <span class="flex-1">{{ loadError }}</span>
-    <button type="button" :class="`rounded-full border border-on-error-surface px-4 py-1.5 text-label-md hover:bg-error/10 ${press}`" @click="load">Coba lagi</button>
+    <button type="button" :class="`rounded-full border border-on-error-surface px-4 py-1.5 pointer-coarse:min-h-11 text-label-md hover:bg-error/10 ${press}`" @click="load">Coba lagi</button>
   </div>
 
   <template v-else>
@@ -105,6 +156,17 @@ onMounted(load);
           @click="toggleActive"
         >
           <AdminIcon :name="customer.is_active ? 'x' : 'check'" :size="16" />{{ customer.is_active ? 'Nonaktifkan akun' : 'Aktifkan akun' }}
+        </button>
+        <button
+          v-if="canDelete"
+          type="button"
+          :class="`inline-flex min-h-10 items-center gap-1.5 rounded-full bg-error px-4 text-label-md text-surface hover:bg-error/90 ${press}`"
+          @click="askDelete"
+        >
+          <AdminIcon name="trash" :size="16" />Hapus pelanggan
+        </button>
+        <button type="button" :class="`inline-flex min-h-10 items-center gap-1.5 rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 ${press}`" @click="askPrivacy">
+          <AdminIcon name="document" :size="16" />Catat permintaan data
         </button>
       </div>
     </div>
@@ -164,7 +226,7 @@ onMounted(load);
           <p class="text-body-sm text-secondary">10 pesanan terakhir. Rincian ada di menu Pesanan.</p>
         </div>
         <p v-if="!customer.orders.length" class="px-space-lg py-12 text-center text-body-sm text-secondary">Belum ada pesanan dari akun ini.</p>
-        <div v-else class="mt-space-md overflow-x-auto">
+        <div v-else class="relative mt-space-md overflow-x-auto">
           <table class="w-full min-w-[520px] text-center text-body-sm">
             <caption class="sr-only">Pesanan terbaru {{ customer.name }}</caption>
             <thead class="bg-background/70 text-label-sm uppercase tracking-wide text-secondary">
@@ -194,6 +256,34 @@ onMounted(load);
       <template #footer>
         <button type="button" :disabled="saving" :class="`inline-flex min-h-10 items-center rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 ${press}`" @click="confirmDialog.close()">Batal</button>
         <button type="button" :disabled="saving" :class="`inline-flex min-h-10 items-center rounded-full bg-error px-4 text-label-md text-surface hover:bg-error/90 ${press}`" @click="setActive(false)">{{ saving ? 'Menonaktifkan...' : 'Nonaktifkan' }}</button>
+      </template>
+    </AppModal>
+
+    <AppModal ref="privacyDialog" variant="update" size="md" title="Catat permintaan data pribadi" :subtitle="customer.name">
+      <form id="privacy-form" class="grid gap-3" @submit.prevent="recordPrivacy">
+        <fieldset class="grid gap-2">
+          <legend class="text-label-md">Jenis permintaan</legend>
+          <label class="flex min-h-11 items-center gap-2 text-body-sm"><input v-model="privacy.type" type="radio" value="export" class="size-4 accent-primary">Salinan data</label>
+          <label class="flex min-h-11 items-center gap-2 text-body-sm"><input v-model="privacy.type" type="radio" value="erase" class="size-4 accent-primary">Hapus akun</label>
+        </fieldset>
+        <label class="grid gap-1 text-label-md">Cara identitas diperiksa
+          <textarea v-model="privacy.note" required minlength="5" maxlength="500" rows="3" class="rounded-2xl border border-secondary bg-surface px-3 py-2 text-body-md focus:border-primary focus:outline-2 focus:outline-primary" placeholder="Contoh: chat dari nomor WhatsApp akun, cocok dengan nomor pesanan terakhir"></textarea>
+        </label>
+        <p class="text-body-sm text-secondary">Diproses Super Admin di menu Permintaan Data, tenggat 3 hari.</p>
+        <p v-if="privacy.error" role="alert" class="text-body-sm text-error">{{ privacy.error }}</p>
+      </form>
+      <template #footer>
+        <button type="button" :disabled="privacy.busy" :class="`inline-flex min-h-10 items-center rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 ${press}`" @click="privacyDialog.close()">Batal</button>
+        <button type="submit" form="privacy-form" :disabled="privacy.busy" :class="`inline-flex min-h-10 items-center rounded-full bg-accent px-4 text-label-md hover:bg-accent-hover ${press}`">{{ privacy.busy ? 'Mencatat...' : 'Catat' }}</button>
+      </template>
+    </AppModal>
+
+    <AppModal v-if="canDelete" ref="deleteDialog" variant="delete" size="md" title="Hapus pelanggan?" :subtitle="customer.name">
+      <p class="text-body-sm">Akun <strong class="break-all">{{ customer.email }}</strong> dihapus permanen dan tidak bisa dikembalikan, termasuk alamat tersimpan, klaim voucher, dan sesi loginnya. Penghapusan tercatat di audit log.</p>
+      <p v-if="deleteError" role="alert" class="mt-3 text-body-sm text-error">{{ deleteError }}</p>
+      <template #footer>
+        <button type="button" :disabled="deleting" :class="`inline-flex min-h-10 items-center rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 ${press}`" @click="deleteDialog.close()">Batal</button>
+        <button type="button" :disabled="deleting" :class="`inline-flex min-h-10 items-center gap-1.5 rounded-full bg-error px-4 text-label-md text-surface hover:bg-error/90 ${press}`" @click="removeCustomer">{{ deleting ? 'Menghapus...' : 'Hapus pelanggan' }}</button>
       </template>
     </AppModal>
   </template>

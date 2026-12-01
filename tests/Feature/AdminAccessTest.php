@@ -45,16 +45,16 @@ class AdminAccessTest extends TestCase
             'pemilik tidak mengubah konten' => ['owner', 'content.manage', false],
             'pemilik melihat pengiriman' => ['owner', 'shipments.view', true],
             'pemilik tidak mengubah pengiriman' => ['owner', 'shipments.manage', false],
-            'pemilik memberi ACC kedua' => ['owner', 'orders.cancel_final', true],
+            'pemilik melihat pembatalan' => ['owner', 'cancellations.view', true],
             'pemilik tidak memberi ACC pertama' => ['owner', 'orders.cancel', false],
             'admin toko memberi ACC pertama' => ['store-admin', 'orders.cancel', true],
-            'admin toko tidak memberi ACC kedua' => ['store-admin', 'orders.cancel_final', false],
+            'admin toko tidak memegang izin lihat khusus Pemilik' => ['store-admin', 'cancellations.view', false],
             'admin toko tidak melihat konten' => ['store-admin', 'content.view', false],
             'cs mengajukan pembatalan' => ['customer-service', 'orders.cancel_request', true],
             'cs tidak memberi ACC' => ['customer-service', 'orders.cancel', false],
             'cs tidak mengubah stok' => ['customer-service', 'stock.adjust', false],
             'admin toko melihat stok' => ['store-admin', 'stock.view', true],
-            'admin toko tidak mengubah stok' => ['store-admin', 'stock.adjust', false],
+            'admin toko mengubah stok (D-134)' => ['store-admin', 'stock.adjust', true],
             'gudang melihat data pengemasan' => ['warehouse', 'orders.view_fulfillment', true],
             'gudang tidak melihat pesanan penuh' => ['warehouse', 'orders.view', false],
             'gudang tidak melihat pembayaran' => ['warehouse', 'payments.view', false],
@@ -63,6 +63,11 @@ class AdminAccessTest extends TestCase
             'marketing tanpa laporan penuh' => ['marketing', 'reports.view', false],
             'marketing tanpa data pelanggan' => ['marketing', 'orders.view', false],
         ];
+    }
+
+    public function test_guest_gets_401_on_admin_api_even_without_json_accept_header(): void
+    {
+        $this->get('/api/v1/admin/orders')->assertUnauthorized();
     }
 
     #[DataProvider('matrixProvider')]
@@ -107,11 +112,41 @@ class AdminAccessTest extends TestCase
             $this->assertTrue(User::where('email', "{$role}@tuffero.test")->firstOrFail()->hasRole($role));
         }
 
-        preg_match('/`owner@tuffero\.test` \| `([^`]+)`/', $file, $match);
+        preg_match('/`owner@tuffero\.test` \| `owner` \| `([^`]+)`/', $file, $match);
 
-        $this->postJson('/api/v1/auth/login', ['email' => 'owner@tuffero.test', 'password' => $match[1]])
+        $this->postJson('/api/v1/auth/login', ['login' => 'owner@tuffero.test', 'password' => $match[1]])
             ->assertOk()
             ->assertJsonPath('data.user.role', 'owner');
+        $this->app['auth']->guard('web')->logout();
+        $this->postJson('/api/v1/auth/login', ['login' => 'OWNER', 'password' => $match[1]])
+            ->assertOk()
+            ->assertJsonPath('data.user.role', 'owner');
+    }
+
+    public function test_login_accepts_username_and_rejects_wrong_inactive_or_unknown(): void
+    {
+        $user = $this->staff('marketing', ['username' => 'tim.marketing', 'mfa_required' => false]);
+        $inactive = $this->staff('owner', ['username' => 'ex-owner', 'is_active' => false]);
+
+        $this->postJson('/api/v1/auth/login', ['login' => 'tim.marketing', 'password' => self::PASSWORD])
+            ->assertOk()->assertJsonPath('data.user.role', 'marketing');
+        $this->app['auth']->guard('web')->logout();
+
+        $wrong = $this->postJson('/api/v1/auth/login', ['login' => 'tim.marketing', 'password' => 'salah']);
+        $unknown = $this->postJson('/api/v1/auth/login', ['login' => 'tidak-ada', 'password' => self::PASSWORD]);
+        $off = $this->postJson('/api/v1/auth/login', ['login' => 'ex-owner', 'password' => self::PASSWORD]);
+
+        $wrong->assertUnauthorized();
+        $this->assertSame($wrong->json(), $unknown->json());
+        $this->assertSame($wrong->json(), $off->json());
+        $this->assertGuest('web');
+    }
+
+    public function test_username_cannot_be_used_with_an_at_sign_to_hijack_email_lookup(): void
+    {
+        $this->staff('owner', ['username' => 'sama']);
+
+        $this->postJson('/api/v1/auth/login', ['login' => 'sama@tuffero.test', 'password' => self::PASSWORD])->assertUnauthorized();
     }
 
     public function test_demo_customers_have_no_role_and_no_admin_access(): void
@@ -130,7 +165,7 @@ class AdminAccessTest extends TestCase
             $this->assertNotNull(User::where('email', "pelanggan{$number}@tuffero.test")->firstOrFail()->phone_verified_at);
         }
 
-        preg_match('/`pelanggan1@tuffero\.test` \| `([^`]+)`/', $file, $match);
+        preg_match('/`pelanggan1@tuffero\.test` \| `pelanggan1` \| `([^`]+)`/', $file, $match);
 
         $this->postJson('/api/v1/auth/login', ['email' => 'pelanggan1@tuffero.test', 'password' => $match[1]])
             ->assertOk()
@@ -224,5 +259,23 @@ class AdminAccessTest extends TestCase
         $this->assertTrue($user->hasRole('super-admin'));
         $this->assertSame('user.created', AuditLog::where('auditable_id', $user->id)->value('action'));
         $this->assertStringNotContainsString(self::PASSWORD, (string) json_encode(AuditLog::first()?->changes));
+    }
+
+    public function test_create_account_command_can_create_an_owner_and_rejects_other_roles(): void
+    {
+        $this->artisan('admin:create-super-admin', ['email' => 'pemilik@example.com', 'name' => 'Akun Pemilik', '--role' => 'owner'])
+            ->expectsQuestion('Password (minimal 12 karakter, huruf besar, huruf kecil, angka)', self::PASSWORD)
+            ->assertSuccessful();
+
+        $owner = User::where('email', 'pemilik@example.com')->firstOrFail();
+        $this->assertTrue($owner->hasRole('owner'));
+        $this->assertFalse($owner->hasRole('super-admin'));
+        $this->assertTrue($owner->mfa_required);
+
+        $this->artisan('admin:create-super-admin', ['email' => 'toko@example.com', 'name' => 'Akun Toko', '--role' => 'store-admin'])
+            ->expectsQuestion('Password (minimal 12 karakter, huruf besar, huruf kecil, angka)', self::PASSWORD)
+            ->assertFailed();
+
+        $this->assertDatabaseMissing('users', ['email' => 'toko@example.com']);
     }
 }

@@ -2,32 +2,68 @@
 
 use App\Http\Controllers\Api\V1\AccountAddressController;
 use App\Http\Controllers\Api\V1\AccountController;
+use App\Http\Controllers\Api\V1\AccountPhoneController;
+use App\Http\Controllers\Api\V1\AccountPrivacyController;
 use App\Http\Controllers\Api\V1\AccountVoucherController;
+use App\Http\Controllers\Api\V1\Admin\ApprovalController;
 use App\Http\Controllers\Api\V1\Admin\AuditLogController;
 use App\Http\Controllers\Api\V1\Admin\CampaignController;
 use App\Http\Controllers\Api\V1\Admin\CancellationController;
+use App\Http\Controllers\Api\V1\Admin\CaptionGeneratorController;
 use App\Http\Controllers\Api\V1\Admin\CategoryController;
 use App\Http\Controllers\Api\V1\Admin\ChatFaqController;
 use App\Http\Controllers\Api\V1\Admin\CommentController;
+use App\Http\Controllers\Api\V1\Admin\CustomerBlockController;
 use App\Http\Controllers\Api\V1\Admin\CustomerController;
+use App\Http\Controllers\Api\V1\Admin\CustomerEmailController;
+use App\Http\Controllers\Api\V1\Admin\CustomerHistoryController;
+use App\Http\Controllers\Api\V1\Admin\CustomerNotificationController;
 use App\Http\Controllers\Api\V1\Admin\DashboardController;
 use App\Http\Controllers\Api\V1\Admin\DiscountController;
+use App\Http\Controllers\Api\V1\Admin\FollowUpController;
 use App\Http\Controllers\Api\V1\Admin\GalleryPhotoController;
+use App\Http\Controllers\Api\V1\Admin\IntegrationController;
+use App\Http\Controllers\Api\V1\Admin\IpBlockController;
+use App\Http\Controllers\Api\V1\Admin\MarketingDraftController;
+use App\Http\Controllers\Api\V1\Admin\MarketingDraftMetricController;
 use App\Http\Controllers\Api\V1\Admin\NewsItemController;
 use App\Http\Controllers\Api\V1\Admin\NotificationController as AdminNotificationController;
 use App\Http\Controllers\Api\V1\Admin\OrderController as AdminOrderController;
+use App\Http\Controllers\Api\V1\Admin\OrderReviewController;
+use App\Http\Controllers\Api\V1\Admin\PrivacyRequestController;
 use App\Http\Controllers\Api\V1\Admin\ProductController;
+use App\Http\Controllers\Api\V1\Admin\ProductReviewController;
 use App\Http\Controllers\Api\V1\Admin\ProfileController;
 use App\Http\Controllers\Api\V1\Admin\PromoContentController;
+use App\Http\Controllers\Api\V1\Admin\QuickSearchController;
+use App\Http\Controllers\Api\V1\Admin\RefundController as AdminRefundController;
+use App\Http\Controllers\Api\V1\Admin\ReplyTemplateController;
+use App\Http\Controllers\Api\V1\Admin\ReportController;
+use App\Http\Controllers\Api\V1\Admin\ReturnBlockRuleController;
 use App\Http\Controllers\Api\V1\Admin\ReviewController;
+use App\Http\Controllers\Api\V1\Admin\RoleController;
+use App\Http\Controllers\Api\V1\Admin\SalesExportController;
+use App\Http\Controllers\Api\V1\Admin\SeoController;
 use App\Http\Controllers\Api\V1\Admin\SettingController;
+use App\Http\Controllers\Api\V1\Admin\SocialMetricController;
+use App\Http\Controllers\Api\V1\Admin\StaffSessionController;
 use App\Http\Controllers\Api\V1\Admin\StockController;
+use App\Http\Controllers\Api\V1\Admin\StudioVideoController;
+use App\Http\Controllers\Api\V1\Admin\SystemHealthController;
+use App\Http\Controllers\Api\V1\Admin\TermsController;
 use App\Http\Controllers\Api\V1\Admin\UserController;
+use App\Http\Controllers\Api\V1\Admin\VideoProductionController;
+use App\Http\Controllers\Api\V1\Admin\VisitorController;
 use App\Http\Controllers\Api\V1\Admin\VoucherController;
+use App\Http\Controllers\Api\V1\Admin\WarehouseController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BiteshipWebhookController;
 use App\Http\Controllers\Api\V1\CatalogController;
+use App\Http\Controllers\Api\V1\DokuWebhookController;
 use App\Http\Controllers\Api\V1\HealthController;
+use App\Http\Controllers\Api\V1\HermesDraftController;
+use App\Http\Controllers\Api\V1\HermesMetricController;
+use App\Http\Controllers\Api\V1\HermesReminderController;
 use App\Http\Controllers\Api\V1\MfaController;
 use App\Http\Controllers\Api\V1\MidtransWebhookController;
 use App\Http\Controllers\Api\V1\Store\CartController;
@@ -35,6 +71,13 @@ use App\Http\Controllers\Api\V1\Store\ChatController;
 use App\Http\Controllers\Api\V1\Store\CheckoutController;
 use App\Http\Controllers\Api\V1\Store\CheckoutVoucherController;
 use App\Http\Controllers\Api\V1\Store\OrderController;
+use App\Http\Controllers\Api\V1\Store\PhoneOtpController;
+use App\Http\Controllers\Api\V1\Store\RefundController as StoreRefundController;
+use App\Http\Controllers\Api\V1\Store\RegisterController;
+use App\Http\Controllers\Api\V1\VideoEditorDraftController;
+use App\Http\Controllers\Api\V1\VideoWorkerController;
+use App\Http\Controllers\Api\V1\WhatsAppWebhookController;
+use App\Http\Middleware\HermesToken;
 use Illuminate\Support\Facades\Route;
 
 // ==========================================
@@ -47,7 +90,34 @@ Route::prefix('v1')->group(function () {
 
     // Notifikasi Midtrans: tanpa sesi dan CSRF, keaslian dari signature_key (BR-11).
     Route::post('/webhooks/midtrans', MidtransWebhookController::class)->middleware('throttle:120,1');
+    Route::post('/webhooks/doku', DokuWebhookController::class)->middleware('throttle:120,1');
     Route::post('/webhooks/biteship', BiteshipWebhookController::class)->middleware('throttle:120,1');
+    Route::get('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'verify'])->middleware('throttle:120,1');
+    Route::post('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'receive'])->middleware('throttle:120,1');
+    // Laporan riset dari Hermes Agent (D-079): token bersama, bukan sesi. Batas ketat karena hanya jadwal mingguan yang memakainya.
+    Route::post('/integrations/hermes/drafts', HermesDraftController::class)->middleware([HermesToken::class, 'throttle:hermes-ingest']);
+    // Metrik konten untuk Hermes (D-150): hanya baca, token baca khusus (HERMES_READ_TOKEN), tanpa data pelanggan.
+    Route::get('/integrations/hermes/metrics', HermesMetricController::class)->middleware([HermesToken::class.':read', 'throttle:hermes-read']);
+    // Ringkasan pengingat untuk Hermes (hanya baca, tanpa data pelanggan): dasar pesan Telegram yang tahu isi dashboard.
+    Route::get('/integrations/hermes/reminders', HermesReminderController::class)->middleware([HermesToken::class, 'throttle:hermes-ingest']);
+    // Bahan editor video di laptop (D-163): hanya baca, token VIDEO_EDITOR_TOKEN, hanya draf video yang sudah disetujui.
+    Route::middleware([HermesToken::class.':video', 'throttle:video-editor'])->prefix('/integrations/video-editor')->group(function () {
+        Route::get('/drafts', [VideoEditorDraftController::class, 'index']);
+        Route::get('/drafts/{draft}', [VideoEditorDraftController::class, 'show'])->whereUlid('draft');
+        Route::get('/drafts/{draft}/references/{reference}', [VideoEditorDraftController::class, 'reference'])->whereUlid(['draft', 'reference']);
+    });
+    // Pekerja produksi video di laptop (D-166): token VIDEO_WORKER_TOKEN; ambil antrean, lapor tahap, unggah preview dan final.
+    Route::middleware([HermesToken::class.':worker', 'throttle:video-worker'])->prefix('/integrations/video-worker')->group(function () {
+        Route::post('/jobs/claim', [VideoWorkerController::class, 'claim']);
+        Route::post('/jobs/{job}/progress', [VideoWorkerController::class, 'progress'])->whereUlid('job');
+        Route::post('/jobs/{job}/ask', [VideoWorkerController::class, 'ask'])->whereUlid('job');
+        Route::post('/jobs/{job}/fail', [VideoWorkerController::class, 'fail'])->whereUlid('job');
+        Route::post('/jobs/{job}/usage', [VideoWorkerController::class, 'usage'])->whereUlid('job');
+        Route::post('/jobs/{job}/preview', [VideoWorkerController::class, 'preview'])->whereUlid('job');
+        Route::post('/jobs/{job}/final', [VideoWorkerController::class, 'final'])->whereUlid('job');
+        Route::get('/jobs/{job}/references/{reference}', [VideoWorkerController::class, 'reference'])->whereUlid(['job', 'reference']);
+        Route::get('/jobs/{job}/assets/{asset}', [VideoWorkerController::class, 'asset'])->whereUlid(['job', 'asset']);
+    });
 
     Route::get('/catalog', [CatalogController::class, 'index'])->middleware('throttle:120,1');
     Route::get('/settings/public', [SettingController::class, 'publicSettings'])->middleware('throttle:120,1');
@@ -73,27 +143,42 @@ Route::prefix('v1')->group(function () {
         Route::get('/vouchers/claimable', [CheckoutVoucherController::class, 'claimable'])->middleware('throttle:120,1');
         // Dibatasi ketat: mencegah menebak kode voucher.
         Route::post('/vouchers/check', [CheckoutVoucherController::class, 'check'])->middleware('throttle:20,1');
-        Route::post('/checkout', [CheckoutController::class, 'store'])->middleware('throttle:checkout');
+        Route::post('/checkout', [CheckoutController::class, 'store'])->middleware(['ip.block', 'throttle:checkout']);
+        Route::post('/phone-otp/send', [PhoneOtpController::class, 'send'])->middleware(['ip.block', 'throttle:phone-otp']);
+        Route::post('/phone-otp/verify', [PhoneOtpController::class, 'verify'])->middleware(['ip.block', 'throttle:phone-otp']);
         Route::post('/orders/lookup', [OrderController::class, 'lookup'])->middleware('throttle:order-lookup');
+        Route::post('/refunds/lookup', [StoreRefundController::class, 'lookup'])->middleware('throttle:order-lookup');
+        Route::post('/refunds', [StoreRefundController::class, 'store'])->middleware('throttle:checkout');
         Route::get('/chat/faqs', [ChatController::class, 'faqs'])->middleware('throttle:60,1');
         Route::post('/chat/ask', [ChatController::class, 'ask'])->middleware('throttle:chat-ai');
         Route::post('/chat/order-status', [ChatController::class, 'orderStatus'])->middleware('throttle:order-lookup');
         Route::post('/chat/shipping-rates', [ChatController::class, 'shippingRates'])->middleware('throttle:chat-rates');
         Route::post('/orders/{ref}/payment', [OrderController::class, 'payment'])->whereUuid('ref')->middleware('throttle:checkout');
         Route::post('/orders/{ref}/payment/sync', [OrderController::class, 'syncPayment'])->whereUuid('ref')->middleware('throttle:60,1');
-        Route::post('/orders/{ref}/cancellation', [OrderController::class, 'requestCancellation'])->whereUuid('ref')->middleware('throttle:checkout');
+        Route::post('/orders/{ref}/cancellation', [OrderController::class, 'requestCancellation'])->whereUuid('ref')->middleware('throttle:order-cancellation');
+        Route::post('/orders/{ref}/cancel', [OrderController::class, 'cancelNow'])->whereUuid('ref')->middleware('throttle:checkout');
+        Route::post('/orders/{ref}/reviews', [OrderController::class, 'review'])->whereUuid('ref')->middleware('throttle:checkout');
     });
 
     // ------------------------------------------
     // Auth Routes (SPA / Sanctum)
     // ------------------------------------------
     Route::middleware(['web'])->prefix('auth')->group(function () {
-        Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
+        Route::post('/login', [AuthController::class, 'login'])->middleware(['ip.block', 'throttle:login']);
+
+        // Daftar pelanggan: email dan WhatsApp keduanya wajib terverifikasi (D-145). Batas kasar per IP; batas kirim yang berbiaya ada di RegistrationService.
+        Route::middleware(['ip.block', 'throttle:phone-otp'])->prefix('register')->group(function () {
+            Route::post('/send', [RegisterController::class, 'send']);
+            Route::post('/resend', [RegisterController::class, 'resend']);
+            Route::post('/channel', [RegisterController::class, 'channel']);
+            Route::post('/verify', [RegisterController::class, 'verify']);
+        });
 
         Route::middleware('throttle:mfa')->prefix('mfa')->group(function () {
             Route::post('/setup', [MfaController::class, 'setup']);
             Route::post('/confirm', [MfaController::class, 'confirm']);
             Route::post('/verify', [MfaController::class, 'verify']);
+            Route::post('/email', [MfaController::class, 'sendEmailCode']);
         });
 
         Route::middleware(['auth:sanctum', 'active'])->group(function () {
@@ -109,6 +194,10 @@ Route::prefix('v1')->group(function () {
         Route::get('/profile', [AccountController::class, 'show']);
         Route::get('/orders', [AccountController::class, 'orders'])->middleware('throttle:120,1');
         Route::get('/vouchers', [AccountVoucherController::class, 'index'])->middleware('throttle:120,1');
+        // Permintaan data pribadi (D-186): salinan atau hapus, hanya milik akun ini.
+        Route::get('/privacy-requests', [AccountPrivacyController::class, 'index'])->middleware('throttle:60,1');
+        Route::post('/privacy-requests', [AccountPrivacyController::class, 'store'])->middleware('throttle:6,1');
+        Route::get('/privacy-requests/{privacyRequest}/download', [AccountPrivacyController::class, 'download'])->whereUlid('privacyRequest')->middleware('throttle:30,1');
         Route::post('/vouchers/{code}/claim', [AccountVoucherController::class, 'claim'])->middleware('throttle:30,1');
 
         Route::get('/addresses', [AccountAddressController::class, 'index'])->middleware('throttle:120,1');
@@ -118,6 +207,11 @@ Route::prefix('v1')->group(function () {
             Route::delete('/addresses/{address}', [AccountAddressController::class, 'destroy'])->whereNumber('address');
             Route::post('/addresses/{address}/default', [AccountAddressController::class, 'makeDefault'])->whereNumber('address');
         });
+        // Nomor WhatsApp member: kirim kode lalu verifikasi. Batas kirim berbiaya ada di PhoneOtpService.
+        Route::middleware(['ip.block', 'throttle:phone-otp'])->prefix('phone')->group(function () {
+            Route::post('/send', [AccountPhoneController::class, 'send']);
+            Route::post('/verify', [AccountPhoneController::class, 'verify']);
+        });
         Route::patch('/profile', [AccountController::class, 'update'])->middleware('throttle:profile');
         Route::put('/profile/password', [AccountController::class, 'password'])->middleware('throttle:profile');
     });
@@ -125,8 +219,43 @@ Route::prefix('v1')->group(function () {
     // ------------------------------------------
     // Admin Routes
     // ------------------------------------------
-    Route::middleware(['web', 'auth:sanctum', 'active'])->prefix('admin')->group(function () {
+    Route::middleware(['web', 'auth:sanctum', 'active', 'staff', 'admin.access'])->prefix('admin')->group(function () {
         Route::get('/dashboard', [DashboardController::class, 'index']);
+        Route::get('/reports', [ReportController::class, 'index'])->middleware('permission:reports.view|reports.view_summary');
+        // Rekap Laporan sebagai xlsx (D-130, D-131): retur, pesanan dibatalkan, pendapatan. Angka agregat yang sama dengan layar, tanpa data pelanggan.
+        Route::get('/reports/{kind}-export', [ReportController::class, 'export'])->whereIn('kind', ['returns', 'cancellations', 'revenue'])->middleware(['permission:reports.view', 'throttle:6,1']);
+        // Ekspor penjualan untuk finance (D-130): memuat data pelanggan, jadi izin sendiri, MFA, dan throttle.
+        Route::get('/reports/sales-export/summary', [SalesExportController::class, 'summary'])->middleware(['permission:reports.export', 'throttle:30,1']);
+        Route::get('/reports/sales-export', [SalesExportController::class, 'download'])->middleware(['permission:reports.export', 'mfa.enrolled', 'throttle:6,1']);
+        // D-184: statistik pengunjung toko (tanpa cookie). IP lengkap hanya untuk Super Admin.
+        Route::get('/visitors', [VisitorController::class, 'index'])->middleware(['permission:visitors.view', 'throttle:60,1']);
+        // D-185: blokir IP (login, checkout, kode WhatsApp) dan sesi aktif staf; hanya Super Admin.
+        Route::get('/ip-blocks', [IpBlockController::class, 'index'])->middleware('permission:security.ip_block');
+        Route::post('/ip-blocks', [IpBlockController::class, 'store'])->middleware(['permission:security.ip_block', 'mfa.enrolled', 'throttle:30,1']);
+        Route::delete('/ip-blocks/{ipBlock}', [IpBlockController::class, 'destroy'])->whereNumber('ipBlock')->middleware(['permission:security.ip_block', 'mfa.enrolled', 'throttle:30,1']);
+        Route::get('/staff-sessions', [StaffSessionController::class, 'index'])->middleware('permission:users.manage');
+        // Persetujuan dua orang (D-186): semua staf melihat pengajuannya sendiri; pemutus (approvals.decide) melihat dan memutus semua.
+        Route::get('/approvals', [ApprovalController::class, 'index'])->middleware('throttle:60,1');
+        Route::post('/approvals/{approval}/decide', [ApprovalController::class, 'decide'])->whereUlid('approval')->middleware(['permission:approvals.decide', 'mfa.enrolled', 'throttle:30,1']);
+        // Permintaan data pribadi (D-186): CS mencatat atas nama pelanggan; Super Admin memproses.
+        Route::post('/customers/{user}/privacy-requests', [PrivacyRequestController::class, 'record'])->middleware(['permission:customers.view', 'mfa.enrolled', 'throttle:30,1']);
+        Route::get('/privacy-requests', [PrivacyRequestController::class, 'index'])->middleware('permission:privacy.manage');
+        Route::post('/privacy-requests/{privacyRequest}/process', [PrivacyRequestController::class, 'process'])->whereUlid('privacyRequest')->middleware(['permission:privacy.manage', 'mfa.enrolled', 'throttle:30,1']);
+        Route::post('/privacy-requests/{privacyRequest}/reject', [PrivacyRequestController::class, 'reject'])->whereUlid('privacyRequest')->middleware(['permission:privacy.manage', 'mfa.enrolled', 'throttle:30,1']);
+        Route::delete('/staff-sessions/{token}', [StaffSessionController::class, 'destroy'])->where('token', '[a-f0-9]{32}')->middleware(['permission:users.manage', 'mfa.enrolled', 'throttle:30,1']);
+        Route::get('/system-health', [SystemHealthController::class, 'index'])->middleware(['permission:settings.manage', 'throttle:30,1']);
+        Route::post('/system-health/log-ack', [SystemHealthController::class, 'acknowledgeLog'])->middleware(['permission:settings.manage', 'mfa.enrolled', 'throttle:6,1,log-ack']);
+        Route::get('/integrations', [IntegrationController::class, 'index'])->middleware('permission:settings.manage');
+        Route::post('/integrations/check', [IntegrationController::class, 'check'])->middleware(['permission:settings.manage', 'mfa.enrolled', 'throttle:6,1,integration-check']);
+        // Halaman SEO dashboard: Super Admin dan Pemilik (izin reports.view yang sudah ada, tanpa izin baru).
+        Route::get('/seo/overview', [SeoController::class, 'overview'])->middleware('permission:reports.view');
+        Route::get('/seo/content', [SeoController::class, 'content'])->middleware('permission:reports.view');
+        Route::get('/seo/preview', [SeoController::class, 'preview'])->middleware(['permission:reports.view', 'throttle:30,1']);
+        Route::post('/seo/technical/check', [SeoController::class, 'check'])->middleware(['permission:reports.view', 'mfa.enrolled', 'throttle:6,1']);
+        Route::put('/seo/checklist/{key}', [SeoController::class, 'checklist'])->middleware(['permission:reports.view', 'mfa.enrolled', 'throttle:30,1']);
+        // Fase 2 (D-152): data Search Console dan PageSpeed dari tabel lokal; sinkron manual hanya mengantre pekerjaan.
+        Route::get('/seo/search', [SeoController::class, 'search'])->middleware('permission:reports.view');
+        Route::post('/seo/search/sync', [SeoController::class, 'sync'])->middleware(['permission:reports.view', 'mfa.enrolled', 'throttle:6,1']);
 
         Route::get('/notifications', [AdminNotificationController::class, 'index'])->middleware('throttle:120,1');
         Route::post('/notifications/read', [AdminNotificationController::class, 'readAll']);
@@ -135,6 +264,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/profile', [ProfileController::class, 'show']);
         Route::patch('/profile', [ProfileController::class, 'update'])->middleware(['throttle:profile', 'mfa.enrolled']);
         Route::put('/profile/password', [ProfileController::class, 'password'])->middleware(['throttle:profile', 'mfa.enrolled']);
+        Route::post('/profile/username/code', [ProfileController::class, 'usernameCode'])->middleware(['throttle:profile', 'mfa.enrolled']);
+        Route::put('/profile/username', [ProfileController::class, 'username'])->middleware(['throttle:profile', 'mfa.enrolled']);
         Route::post('/profile/avatar', [ProfileController::class, 'avatar'])->middleware(['throttle:profile', 'mfa.enrolled']);
         Route::delete('/profile/avatar', [ProfileController::class, 'removeAvatar'])->middleware(['throttle:profile', 'mfa.enrolled']);
         Route::post('/profile/mfa/start', [ProfileController::class, 'mfaStart'])->middleware(['throttle:profile', 'mfa.enrolled']);
@@ -146,18 +277,53 @@ Route::prefix('v1')->group(function () {
         Route::delete('/profile/sessions', [ProfileController::class, 'revokeOtherSessions'])->middleware(['throttle:profile', 'mfa.enrolled']);
         Route::delete('/profile/sessions/{token}', [ProfileController::class, 'revokeSession'])->where('token', '[a-f0-9]{32}')->middleware(['throttle:profile', 'mfa.enrolled']);
 
+        // D-122: daftar pelanggan yang diblokir otomatis (retur berturut-turut); mencabut hanya dengan izin customers.block.
+        Route::get('/customer-blocks', [CustomerBlockController::class, 'index'])->middleware('permission:customer_blocks.view');
+        Route::post('/customer-blocks', [CustomerBlockController::class, 'store'])->middleware(['permission:customer_blocks.manage', 'mfa.enrolled', 'throttle:30,1']);
+        Route::patch('/customer-blocks/{block}', [CustomerBlockController::class, 'update'])->middleware(['permission:customer_blocks.manage', 'mfa.enrolled']);
+        Route::post('/customer-blocks/{block}/release', [CustomerBlockController::class, 'release'])->middleware(['permission:customer_blocks.manage', 'mfa.enrolled']);
+
+        // D-133: menyalakan blokir otomatis diajukan (Super Admin, Admin Toko) dan disetujui Pemilik; mematikan langsung dengan catatan.
+        Route::get('/customer-blocks/rule', [ReturnBlockRuleController::class, 'show'])->middleware('permission:customer_blocks.view');
+        Route::post('/customer-blocks/rule/request', [ReturnBlockRuleController::class, 'request'])->middleware(['permission:customer_blocks.manage', 'mfa.enrolled', 'throttle:10,1']);
+        Route::post('/customer-blocks/rule/disable', [ReturnBlockRuleController::class, 'disable'])->middleware(['permission:customer_blocks.manage', 'mfa.enrolled', 'throttle:10,1']);
+        Route::post('/customer-blocks/rule/requests/{ruleRequest}/decide', [ReturnBlockRuleController::class, 'decide'])->whereUlid('ruleRequest')->middleware(['permission:customer_blocks.approve', 'mfa.enrolled', 'throttle:10,1']);
+
         Route::get('/customers', [CustomerController::class, 'index'])->middleware('permission:customers.view');
         Route::get('/customers/{user}', [CustomerController::class, 'show'])->middleware('permission:customers.view');
         Route::patch('/customers/{user}', [CustomerController::class, 'update'])->middleware(['permission:customers.deactivate', 'mfa.enrolled']);
+        Route::delete('/customers/{user}', [CustomerController::class, 'destroy'])->middleware(['permission:users.manage', 'mfa.enrolled']);
+
+        // Role dan izin (D-129): hanya Super Admin; perubahan wajib MFA dan konfirmasi kata sandi.
+        Route::get('/access', [RoleController::class, 'index'])->middleware('permission:roles.manage');
+        Route::middleware(['permission:roles.manage', 'mfa.enrolled', 'throttle:20,1'])->group(function () {
+            Route::post('/roles', [RoleController::class, 'storeRole']);
+            Route::patch('/roles/{role}', [RoleController::class, 'updateRole'])->whereUlid('role');
+            Route::delete('/roles/{role}', [RoleController::class, 'destroyRole'])->whereUlid('role');
+            Route::post('/permissions', [RoleController::class, 'storePermission']);
+            Route::patch('/permissions/{permission}', [RoleController::class, 'updatePermission'])->whereUlid('permission');
+            Route::delete('/permissions/{permission}', [RoleController::class, 'destroyPermission'])->whereUlid('permission');
+        });
 
         Route::get('/users', [UserController::class, 'index'])->middleware('permission:users.manage');
         Route::post('/users', [UserController::class, 'store'])->middleware(['permission:users.manage', 'mfa.enrolled']);
         Route::patch('/users/{user}', [UserController::class, 'update'])->middleware(['permission:users.manage', 'mfa.enrolled']);
+        Route::delete('/users/{user}', [UserController::class, 'destroy'])->middleware(['permission:users.manage', 'mfa.enrolled']);
+        Route::post('/users/{user}/logout-all', [UserController::class, 'logoutAll'])->middleware(['permission:users.manage', 'mfa.enrolled', 'throttle:10,1,logout-all']);
         Route::post('/users/{user}/reset-mfa', [UserController::class, 'resetMfa'])->middleware(['permission:users.manage_mfa', 'mfa.enrolled']);
         Route::get('/roles', [UserController::class, 'roles'])->middleware('permission:roles.manage');
 
         Route::get('/settings', [SettingController::class, 'index'])->middleware('permission:settings.manage|settings.manage_contact');
+        Route::put('/site-lock/password', [SettingController::class, 'siteLockPassword'])->middleware(['permission:settings.manage', 'mfa.enrolled', 'throttle:6,1,site-lock']);
+        Route::get('/settings/{setting:key}/history', [SettingController::class, 'history'])->middleware(['permission:settings.manage|settings.manage_contact', 'permission:audit.view', 'throttle:60,1,setting-history']);
         Route::patch('/settings/{setting:key}', [SettingController::class, 'update'])->middleware(['permission:settings.manage|settings.manage_contact', 'mfa.enrolled']);
+
+        Route::get('/product-reviews', [ProductReviewController::class, 'index'])->middleware('permission:product_reviews.view');
+        Route::middleware(['permission:product_reviews.manage', 'mfa.enrolled'])->group(function () {
+            Route::post('/product-reviews', [ProductReviewController::class, 'store']);
+            Route::patch('/product-reviews/{productReview}', [ProductReviewController::class, 'update']);
+            Route::delete('/product-reviews/{productReview}', [ProductReviewController::class, 'destroy']);
+        });
 
         Route::middleware('permission:reviews.manage')->group(function () {
             Route::get('/reviews', [ReviewController::class, 'index']);
@@ -172,6 +338,56 @@ Route::prefix('v1')->group(function () {
         Route::middleware(['permission:faqs.manage', 'mfa.enrolled'])->group(function () {
             Route::post('/faqs', [ChatFaqController::class, 'store']);
             Route::patch('/faqs/{faq}', [ChatFaqController::class, 'update']);
+        });
+
+        // Template balasan CS: hanya CS dan Super Admin. Mengisi variabel butuh izin lihat datanya juga.
+        Route::middleware('permission:templates.manage')->group(function () {
+            Route::get('/reply-templates', [ReplyTemplateController::class, 'index']);
+            Route::get('/orders/{order}/reply-templates', [ReplyTemplateController::class, 'forOrder'])->middleware('permission:orders.view');
+            Route::get('/refunds/{refund}/reply-templates', [ReplyTemplateController::class, 'forRefund'])->middleware('permission:refunds.view');
+            Route::get('/cancellations/{cancellation}/reply-templates', [ReplyTemplateController::class, 'forCancellation'])->middleware('permission:orders.cancel_request|orders.cancel');
+            Route::middleware('mfa.enrolled')->group(function () {
+                // Penanda "sudah dikabari manual" (D-160): hanya audit log, tidak mengirim pesan.
+                Route::post('/orders/{order}/customer-informed', [ReplyTemplateController::class, 'markInformed'])->middleware(['permission:orders.view', 'throttle:30,1']);
+                Route::post('/refunds/{refund}/customer-informed', [ReplyTemplateController::class, 'markInformed'])->middleware(['permission:refunds.view', 'throttle:30,1']);
+                Route::post('/cancellations/{cancellation}/customer-informed', [ReplyTemplateController::class, 'markInformed'])->middleware(['permission:orders.cancel_request|orders.cancel', 'throttle:30,1']);
+                Route::post('/reply-templates', [ReplyTemplateController::class, 'store']);
+                Route::patch('/reply-templates/{template}', [ReplyTemplateController::class, 'update']);
+            });
+        });
+
+        // Alat CS (D-105): pencarian cepat dan penanda tindak lanjut. Izin lihat datanya dicek tambahan.
+        Route::get('/quick-search', QuickSearchController::class)->middleware(['permission:search.quick', 'throttle:60,1']);
+        Route::middleware('permission:followups.manage')->group(function () {
+            Route::get('/orders/{order}/follow-ups', [FollowUpController::class, 'index'])->middleware('permission:orders.view');
+            Route::get('/refunds/{refund}/follow-ups', [FollowUpController::class, 'index'])->middleware('permission:refunds.view');
+            Route::get('/cancellations/{cancellation}/follow-ups', [FollowUpController::class, 'index'])->middleware('permission:orders.cancel_request|orders.cancel');
+            Route::middleware(['mfa.enrolled', 'throttle:60,1'])->group(function () {
+                Route::post('/orders/{order}/follow-ups', [FollowUpController::class, 'store'])->middleware('permission:orders.view');
+                Route::post('/refunds/{refund}/follow-ups', [FollowUpController::class, 'store'])->middleware('permission:refunds.view');
+                Route::post('/cancellations/{cancellation}/follow-ups', [FollowUpController::class, 'store'])->middleware('permission:orders.cancel_request|orders.cancel');
+                Route::post('/follow-ups/{followUp}/done', [FollowUpController::class, 'complete']);
+            });
+        });
+
+        // Riwayat pelanggan (D-107) dan email CS ke pelanggan (D-108). Izin lihat datanya dicek tambahan.
+        Route::middleware('permission:search.quick')->group(function () {
+            Route::get('/orders/{order}/customer-history', [CustomerHistoryController::class, 'forOrder'])->middleware('permission:orders.view');
+            Route::get('/refunds/{refund}/customer-history', [CustomerHistoryController::class, 'forRefund'])->middleware('permission:refunds.view');
+            Route::get('/cancellations/{cancellation}/customer-history', [CustomerHistoryController::class, 'forCancellation'])->middleware('permission:orders.cancel_request|orders.cancel');
+        });
+        Route::middleware('permission:emails.send')->group(function () {
+            Route::get('/orders/{order}/customer-emails', [CustomerEmailController::class, 'index'])->middleware('permission:orders.view');
+            Route::get('/refunds/{refund}/customer-emails', [CustomerEmailController::class, 'index'])->middleware('permission:refunds.view');
+            Route::get('/cancellations/{cancellation}/customer-emails', [CustomerEmailController::class, 'index'])->middleware('permission:orders.cancel_request|orders.cancel');
+            Route::middleware(['mfa.enrolled', 'throttle:10,1'])->group(function () {
+                Route::post('/orders/{order}/customer-emails', [CustomerEmailController::class, 'store'])->middleware('permission:orders.view');
+                Route::post('/refunds/{refund}/customer-emails', [CustomerEmailController::class, 'store'])->middleware('permission:refunds.view');
+                Route::post('/cancellations/{cancellation}/customer-emails', [CustomerEmailController::class, 'store'])->middleware('permission:orders.cancel_request|orders.cancel');
+                Route::post('/orders/{order}/customer-notifications/{notification}/resend', [CustomerNotificationController::class, 'resend'])->middleware('permission:orders.view');
+                Route::post('/refunds/{refund}/customer-notifications/{notification}/resend', [CustomerNotificationController::class, 'resend'])->middleware('permission:refunds.view');
+                Route::post('/cancellations/{cancellation}/customer-notifications/{notification}/resend', [CustomerNotificationController::class, 'resend'])->middleware('permission:orders.cancel_request|orders.cancel');
+            });
         });
 
         Route::get('/audit-logs', [AuditLogController::class, 'index'])->middleware('permission:audit.view');
@@ -191,20 +407,21 @@ Route::prefix('v1')->group(function () {
 
         Route::middleware('permission:products.view')->group(function () {
             Route::get('/campaigns', [CampaignController::class, 'index']);
-            Route::get('/campaigns/{campaign}', [CampaignController::class, 'show'])->whereNumber('campaign');
+            Route::get('/campaigns/{campaign}', [CampaignController::class, 'show'])->whereUlid('campaign');
         });
 
         Route::middleware(['permission:campaigns.manage', 'mfa.enrolled'])->group(function () {
             Route::get('/campaign-variants', [CampaignController::class, 'variants']);
             Route::post('/campaigns', [CampaignController::class, 'store']);
-            Route::patch('/campaigns/{campaign}', [CampaignController::class, 'update'])->whereNumber('campaign');
-            Route::post('/campaigns/{campaign}/image', [CampaignController::class, 'image'])->whereNumber('campaign');
-            Route::post('/campaigns/{campaign}/items', [CampaignController::class, 'storeItem'])->whereNumber('campaign');
-            Route::patch('/campaign-items/{discount}', [CampaignController::class, 'updateItem'])->whereNumber('discount');
+            Route::patch('/campaigns/{campaign}', [CampaignController::class, 'update'])->whereUlid('campaign');
+            Route::post('/campaigns/{campaign}/image', [CampaignController::class, 'image'])->whereUlid('campaign');
+            Route::post('/campaigns/{campaign}/items', [CampaignController::class, 'storeItem'])->whereUlid('campaign');
+            Route::patch('/campaign-items/{discount}', [CampaignController::class, 'updateItem']);
         });
 
         Route::middleware(['permission:products.manage', 'mfa.enrolled'])->group(function () {
             Route::post('/products', [ProductController::class, 'store']);
+            Route::post('/products/bulk', [ProductController::class, 'bulk']);
             Route::patch('/products/{product}', [ProductController::class, 'update']);
             Route::post('/products/{product}/translate', [ProductController::class, 'translate'])->middleware('throttle:20,1');
             Route::post('/products/{product}/variants', [ProductController::class, 'storeVariant']);
@@ -212,19 +429,35 @@ Route::prefix('v1')->group(function () {
             Route::post('/variants/{variant}/discounts', [DiscountController::class, 'store']);
             Route::patch('/discounts/{discount}', [DiscountController::class, 'update']);
             Route::post('/products/{product}/images', [ProductController::class, 'storeImage']);
+            Route::put('/products/{product}/images/order', [ProductController::class, 'reorderImages']);
             Route::delete('/images/{image}', [ProductController::class, 'destroyImage']);
         });
 
         Route::middleware('permission:stock.view')->group(function () {
             Route::get('/stock', [StockController::class, 'index']);
             Route::get('/stock/movements', [StockController::class, 'movements']);
+            Route::get('/stock/history', [StockController::class, 'history']);
+            Route::get('/stock/history/export', [StockController::class, 'exportHistory'])->middleware('throttle:10,1');
         });
 
         Route::post('/stock/adjust', [StockController::class, 'adjust'])->middleware(['permission:stock.adjust', 'mfa.enrolled']);
+        Route::post('/stock/bulk-set', [StockController::class, 'bulkSet'])->middleware(['permission:stock.adjust', 'mfa.enrolled']);
+
+        Route::get('/warehouses', [WarehouseController::class, 'index'])->middleware('permission:warehouses.view');
+        Route::patch('/warehouses/{warehouse}', [WarehouseController::class, 'update'])->middleware(['permission:warehouses.manage', 'mfa.enrolled']);
 
         Route::get('/orders', [AdminOrderController::class, 'index'])->middleware('permission:orders.view');
+        // Tinjauan pesanan (D-132). Didaftarkan sebelum /orders/{order} supaya "review-queue" tidak dibaca sebagai id.
+        Route::get('/orders/review-queue', [OrderReviewController::class, 'queue'])->middleware(['permission:orders.review_alert', 'throttle:120,1']);
+        Route::post('/orders/{order}/approve', [OrderReviewController::class, 'approve'])->middleware(['permission:orders.review', 'mfa.enrolled', 'throttle:30,1']);
+        Route::post('/orders/{order}/reject', [OrderReviewController::class, 'reject'])->middleware(['permission:orders.review', 'mfa.enrolled', 'throttle:30,1']);
+        Route::post('/orders/{order}/reviewed', [OrderReviewController::class, 'reviewed'])->middleware(['permission:orders.review', 'mfa.enrolled', 'throttle:30,1']);
         Route::get('/orders/{order}', [AdminOrderController::class, 'show'])->middleware('permission:orders.view');
+        // Hold pesanan: izin per jenis hold diperiksa lagi di OrderHoldService (hold dari pengajuan batal hanya Super Admin).
+        Route::post('/orders/{order}/hold', [AdminOrderController::class, 'hold'])->middleware(['permission:orders.hold_manage', 'mfa.enrolled', 'throttle:30,1']);
+        Route::post('/orders/{order}/release-hold', [AdminOrderController::class, 'releaseHold'])->middleware(['permission:orders.hold_manage|orders.hold_release_cancellation', 'mfa.enrolled', 'throttle:30,1']);
         Route::get('/fulfillment', [AdminOrderController::class, 'fulfillment'])->middleware('permission:orders.view_fulfillment');
+        Route::get('/fulfillment/pick-list', [AdminOrderController::class, 'pickList'])->middleware(['permission:orders.view_fulfillment', 'throttle:30,1']);
         Route::get('/shipments', [AdminOrderController::class, 'shipments'])->middleware('permission:shipments.view');
         Route::get('/payments', [AdminOrderController::class, 'payments'])->middleware('permission:payments.view');
         Route::post('/orders/{order}/process', [AdminOrderController::class, 'startProcessing'])->middleware(['permission:orders.update_status', 'mfa.enrolled']);
@@ -232,20 +465,55 @@ Route::prefix('v1')->group(function () {
         Route::post('/orders/{order}/arrange', [AdminOrderController::class, 'arrange'])->middleware(['permission:shipments.manage', 'mfa.enrolled']);
         Route::post('/orders/{order}/mark-shipped', [AdminOrderController::class, 'markShipped'])->middleware(['permission:shipments.manage', 'mfa.enrolled']);
         Route::get('/orders/{order}/label', [AdminOrderController::class, 'label'])->middleware('permission:shipments.manage');
-        Route::post('/orders/{order}/complete', [AdminOrderController::class, 'complete'])->middleware(['permission:orders.update_status', 'mfa.enrolled']);
+        Route::post('/orders/{order}/late-payment-refunded', [AdminOrderController::class, 'markLateRefunded'])->middleware(['permission:orders.cancel', 'mfa.enrolled', 'throttle:30,1']);
+        Route::post('/orders/{order}/complete', [AdminOrderController::class, 'complete'])->middleware(['permission:orders.complete', 'mfa.enrolled']);
 
         Route::middleware('permission:orders.view|orders.view_fulfillment')->group(function () {
             Route::get('/orders/{order}/comments', [CommentController::class, 'index']);
             Route::post('/orders/{order}/comments', [CommentController::class, 'store'])->middleware(['permission:comments.create', 'mfa.enrolled']);
         });
 
-        Route::get('/cancellations', [CancellationController::class, 'index'])->middleware('permission:orders.cancel_request|orders.cancel|orders.cancel_final');
+        Route::get('/cancellations', [CancellationController::class, 'index'])->middleware('permission:orders.cancel_request|orders.cancel|cancellations.view');
+        Route::middleware('permission:orders.cancel_request|orders.cancel|cancellations.view')->group(function () {
+            Route::get('/cancellations/{cancellation}/comments', [CommentController::class, 'index']);
+            Route::post('/cancellations/{cancellation}/comments', [CommentController::class, 'store'])->middleware(['permission:comments.create', 'mfa.enrolled']);
+        });
         Route::middleware('mfa.enrolled')->prefix('cancellations/{cancellation}')->group(function () {
             Route::post('/validate', [CancellationController::class, 'validateRequest'])->middleware('permission:orders.cancel_request');
             Route::post('/approve', [CancellationController::class, 'approveByStore'])->middleware('permission:orders.cancel');
-            Route::post('/final-approve', [CancellationController::class, 'approveByOwner'])->middleware('permission:orders.cancel_final');
+            Route::post('/courier-cancel', [CancellationController::class, 'cancelCourierOrder'])->middleware('permission:orders.cancel');
+            Route::post('/auto-refund', [CancellationController::class, 'autoRefund'])->middleware(['permission:orders.cancel', 'throttle:10,1']);
             Route::post('/refunded', [CancellationController::class, 'markRefunded'])->middleware('permission:orders.cancel');
-            Route::post('/reject', [CancellationController::class, 'reject'])->middleware('permission:orders.cancel_request|orders.cancel|orders.cancel_final');
+            Route::post('/reject', [CancellationController::class, 'reject'])->middleware('permission:orders.cancel_request|orders.cancel');
+        });
+
+        // Syarat dan Ketentuan (/terms) dan Kebijakan Privasi (/privacy, D-139): satu izin, satu controller, jenis dari default rute.
+        foreach (['terms', 'privacy'] as $type) {
+            Route::middleware(['permission:terms.manage', 'throttle:60,1'])->prefix($type)->group(function () use ($type) {
+                Route::get('/', [TermsController::class, 'index'])->defaults('type', $type);
+                Route::middleware('mfa.enrolled')->group(function () use ($type) {
+                    Route::post('/', [TermsController::class, 'store'])->defaults('type', $type);
+                    Route::put('/{section}', [TermsController::class, 'update'])->defaults('type', $type);
+                    Route::delete('/{section}', [TermsController::class, 'destroy'])->defaults('type', $type);
+                    Route::post('/{section}/move', [TermsController::class, 'move'])->defaults('type', $type);
+                });
+            });
+        }
+
+        Route::middleware('permission:refunds.view')->group(function () {
+            Route::get('/refunds', [AdminRefundController::class, 'index']);
+            Route::get('/refunds/{refund}', [AdminRefundController::class, 'show']);
+            Route::get('/refunds/{refund}/comments', [CommentController::class, 'index']);
+            Route::post('/refunds/{refund}/comments', [CommentController::class, 'store'])->middleware(['permission:comments.create', 'mfa.enrolled']);
+        });
+        Route::middleware('mfa.enrolled')->prefix('refunds/{refund}')->group(function () {
+            Route::post('/contacted', [AdminRefundController::class, 'contacted'])->middleware('permission:refunds.process');
+            Route::post('/evidence', [AdminRefundController::class, 'evidence'])->middleware('permission:refunds.process');
+            Route::post('/choice', [AdminRefundController::class, 'choice'])->middleware('permission:refunds.process');
+            Route::post('/refunded', [AdminRefundController::class, 'refunded'])->middleware('permission:refunds.process');
+            Route::post('/cancel', [AdminRefundController::class, 'cancel'])->middleware('permission:refunds.process');
+            Route::post('/approve', [AdminRefundController::class, 'approve'])->middleware('permission:refunds.decide');
+            Route::post('/reject', [AdminRefundController::class, 'reject'])->middleware('permission:refunds.decide');
         });
 
         Route::middleware('permission:vouchers.view')->group(function () {
@@ -270,11 +538,91 @@ Route::prefix('v1')->group(function () {
         Route::get('/news', [NewsItemController::class, 'index'])->middleware('permission:news.view');
         Route::middleware(['permission:news.manage', 'mfa.enrolled'])->group(function () {
             Route::post('/news', [NewsItemController::class, 'store']);
-            Route::patch('/news/{item}', [NewsItemController::class, 'update'])->whereNumber('item');
-            Route::post('/news/{item}/image', [NewsItemController::class, 'storeImage'])->whereNumber('item')->middleware('throttle:30,1');
-            Route::delete('/news/{item}/image', [NewsItemController::class, 'destroyImage'])->whereNumber('item');
-            Route::delete('/news/{item}', [NewsItemController::class, 'destroy'])->whereNumber('item');
+            Route::patch('/news/{item}', [NewsItemController::class, 'update'])->whereUlid('item');
+            Route::post('/news/{item}/image', [NewsItemController::class, 'storeImage'])->whereUlid('item')->middleware('throttle:30,1');
+            Route::delete('/news/{item}/image', [NewsItemController::class, 'destroyImage'])->whereUlid('item');
+            Route::delete('/news/{item}', [NewsItemController::class, 'destroy'])->whereUlid('item');
         });
+
+        // Draf konten AI Marketing (D-062, D-079): semua role admin melihat, Marketing dan Super Admin menyusun, Pemilik dan Super Admin memutuskan.
+        Route::get('/marketing-drafts', [MarketingDraftController::class, 'index'])->middleware('permission:marketing_drafts.view');
+        Route::get('/marketing-drafts/{draft}/references/{reference}', [MarketingDraftController::class, 'showReference'])->whereUlid(['draft', 'reference'])->middleware('permission:marketing_drafts.view');
+        // Produksi video (D-166): tonton preview dan hasil final untuk semua yang boleh melihat draf.
+        Route::get('/marketing-drafts/{draft}/video/jobs/{job}/preview', [VideoProductionController::class, 'preview'])->whereUlid(['draft', 'job'])->middleware('permission:marketing_drafts.view');
+        Route::get('/marketing-drafts/{draft}/video/final/{kind}', [VideoProductionController::class, 'file'])->whereUlid('draft')->whereIn('kind', ['video', 'cover'])->middleware('permission:marketing_drafts.view');
+        Route::get('/marketing-drafts/{draft}/video/assets/{asset}', [VideoProductionController::class, 'showDraftAsset'])->whereUlid(['draft', 'asset'])->middleware('permission:marketing_drafts.view');
+        Route::middleware(['permission:marketing_drafts.manage', 'mfa.enrolled'])->group(function () {
+            Route::post('/marketing-drafts', [MarketingDraftController::class, 'store']);
+            // Foto acuan dan catatan untuk AI pada draf video; keduanya menyusun ulang storyboard di antrean.
+            Route::post('/marketing-drafts/{draft}/references', [MarketingDraftController::class, 'storeReference'])->whereUlid('draft');
+            Route::delete('/marketing-drafts/{draft}/references/{reference}', [MarketingDraftController::class, 'destroyReference'])->whereUlid(['draft', 'reference']);
+            Route::post('/marketing-drafts/{draft}/notes', [MarketingDraftController::class, 'storeNote'])->whereUlid('draft')->middleware('throttle:marketing-ai');
+            Route::patch('/marketing-drafts/{draft}/notes/{note}', [MarketingDraftController::class, 'updateNote'])->whereUlid(['draft', 'note'])->middleware('throttle:marketing-ai');
+            Route::delete('/marketing-drafts/{draft}/notes/{note}', [MarketingDraftController::class, 'destroyNote'])->whereUlid(['draft', 'note'])->middleware('throttle:marketing-ai');
+            Route::post('/marketing-drafts/generate', [MarketingDraftController::class, 'generate'])->middleware('throttle:marketing-ai');
+            Route::patch('/marketing-drafts/{draft}', [MarketingDraftController::class, 'update'])->whereUlid('draft');
+            Route::post('/marketing-drafts/{draft}/move', [MarketingDraftController::class, 'move'])->whereUlid('draft');
+            Route::delete('/marketing-drafts/{draft}', [MarketingDraftController::class, 'destroy'])->whereUlid('draft');
+            // Produksi video (D-166): mulai, revisi lewat prompt, setujui hasil (Marketing), batalkan, buat ulang caption.
+            Route::post('/marketing-drafts/{draft}/video/start', [VideoProductionController::class, 'start'])->whereUlid('draft');
+            Route::post('/marketing-drafts/{draft}/video/revise', [VideoProductionController::class, 'revise'])->whereUlid('draft')->middleware('throttle:marketing-ai');
+            Route::post('/marketing-drafts/{draft}/video/approve', [VideoProductionController::class, 'approve'])->whereUlid('draft');
+            Route::post('/marketing-drafts/{draft}/video/base', [VideoProductionController::class, 'base'])->whereUlid('draft');
+            Route::post('/marketing-drafts/{draft}/video/jobs/{job}/cancel', [VideoProductionController::class, 'cancel'])->whereUlid(['draft', 'job']);
+            Route::post('/marketing-drafts/{draft}/video/caption', [VideoProductionController::class, 'caption'])->whereUlid('draft')->middleware('throttle:marketing-ai');
+            Route::post('/marketing-drafts/{draft}/video/assets', [VideoProductionController::class, 'storeDraftAsset'])->whereUlid('draft');
+            Route::delete('/marketing-drafts/{draft}/video/assets/{asset}', [VideoProductionController::class, 'destroyDraftAsset'])->whereUlid(['draft', 'asset']);
+        });
+        // Studio Video (D-167): video bebas Pemilik dan Super Admin, produksi lewat antrean pekerja yang sama dengan draf Marketing.
+        // D-183: halaman terbuka untuk pembuat (studio.manage) dan penerima bagikan; tiap video dijaga StudioVideoPolicy.
+        Route::middleware(['mfa.enrolled'])->prefix('studio-videos')->group(function () {
+            Route::get('/', [StudioVideoController::class, 'index']);
+            Route::post('/', [StudioVideoController::class, 'store'])->middleware('permission:studio.manage');
+            Route::get('/share-targets', [StudioVideoController::class, 'shareTargets']);
+            Route::get('/shares', [StudioVideoController::class, 'listShares'])->middleware('permission:studio.manage');
+            Route::post('/shares', [StudioVideoController::class, 'storeShare']);
+            Route::delete('/shares/{share}', [StudioVideoController::class, 'destroyShare'])->whereUlid('share');
+            Route::get('/{studio}', [StudioVideoController::class, 'show'])->whereUlid('studio')->can('view', 'studio');
+            Route::patch('/{studio}', [StudioVideoController::class, 'update'])->whereUlid('studio')->can('update', 'studio');
+            Route::delete('/{studio}', [StudioVideoController::class, 'destroy'])->whereUlid('studio')->can('delete', 'studio');
+            Route::post('/{studio}/assets', [StudioVideoController::class, 'storeAsset'])->whereUlid('studio')->can('update', 'studio');
+            Route::get('/{studio}/assets/{asset}', [StudioVideoController::class, 'showAsset'])->whereUlid(['studio', 'asset'])->can('view', 'studio');
+            Route::delete('/{studio}/assets/{asset}', [StudioVideoController::class, 'destroyAsset'])->whereUlid(['studio', 'asset'])->can('update', 'studio');
+            Route::post('/{studio}/video/start', [StudioVideoController::class, 'startStudio'])->whereUlid('studio')->can('update', 'studio');
+            Route::post('/{studio}/video/revise', [StudioVideoController::class, 'reviseStudio'])->whereUlid('studio')->can('update', 'studio')->middleware('throttle:marketing-ai');
+            Route::post('/{studio}/video/approve', [StudioVideoController::class, 'approveStudio'])->whereUlid('studio')->can('update', 'studio');
+            Route::post('/{studio}/video/base', [StudioVideoController::class, 'baseStudio'])->whereUlid('studio')->can('update', 'studio');
+            Route::post('/{studio}/video/jobs/{job}/cancel', [StudioVideoController::class, 'cancelStudio'])->whereUlid(['studio', 'job'])->can('update', 'studio');
+            Route::post('/{studio}/video/caption', [StudioVideoController::class, 'captionStudio'])->whereUlid('studio')->can('update', 'studio')->middleware('throttle:marketing-ai');
+            Route::get('/{studio}/video/jobs/{job}/preview', [StudioVideoController::class, 'previewStudio'])->whereUlid(['studio', 'job'])->can('view', 'studio');
+            Route::get('/{studio}/video/final/{kind}', [StudioVideoController::class, 'fileStudio'])->whereUlid('studio')->whereIn('kind', ['video', 'cover'])->can('view', 'studio');
+        });
+        // Generator Caption (tim marketing menulis isi video atau prompt, AI membalas tiga variasi caption untuk disalin).
+        Route::get('/caption-generations', [CaptionGeneratorController::class, 'index'])->middleware('permission:marketing_drafts.manage');
+        Route::middleware(['permission:marketing_drafts.manage', 'mfa.enrolled'])->group(function () {
+            Route::post('/caption-generations', [CaptionGeneratorController::class, 'store'])->middleware('throttle:marketing-ai');
+            Route::delete('/caption-generations/{generation}', [CaptionGeneratorController::class, 'destroy'])->whereUlid('generation');
+        });
+        // Analisis konten pribadi (rapat 14 Nov 2026 poin 28): metrik harian konten tayang, diisi manual. Lihat seperti draf, kelola seperti draf.
+        Route::get('/marketing-metrics/overview', [MarketingDraftMetricController::class, 'overview'])->middleware('permission:marketing_drafts.view');
+        Route::get('/marketing-metrics/top', [MarketingDraftMetricController::class, 'top'])->middleware('permission:marketing_drafts.view');
+        Route::get('/marketing-drafts/{draft}/metrics', [MarketingDraftMetricController::class, 'index'])->whereUlid('draft')->middleware('permission:marketing_drafts.view');
+        Route::middleware(['permission:content_metrics.manage', 'mfa.enrolled'])->group(function () {
+            Route::post('/marketing-drafts/{draft}/metrics', [MarketingDraftMetricController::class, 'store'])->whereUlid('draft');
+            Route::patch('/marketing-drafts/{draft}/metrics/{metric}', [MarketingDraftMetricController::class, 'update'])->whereUlid(['draft', 'metric'])->scopeBindings();
+            Route::delete('/marketing-drafts/{draft}/metrics/{metric}', [MarketingDraftMetricController::class, 'destroy'])->whereUlid(['draft', 'metric'])->scopeBindings();
+        });
+        // Performa akun media sosial (D-151 tahap 1): angka akun diisi manual. Lihat seperti draf, catat dengan izin sendiri.
+        Route::get('/social-metrics/overview', [SocialMetricController::class, 'overview'])->middleware('permission:marketing_drafts.view');
+        Route::middleware(['permission:social_metrics.manage', 'mfa.enrolled'])->group(function () {
+            Route::post('/social-metrics', [SocialMetricController::class, 'store']);
+            Route::patch('/social-metrics/{metric}', [SocialMetricController::class, 'update'])->whereUlid('metric');
+            Route::delete('/social-metrics/{metric}', [SocialMetricController::class, 'destroy'])->whereUlid('metric');
+            Route::delete('/social-metrics', [SocialMetricController::class, 'destroyTestData']);
+            Route::put('/social-audience', [SocialMetricController::class, 'saveAudience']);
+            Route::delete('/social-audience/{snapshot}', [SocialMetricController::class, 'destroyAudience'])->whereUlid('snapshot');
+        });
+        Route::post('/marketing-drafts/{draft}/decide', [MarketingDraftController::class, 'decide'])->whereUlid('draft')->middleware(['permission:marketing_drafts.approve', 'mfa.enrolled']);
 
         Route::middleware(['permission:content.manage', 'mfa.enrolled'])->group(function () {
             Route::post('/contents', [PromoContentController::class, 'store']);

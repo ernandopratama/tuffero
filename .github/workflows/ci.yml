@@ -1,0 +1,213 @@
+# CI Tuffero: test, Pint, Larastan, audit celah paket, dan migrasi pada MariaDB 10.6 (server dev) dan MySQL 8.4 (production, D-024).
+# Belum ada CD: deploy dev lewat cPanel (.cpanel.yml), production VPS belum ada.
+name: CI
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    branches: [dev, main]
+  # Mingguan agar celah baru pada paket terdeteksi walau tidak ada push (DEP-02). GitHub menjalankan schedule hanya di
+  # branch default (main) dan menjalankan semua job, bukan hanya security-audit. Senin 01:00 UTC = 08:00 WIB.
+  schedule:
+    - cron: '0 1 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PHP_VERSION: '8.5' # D-039
+  NODE_VERSION: '24'
+
+jobs:
+  lint:
+    name: Pint + Larastan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: mbstring, intl, gd, zip, pdo_sqlite
+          coverage: none
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Pint
+        run: vendor/bin/pint --test
+
+      - name: Larastan
+        run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+
+  # Pemeriksaan celah paket (DEP-02, INF-09). Keduanya membaca lockfile saja, jadi tanpa composer install atau npm ci.
+  # composer audit gagal pada advisory apa pun, termasuk yang tanpa severity. npm audit gagal hanya pada high dan critical;
+  # low dan moderate tetap tercetak di log. Tanpa continue-on-error: temuan membuat CI merah sampai paket diperbarui.
+  security-audit:
+    name: Security audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          coverage: none
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Composer audit
+        run: composer audit --locked
+
+      # Tetap jalan walau composer audit gagal, supaya kedua laporan terlihat dalam satu run.
+      - name: npm audit
+        if: ${{ !cancelled() }}
+        run: npm audit --audit-level=high
+
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: mbstring, intl, gd, zip, pdo_sqlite
+          coverage: none
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      # Sebagian test merender view dengan @vite, jadi manifest harus ada.
+      # Plugin laravel:fonts mengunduh font dari CDN saat build; timeout jaringan kadang terjadi di runner, jadi ulangi sampai 3 kali.
+      - name: Build assets
+        run: |
+          for i in 1 2 3; do npm run build && exit 0; sleep 10; done
+          exit 1
+
+      - name: Prepare environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      # phpunit.xml memakai SQLite :memory:, tanpa secret dan tanpa layanan eksternal.
+      - name: Run tests
+        run: php artisan test
+
+  # Test memakai SQLite, tetapi dev berjalan di MariaDB dan production di MySQL: perbedaan sintaks (mis. TIMESTAMP tanpa default) baru ketahuan saat deploy.
+  migrate:
+    name: Migrate (${{ matrix.db }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        db: ['mariadb:10.6', 'mysql:8.4']
+    services:
+      db:
+        image: ${{ matrix.db }}
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: tuffero
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      DB_CONNECTION: mysql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: tuffero
+      DB_USERNAME: root
+      DB_PASSWORD: root
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: mbstring, intl, gd, zip, pdo_mysql
+          coverage: none
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Prepare environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - name: Migrate and seed
+        run: |
+          php artisan migrate --force
+          php artisan db:seed --force
+
+  # Tes konkurensi stok (BR-10, TRX-04): beberapa proses PHP berlomba memakai stok yang sama pada database sungguhan.
+  # SQLite pada job "Tests" tidak menguji kunci baris (lockForUpdate), jadi tes ini dipisah (phpunit.concurrency.xml, grup
+  # concurrency) dan berjalan di MariaDB 10.6 (dev) serta MySQL 8.4 (production). Database khusus tuffero_concurrency_test;
+  # tes menolak database lain (tests/Concurrency/Boot.php). Tidak memakai secret.
+  concurrency:
+    name: Stock concurrency (${{ matrix.db }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        db: ['mariadb:10.6', 'mysql:8.4']
+    services:
+      db:
+        image: ${{ matrix.db }}
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: tuffero_concurrency_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+    env:
+      CONCURRENCY_DB_HOST: 127.0.0.1
+      CONCURRENCY_DB_PORT: 3306
+      CONCURRENCY_DB_DATABASE: tuffero_concurrency_test
+      CONCURRENCY_DB_USERNAME: root
+      CONCURRENCY_DB_PASSWORD: root
+      CONCURRENCY_ROUNDS: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ env.PHP_VERSION }}
+          extensions: mbstring, intl, gd, zip, pdo_mysql
+          coverage: none
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      # .env hanya untuk APP_KEY; koneksi database datang dari CONCURRENCY_DB_*.
+      - name: Prepare environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - name: Run concurrency tests
+        run: vendor/bin/phpunit -c phpunit.concurrency.xml

@@ -1,4 +1,4 @@
-@extends('store.layouts.app')
+@extends('store.layouts.app', ['legacy' => false])
 
 @section('content')
 	<script type="application/json" id="tf-lookup-data">{{ $site->json(\Illuminate\Support\Arr::only($c, ['tooMany', 'failed'])) }}</script>
@@ -24,6 +24,7 @@
 				</div>
 				<button type="submit" class="tf-btn tf-btn-block" :disabled="busy">{{ $c['submit'] }}</button>
 			</form>
+			<a href="{{ $site->route('refund') }}" class="tf-auth-link">{{ $c['refundLink'] }}</a>
 			<a href="{{ $site->route('contact') }}" class="tf-auth-link">{{ $c['help'] }}</a>
 		</div>
 	</main>

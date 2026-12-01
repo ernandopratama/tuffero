@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, useId } from 'vue';
+import { computed, nextTick, ref, useId } from 'vue';
 import AdminIcon from '../AdminIcon.vue';
 
 // Modal CRUD yang dipakai ulang. Warna dan ikon kepala menandai jenis aksi:
@@ -8,7 +8,11 @@ const props = defineProps({
     variant: { type: String, default: 'read', validator: (v) => ['create', 'read', 'update', 'delete'].includes(v) },
     title: { type: String, required: true },
     subtitle: { type: String, default: '' },
-    size: { type: String, default: 'lg', validator: (v) => ['md', 'lg', 'xl', '2xl'].includes(v) },
+    // Ganti ikon bawaan varian bila aksinya bukan itu, mis. varian bahaya yang tidak menghapus apa pun.
+    icon: { type: String, default: '' },
+    size: { type: String, default: 'lg', validator: (v) => ['md', 'lg', 'xl', '2xl', '3xl', '4xl'].includes(v) },
+    // Modal Tambah dan Ubah bertanya dulu sebelum membuang isian yang sudah diubah (tombol Tutup, klik latar, atau Esc). Matikan dengan :guard="false".
+    guard: { type: Boolean, default: true },
 });
 const emit = defineEmits(['close']);
 
@@ -18,16 +22,53 @@ const VARIANTS = {
     update: { icon: 'edit', head: 'bg-warning-surface text-warning', chip: 'bg-warning text-surface' },
     delete: { icon: 'trash', head: 'bg-error-surface text-on-error-surface', chip: 'bg-error text-surface' },
 };
-const SIZES = { md: 'max-w-md', lg: 'max-w-lg', xl: 'max-w-xl', '2xl': 'max-w-2xl' };
+const SIZES = { md: 'max-w-md', lg: 'max-w-lg', xl: 'max-w-xl', '2xl': 'max-w-2xl', '3xl': 'max-w-3xl', '4xl': 'max-w-6xl' };
 
 const dialog = ref(null);
+const stay = ref(null);
 const titleId = useId();
-const look = computed(() => VARIANTS[props.variant]);
+const look = computed(() => ({ ...VARIANTS[props.variant], ...(props.icon ? { icon: props.icon } : {}) }));
 
-const showModal = () => dialog.value.showModal();
+// touched: pengguna sudah mengetik atau memilih sesuatu di dalam modal. asking: pertanyaan "buang isian?" sedang tampil.
+const touched = ref(false);
+const asking = ref(false);
+const guarded = computed(() => props.guard && ['create', 'update'].includes(props.variant));
+
+const showModal = () => {
+    touched.value = false;
+    asking.value = false;
+    dialog.value.showModal();
+};
+// close() dipakai halaman setelah simpan berhasil atau tombol Batal, jadi tidak pernah bertanya.
 const close = () => dialog.value.close();
-// Klik pada latar (elemen dialog itu sendiri, bukan isinya) menutup modal.
-const onBackdrop = (e) => { if (e.target === dialog.value) close(); };
+// Tombol X, klik latar, dan Esc lewat sini: bertanya bila ada isian yang diubah.
+const requestClose = () => {
+    if (guarded.value && touched.value) {
+        asking.value = true;
+        nextTick(() => stay.value?.focus());
+        return;
+    }
+    close();
+};
+const onCancel = (e) => {
+    if (!guarded.value || !touched.value) return;
+    e.preventDefault();
+    requestClose();
+};
+// Menyeleksi teks di kolom isian lalu melepas mouse di luar dialog juga memicu klik pada latar:
+// klik latar hanya dihitung bila tombol mouse ditekan di latar juga.
+let downOnBackdrop = false;
+const onDown = (e) => { downOnBackdrop = e.target === dialog.value; };
+const onBackdrop = (e) => { if (e.target === dialog.value && downOnBackdrop) requestClose(); };
+const discard = () => {
+    asking.value = false;
+    close();
+};
+const onClosed = () => {
+    touched.value = false;
+    asking.value = false;
+    emit('close');
+};
 
 defineExpose({ showModal, close });
 </script>
@@ -36,12 +77,15 @@ defineExpose({ showModal, close });
   <dialog
     ref="dialog"
     :aria-labelledby="titleId"
-    class="m-auto w-[calc(100%-2rem)] overflow-hidden rounded-3xl border border-border bg-surface p-0 text-primary shadow-float backdrop:bg-primary/50 open:animate-pop"
+    class="m-auto w-[calc(100%-1rem)] sm:w-[calc(100%-2rem)] overflow-hidden rounded-3xl border border-border bg-surface p-0 text-primary shadow-float backdrop:bg-primary/50 open:animate-pop max-sm:mb-0 max-sm:w-full max-sm:max-w-none max-sm:rounded-b-none max-sm:border-b-0"
     :class="SIZES[size]"
+    @mousedown="onDown"
     @click="onBackdrop"
-    @close="emit('close')"
+    @cancel="onCancel"
+    @close="onClosed"
   >
-    <div class="flex max-h-[90vh] flex-col">
+    <!-- HP (< 640px): bottom sheet selebar layar; dvh supaya kaki modal tidak tertutup toolbar Safari (DESIGN_SYSTEM §4.5). -->
+    <div class="flex max-h-[90dvh] flex-col">
       <header class="flex shrink-0 items-center gap-3 px-5 py-4 sm:px-6" :class="look.head">
         <span class="flex size-10 shrink-0 items-center justify-center rounded-full" :class="look.chip"><AdminIcon :name="look.icon" /></span>
         <div class="min-w-0 flex-1">
@@ -50,15 +94,22 @@ defineExpose({ showModal, close });
         </div>
         <button
           type="button"
-          class="flex size-10 shrink-0 items-center justify-center rounded-full transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]"
+          class="flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-full transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]"
           aria-label="Tutup"
-          @click="close"
+          @click="requestClose"
         >
           <AdminIcon name="x" />
         </button>
       </header>
 
-      <div class="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+      <div v-if="asking" role="alert" class="flex shrink-0 flex-wrap items-center gap-2 border-b border-warning/30 bg-warning-surface px-5 py-3 text-warning motion-safe:animate-pop sm:px-6">
+        <p class="min-w-0 flex-1 text-body-sm">Isian belum disimpan. Tutup dan buang perubahan?</p>
+        <button ref="stay" type="button" class="min-h-10 rounded-full border border-warning px-4 text-label-md hover:bg-warning/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" @click="asking = false">Lanjut mengisi</button>
+        <button type="button" class="min-h-10 rounded-full bg-error px-4 text-label-md text-surface hover:bg-error/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" @click="discard">Buang dan tutup</button>
+      </div>
+
+      <!-- relative: elemen absolut di dalam (mis. input file sr-only) berpatokan pada area gulir ini, bukan pada dialog. Tanpanya, memfokuskan input yang letaknya jauh di bawah menggulir dialog (overflow hidden) dan modal tampak putih di Firefox. -->
+      <div class="relative min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6" @input="touched = true" @change="touched = true">
         <slot />
       </div>
 

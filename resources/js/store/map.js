@@ -16,7 +16,8 @@ const nominatim = async (path, params) => {
     last = Date.now() + wait;
     if (wait) await new Promise((resolve) => { setTimeout(resolve, wait); });
     const query = new URLSearchParams({ format: 'jsonv2', 'accept-language': document.documentElement.lang || 'id', ...params });
-    const response = await fetch(`${NOMINATIM}${path}?${query}`, { headers: { Accept: 'application/json' } });
+    // Batas 8 detik: selama pencarian, tombol lanjut checkout terkunci, jadi permintaan yang menggantung tidak boleh mengunci selamanya.
+    const response = await fetch(`${NOMINATIM}${path}?${query}`, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     return response.json();
 };
@@ -27,10 +28,10 @@ export const geocode = async (text) => {
     return hit ? { lat: Number(hit.lat), lng: Number(hit.lon), address: hit.display_name } : null;
 };
 
-/** @returns {Promise<string>} */
+/** @returns {Promise<{text: string, parts: Record<string, string>|null}>} parts = rincian alamat OSM (road, village, state, ...) untuk mengisi formulir. */
 export const reverseGeocode = async (lat, lng) => {
-    const hit = await nominatim('/reverse', { lat: String(lat), lon: String(lng), zoom: '18' });
-    return hit?.display_name || '';
+    const hit = await nominatim('/reverse', { lat: String(lat), lon: String(lng), zoom: '18', addressdetails: '1' });
+    return { text: hit?.display_name || '', parts: hit?.address ?? null };
 };
 
 // Pin bisa digeser atau dipindah dengan mengetuk peta; onPick dipanggil hanya untuk pilihan pelanggan.

@@ -151,7 +151,7 @@ async function confirmDelete() {
       </span>
     </template>
     <template #cell-actions="{ row }">
-      <div class="flex items-center justify-center gap-1">
+      <div class="flex items-center justify-center gap-1 max-lg:justify-start">
         <IconAction icon="edit" label="Ubah" :subject="row.author_name" @click="open(row)" />
         <IconAction icon="trash" tone="danger" label="Hapus" :subject="row.author_name" @click="askDelete(row)" />
       </div>
@@ -193,7 +193,7 @@ async function confirmDelete() {
             <span class="sr-only">{{ n }} bintang</span>
             <svg viewBox="0 0 24 24" width="32" height="32" :fill="n <= Number(form.rating || 0) ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" class="text-accent" aria-hidden="true"><path :d="STAR" /></svg>
           </label>
-          <button v-if="form.rating !== ''" type="button" :class="`ml-2 rounded-full px-3 py-1.5 text-label-md text-secondary underline hover:text-primary ${press}`" @click="form.rating = ''">Hapus rating</button>
+          <button v-if="form.rating !== ''" type="button" :class="`ml-2 rounded-full px-3 py-1.5 pointer-coarse:min-h-11 text-label-md text-secondary underline hover:text-primary ${press}`" @click="form.rating = ''">Hapus rating</button>
         </div>
         <span v-if="fieldErrors.rating" class="mt-1 block text-body-sm text-error">{{ fieldErrors.rating[0] }}</span>
       </fieldset>

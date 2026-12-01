@@ -7,13 +7,18 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderStatusHistory;
 use App\Models\Warehouse;
+use App\Services\CancellationService;
+use App\Services\OrderHoldService;
 use App\Services\OrderStatusService;
+use App\Services\RepeatOrderService;
 use App\Traits\ApiResponse;
 use BaconQrCode\Common\ErrorCorrectionLevel;
 use BaconQrCode\Encoder\Encoder;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class OrderController extends Controller
 {
@@ -21,14 +26,21 @@ class OrderController extends Controller
 
     private const WEBSITE = 'https://tuffero.com';
 
+    private const COURIERS = ['jnt', 'sicepat'];
+
+    /** Daftar ambil dan cetak resi massal dibatasi supaya satu permintaan tidak membengkak. */
+    public const BULK_LIMIT = 50;
+
     public function index(Request $request): JsonResponse
     {
         $search = $request->string('search')->trim()->toString();
         $status = $request->string('status')->trim()->toString();
         $payment = $request->string('payment_status')->trim()->toString();
+        $review = $request->user()->can('orders.review_alert');
 
-        $page = Order::with('shipment:id,order_id,provider,status,waybill_id')
+        $page = Order::with('shipment:id,order_id,provider,status,waybill_id', 'reviewer:id,name')->withHold()
             ->when($status !== '', fn ($query) => $query->where('status', $status))
+            ->when($review && $request->query('review') === 'pending', fn ($query) => $query->awaitingReview())
             ->when($payment !== '', fn ($query) => $query->where('payment_status', $payment))
             ->when($search !== '', fn ($query) => $query->where(fn ($inner) => $inner
                 ->where('order_number', 'like', "%{$search}%")
@@ -37,24 +49,54 @@ class OrderController extends Controller
                 ->orWhere('customer_phone', 'like', "%{$search}%")))
             ->orderByDesc('id')
             ->paginate($this->perPage($request));
+        $repeat = RepeatOrderService::counts($page->getCollection()->pluck('customer_phone'));
 
         return $this->paged('Orders retrieved.', $page, fn (Order $order) => [
-            ...$order->only(['id', 'order_number', 'customer_name', 'status', 'payment_status', 'shipping_status', 'total', 'created_at']),
+            'id' => $order->public_ref,
+            ...$order->only(['order_number', 'customer_name', 'status', 'payment_status', 'shipping_status', 'total', 'created_at']),
+            ...RepeatOrderService::present($order->customer_phone, $repeat),
             // Status paket dari Biteship (webhook); null bila belum ada pengiriman atau resi manual.
             'carrier_status' => $order->shipment?->provider === 'biteship' ? $order->shipment->status : null,
             // Tombol Cetak Resi di daftar: hanya tampil bila resi sudah ada.
             'waybill_id' => $order->shipment?->waybill_id,
+            ...$this->presentReview($order, $review),
+            // Penanda baris Hold (pengajuan batal terbuka atau hold manual). Tidak ada tombol di tabel.
+            'hold' => $order->hold(),
         ]);
     }
 
-    public function show(Order $order): JsonResponse
+    /**
+     * Tanda tinjau (D-132) hanya untuk Admin Toko, Pemilik, dan Super Admin (`orders.review_alert`).
+     *
+     * @return array<string, mixed>
+     */
+    private function presentReview(Order $order, bool $visible): array
     {
-        $order->load(['items', 'shipment', 'histories.actor:id,name', 'cancellationRequests']);
+        if (! $visible || $order->review_due_at === null) {
+            return [];
+        }
+
+        return [
+            'review' => [
+                'due_at' => $order->review_due_at,
+                'reviewed_at' => $order->reviewed_at,
+                'reviewer' => $order->reviewed_at ? $order->reviewer?->name : null,
+                'note' => $order->review_note,
+                'pending' => $order->reviewed_at === null && ! in_array($order->status, [Order::EXPIRED, Order::CANCELLED, Order::REJECTED, Order::REFUNDED], true),
+            ],
+        ];
+    }
+
+    public function show(Request $request, Order $order): JsonResponse
+    {
+        $order->load(['items', 'shipment', 'histories.actor:id,name', 'cancellationRequests', 'reviewer:id,name', 'holder:id,name']);
+        $hold = $order->hold();
 
         return $this->success('Order retrieved.', [
+            'id' => $order->public_ref,
             ...$order->only([
-                'id', 'order_number', 'status', 'payment_status', 'shipping_status', 'customer_name', 'customer_email', 'customer_phone',
-                'shipping_address', 'shipping_courier', 'shipping_service', 'subtotal', 'discount_total', 'shipping_fee', 'total',
+                'order_number', 'status', 'payment_status', 'shipping_status', 'customer_name', 'customer_email', 'customer_phone',
+                'shipping_address', 'shipping_courier', 'shipping_service', 'subtotal', 'discount_total', 'shipping_fee', 'shipping_discount', 'shipping_voucher_code', 'total',
                 'expires_at', 'paid_at', 'cancelled_at', 'created_at',
             ]),
             'items' => $order->items->map($this->presentItem(...)),
@@ -70,6 +112,9 @@ class OrderController extends Controller
                 'created_at' => $history->created_at,
             ]),
             'cancellations' => $order->cancellationRequests->map->only(['request_number', 'status', 'reason', 'created_at']),
+            'hold' => $hold ? [...$hold, 'reason' => $order->hold_reason, 'held_at' => $order->held_at, 'held_by' => $order->holder?->name] : null,
+            ...RepeatOrderService::present($order->customer_phone, RepeatOrderService::counts([$order->customer_phone])),
+            ...$this->presentReview($order, $request->user()->can('orders.review_alert')),
         ]);
     }
 
@@ -80,24 +125,107 @@ class OrderController extends Controller
     {
         $search = $request->string('search')->trim()->toString();
         $status = $request->string('status')->trim()->toString();
+        $courier = $request->string('courier')->trim()->toString();
+        $waybill = $request->string('waybill')->trim()->toString();
+        $newestFirst = $request->query('sort') === 'newest';
 
-        $page = Order::with(['items', 'shipment'])
+        $page = Order::with(['items', 'shipment'])->withHold()
             ->whereIn('status', [Order::PAID, Order::PROCESSING])
             ->when(in_array($status, [Order::PAID, Order::PROCESSING], true), fn ($query) => $query->where('status', $status))
+            ->when(in_array($courier, self::COURIERS, true), fn ($query) => $query->where('shipping_courier', $courier))
+            ->when($waybill === 'with', fn ($query) => $query->whereHas('shipment', fn ($shipment) => $shipment->whereNotNull('waybill_id')))
+            ->when($waybill === 'without', fn ($query) => $query->whereDoesntHave('shipment', fn ($shipment) => $shipment->whereNotNull('waybill_id')))
             ->when($search !== '', fn ($query) => $query->where('order_number', 'like', "%{$search}%"))
-            ->orderBy('paid_at')
+            ->orderBy('paid_at', $newestFirst ? 'desc' : 'asc')
+            ->orderBy('id', $newestFirst ? 'desc' : 'asc')
             ->paginate($this->perPage($request));
 
         return $this->paged('Fulfillment retrieved.', $page, fn (Order $order) => [
-            ...$order->only(['id', 'order_number', 'status', 'shipping_status', 'shipping_address', 'shipping_courier', 'shipping_service', 'paid_at']),
+            'id' => $order->public_ref,
+            ...$order->only(['order_number', 'status', 'shipping_status', 'shipping_address', 'shipping_courier', 'shipping_service', 'paid_at']),
             'waybill_id' => $order->shipment?->waybill_id,
             'shipment' => $order->shipment?->only(['provider', 'status', 'waybill_id', 'note']),
+            // Gudang: pesanan ditahan jangan dikemas atau dikirim dulu.
+            'hold' => $order->hold(),
             'items' => $order->items->map(fn (OrderItem $item) => [
                 'sku' => $item->sku_snapshot,
                 'product_name' => $item->product_name_snapshot,
                 'variant_name' => $item->variant_name_snapshot,
                 'quantity' => $item->quantity,
             ]),
+        ]);
+    }
+
+    /** Hold manual: Admin Toko dan Super Admin (`orders.hold_manage`). Pemilik hanya melihat. */
+    public function hold(Request $request, Order $order, OrderHoldService $holds): JsonResponse
+    {
+        $holds->hold($order, $this->holdReason($request), $request->user());
+
+        return $this->success('Order held.');
+    }
+
+    /** Lepas hold; hold dari pengajuan batal hanya Super Admin dan pengajuannya ikut ditutup (diperiksa di OrderHoldService). */
+    public function releaseHold(Request $request, Order $order, OrderHoldService $holds): JsonResponse
+    {
+        $holds->release($order, $this->holdReason($request), $request->user());
+
+        return $this->success('Hold released.');
+    }
+
+    private function holdReason(Request $request): string
+    {
+        return trim($request->validate(
+            ['reason' => ['required', 'string', 'max:500']],
+            ['reason.required' => 'Alasan wajib diisi.', 'reason.max' => 'Alasan maksimal 500 karakter.'],
+        )['reason']);
+    }
+
+    /**
+     * Rekap barang yang harus diambil dari rak untuk beberapa pesanan sekaligus. Hanya pesanan terbayar atau diproses;
+     * tanpa harga, pembayaran, atau data pembeli (gudang tidak membutuhkannya untuk mengambil barang).
+     */
+    public function pickList(Request $request): JsonResponse
+    {
+        // ?ids=1,2,3; bentuk lain (misalnya ids[]=1) dianggap kosong, bukan galat server.
+        $raw = $request->query('ids');
+        $ids = collect(is_string($raw) ? explode(',', $raw) : [])
+            ->map(fn (string $id) => trim($id))->filter(fn (string $id) => Str::isUuid($id))->unique()->values();
+
+        if ($ids->isEmpty() || $ids->count() > self::BULK_LIMIT) {
+            throw ValidationException::withMessages(['ids' => 'Pilih 1 sampai '.self::BULK_LIMIT.' pesanan.']);
+        }
+
+        $orders = Order::with('items')->whereIn('public_ref', $ids)->whereIn('status', [Order::PAID, Order::PROCESSING])->orderBy('paid_at')->orderBy('id')->get();
+
+        $lines = $orders->flatMap(fn (Order $order) => $order->items)
+            ->groupBy('sku_snapshot')
+            ->map(fn ($items, $sku) => [
+                'sku' => $sku,
+                'product_name' => $items->first()->product_name_snapshot,
+                'variant_name' => $items->first()->variant_name_snapshot,
+                'quantity' => (int) $items->sum('quantity'),
+                'orders' => $items->pluck('order_id')->unique()->count(),
+            ])
+            ->sortBy([['product_name', 'asc'], ['sku', 'asc']])
+            ->values();
+
+        return $this->success('Pick list retrieved.', [
+            'generated_at' => now()->toIso8601String(),
+            'requested' => $ids->count(),
+            'skipped' => $ids->count() - $orders->count(),
+            'total_quantity' => (int) $lines->sum('quantity'),
+            'lines' => $lines,
+            'orders' => $orders->map(fn (Order $order) => [
+                'order_number' => $order->order_number,
+                'courier' => strtoupper(trim($order->shipping_courier.' '.$order->shipping_service)),
+                'paid_at' => $order->paid_at,
+                'items' => $order->items->map(fn (OrderItem $item) => [
+                    'sku' => $item->sku_snapshot,
+                    'name' => $item->product_name_snapshot,
+                    'variant' => $item->variant_name_snapshot,
+                    'quantity' => $item->quantity,
+                ]),
+            ])->values(),
         ]);
     }
 
@@ -116,7 +244,8 @@ class OrderController extends Controller
             ->paginate($this->perPage($request));
 
         return $this->paged('Shipments retrieved.', $page, fn (Order $order) => [
-            ...$order->only(['id', 'order_number', 'status', 'shipping_status', 'shipping_courier', 'shipping_service']),
+            'id' => $order->public_ref,
+            ...$order->only(['order_number', 'status', 'shipping_status', 'shipping_courier', 'shipping_service']),
             'recipient' => $order->shipping_address['recipient'] ?? null,
             'city' => $order->shipping_address['city'] ?? null,
             'waybill_id' => $order->shipment?->waybill_id,
@@ -141,9 +270,30 @@ class OrderController extends Controller
             ->orderByDesc('id')
             ->paginate($this->perPage($request));
 
-        return $this->paged('Payments retrieved.', $page, fn (Order $order) => $order->only([
-            'id', 'order_number', 'payment_status', 'total', 'paid_at', 'expires_at', 'created_at',
-        ]));
+        // Dana masuk untuk pesanan yang sudah ditutup: ditandai supaya Admin Toko melihat tombol "dana sudah dikembalikan".
+        $needsRefund = Order::latePaymentClosed()->whereIn('id', collect($page->items())->pluck('id'))->pluck('id')->all();
+
+        return $this->paged('Payments retrieved.', $page, fn (Order $order) => ['id' => $order->public_ref] + $order->only([
+            'order_number', 'payment_status', 'total', 'paid_at', 'expires_at', 'created_at',
+        ]) + ['needs_refund' => in_array($order->id, $needsRefund, true)]);
+    }
+
+    /** Dana masuk untuk pesanan yang sudah ditutup sudah dikembalikan manual. Satu Admin Toko cukup; catatan wajib. */
+    public function markLateRefunded(Request $request, Order $order, CancellationService $cancellations): JsonResponse
+    {
+        $validated = $request->validate(
+            ['note' => ['required', 'string', 'max:500']],
+            ['note.required' => 'Catatan wajib diisi, misalnya referensi transfer.', 'note.max' => 'Catatan maksimal 500 karakter.'],
+        );
+
+        $note = trim(strip_tags($validated['note']));
+        if ($note === '') {
+            throw ValidationException::withMessages(['note' => 'Catatan wajib diisi, misalnya referensi transfer.']);
+        }
+
+        $cancellations->markLatePaymentRefunded($order, $note, $request->user());
+
+        return $this->success('Late payment refund recorded.');
     }
 
     public function startProcessing(Request $request, Order $order, OrderStatusService $status): JsonResponse
@@ -191,6 +341,8 @@ class OrderController extends Controller
 
     /**
      * Data label pengiriman. Tanpa harga, pembayaran, dan email (D-041): label dibaca staf gudang dan kurir.
+     * Nama dan telepon penerima sengaja utuh (kurir dan gudang butuh data lengkap) dan hanya keluar dari endpoint ini.
+     * Kode sortir kurir (`routing_code`) hanya ada bila Biteship mengisinya saat order dibuat; resi manual tidak punya.
      */
     public function label(Order $order): JsonResponse
     {
@@ -209,7 +361,10 @@ class OrderController extends Controller
             'waybill_id' => $order->shipment->waybill_id,
             'note' => $order->shipment->note,
             'courier' => strtoupper($order->shipping_courier.' '.$order->shipping_service),
-            'sender' => ['name' => 'Tuffero Patisserie', 'address' => $warehouse?->address, 'postal_code' => $warehouse?->postal_code, 'phone' => $warehouse?->phone],
+            'service_code' => strtoupper((string) $order->shipping_service),
+            'routing_code' => $order->shipment->routing_code,
+            'ship_date' => ($order->shipment->shipped_at ?? $order->shipment->created_at)?->format('Y-m-d'),
+            'sender' => ['name' => 'Tuffero Bakery', 'city' => $warehouse?->city, 'address' => $warehouse?->address, 'postal_code' => $warehouse?->postal_code, 'phone' => $warehouse?->phone],
             'recipient' => [
                 'name' => $address['recipient'] ?? $order->customer_name,
                 'phone' => $address['phone'] ?? $order->customer_phone,
@@ -217,12 +372,13 @@ class OrderController extends Controller
             ],
             'weight_gram' => (int) $order->items->sum(fn (OrderItem $item) => $item->weight_gram_snapshot * $item->quantity),
             'website' => self::WEBSITE,
-            'qr' => $this->qrRows(self::WEBSITE),
+            'qr' => $this->qrRows($order->shipment->waybill_id),
+            'qty_total' => (int) $order->items->sum('quantity'),
             'items' => $order->items->map(fn (OrderItem $item) => ['name' => $item->product_name_snapshot, 'variant' => $item->variant_name_snapshot, 'sku' => $item->sku_snapshot, 'quantity' => $item->quantity]),
         ]);
     }
 
-    /** QR asli (bukan gambar statis) sebagai baris "1" dan "0"; halaman label menggambarnya sebagai kotak hitam putih. */
+    /** QR asli (bukan gambar statis) sebagai baris "1" dan "0"; halaman label menggambarnya sebagai kotak hitam putih. Isinya nomor resi, untuk dipindai kurir. */
     private function qrRows(string $content): array
     {
         $matrix = Encoder::encode($content, ErrorCorrectionLevel::M(), 'UTF-8')->getMatrix();

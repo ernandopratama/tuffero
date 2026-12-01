@@ -1,4 +1,4 @@
-@extends('store.layouts.app')
+@extends('store.layouts.app', ['legacy' => false])
 
 @section('content')
 	<script type="application/json" id="tf-account-vouchers-data">{{ $site->json([...$c, 'signIn' => $site->route('account')]) }}</script>
@@ -31,6 +31,7 @@
 				<template x-for="v in shown" :key="v.code">
 					<li :class="cardClass(v)">
 						<div>
+							<span class="tf-ship-badge" x-show="v.kind === 'shipping'">{{ $site->lineIcon('truck', 12) }} {{ $c['shippingTag'] }}</span>
 							<strong x-text="title(v)"></strong>
 							<span x-text="description(v)"></span>
 							<small x-text="meta(v)"></small>
@@ -40,6 +41,7 @@
 				</template>
 			</ul>
 		</template>
-		<p class="tf-voucher-mine"><a href="{{ $site->route('vouchers') }}" class="tf-shop-link">{{ $c['find'] }}</a></p>
+		{{-- Kartu kosong sudah punya tombol yang sama. --}}
+		<template x-if="hasItems"><p class="tf-voucher-mine"><a href="{{ $site->route('vouchers') }}" class="tf-shop-link">{{ $c['find'] }}</a></p></template>
 	</main>
 @endsection

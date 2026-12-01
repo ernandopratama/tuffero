@@ -6,7 +6,6 @@ use App\Models\AuditLog;
 use App\Models\InventoryStock;
 use App\Models\Order;
 use App\Models\ProductVariant;
-use App\Models\Setting;
 use App\Models\StockReservation;
 use App\Models\User;
 use App\Notifications\StaffEvent;
@@ -69,6 +68,22 @@ class InventoryService
     }
 
     /**
+     * Menetapkan stok fisik ke jumlah tertentu (hitung ulang gudang). Selisih dihitung di dalam kunci baris, jadi aman
+     * terhadap checkout bersamaan, lalu dicatat sebagai satu penyesuaian lewat adjust(). Ditolak bila jumlah baru
+     * lebih kecil dari yang sedang dipesan. Mengembalikan null bila stok sudah sama (tidak ada pergerakan).
+     */
+    public function setQuantity(int $warehouseId, int $variantId, int $target, string $note, User $actor): ?InventoryStock
+    {
+        return DB::transaction(function () use ($warehouseId, $variantId, $target, $note, $actor) {
+            InventoryStock::createOrFirst(['warehouse_id' => $warehouseId, 'product_variant_id' => $variantId]);
+
+            $stock = InventoryStock::where(['warehouse_id' => $warehouseId, 'product_variant_id' => $variantId])->lockForUpdate()->firstOrFail();
+
+            return $target === $stock->quantity ? null : $this->adjust($warehouseId, $variantId, 'adjustment', $target - $stock->quantity, $note, $actor);
+        }, 3);
+    }
+
+    /**
      * Menahan stok untuk pesanan. Dipanggil di dalam transaksi checkout; gagal bila stok habis direbut pesanan lain.
      */
     public function reserve(Order $order, int $variantId, int $quantity, CarbonInterface $expiresAt): void
@@ -110,8 +125,8 @@ class InventoryService
      */
     private function warnIfLow(InventoryStock $stock, int $availableBefore, ?User $except = null): void
     {
-        // Bawaan sama dengan label "menipis" di dashboard (D-055): tersedia di bawah 10.
-        $limit = (int) (Setting::where('key', 'inventory.low_stock_threshold')->value('value') ?? DashboardService::LOW_STOCK);
+        // Sama dengan label "menipis" di dashboard dan daftar Stok (D-120): batas varian, jika tidak batas bawaan Pengaturan (30).
+        $limit = ProductVariant::whereKey($stock->product_variant_id)->value('low_stock_threshold') ?? DashboardService::lowStockLimit();
         $available = $stock->quantity - $stock->reserved;
 
         if ($availableBefore < $limit || $available >= $limit) {

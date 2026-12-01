@@ -11,7 +11,7 @@ export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: r
 // Ganti bahasa memuat ulang halaman, karena teks dirender server dan animasi template mengubah DOM langsung.
 export const setLocale = (code) => {
     if (code === document.documentElement.lang) return;
-    document.cookie = `tuffero_locale=${code}; path=/; max-age=31536000; samesite=lax`;
+    document.cookie = `tuffero_locale=${code}; path=/; max-age=31536000; samesite=lax${location.protocol === 'https:' ? '; secure' : ''}`;
     try { localStorage.setItem('tuffero.locale', code); } catch { /* cookie tetap menyimpan pilihan */ }
     window.location.reload();
 };

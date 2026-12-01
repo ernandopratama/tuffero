@@ -3,7 +3,12 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Store\CheckoutRequest;
+use App\Models\AuditLog;
+use App\Models\LoginFailure;
 use App\Models\User;
+use App\Services\AccountCompletion;
+use App\Services\AdminAccess;
 use App\Services\DeviceService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -14,20 +19,36 @@ class AuthController extends Controller
 {
     use ApiResponse;
 
-    public function __construct(private DeviceService $devices) {}
+    public function __construct(private DeviceService $devices, private AccountCompletion $completion) {}
 
     public function login(Request $request): JsonResponse
     {
+        // Masuk dengan email atau username. Kolom `email` tetap diterima untuk klien lama (login toko mode dev).
+        $request->merge(['login' => $request->input('login', $request->input('email'))]);
         $credentials = $request->validate([
-            'email' => ['required', 'email', 'max:255'],
+            'login' => ['required', 'string', 'max:255'],
             'password' => ['required'],
         ]);
+        $login = trim($credentials['login']);
 
-        if (! Auth::validate([...$credentials, 'is_active' => true])) {
+        // Username tidak boleh memuat "@", jadi tidak ada tabrakan dengan email.
+        // Pelanggan boleh masuk dengan nomor HP (disimpan +628..., sama seperti pendaftaran).
+        $user = match (true) {
+            str_contains($login, '@') => User::where('email', $login)->first(),
+            (bool) preg_match('/^[+\d][\d\s-]{7,}$/', $login) => User::where('phone', CheckoutRequest::normalizePhone($login))->first(),
+            default => User::where('username', mb_strtolower($login))->first(),
+        };
+
+        if (! $user || ! Auth::validate(['email' => $user->email, 'password' => $credentials['password'], 'is_active' => true])) {
+            LoginFailure::record($login);
+
             return $this->error('The provided credentials do not match our records.', [], 401);
         }
 
-        $user = User::where('email', $credentials['email'])->firstOrFail();
+        // D-185: staf (selain Super Admin) di luar IP atau jam yang diizinkan tidak bisa masuk. Pelanggan tidak terpengaruh.
+        if ($reason = AdminAccess::denial($user, $request)) {
+            return $this->error(AdminAccess::MESSAGE, ['access' => [$reason]], 403);
+        }
 
         $request->session()->regenerate();
 
@@ -47,11 +68,18 @@ class AuthController extends Controller
 
         return $this->success('Login successful.', [
             'user' => $user->accessProfile(),
+            // Hanya dipakai halaman masuk toko: akun lengkap ke beranda, belum lengkap ke /akun.
+            'redirect' => $this->completion->destinationAfterLogin($user, $request),
         ]);
     }
 
     public function logout(Request $request): JsonResponse
     {
+        $user = $request->user();
+        if ($user instanceof User && $user->getRoleNames()->isNotEmpty()) {
+            AuditLog::record('auth.logout', $user, actorId: $user->id);
+        }
+
         Auth::guard('web')->logout();
 
         $request->session()->invalidate();
