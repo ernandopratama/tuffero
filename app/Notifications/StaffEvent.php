@@ -11,7 +11,7 @@ use Illuminate\Support\Str;
  */
 class StaffEvent extends Notification
 {
-    /** @param  'order'|'cancellation'|'refund'|'stock'|'security'|'draft'|'studio'|'customer_block'|'access'|'audit'|'approval'|'privacy'  $kind */
+    /** @param  'order'|'cancellation'|'refund'|'stock'|'security'|'draft'|'studio'|'customer_block'|'access'|'audit'|'approval'|'privacy'|'akc'|'akc_research'  $kind */
     public function __construct(
         private readonly string $event,
         private readonly string $kind,

@@ -27,6 +27,13 @@ class StudioVideo extends Model
     use HasPublicId;
     use HasVideoProduction;
 
+    public const TUFFERO = 'tuffero';
+
+    public const AKC = 'akc';
+
+    /** Ruang kerja (D-188): `workspace` tidak fillable, ditentukan controller dari izin pembuat. */
+    public const WORKSPACES = [self::TUFFERO => 'Tuffero', self::AKC => 'Alur Kisah Cerita'];
+
     /** @return array<string, string> */
     protected function casts(): array
     {
@@ -78,6 +85,7 @@ class StudioVideo extends Model
 
     public function videoNotifyRoles(): array
     {
-        return ['owner', 'super-admin'];
+        // D-188: video AKC juga dikabarkan ke tim AKC; video Tuffero tidak pernah ke akun AKC.
+        return $this->workspace === self::AKC ? ['admin-akc', 'owner', 'super-admin'] : ['owner', 'super-admin'];
     }
 }

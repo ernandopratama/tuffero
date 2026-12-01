@@ -117,12 +117,12 @@ async function confirmDelete() {
       </PageHeader>
       <div class="flex flex-wrap gap-2">
         <RouterLink v-if="editable" :to="{ name: 'AdminStudioVideo', query: { ubah: item.id } }" :class="btn"><AdminIcon name="edit" :size="16" />Ubah isian</RouterLink>
-        <button v-if="access === 'owner'" type="button" :class="btn" @click="shareDialog.open()"><AdminIcon name="users" :size="16" />Bagikan</button>
+        <button v-if="access === 'owner' && item.workspace !== 'akc'" type="button" :class="btn" @click="shareDialog.open()"><AdminIcon name="users" :size="16" />Bagikan</button>
         <button v-if="access === 'owner' && !busy" type="button" :class="`${btn} text-error`" @click="deleteError = ''; deleteDialog.showModal()"><AdminIcon name="trash" :size="16" />Hapus</button>
       </div>
     </div>
 
-    <p v-if="access !== 'owner'" class="mt-space-md flex items-start gap-2 rounded-2xl bg-info-surface px-4 py-3 text-body-sm text-info"><AdminIcon name="info" :size="16" class="mt-0.5 shrink-0" />Dibagikan oleh {{ item.creator || 'akun lain' }} dengan hak {{ access === 'edit' ? 'Edit: Anda bisa merevisi, menambah bahan, dan menyetujui, tapi tidak menghapus atau membagikan.' : 'Lihat: Anda bisa menonton preview, mengunduh hasil, dan menyalin caption.' }}</p>
+    <p v-if="access !== 'owner'" class="mt-space-md flex items-start gap-2 rounded-2xl bg-info-surface px-4 py-3 text-body-sm text-info"><AdminIcon name="info" :size="16" class="mt-0.5 shrink-0" />{{ item.workspace === 'akc' ? `Video Alur Kisah Cerita dari ${item.creator || 'akun lain'}. Hak` : `Dibagikan oleh ${item.creator || 'akun lain'} dengan hak` }} {{ access === 'edit' ? 'Edit: Anda bisa merevisi, menambah bahan, dan menyetujui, tapi tidak menghapus atau membagikan.' : 'Lihat: Anda bisa menonton preview, mengunduh hasil, dan menyalin caption.' }}</p>
 
     <div class="mt-space-lg grid items-start gap-space-lg lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
       <!-- Produksi: preview, revisi + lampiran acuan, setujui, final, caption -->

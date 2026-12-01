@@ -22,6 +22,7 @@ class PermissionCatalog
         'customer-service' => 'Customer Service',
         'warehouse' => 'Gudang',
         'marketing' => 'Marketing',
+        'admin-akc' => 'Admin Alur Kisah Cerita',
     ];
 
     public const CUSTOM_GROUP = 'Kustom';
@@ -102,6 +103,12 @@ class PermissionCatalog
         'reports.view_summary' => ['Laporan', 'Lihat ringkasan laporan'],
         'reports.export' => ['Laporan', 'Ekspor penjualan untuk finance'],
         'visitors.view' => ['Laporan', 'Lihat statistik pengunjung'],
+
+        // D-188: Instagram @alurkisahcerita, terpisah total dari data Tuffero.
+        'akc.view' => ['Alur Kisah Cerita', 'Lihat modul Alur Kisah Cerita'],
+        'akc.manage' => ['Alur Kisah Cerita', 'Susun cerita dan riset Alur Kisah Cerita'],
+        'akc.approve' => ['Alur Kisah Cerita', 'Putuskan cerita Alur Kisah Cerita'],
+        'akc.metrics' => ['Alur Kisah Cerita', 'Lihat dan catat metrik @alurkisahcerita'],
     ];
 
     public static function isSystem(string $permission): bool

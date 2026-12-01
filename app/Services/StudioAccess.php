@@ -14,6 +14,9 @@ use Illuminate\Support\Collection;
  * - `edit`: dibagikan dengan hak edit. Semua kecuali hapus dan mengatur bagikan.
  * - `view`: dibagikan hanya untuk melihat hasil.
  * - null: tidak terlihat sama sekali.
+ *
+ * D-188: ruang kerja `akc` (Instagram @alurkisahcerita) tidak memakai bagikan. Pembuat atau Super Admin = `owner`, pemegang `akc.manage`
+ * = `edit`, pemegang `akc.view` (Pemilik) = `view`. Akun yang hanya Admin AKC tidak pernah melihat video ruang `tuffero`, walau dibagikan.
  */
 class StudioAccess
 {
@@ -27,9 +30,28 @@ class StudioAccess
         return $user->hasRole('super-admin');
     }
 
+    /** Akun yang hanya memegang role Admin AKC tidak boleh melihat data Tuffero (D-188). */
+    public function seesTuffero(User $user): bool
+    {
+        return $user->getRoleNames()->diff(['admin-akc'])->isNotEmpty();
+    }
+
     public function level(User $user, StudioVideo $studio): ?string
     {
-        if ($this->isSuperAdmin($user) || (int) $studio->created_by_user_id === (int) $user->id) {
+        if ($this->isSuperAdmin($user)) {
+            return 'owner';
+        }
+        if ($studio->workspace === StudioVideo::AKC) {
+            if (! $user->can('akc.view')) {
+                return null;
+            }
+
+            return (int) $studio->created_by_user_id === (int) $user->id ? 'owner' : ($user->can('akc.manage') ? 'edit' : 'view');
+        }
+        if (! $this->seesTuffero($user)) {
+            return null;
+        }
+        if ((int) $studio->created_by_user_id === (int) $user->id) {
             return 'owner';
         }
         $shares = $this->received($user)->filter(fn (StudioVideoShare $s) => (int) $s->owner_user_id === (int) $studio->created_by_user_id
@@ -57,18 +79,39 @@ class StudioAccess
             return $query;
         }
         $shares = $this->received($user);
+        $tuffero = $this->seesTuffero($user);
+        $akc = $user->can('akc.view');
 
-        return $query->where(function (Builder $q) use ($user, $shares) {
-            $q->where('created_by_user_id', $user->id)
-                ->orWhereIn('id', $shares->whereNotNull('studio_video_id')->pluck('studio_video_id'))
-                ->orWhereIn('created_by_user_id', $shares->whereNull('studio_video_id')->pluck('owner_user_id'));
+        return $query->where(function (Builder $q) use ($user, $shares, $tuffero, $akc) {
+            $q->whereRaw('1 = 0');
+            if ($tuffero) {
+                $q->orWhere(fn (Builder $t) => $t->where('workspace', StudioVideo::TUFFERO)->where(fn (Builder $own) => $own->where('created_by_user_id', $user->id)
+                    ->orWhereIn('id', $shares->whereNotNull('studio_video_id')->pluck('studio_video_id'))
+                    ->orWhereIn('created_by_user_id', $shares->whereNull('studio_video_id')->pluck('owner_user_id'))));
+            }
+            if ($akc) {
+                $q->orWhere('workspace', StudioVideo::AKC);
+            }
         });
     }
 
-    /** Boleh membuka halaman Studio Video: bisa membuat video, atau pernah menerima bagikan. */
+    /** Boleh membuka halaman Studio Video: bisa membuat video, tim AKC, atau pernah menerima bagikan video Tuffero. */
     public function canOpen(User $user): bool
     {
-        return $user->can('studio.manage') || $this->received($user)->isNotEmpty();
+        return $user->can('studio.manage') || $user->can('akc.view') || ($this->seesTuffero($user) && $this->received($user)->isNotEmpty());
+    }
+
+    /**
+     * Ruang kerja tempat akun ini boleh membuat video: Tuffero (`studio.manage`) dan/atau AKC (`akc.manage`).
+     *
+     * @return list<string>
+     */
+    public function creatableWorkspaces(User $user): array
+    {
+        return array_values(array_filter([
+            $user->can('studio.manage') && $this->seesTuffero($user) ? StudioVideo::TUFFERO : null,
+            $user->can('akc.manage') ? StudioVideo::AKC : null,
+        ]));
     }
 
     /** @return Collection<int, StudioVideoShare> */

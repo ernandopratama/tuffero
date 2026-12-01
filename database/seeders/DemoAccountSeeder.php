@@ -20,6 +20,7 @@ class DemoAccountSeeder extends Seeder
         'customer-service' => 'Customer Service',
         'warehouse' => 'Gudang',
         'marketing' => 'Marketing',
+        'admin-akc' => 'Admin Alur Kisah Cerita',
     ];
 
     public function run(?string $path = null): void

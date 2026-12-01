@@ -11,6 +11,7 @@ import TrashButton from '../../components/ui/TrashButton.vue';
 import StudioShareDialog from '../../components/marketing/StudioShareDialog.vue';
 import api from '../../utils/api';
 import { apiError } from '../../utils/apiError';
+import { useAuthStore } from '../../stores/auth';
 
 // Studio Video (D-167): Pemilik dan Super Admin membuat video bebas dari prompt, tidak harus tentang Tuffero. Halaman ini: formulir
 // "Video baru" di atas, daftar video di bawah. Produksi (preview, revisi, bahan, final, caption) ada di halaman detail tiap video.
@@ -32,6 +33,14 @@ const sort = ref('newest');
 const shareAll = ref(null);
 const ACCESS = { edit: 'Edit', view: 'Lihat' };
 const router = useRouter();
+const auth = useAuthStore();
+// D-188: ruang kerja Tuffero dan Alur Kisah Cerita (?ruang=akc dari menu AKC). Video AKC tidak dibagikan.
+const workspaces = ref({ tuffero: 'Tuffero', akc: 'Alur Kisah Cerita' });
+const createWorkspaces = ref([]);
+const workspaceFilter = ref(['akc', 'tuffero'].includes(route.query.ruang) ? route.query.ruang : '');
+const seesBoth = computed(() => auth.can('akc.view') && (auth.can('studio.manage') || auth.can('studio.shared')));
+const canShareAll = computed(() => createWorkspaces.value.includes('tuffero'));
+const WORKSPACE_OPTIONS = computed(() => createWorkspaces.value.map((value) => ({ value, label: workspaces.value[value] ?? value })));
 
 const tools = ref({});
 const languages = ref({});
@@ -43,7 +52,7 @@ const items = ref([]);
 const loading = ref(true);
 const loadError = ref('');
 
-const blank = () => ({ title: '', prompt: '', video_tool: 'lemo', video_style: '', narration: 'yes', narration_language: 'id', voice: '', platform: 'instagram' });
+const blank = () => ({ title: '', prompt: '', video_tool: 'lemo', video_style: '', narration: 'yes', narration_language: 'id', voice: '', platform: 'instagram', workspace: '' });
 const form = reactive(blank());
 const formEl = ref(null);
 const editingId = ref(null);
@@ -68,7 +77,7 @@ watch(() => form.video_tool, () => {
 
 async function load() {
     try {
-        const { data } = await api.get('/admin/studio-videos', { params: { owner: ownerFilter.value || undefined, sort: sort.value } });
+        const { data } = await api.get('/admin/studio-videos', { params: { owner: ownerFilter.value || undefined, sort: sort.value, workspace: workspaceFilter.value || undefined } });
         tools.value = data.data.tools;
         languages.value = data.data.languages;
         voices.value = data.data.voices ?? {};
@@ -78,6 +87,9 @@ async function load() {
         promptMax.value = data.data.prompt_max;
         items.value = data.data.items;
         canCreate.value = Boolean(data.data.can_create);
+        createWorkspaces.value = data.data.create_workspaces ?? [];
+        workspaces.value = data.data.workspaces ?? workspaces.value;
+        if (!createWorkspaces.value.includes(form.workspace)) form.workspace = createWorkspaces.value.includes(workspaceFilter.value) ? workspaceFilter.value : (createWorkspaces.value[0] ?? '');
         owners.value = data.data.owners ?? [];
         loadError.value = '';
     } catch (e) {
@@ -88,7 +100,7 @@ async function load() {
 }
 
 function reset() {
-    Object.assign(form, blank(), { voice: voiceDefault.value });
+    Object.assign(form, blank(), { voice: voiceDefault.value, workspace: createWorkspaces.value.includes(workspaceFilter.value) ? workspaceFilter.value : (createWorkspaces.value[0] ?? '') });
     editingId.value = null;
     error.value = '';
     fieldErrors.value = {};
@@ -98,7 +110,7 @@ function reset() {
 function edit(item) {
     Object.assign(form, {
         title: item.title, prompt: item.prompt, video_tool: item.video_tool, video_style: item.video_style ?? '',
-        narration: item.narration ? 'yes' : 'no', narration_language: item.narration_language, voice: item.voice ?? voiceDefault.value, platform: item.platform,
+        narration: item.narration ? 'yes' : 'no', narration_language: item.narration_language, voice: item.voice ?? voiceDefault.value, platform: item.platform, workspace: item.workspace,
     });
     editingId.value = item.id;
     error.value = '';
@@ -115,7 +127,7 @@ async function save() {
     error.value = '';
     fieldErrors.value = {};
     const narration = form.narration === 'yes';
-    const body = { ...form, narration, narration_language: narration ? form.narration_language : null, voice: narration ? form.voice || null : null, video_style: hasStyles.value ? form.video_style || null : null };
+    const body = { ...form, workspace: form.workspace || null, narration, narration_language: narration ? form.narration_language : null, voice: narration ? form.voice || null : null, video_style: hasStyles.value ? form.video_style || null : null };
     try {
         const { data } = editingId.value
             ? await api.patch(`/admin/studio-videos/${editingId.value}`, body, { toast: 'Isian video disimpan.' })
@@ -155,6 +167,15 @@ async function confirmDelete() {
     }
 }
 
+// Menu "Studio Video" dan "Studio Video AKC" membuka rute yang sama; ganti filter bila ?ruang berubah.
+watch(() => route.query.ruang, (ruang) => {
+    const next = ['akc', 'tuffero'].includes(ruang) ? ruang : '';
+    if (next === workspaceFilter.value) return;
+    workspaceFilter.value = next;
+    if (!editingId.value) reset();
+    load();
+});
+
 onMounted(async () => {
     await load();
     // Tombol "Ubah isian" di halaman detail membuka formulir di sini (?ubah=<id>).
@@ -176,6 +197,12 @@ onMounted(async () => {
     <!-- Desktop: isi video di kiri, pengaturan produksi di kanan. HP dan tablet: satu kolom. -->
     <div class="mt-space-md grid gap-space-md lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-space-lg">
       <div class="min-w-0 space-y-space-md">
+        <fieldset v-if="!editingId && WORKSPACE_OPTIONS.length > 1" class="space-y-2">
+          <legend class="text-label-md">Ruang kerja</legend>
+          <SegmentedControl v-model="form.workspace" label="Ruang kerja" :options="WORKSPACE_OPTIONS" />
+          <span class="block text-body-sm text-secondary">{{ form.workspace === 'akc' ? 'Terlihat oleh tim Alur Kisah Cerita, Pemilik, dan Super Admin. Tidak dibagikan.' : 'Terlihat oleh Anda, Super Admin, dan akun yang Anda bagikan.' }}</span>
+        </fieldset>
+        <p v-else-if="!editingId && form.workspace === 'akc'" class="flex items-start gap-2 rounded-2xl bg-background/70 p-3 text-body-sm text-secondary"><AdminIcon name="info" :size="16" class="mt-0.5 shrink-0" />Video ini masuk ruang Alur Kisah Cerita dan terlihat oleh tim AKC, Pemilik, dan Super Admin.</p>
         <label class="block text-label-md">
           Judul
           <input v-model="form.title" type="text" required maxlength="150" placeholder="Contoh: Cara kerja roket" :class="field">
@@ -249,9 +276,16 @@ onMounted(async () => {
     <div class="flex flex-wrap items-end justify-between gap-3">
       <div>
         <h2 id="daftar-studio" class="font-heading text-headline-sm">Video</h2>
-        <p class="text-body-sm tabular-nums text-secondary">{{ items.length }} video{{ canCreate ? '' : ', dibagikan ke Anda' }}</p>
+        <p class="text-body-sm tabular-nums text-secondary">{{ items.length }} video{{ canCreate || auth.can('akc.view') ? '' : ', dibagikan ke Anda' }}</p>
       </div>
       <div class="flex flex-wrap items-end gap-2">
+        <label v-if="seesBoth" class="block min-w-0 text-label-sm text-secondary">
+          Ruang
+          <select v-model="workspaceFilter" class="mt-1 block min-h-11 rounded-full border border-secondary bg-surface px-4 text-label-md text-primary focus:outline-2 focus:outline-primary" @change="router.replace({ query: workspaceFilter ? { ruang: workspaceFilter } : {} }); load()">
+            <option value="">Semua ruang</option>
+            <option v-for="(label, key) in workspaces" :key="key" :value="key">{{ label }}</option>
+          </select>
+        </label>
         <label v-if="owners.length > 1" class="block min-w-0 text-label-sm text-secondary">
           Akun
           <select v-model="ownerFilter" class="mt-1 block min-h-11 rounded-full border border-secondary bg-surface px-4 text-label-md text-primary focus:outline-2 focus:outline-primary" @change="load">
@@ -266,7 +300,7 @@ onMounted(async () => {
             <option value="oldest">Terlama</option>
           </select>
         </label>
-        <button v-if="canCreate" type="button" :class="btn" @click="shareAll.open()"><AdminIcon name="users" :size="16" />Bagikan semua video saya</button>
+        <button v-if="canShareAll" type="button" :class="btn" @click="shareAll.open()"><AdminIcon name="users" :size="16" />Bagikan semua video saya</button>
       </div>
     </div>
     <p v-if="loadError" role="alert" class="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-error-surface px-4 py-3 text-body-sm text-on-error-surface">{{ loadError }}<button type="button" :class="`${btn} border-on-error-surface`" @click="load">Coba lagi</button></p>
@@ -291,7 +325,8 @@ onMounted(async () => {
         <div class="flex min-w-0 flex-1 flex-col">
           <span class="flex flex-wrap gap-1.5">
             <span class="w-fit rounded-full px-2.5 py-0.5 text-label-sm" :class="STUDIO_STATE[item.video.state]?.[1]">{{ STUDIO_STATE[item.video.state]?.[0] ?? item.video.state }}</span>
-            <span v-if="item.access && item.access !== 'owner'" class="w-fit rounded-full bg-info-surface px-2.5 py-0.5 text-label-sm text-info">Dibagikan · {{ ACCESS[item.access] }}</span>
+            <span v-if="item.workspace === 'akc'" class="w-fit rounded-full bg-[#0F766E] px-2.5 py-0.5 text-label-sm text-surface">AKC</span>
+            <span v-if="item.workspace !== 'akc' && item.access && item.access !== 'owner'" class="w-fit rounded-full bg-info-surface px-2.5 py-0.5 text-label-sm text-info">Dibagikan · {{ ACCESS[item.access] }}</span>
           </span>
           <h3 class="mt-1.5 break-words font-heading text-headline-sm leading-tight">
             <!-- Seluruh kartu bisa diklik lewat tautan judul; tombol hapus berada di atas lapisan tautan. -->

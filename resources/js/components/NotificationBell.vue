@@ -27,6 +27,8 @@ const KINDS = {
     privacy: { label: 'permintaan data', route: () => 'AdminPrivacyRequests' },
     draft: { label: 'draf konten', route: () => 'AdminMarketingDrafts' },
     studio: { label: 'studio video', route: () => 'AdminStudioVideo' },
+    akc: { label: 'cerita AKC', route: () => 'AdminAkcStories' },
+    akc_research: { label: 'riset AKC', route: () => 'AdminAkcResearch' },
     customer_block: { label: 'blokir pelanggan', route: () => 'AdminCustomerBlocks' },
 };
 
