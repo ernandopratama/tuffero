@@ -108,6 +108,14 @@ class DashboardService
         $role = collect(array_keys(self::LAYOUT))->first(fn (string $name) => $user->hasRole($name));
         $layout = $role ? self::LAYOUT[$role] : null;
 
+        // D-188: Admin AKC tidak melihat data Tuffero apa pun; ringkasannya ada di halaman Alur Kisah Cerita.
+        if (! $layout && $user->hasRole('admin-akc')) {
+            return [
+                'role' => 'admin-akc', 'generated_at' => $this->now->toIso8601String(), 'attention' => [], 'summary' => $this->summary([]),
+                'kpis' => [], 'chart' => null, 'gauge' => null, 'lists' => [], 'store_hours' => null, 'service_stats' => [], 'business_stats' => [],
+            ];
+        }
+
         if (! $layout && ($custom = $user->getRoleNames()->first())) {
             [$role, $layout] = [$custom, self::CUSTOM_LAYOUT];
         }

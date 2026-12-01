@@ -1,0 +1,126 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\StudioVideo;
+use App\Models\StudioVideoShare;
+use App\Models\User;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+/**
+ * D-188 tahap 4: ruang kerja Studio Video. Video AKC terlihat oleh tim AKC, Pemilik, dan Super Admin; akun yang hanya Admin AKC
+ * tidak pernah melihat video Tuffero, walau dibagikan; video AKC tidak dibagikan.
+ */
+class AkcStudioVideoTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const URL = '/api/v1/admin/studio-videos';
+
+    private const FORM = ['title' => 'Mercusuar', 'prompt' => 'Cerita misteri penjaga mercusuar dalam 30 detik.', 'video_tool' => 'lemo', 'video_style' => 'caption-news', 'narration' => true, 'narration_language' => 'id', 'platform' => 'instagram'];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        Storage::fake('local');
+        Queue::fake();
+    }
+
+    private function staff(string $role): User
+    {
+        $user = User::factory()->create(['mfa_totp_confirmed_at' => now()]);
+        $user->assignRole($role);
+
+        return $user;
+    }
+
+    private function create(User $user, array $extra = []): string
+    {
+        return $this->actingAs($user)->postJson(self::URL, [...self::FORM, ...$extra])->assertCreated()->json('data.item.id');
+    }
+
+    /** @return list<string> */
+    private function listed(User $user, array $query = []): array
+    {
+        return $this->actingAs($user)->getJson(self::URL.'?'.http_build_query($query))->assertOk()->json('data.items.*.id');
+    }
+
+    public function test_workspace_follows_the_creator_permissions(): void
+    {
+        $akc = $this->staff('admin-akc');
+        $owner = $this->staff('owner');
+
+        $id = $this->create($akc);
+        $this->assertSame(StudioVideo::AKC, StudioVideo::where('public_id', $id)->value('workspace'));
+        $this->actingAs($akc)->postJson(self::URL, [...self::FORM, 'workspace' => 'tuffero'])->assertForbidden();
+
+        $tufferoId = $this->create($owner);
+        $this->assertSame(StudioVideo::TUFFERO, StudioVideo::where('public_id', $tufferoId)->value('workspace'));
+        $this->actingAs($owner)->postJson(self::URL, [...self::FORM, 'workspace' => 'akc'])->assertForbidden();
+
+        $this->create($this->staff('super-admin'), ['workspace' => 'akc']);
+        $this->actingAs($this->staff('marketing'))->postJson(self::URL, self::FORM)->assertForbidden();
+    }
+
+    public function test_admin_akc_never_sees_tuffero_videos_even_when_shared(): void
+    {
+        $owner = $this->staff('owner');
+        $akc = $this->staff('admin-akc');
+        $tufferoId = $this->create($owner);
+        $akcId = $this->create($akc);
+
+        // Bagikan lama yang menunjuk ke akun AKC (dibuat langsung, karena API menolaknya) tetap tidak membuka video Tuffero.
+        StudioVideoShare::create(['owner_user_id' => $owner->id, 'studio_video_id' => null, 'user_id' => $akc->id, 'can_edit' => true]);
+
+        $this->assertSame([$akcId], $this->listed($akc));
+        $this->actingAs($akc)->getJson(self::URL."/{$tufferoId}")->assertForbidden();
+        $this->actingAs($akc)->patchJson(self::URL."/{$tufferoId}", self::FORM)->assertForbidden();
+
+        // Pemilik dan Super Admin melihat keduanya; filter ruang bekerja.
+        $this->assertEqualsCanonicalizing([$tufferoId, $akcId], $this->listed($owner));
+        $this->assertSame([$akcId], $this->listed($owner, ['workspace' => 'akc']));
+        $this->assertEqualsCanonicalizing([$tufferoId, $akcId], $this->listed($this->staff('super-admin')));
+
+        // Role Tuffero lain tanpa izin AKC tidak melihat video AKC.
+        $marketing = $this->staff('marketing');
+        StudioVideoShare::create(['owner_user_id' => $owner->id, 'studio_video_id' => null, 'user_id' => $marketing->id, 'can_edit' => false]);
+        $this->assertSame([$tufferoId], $this->listed($marketing));
+        $this->actingAs($marketing)->getJson(self::URL."/{$akcId}")->assertForbidden();
+    }
+
+    public function test_akc_team_levels_and_no_sharing(): void
+    {
+        $author = $this->staff('admin-akc');
+        $teammate = $this->staff('admin-akc');
+        $owner = $this->staff('owner');
+        $id = $this->create($author);
+
+        $this->actingAs($teammate)->getJson(self::URL."/{$id}")->assertOk()->assertJsonPath('data.item.access', 'edit')->assertJsonPath('data.shares', null);
+        $this->actingAs($teammate)->patchJson(self::URL."/{$id}", [...self::FORM, 'title' => 'Mercusuar 2'])->assertOk();
+        $this->actingAs($teammate)->deleteJson(self::URL."/{$id}")->assertForbidden();
+        $this->actingAs($owner)->getJson(self::URL."/{$id}")->assertOk()->assertJsonPath('data.item.access', 'view');
+        $this->actingAs($owner)->patchJson(self::URL."/{$id}", self::FORM)->assertForbidden();
+
+        $this->actingAs($author)->postJson(self::URL.'/shares', ['user' => $owner->public_id, 'can_edit' => false, 'studio' => $id])->assertUnprocessable()->assertJsonValidationErrors('studio');
+        $this->actingAs($author)->deleteJson(self::URL."/{$id}")->assertOk();
+    }
+
+    public function test_tuffero_videos_cannot_be_shared_to_admin_akc(): void
+    {
+        $owner = $this->staff('owner');
+        $akc = $this->staff('admin-akc');
+        $id = $this->create($owner);
+
+        $targets = $this->actingAs($owner)->getJson(self::URL.'/share-targets')->assertOk()->json('data.items.*.id');
+        $this->assertNotContains($akc->public_id, $targets);
+        $this->actingAs($akc)->getJson(self::URL.'/share-targets')->assertForbidden();
+        $this->actingAs($owner)->postJson(self::URL.'/shares', ['user' => $akc->public_id, 'can_edit' => true, 'studio' => $id])->assertUnprocessable()->assertJsonValidationErrors('user');
+        $this->actingAs($owner)->postJson(self::URL.'/shares', ['user' => $akc->public_id, 'can_edit' => true])->assertUnprocessable();
+        $this->assertDatabaseCount('studio_video_shares', 0);
+    }
+}

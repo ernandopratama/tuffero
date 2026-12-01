@@ -5,6 +5,8 @@ use App\Http\Controllers\Api\V1\AccountController;
 use App\Http\Controllers\Api\V1\AccountPhoneController;
 use App\Http\Controllers\Api\V1\AccountPrivacyController;
 use App\Http\Controllers\Api\V1\AccountVoucherController;
+use App\Http\Controllers\Api\V1\Admin\AkcController;
+use App\Http\Controllers\Api\V1\Admin\AkcMetricController;
 use App\Http\Controllers\Api\V1\Admin\ApprovalController;
 use App\Http\Controllers\Api\V1\Admin\AuditLogController;
 use App\Http\Controllers\Api\V1\Admin\CampaignController;
@@ -577,7 +579,8 @@ Route::prefix('v1')->group(function () {
         // D-183: halaman terbuka untuk pembuat (studio.manage) dan penerima bagikan; tiap video dijaga StudioVideoPolicy.
         Route::middleware(['mfa.enrolled'])->prefix('studio-videos')->group(function () {
             Route::get('/', [StudioVideoController::class, 'index']);
-            Route::post('/', [StudioVideoController::class, 'store'])->middleware('permission:studio.manage');
+            // D-188: izin dicek controller per ruang kerja (Tuffero `studio.manage`, AKC `akc.manage`).
+            Route::post('/', [StudioVideoController::class, 'store']);
             Route::get('/share-targets', [StudioVideoController::class, 'shareTargets']);
             Route::get('/shares', [StudioVideoController::class, 'listShares'])->middleware('permission:studio.manage');
             Route::post('/shares', [StudioVideoController::class, 'storeShare']);
@@ -596,6 +599,30 @@ Route::prefix('v1')->group(function () {
             Route::post('/{studio}/video/caption', [StudioVideoController::class, 'captionStudio'])->whereUlid('studio')->can('update', 'studio')->middleware('throttle:marketing-ai');
             Route::get('/{studio}/video/jobs/{job}/preview', [StudioVideoController::class, 'previewStudio'])->whereUlid(['studio', 'job'])->can('view', 'studio');
             Route::get('/{studio}/video/final/{kind}', [StudioVideoController::class, 'fileStudio'])->whereUlid('studio')->whereIn('kind', ['video', 'cover'])->can('view', 'studio');
+        });
+        // Alur Kisah Cerita (D-188): Instagram @alurkisahcerita, terpisah dari data Tuffero.
+        Route::middleware(['mfa.enrolled'])->prefix('akc')->group(function () {
+            Route::get('/stories', [AkcController::class, 'stories'])->middleware('permission:akc.view');
+            Route::get('/profile', [AkcController::class, 'profile'])->middleware('permission:akc.view');
+            Route::get('/research', [AkcController::class, 'research'])->middleware('permission:akc.view');
+            // Metrik (tahap 5a): lihat Admin AKC, Pemilik, Super Admin; catat Admin AKC dan Super Admin.
+            Route::get('/metrics', [AkcMetricController::class, 'index'])->middleware('permission:akc.metrics');
+            Route::middleware(['permission:akc.metrics', 'permission:akc.manage'])->group(function () {
+                Route::post('/metrics/account', [AkcMetricController::class, 'storeAccount']);
+                Route::delete('/metrics/account/{metric}', [AkcMetricController::class, 'destroyAccount'])->whereUlid('metric');
+                Route::post('/stories/{story}/metrics', [AkcMetricController::class, 'storeStory'])->whereUlid('story');
+                Route::delete('/story-metrics/{metric}', [AkcMetricController::class, 'destroyStory'])->whereUlid('metric');
+            });
+            Route::post('/stories/{story}/decide', [AkcController::class, 'decide'])->whereUlid('story')->middleware('permission:akc.approve');
+            Route::middleware('permission:akc.manage')->group(function () {
+                Route::post('/stories', [AkcController::class, 'store']);
+                Route::patch('/stories/{story}', [AkcController::class, 'update'])->whereUlid('story');
+                Route::post('/stories/{story}/move', [AkcController::class, 'move'])->whereUlid('story');
+                Route::delete('/stories/{story}', [AkcController::class, 'destroy'])->whereUlid('story');
+                Route::put('/profile', [AkcController::class, 'updateProfile']);
+                Route::post('/research', [AkcController::class, 'generateResearch'])->middleware('throttle:marketing-ai');
+                Route::delete('/research/{research}', [AkcController::class, 'destroyResearch'])->whereUlid('research');
+            });
         });
         // Generator Caption (tim marketing menulis isi video atau prompt, AI membalas tiga variasi caption untuk disalin).
         Route::get('/caption-generations', [CaptionGeneratorController::class, 'index'])->middleware('permission:marketing_drafts.manage');

@@ -45,6 +45,11 @@ const routes = [
                 path: '',
                 name: 'Dashboard',
                 component: () => import('./pages/Dashboard.vue'),
+                // D-188: akun yang hanya Admin AKC tidak melihat ringkasan Tuffero; langsung ke ringkasan Alur Kisah Cerita.
+                beforeEnter: () => {
+                    const roles = useAuthStore().user?.roles || [];
+                    return roles.length === 1 && roles[0] === 'admin-akc' ? { name: 'AdminAkc' } : true;
+                },
             },
             {
                 path: 'produk',
@@ -249,14 +254,14 @@ const routes = [
                 path: 'studio-video',
                 name: 'AdminStudioVideo',
                 component: () => import('./pages/admin/StudioVideo.vue'),
-                // D-183: pembuat (studio.manage) atau penerima bagikan (penanda studio.shared dari server).
-                meta: { anyPermission: ['studio.manage', 'studio.shared'] },
+                // D-183: pembuat (studio.manage) atau penerima bagikan (penanda studio.shared dari server). D-188: tim AKC (akc.view).
+                meta: { anyPermission: ['studio.manage', 'studio.shared', 'akc.view'] },
             },
             {
                 path: 'studio-video/:id',
                 name: 'AdminStudioVideoDetail',
                 component: () => import('./pages/admin/StudioVideoDetail.vue'),
-                meta: { anyPermission: ['studio.manage', 'studio.shared'], menu: 'AdminStudioVideo' },
+                meta: { anyPermission: ['studio.manage', 'studio.shared', 'akc.view'], menu: 'AdminStudioVideo' },
             },
             {
                 path: 'laporan',
@@ -305,6 +310,36 @@ const routes = [
                 name: 'AdminVisitors',
                 component: () => import('./pages/admin/Visitors.vue'),
                 meta: { permission: 'visitors.view' },
+            },
+            {
+                path: 'alur-kisah-cerita',
+                name: 'AdminAkc',
+                component: () => import('./pages/admin/AkcOverview.vue'),
+                meta: { permission: 'akc.view' },
+            },
+            {
+                path: 'alur-kisah-cerita/cerita',
+                name: 'AdminAkcStories',
+                component: () => import('./pages/admin/AkcStories.vue'),
+                meta: { permission: 'akc.view' },
+            },
+            {
+                path: 'alur-kisah-cerita/riset',
+                name: 'AdminAkcResearch',
+                component: () => import('./pages/admin/AkcResearch.vue'),
+                meta: { permission: 'akc.view' },
+            },
+            {
+                path: 'alur-kisah-cerita/metrik',
+                name: 'AdminAkcMetrics',
+                component: () => import('./pages/admin/AkcMetrics.vue'),
+                meta: { permission: 'akc.metrics' },
+            },
+            {
+                path: 'alur-kisah-cerita/profil-niche',
+                name: 'AdminAkcProfile',
+                component: () => import('./pages/admin/AkcProfile.vue'),
+                meta: { permission: 'akc.view' },
             },
             {
                 path: 'audit-log',

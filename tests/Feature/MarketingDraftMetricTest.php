@@ -130,7 +130,7 @@ class MarketingDraftMetricTest extends TestCase
         $this->actingAs($marketing)->postJson($url, $this->payload(['post_url' => 'https://www.instagram.com/reel/abc']))->assertJsonValidationErrors('post_url');
         $this->actingAs($marketing)->postJson($url, $this->payload(['post_url' => 'javascript:alert(1)']))->assertJsonValidationErrors('post_url');
         $this->actingAs($marketing)->postJson($url, $this->payload(['views' => -1, 'likes' => 1.5, 'shares' => 'banyak', 'reach' => -3]))->assertJsonValidationErrors(['views', 'likes', 'shares', 'reach']);
-        $this->actingAs($marketing)->postJson($url, $this->payload(['measured_on' => now()->addDay()->toDateString()]))->assertJsonValidationErrors('measured_on');
+        $this->actingAs($marketing)->postJson($url, $this->payload(['measured_on' => now('Asia/Jakarta')->addDay()->toDateString()]))->assertJsonValidationErrors('measured_on');
 
         $this->actingAs($marketing)->postJson($url, $this->payload())->assertCreated();
         $this->actingAs($marketing)->postJson($url, $this->payload())->assertJsonValidationErrors('measured_on');

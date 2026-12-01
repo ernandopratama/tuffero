@@ -1,5 +1,6 @@
 <?php
 
+use App\Jobs\AkcWeeklyResearch;
 use App\Jobs\QueueHeartbeat;
 use App\Jobs\SyncSeoData;
 use App\Models\AuditLog;
@@ -128,6 +129,9 @@ Artisan::command('marketing:remind', function (MarketingReminderService $reminde
 
 // 08.00 WIB; hari dihitung menurut jam toko. Pengingat Telegram untuk grup tim dikirim Hermes (D-079), bukan Laravel.
 Schedule::command('marketing:remind')->dailyAt('08:00')->timezone('Asia/Jakarta')->withoutOverlapping();
+
+// Riset AI mingguan @alurkisahcerita (D-188), Senin 07.00 WIB lewat antrean. Dilewati bila AI mati atau Profil Niche kosong.
+Schedule::job(new AkcWeeklyResearch)->weeklyOn(1, '07:00')->timezone('Asia/Jakarta')->name('akc:weekly-research')->withoutOverlapping();
 
 // Data Google untuk dashboard SEO (D-152 Fase 2), 03.00 WIB lewat antrean. Tanpa kunci Google di server, pekerjaan ini langsung selesai
 // tanpa memanggil siapa pun. Data Search Console tertinggal 2 sampai 3 hari, jadi sekali sehari cukup.

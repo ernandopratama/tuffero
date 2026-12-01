@@ -40,8 +40,8 @@ class StudioVideoController extends VideoProductionController
     {
         $user = $request->user();
         abort_unless($access->canOpen($user), 403);
-        $filters = $request->validate(['owner' => ['nullable', 'string', 'max:26'], 'sort' => ['nullable', 'in:newest,oldest']]);
-        $visible = $access->visible($user);
+        $filters = $request->validate(['owner' => ['nullable', 'string', 'max:26'], 'sort' => ['nullable', 'in:newest,oldest'], 'workspace' => ['nullable', 'in:'.implode(',', array_keys(StudioVideo::WORKSPACES))]]);
+        $visible = $access->visible($user)->when($filters['workspace'] ?? null, fn ($q, string $workspace) => $q->where('workspace', $workspace));
         $owners = User::whereIn('id', (clone $visible)->select('created_by_user_id'))->orderBy('name')->get(['id', 'public_id', 'name']);
         $owner = isset($filters['owner']) ? $owners->firstWhere('public_id', $filters['owner']) : null;
 
@@ -56,7 +56,10 @@ class StudioVideoController extends VideoProductionController
             'voice_default' => config('marketing.voice_default'),
             'platforms' => MarketingDraft::PLATFORMS,
             'prompt_max' => (int) config('marketing.studio_prompt_max'),
-            'can_create' => $user->can('studio.manage'),
+            'can_create' => $access->creatableWorkspaces($user) !== [],
+            // D-188: ruang kerja yang boleh dipilih saat membuat video, dan labelnya.
+            'create_workspaces' => $access->creatableWorkspaces($user),
+            'workspaces' => StudioVideo::WORKSPACES,
             'owners' => $owners->map(fn (User $u) => ['id' => $u->public_id, 'name' => $u->id === $user->id ? "{$u->name} (saya)" : $u->name])->values(),
             'items' => $items->map(fn (StudioVideo $studio) => self::presentStudio($studio))->values(),
         ]);
@@ -74,7 +77,8 @@ class StudioVideoController extends VideoProductionController
             'voice_default' => config('marketing.voice_default'),
             'platforms' => MarketingDraft::PLATFORMS,
             'item' => self::presentStudio($studio),
-            'shares' => app(StudioAccess::class)->can(request()->user(), $studio, 'owner') ? self::sharesFor($studio) : null,
+            // Video AKC tidak dibagikan: seluruh tim AKC, Pemilik, dan Super Admin sudah melihatnya (D-188).
+            'shares' => $studio->workspace === StudioVideo::TUFFERO && app(StudioAccess::class)->can(request()->user(), $studio, 'owner') ? self::sharesFor($studio) : null,
         ]);
     }
 
@@ -83,8 +87,11 @@ class StudioVideoController extends VideoProductionController
     /** Akun admin yang bisa menerima bagikan: punya role, aktif, bukan diri sendiri. */
     public function shareTargets(Request $request, StudioAccess $access): JsonResponse
     {
-        abort_unless($access->canOpen($request->user()), 403);
-        $users = User::whereHas('roles')->where('is_active', true)->whereKeyNot($request->user()->id)->with('roles')->orderBy('name')->get();
+        // Akun yang hanya Admin AKC tidak membagikan apa pun, jadi tidak perlu melihat daftar staf Tuffero (D-188).
+        abort_unless($access->canOpen($request->user()) && $access->seesTuffero($request->user()), 403);
+        // Akun yang hanya Admin AKC tidak bisa melihat video Tuffero, jadi tidak ditawarkan (D-188).
+        $users = User::whereHas('roles')->where('is_active', true)->whereKeyNot($request->user()->id)->with('roles')->orderBy('name')->get()
+            ->filter(fn (User $u) => $access->seesTuffero($u));
 
         return $this->success('Share targets retrieved.', ['items' => $users->map(fn (User $u) => [
             'id' => $u->public_id, 'name' => $u->name, 'role' => RoleService::roleLabel($u->roles->first()),
@@ -115,9 +122,15 @@ class StudioVideoController extends VideoProductionController
         if (! $target || $target->id === $me->id) {
             throw ValidationException::withMessages(['user' => 'Akun penerima tidak ditemukan.']);
         }
+        if (! $access->seesTuffero($target)) {
+            throw ValidationException::withMessages(['user' => 'Akun Admin AKC tidak bisa menerima video Tuffero.']);
+        }
         if (! empty($data['studio'])) {
             $studio = StudioVideo::where('public_id', $data['studio'])->firstOrFail();
             abort_unless($access->can($me, $studio, 'owner'), 403);
+            if ($studio->workspace === StudioVideo::AKC) {
+                throw ValidationException::withMessages(['studio' => 'Video Alur Kisah Cerita sudah terlihat oleh tim AKC, Pemilik, dan Super Admin. Tidak perlu dibagikan.']);
+            }
             if ((int) $studio->created_by_user_id === (int) $target->id) {
                 throw ValidationException::withMessages(['user' => 'Akun ini pembuat video.']);
             }
@@ -196,11 +209,16 @@ class StudioVideoController extends VideoProductionController
         return ['id' => $share->public_id, 'user' => ['id' => $share->user?->public_id, 'name' => $share->user?->name], 'can_edit' => $share->can_edit, 'scope' => $share->studio_video_id ? 'video' : 'semua'];
     }
 
-    public function store(StudioVideoRequest $request): JsonResponse
+    public function store(StudioVideoRequest $request, StudioAccess $access): JsonResponse
     {
+        // D-188: ruang kerja dari izin pembuat. Tanpa pilihan: Tuffero bila boleh, selain itu AKC.
+        $allowed = $access->creatableWorkspaces($request->user());
+        $workspace = $request->validated('workspace') ?? ($allowed[0] ?? null);
+        abort_unless($workspace !== null && in_array($workspace, $allowed, true), 403);
+
         $studio = new StudioVideo($request->studio());
-        $studio->forceFill(['created_by_user_id' => $request->user()->id])->save();
-        AuditLog::record('studio_video.created', $studio, ['tool' => $studio->video_tool, 'style' => $studio->video_style], $request->user()->id);
+        $studio->forceFill(['created_by_user_id' => $request->user()->id, 'workspace' => $workspace])->save();
+        AuditLog::record('studio_video.created', $studio, ['tool' => $studio->video_tool, 'style' => $studio->video_style, 'workspace' => $workspace], $request->user()->id);
 
         return $this->success('Studio video created.', ['item' => self::presentStudio($studio)], 201);
     }
@@ -297,6 +315,7 @@ class StudioVideoController extends VideoProductionController
 
         return [
             'id' => $studio->public_id,
+            'workspace' => $studio->workspace,
             'title' => $studio->title,
             'prompt' => $studio->prompt,
             'video_tool' => $studio->video_tool,

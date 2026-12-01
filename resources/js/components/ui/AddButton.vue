@@ -26,7 +26,8 @@ defineProps({
     --h-width: var(--arm);
     --v-height: 1rem;
     --v-top: calc(50% - 0.5rem);
-    --v-side: calc(50% - var(--thick) / 2);
+    /* Ukuran tetap, bukan 50% lebar tombol: lebar ikut beranimasi, jadi 50% membuat batang melompat ke tengah lalu balik. */
+    --v-side: calc(var(--size) / 2 - var(--thick) / 2);
     --text-opacity: 0;
     --columns: var(--size) 0fr;
 
@@ -80,7 +81,10 @@ defineProps({
     content: "";
     position: absolute;
     background: currentColor;
-    transition: left 220ms cubic-bezier(0.23, 1, 0.32, 1), right 220ms cubic-bezier(0.23, 1, 0.32, 1), width 220ms ease, height 220ms ease, top 220ms ease, border-radius 220ms ease;
+    /* Kurva sama dengan lebar tombol supaya plus dan tombol bergerak serempak. */
+    transition-property: left, right, width, height, top, border-radius;
+    transition-duration: 220ms;
+    transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .add-btn::before,

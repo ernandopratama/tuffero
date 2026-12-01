@@ -48,7 +48,11 @@ class StaffNotifier
         'draft_due' => ['Draf konten siap diposting (jadwal besok atau lewat)', ['marketing']],
         'draft_waiting' => ['Draf konten menunggu keputusan lebih dari 2 hari', ['owner']],
         'video_update' => ['Video draf: preview siap, pekerja bertanya, gagal, atau final siap', ['marketing']],
-        'studio_video_update' => ['Studio Video: preview siap, pekerja bertanya, gagal, atau final siap', ['owner', 'super-admin']],
+        'studio_video_update' => ['Studio Video: preview siap, pekerja bertanya, gagal, atau final siap', ['owner', 'super-admin', 'admin-akc']],
+        // D-188: cerita Alur Kisah Cerita.
+        'akc_story_submitted' => ['Cerita Alur Kisah Cerita menunggu keputusan', ['owner']],
+        'akc_story_decided' => ['Cerita Alur Kisah Cerita disetujui atau ditolak', ['admin-akc']],
+        'akc_research_ready' => ['Riset AI Alur Kisah Cerita siap dibaca', ['admin-akc']],
         // D-186: persetujuan dua orang. Pengaju bisa role mana saja yang mengubah harga, stok, voucher, atau akun.
         'approval_requested' => ['Perubahan menunggu persetujuan Anda (harga, stok, voucher, role tinggi)', ['owner', 'super-admin']],
         'approval_decided' => ['Permintaan persetujuan Anda diputuskan', ['super-admin', 'store-admin', 'warehouse', 'marketing']],

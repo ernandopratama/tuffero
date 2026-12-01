@@ -5,6 +5,7 @@ export const ROLE_LABELS = {
     'customer-service': 'Customer Service',
     warehouse: 'Gudang',
     marketing: 'Marketing',
+    'admin-akc': 'Admin Alur Kisah Cerita',
 };
 
 // Nama tampilan role; role kustom buatan Super Admin (D-129) memakai label dari server.
@@ -47,6 +48,18 @@ const MENU = [
             { label: 'Performa Akun', short: 'Akun', icon: 'users', any: ['marketing_drafts.manage', 'marketing_drafts.approve', 'content_metrics.manage', 'social_metrics.manage'], to: { name: 'AdminSocialMetrics' } },
             { label: 'Generator Caption', short: 'Caption', icon: 'sparkles', any: ['marketing_drafts.manage'], to: { name: 'AdminCaptionGenerator' } },
             { label: 'Studio Video', short: 'Studio', icon: 'video', any: ['studio.manage', 'studio.shared'], to: { name: 'AdminStudioVideo' } },
+        ],
+    },
+    {
+        // D-188: Instagram @alurkisahcerita, terpisah dari data Tuffero.
+        label: 'Alur Kisah Cerita',
+        items: [
+            { label: 'Ringkasan AKC', short: 'AKC', icon: 'document', any: ['akc.view'], to: { name: 'AdminAkc' } },
+            { label: 'Cerita', icon: 'edit', any: ['akc.view'], to: { name: 'AdminAkcStories' } },
+            { label: 'Studio Video AKC', short: 'Video', icon: 'video', any: ['akc.view'], to: { name: 'AdminStudioVideo', query: { ruang: 'akc' } } },
+            { label: 'Riset AI', short: 'Riset', icon: 'sparkles', any: ['akc.view'], to: { name: 'AdminAkcResearch' } },
+            { label: 'Metrik', icon: 'chart', any: ['akc.metrics'], to: { name: 'AdminAkcMetrics' } },
+            { label: 'Profil Niche', short: 'Niche', icon: 'user', any: ['akc.view'], to: { name: 'AdminAkcProfile' } },
         ],
     },
     {

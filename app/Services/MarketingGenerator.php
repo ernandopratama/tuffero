@@ -70,7 +70,7 @@ TXT;
         $period = $trend ? now()->subDays(7)->format('j M Y').' sampai '.now()->format('j M Y') : null;
 
         $result = $this->model->generate(self::SYSTEM.($trend ? self::FORMAT_TEXT : self::FORMAT_JSON), $this->prompt($input, $period), $trend);
-        [$title, $body] = $trend ? $this->parseText($result['text']) : $this->parse($result['text']);
+        [$title, $body] = $trend ? self::parseText($result['text']) : $this->parse($result['text']);
 
         // Klaim tren harus membawa sumber dan periode (FR-09): tanpa kutipan hasil pencarian, draf ditolak.
         if ($trend && $result['sources'] === []) {
@@ -125,8 +125,12 @@ TXT;
         ], fn ($line) => $line !== null));
     }
 
-    /** @return array{0: string, 1: string} */
-    private function parseText(string $raw): array
+    /**
+     * Judul di baris pertama, isi sesudahnya. Dipakai juga riset Alur Kisah Cerita (D-188).
+     *
+     * @return array{0: string, 1: string}
+     */
+    public static function parseText(string $raw): array
     {
         $lines = preg_split('/\R/', trim($raw), 2) ?: [];
         $title = trim((string) preg_replace('/^(judul\s*:\s*|#+\s*)/i', '', trim($lines[0] ?? '')));

@@ -28,6 +28,8 @@ class RolePermissionSeeder extends Seeder
             'visitors.view',
             // D-186: memutuskan persetujuan dua orang.
             'approvals.decide',
+            // D-188: modul Alur Kisah Cerita (lihat, putuskan cerita, metrik).
+            'akc.view', 'akc.approve', 'akc.metrics',
         ],
         'store-admin' => [
             'customers.view', 'customer_blocks.view', 'customer_blocks.manage', 'products.view', 'products.manage', 'categories.manage', 'campaigns.manage', 'vouchers.view', 'vouchers.manage', 'stock.view',
@@ -54,7 +56,12 @@ class RolePermissionSeeder extends Seeder
             'reports.view_summary', 'products.view', 'vouchers.view', 'vouchers.manage',
             'content.view', 'content.manage', 'comments.create', 'news.view', 'news.manage', 'marketing_drafts.manage', 'content_metrics.manage', 'social_metrics.manage',
         ],
+        // D-188: hanya modul Alur Kisah Cerita, tanpa izin Tuffero apa pun (juga tanpa izin lihat bersama di `defaults()`).
+        'admin-akc' => ['akc.view', 'akc.manage', 'akc.metrics'],
     ];
+
+    /** @var list<string> role yang tidak menerima izin lihat bersama (ulasan, gudang, draf konten Tuffero). */
+    private const ISOLATED_ROLES = ['admin-akc'];
 
     private const VIEW_REVIEWS = 'product_reviews.view';
 
@@ -72,7 +79,12 @@ class RolePermissionSeeder extends Seeder
      */
     public static function matrix(): array
     {
-        return array_map(self::defaults(...), self::ROLES);
+        $matrix = [];
+        foreach (self::ROLES as $role => $rolePermissions) {
+            $matrix[$role] = self::defaults($rolePermissions, $role);
+        }
+
+        return $matrix;
     }
 
     /**
@@ -85,7 +97,7 @@ class RolePermissionSeeder extends Seeder
         $this->ensurePermissions();
 
         foreach (self::ROLES as $role => $rolePermissions) {
-            Role::findOrCreate($role, 'web')->syncPermissions(self::defaults($rolePermissions));
+            Role::findOrCreate($role, 'web')->syncPermissions(self::defaults($rolePermissions, $role));
         }
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
@@ -101,7 +113,7 @@ class RolePermissionSeeder extends Seeder
 
         foreach (self::ROLES as $role => $rolePermissions) {
             $model = Role::findOrCreate($role, 'web');
-            $missing = array_diff(self::defaults($rolePermissions), $model->permissions->pluck('name')->all());
+            $missing = array_diff(self::defaults($rolePermissions, $role), $model->permissions->pluck('name')->all());
             if ($missing) {
                 $model->givePermissionTo($missing);
             }
@@ -128,8 +140,10 @@ class RolePermissionSeeder extends Seeder
      * @param  list<string>  $rolePermissions
      * @return list<string>
      */
-    private static function defaults(array $rolePermissions): array
+    private static function defaults(array $rolePermissions, string $role): array
     {
-        return array_values(array_unique([...$rolePermissions, self::VIEW_REVIEWS, self::VIEW_WAREHOUSES, self::VIEW_DRAFTS]));
+        $shared = in_array($role, self::ISOLATED_ROLES, true) ? [] : [self::VIEW_REVIEWS, self::VIEW_WAREHOUSES, self::VIEW_DRAFTS];
+
+        return array_values(array_unique([...$rolePermissions, ...$shared]));
     }
 }

@@ -29,6 +29,8 @@ class StudioVideoRequest extends FormRequest
             'voice' => ['nullable', Rule::in(array_keys(config('marketing.voices')))],
             'narration_language' => ['required_if:narration,true', 'nullable', Rule::in(array_keys(config('marketing.studio_languages')))],
             'platform' => ['required', Rule::in(array_keys(MarketingDraft::PLATFORMS))],
+            // D-188: ruang kerja saat membuat video; izinnya diperiksa controller. Diabaikan saat mengubah isian.
+            'workspace' => ['nullable', Rule::in(array_keys(StudioVideo::WORKSPACES))],
         ];
     }
 
@@ -57,6 +59,7 @@ class StudioVideoRequest extends FormRequest
         $data['video_style'] = ($data['video_style'] ?? '') === '' ? null : $data['video_style'];
         $data['narration_language'] = $data['narration_language'] ?? 'id';
         $data['voice'] = $data['narration'] ? ($data['voice'] ?? null) : null;
+        unset($data['workspace']);
 
         return $data;
     }
