@@ -76,7 +76,7 @@ async function submit() {
     }
 }
 
-const BTN = 'inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 text-label-md transition-[transform,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60';
+const BTN = 'inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60';
 </script>
 
 <template>

@@ -94,7 +94,7 @@ defineExpose({ showModal, close });
         </div>
         <button
           type="button"
-          class="flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-full transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]"
+          class="flex size-10 pointer-coarse:size-11 shrink-0 items-center justify-center rounded-full transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]"
           aria-label="Tutup"
           @click="requestClose"
         >

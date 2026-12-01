@@ -13,7 +13,7 @@ import { apiError } from '../../utils/apiError';
 
 // Detail satu Studio Video (D-167): produksi (preview, revisi dengan lampiran acuan, setujui, final, caption, unduh) di kolom
 // utama; prompt, bahan, dan info di samping. Alamatnya sendiri supaya bisa dibuka langsung dan tombol Kembali di HP berfungsi.
-const press = 'transition-[transform,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
+const press = 'transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
 const btn = `inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-secondary bg-surface px-4 text-label-md hover:bg-accent-tint-15 ${press}`;
 const card = 'rounded-3xl border border-border bg-surface p-space-md shadow-card';
 const dateTime = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' });

@@ -21,7 +21,7 @@ const confirmDialog = ref(null);
 
 const date = (value) => new Date(value).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
 
-const press = 'transition-[transform,background-color,color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
+const press = 'transition-[transform,translate,scale,background-color,color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
 
 // Ringkasan dari data yang sudah dikirim API: jumlah pesanan seluruhnya, pesanan terakhir, dan alamat tersimpan.
 const stats = computed(() => customer.value && [

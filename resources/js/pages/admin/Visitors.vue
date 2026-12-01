@@ -282,7 +282,7 @@ const limiterLabel = (name) => LIMITER[name] || name;
               <option v-for="d in DURATIONS" :key="d.value" :value="d.value">{{ d.label }}</option>
             </select>
           </label>
-          <button type="submit" :disabled="blockForm.busy" class="inline-flex h-11 cursor-pointer items-center justify-center rounded-full bg-primary px-5 text-label-md text-background transition-[transform,opacity] duration-[160ms] hover:opacity-90 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60">{{ blockForm.busy ? 'Memblokir...' : 'Blokir' }}</button>
+          <button type="submit" :disabled="blockForm.busy" class="inline-flex h-11 cursor-pointer items-center justify-center rounded-full bg-primary px-5 text-label-md text-background transition-[transform,translate,scale,opacity] duration-[160ms] hover:opacity-90 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60">{{ blockForm.busy ? 'Memblokir...' : 'Blokir' }}</button>
         </form>
         <p v-if="blockForm.error" role="alert" class="mt-2 text-body-sm text-error">{{ blockForm.error }}</p>
 
@@ -294,7 +294,7 @@ const limiterLabel = (name) => LIMITER[name] || name;
               <p class="font-mono">{{ item.ip }}</p>
               <p class="text-secondary [overflow-wrap:anywhere]">{{ item.reason }} · {{ until(item) }} · oleh {{ item.created_by || 'Sistem' }}</p>
             </div>
-            <button type="button" :disabled="unblocking === item.id" class="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-secondary px-4 text-label-md transition-[transform,background-color] duration-[160ms] hover:bg-accent-tint-15 active:scale-[0.97] disabled:opacity-60" @click="unblock(item)">{{ unblocking === item.id ? 'Membuka...' : 'Buka blokir' }}</button>
+            <button type="button" :disabled="unblocking === item.id" class="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-secondary px-4 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] hover:bg-accent-tint-15 active:scale-[0.97] disabled:opacity-60" @click="unblock(item)">{{ unblocking === item.id ? 'Membuka...' : 'Buka blokir' }}</button>
           </li>
         </ul>
       </section>

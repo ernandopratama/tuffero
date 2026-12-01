@@ -10,7 +10,7 @@ import { useAuthStore } from '../../stores/auth';
 
 // Role dan izin (D-129), hanya Super Admin. Server yang menjaga aturan: role Super Admin terkunci, izin khusus Super Admin tidak bisa
 // diberikan ke role lain, role bawaan dan izin bawaan tidak bisa dihapus. Setiap perubahan dikonfirmasi dengan kata sandi.
-const press = 'transition-[transform,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
+const press = 'transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
 const field = 'mt-1 w-full rounded-2xl border border-secondary bg-surface px-3 py-2 text-body-md focus:outline-2 focus:outline-primary';
 const ghostBtn = `inline-flex min-h-10 items-center gap-1.5 rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 ${press}`;
 const primaryBtn = `inline-flex min-h-10 items-center gap-1.5 rounded-full bg-primary px-4 text-label-md text-surface hover:bg-primary/90 ${press}`;
@@ -241,7 +241,7 @@ onMounted(load);
     </div>
 
     <aside class="space-y-2" aria-label="Daftar role">
-      <button v-for="role in roles" :key="role.id" type="button" class="flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition-[transform,background-color,border-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.98]" :class="role.id === selectedId ? 'border-primary bg-surface shadow-card' : 'border-border bg-surface/60 hover:bg-surface'" :aria-current="role.id === selectedId ? 'true' : undefined" @click="select(role)">
+      <button v-for="role in roles" :key="role.id" type="button" class="flex w-full items-center gap-3 rounded-2xl border p-3 text-left transition-[transform,translate,scale,background-color,border-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.98]" :class="role.id === selectedId ? 'border-primary bg-surface shadow-card' : 'border-border bg-surface/60 hover:bg-surface'" :aria-current="role.id === selectedId ? 'true' : undefined" @click="select(role)">
         <span class="flex size-10 shrink-0 items-center justify-center rounded-full" :class="role.locked ? 'bg-primary text-surface' : 'bg-accent-tint-20 text-primary'"><AdminIcon :name="role.locked ? 'shield' : 'users'" :size="18" /></span>
         <span class="min-w-0 flex-1">
           <span class="flex items-center gap-2"><span class="truncate text-label-md">{{ role.label }}</span><span v-if="!role.system" class="rounded-full bg-info-surface px-2 py-0.5 text-label-sm text-info">Kustom</span><span v-if="isChanged(role)" class="rounded-full bg-warning-surface px-2 py-0.5 text-label-sm text-warning">Diubah</span></span>

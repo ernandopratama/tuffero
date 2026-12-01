@@ -202,10 +202,10 @@ const METHODS = [
     { key: 'email', label: 'Email' },
     { key: 'recovery', label: 'Pemulihan' },
 ];
-const segment = 'inline-flex min-h-10 items-center justify-center rounded-full px-2 text-label-md transition-[background-color,color,box-shadow,transform] duration-200 ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60';
+const segment = 'inline-flex min-h-10 items-center justify-center rounded-full px-2 text-label-md transition-[background-color,color,box-shadow,transform,translate,scale] duration-200 ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60';
 const recoveryInput = 'block h-14 w-full rounded-2xl border bg-surface px-4 text-center font-mono text-body-md tracking-wider focus:border-accent focus:outline-2 focus:outline-primary';
-const primaryBtn = 'inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-accent px-5 text-label-md text-primary transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100';
-const ghostBtn = 'inline-flex h-10 items-center justify-center gap-2 rounded-full border border-secondary px-4 text-label-md transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]';
+const primaryBtn = 'inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-accent px-5 text-label-md text-primary transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60 disabled:active:scale-100';
+const ghostBtn = 'inline-flex h-10 items-center justify-center gap-2 rounded-full border border-secondary px-4 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]';
 </script>
 
 <template>

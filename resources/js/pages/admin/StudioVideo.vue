@@ -20,7 +20,7 @@ const TOOL_ICONS = { lemo: 'layers', kit3d: 'box', veo: 'sparkles' };
 const NARRATION_OPTIONS = [{ value: 'yes', label: 'Dengan narasi', fa: 'microphone' }, { value: 'no', label: 'Tanpa narasi', fa: 'microphone-slash' }];
 const dateTime = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
 
-const press = 'transition-[transform,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
+const press = 'transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
 const field = 'mt-1 block min-h-11 w-full rounded-2xl border border-secondary bg-surface px-3 py-2 text-body-md font-normal focus:outline-2 focus:outline-primary disabled:opacity-60';
 const btn = `inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 ${press}`;
 
@@ -314,7 +314,7 @@ onMounted(async () => {
     <p v-else-if="!items.length && !loadError" class="rounded-3xl border border-dashed border-border p-space-md text-center text-body-sm text-secondary">{{ canCreate ? 'Belum ada video. Isi formulir di atas untuk membuat yang pertama.' : 'Belum ada video yang dibagikan ke Anda.' }}</p>
 
     <ul v-else class="grid gap-space-md md:grid-cols-2 xl:grid-cols-3">
-      <li v-for="item in items" :key="item.id" class="studio-card group relative flex gap-4 rounded-3xl border border-border bg-surface p-3 shadow-card transition-[border-color,transform] duration-200 ease-out-strong focus-within:border-primary active:scale-[0.99] motion-reduce:active:scale-100">
+      <li v-for="item in items" :key="item.id" class="studio-card group relative flex gap-4 rounded-3xl border border-border bg-surface p-3 shadow-card transition-[border-color,transform,translate,scale] duration-200 ease-out-strong focus-within:border-primary active:scale-[0.99] motion-reduce:active:scale-100">
         <!-- Gambar kecil: cover final atau bingkai preview terakhir -->
         <div class="relative aspect-[9/16] w-20 shrink-0 overflow-hidden rounded-2xl bg-primary sm:w-24" aria-hidden="true">
           <img v-if="item.thumb?.type === 'image'" :src="item.thumb.url" alt="" loading="lazy" decoding="async" class="size-full object-cover">

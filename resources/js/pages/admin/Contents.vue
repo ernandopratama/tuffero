@@ -26,7 +26,7 @@ const FORM_TYPES = isVideo ? { video: 'Video' } : { banner: 'Banner', text: 'Tek
 const TYPE_HINTS = { banner: 'Gambar promo di website toko. Butuh gambar sebelum siap tayang.', text: 'Teks promo singkat di website toko.', video: 'Tautan video YouTube, TikTok, atau Instagram.' };
 const PROVIDERS = { youtube: 'YouTube', tiktok: 'TikTok', instagram: 'Instagram' };
 
-const press = 'transition-[transform,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
+const press = 'transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
 const field = 'mt-1 block w-full rounded-2xl border border-secondary bg-surface px-3 py-2 text-body-md font-normal focus:outline-2 focus:outline-primary disabled:opacity-70';
 
 const auth = useAuthStore();

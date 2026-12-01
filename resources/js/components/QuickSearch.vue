@@ -67,7 +67,7 @@ function go(group, row) {
   <template v-if="auth.can('search.quick')">
     <button
       type="button"
-      class="flex size-10 shrink-0 items-center justify-center rounded-full text-secondary transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]"
+      class="flex size-10 shrink-0 items-center justify-center rounded-full text-secondary transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]"
       aria-label="Pencarian cepat"
       @click="open"
     >

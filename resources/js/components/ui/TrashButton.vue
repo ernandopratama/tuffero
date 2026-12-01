@@ -32,7 +32,7 @@ defineEmits(['click']);
   justify-content: center;
   overflow: hidden;
   position: relative;
-  transition: width 0.3s, background-color 0.3s;
+  transition: width 0.3s, background-color 0.3s, transform 0.16s ease-out;
   width: 44px;
 }
 .tb:focus-visible {
@@ -48,12 +48,14 @@ defineEmits(['click']);
 }
 .tb-label {
   color: var(--color-surface, #fff);
-  font-size: 2px;
+  /* Membesar lewat scale, bukan font-size: font-size yang beranimasi membuat teks bergetar karena ditata ulang tiap frame. */
+  font-size: 14px;
   font-weight: 600;
   opacity: 0;
   position: absolute;
   top: -20px;
-  transition: font-size 0.3s, opacity 0.3s, transform 0.3s;
+  transform: scale(0.15);
+  transition: opacity 0.3s, transform 0.3s;
 }
 
 /* Hanya perangkat yang bisa menyorot yang melebar; fokus papan ketik juga melebarkannya. */
@@ -70,9 +72,8 @@ defineEmits(['click']);
   }
   .tb:hover .tb-label,
   .tb:focus-visible .tb-label {
-    font-size: 14px;
     opacity: 1;
-    transform: translateY(32px);
+    transform: translateY(32px) scale(1);
   }
 }
 @media (hover: none) {

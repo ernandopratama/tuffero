@@ -245,15 +245,15 @@ async function refresh() {
           <p class="mt-1 text-secondary">{{ formatDate(detail.created_at) }} · {{ detail.items.length }} jenis item</p>
         </div>
         <dl class="grid gap-3 sm:grid-cols-3">
-          <div class="max-sm:flex max-sm:items-center max-sm:justify-between max-sm:gap-3 rounded-2xl border border-primary bg-info-surface p-3 shadow-[4px_4px_0_0_var(--color-primary)] transition-[transform,box-shadow] duration-150 ease-out-strong [@media(hover:hover)]:hover:-translate-x-px [@media(hover:hover)]:hover:-translate-y-px [@media(hover:hover)]:hover:shadow-[6px_6px_0_0_var(--color-primary)]">
+          <div class="max-sm:flex max-sm:items-center max-sm:justify-between max-sm:gap-3 rounded-2xl border border-primary bg-info-surface p-3 shadow-[4px_4px_0_0_var(--color-primary)] transition-[transform,translate,scale,box-shadow] duration-150 ease-out-strong [@media(hover:hover)]:hover:-translate-x-px [@media(hover:hover)]:hover:-translate-y-px [@media(hover:hover)]:hover:shadow-[6px_6px_0_0_var(--color-primary)]">
             <dt class="text-label-sm uppercase tracking-wide text-info">Pesanan</dt>
             <dd class="mt-1.5 max-sm:mt-0"><span class="inline-flex rounded-full px-3 py-1 text-label-md" :class="orderBadge(detail.status)">{{ ORDER_STATUS[detail.status] || detail.status }}</span></dd>
           </div>
-          <div class="max-sm:flex max-sm:items-center max-sm:justify-between max-sm:gap-3 rounded-2xl border border-primary bg-accent-tint-20 p-3 shadow-[4px_4px_0_0_var(--color-primary)] transition-[transform,box-shadow] duration-150 ease-out-strong [@media(hover:hover)]:hover:-translate-x-px [@media(hover:hover)]:hover:-translate-y-px [@media(hover:hover)]:hover:shadow-[6px_6px_0_0_var(--color-primary)]">
+          <div class="max-sm:flex max-sm:items-center max-sm:justify-between max-sm:gap-3 rounded-2xl border border-primary bg-accent-tint-20 p-3 shadow-[4px_4px_0_0_var(--color-primary)] transition-[transform,translate,scale,box-shadow] duration-150 ease-out-strong [@media(hover:hover)]:hover:-translate-x-px [@media(hover:hover)]:hover:-translate-y-px [@media(hover:hover)]:hover:shadow-[6px_6px_0_0_var(--color-primary)]">
             <dt class="text-label-sm uppercase tracking-wide text-primary">Pembayaran</dt>
             <dd class="mt-1.5 max-sm:mt-0"><span class="inline-flex rounded-full px-3 py-1 text-label-md" :class="paymentBadge(detail.payment_status)">{{ PAYMENT_STATUS[detail.payment_status] || detail.payment_status }}</span></dd>
           </div>
-          <div class="max-sm:flex max-sm:items-center max-sm:justify-between max-sm:gap-3 rounded-2xl border border-primary bg-success-surface p-3 shadow-[4px_4px_0_0_var(--color-primary)] transition-[transform,box-shadow] duration-150 ease-out-strong [@media(hover:hover)]:hover:-translate-x-px [@media(hover:hover)]:hover:-translate-y-px [@media(hover:hover)]:hover:shadow-[6px_6px_0_0_var(--color-primary)]">
+          <div class="max-sm:flex max-sm:items-center max-sm:justify-between max-sm:gap-3 rounded-2xl border border-primary bg-success-surface p-3 shadow-[4px_4px_0_0_var(--color-primary)] transition-[transform,translate,scale,box-shadow] duration-150 ease-out-strong [@media(hover:hover)]:hover:-translate-x-px [@media(hover:hover)]:hover:-translate-y-px [@media(hover:hover)]:hover:shadow-[6px_6px_0_0_var(--color-primary)]">
             <dt class="text-label-sm uppercase tracking-wide text-success">Pengiriman<template v-if="shipment?.provider === 'biteship'"> · Biteship</template></dt>
             <dd class="mt-1.5 max-sm:mt-0"><span class="inline-flex rounded-full px-3 py-1 text-label-md" :class="`${BADGE} ${SHIPPING_COLOR[shippingBadge.label] || 'bg-secondary'}`">{{ shippingBadge.label }}</span></dd>
           </div>
@@ -277,7 +277,7 @@ async function refresh() {
             <p v-if="detail.waybill_id" class="truncate font-mono text-body-md">{{ detail.waybill_id }}</p>
             <p v-else class="text-secondary">Belum ada. Muncul setelah pesanan diproses.</p>
           </div>
-          <button v-if="detail.waybill_id" type="button" class="flex min-h-10 items-center gap-1.5 rounded-full border border-border px-3 text-label-md transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]" @click="copyWaybill">
+          <button v-if="detail.waybill_id" type="button" class="flex min-h-10 items-center gap-1.5 rounded-full border border-border px-3 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]" @click="copyWaybill">
             <AdminIcon :name="copied ? 'check' : 'copy'" :size="16" />{{ copied ? 'Tersalin' : 'Salin' }}
           </button>
         </div>
@@ -329,7 +329,7 @@ async function refresh() {
               :href="customerWaLink(detail.customer_phone, `Halo ${detail.customer_name}, kami dari Tuffero terkait pesanan ${detail.order_number}.`)"
               target="_blank"
               rel="noopener noreferrer"
-              class="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full border border-secondary px-4 text-label-md transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]"
+              class="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full border border-secondary px-4 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]"
             ><AdminIcon name="chat" :size="16" />Hubungi pelanggan</a>
             <div class="border-t border-border pt-space-md">
               <h3 class="flex items-center gap-2 font-heading text-headline-sm"><AdminIcon name="pin" :size="18" />Alamat tujuan</h3>

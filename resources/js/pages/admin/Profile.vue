@@ -134,7 +134,7 @@ async function changePassword() {
 }
 
 const input = 'mt-1 h-11 w-full rounded-xl border bg-surface px-4 text-body-md focus:outline-2 focus:outline-primary';
-const primaryButton = 'inline-flex h-10 items-center justify-center rounded-full bg-accent px-5 text-label-md transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100';
+const primaryButton = 'inline-flex h-10 items-center justify-center rounded-full bg-accent px-5 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100';
 
 onMounted(load);
 </script>
@@ -192,7 +192,7 @@ onMounted(load);
                 <span class="text-label-md">Username <span class="font-normal text-secondary">(opsional)</span></span>
                 <div class="mt-1 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-background/60 px-4 py-2">
                   <span class="min-w-0 truncate" :class="profile.username ? 'font-mono text-body-md' : 'text-body-sm text-secondary'">{{ profile.username || 'Belum diatur, masuk memakai email' }}</span>
-                  <button type="button" class="inline-flex min-h-9 pointer-coarse:min-h-11 shrink-0 items-center rounded-full border border-secondary px-4 text-label-md transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary active:scale-[0.97]" @click="usernameDialog.open()">{{ profile.username ? 'Ubah' : 'Atur' }}</button>
+                  <button type="button" class="inline-flex min-h-9 pointer-coarse:min-h-11 shrink-0 items-center rounded-full border border-secondary px-4 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary active:scale-[0.97]" @click="usernameDialog.open()">{{ profile.username ? 'Ubah' : 'Atur' }}</button>
                 </div>
                 <p class="mt-1 text-body-sm text-secondary">Bisa dipakai masuk selain email. Mengubahnya perlu kode konfirmasi yang dikirim ke email akun.</p>
               </div>
@@ -227,7 +227,7 @@ onMounted(load);
               <h2 id="password-title" class="font-heading text-headline-sm">Ganti password</h2>
               <button
                 type="button"
-                class="flex h-9 items-center gap-2 rounded-full border border-border px-3 text-label-md transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]"
+                class="flex h-9 items-center gap-2 rounded-full border border-border px-3 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]"
                 :aria-pressed="reveal"
                 @click="reveal = !reveal"
               >
@@ -291,7 +291,7 @@ onMounted(load);
           </dl>
           <p v-if="profile.mfa.enabled && profile.mfa.recovery_codes_left <= 2" role="note" class="mt-4 rounded-2xl bg-accent-tint-15 px-4 py-3 text-body-sm">Kode pemulihan hampir habis. Minta Super Admin mereset MFA Anda untuk membuat kode baru.</p>
           <p class="mt-4 text-body-sm text-secondary">MFA diaktifkan saat masuk. Mengganti autentikator butuh password dan kode yang sekarang, jadi akun yang dibajak tidak bisa mengganti pengamannya sendiri. Hanya Super Admin yang bisa mereset MFA yang hilang atau mengubah kewajibannya.</p>
-          <button v-if="profile.mfa.enabled" type="button" :class="`mt-4 inline-flex min-h-10 items-center gap-1.5 rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 ${'transition-[transform,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]'}`" @click="mfaDialog.open()"><AdminIcon name="shield" :size="16" />Ganti autentikator</button>
+          <button v-if="profile.mfa.enabled" type="button" :class="`mt-4 inline-flex min-h-10 items-center gap-1.5 rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 ${'transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]'}`" @click="mfaDialog.open()"><AdminIcon name="shield" :size="16" />Ganti autentikator</button>
         </section>
       </div>
 

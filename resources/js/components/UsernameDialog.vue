@@ -22,7 +22,7 @@ const fields = ref({});
 const resendIn = ref(0);
 let timer;
 
-const press = 'transition-[transform,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
+const press = 'transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
 const field = 'mt-1 block w-full rounded-2xl border bg-surface px-3 py-2 text-body-md focus:outline-2 focus:outline-primary';
 
 const clean = computed(() => username.value.trim().toLowerCase());

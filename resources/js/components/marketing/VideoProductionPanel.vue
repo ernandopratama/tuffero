@@ -23,7 +23,7 @@ const props = defineProps({
 });
 const emit = defineEmits(['changed']);
 
-const press = 'transition-[transform,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
+const press = 'transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
 const btn = `inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 ${press}`;
 const btnPrimary = `inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-accent px-4 text-label-md text-primary hover:bg-accent-hover ${press}`;
 const field = 'mt-1 block w-full rounded-2xl border border-secondary bg-surface px-3 py-2 text-body-md font-normal focus:outline-2 focus:outline-primary disabled:opacity-70';
@@ -268,7 +268,7 @@ onBeforeUnmount(() => clearInterval(timer));
         <div v-if="attachUrl" class="mt-space-sm rounded-2xl border border-dashed border-secondary/50 bg-surface/70 p-3" tabindex="-1" @paste="pasteAttachments">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <p class="text-label-md">Lampiran acuan <span class="text-body-sm font-normal text-secondary">(opsional)</span></p>
-            <label v-if="attachSlots - attachments.length > 0" class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border border-secondary bg-surface px-4 text-label-md transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 active:scale-[0.97] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary" :class="{ 'pointer-events-none opacity-60': busy }">
+            <label v-if="attachSlots - attachments.length > 0" class="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border border-secondary bg-surface px-4 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 active:scale-[0.97] has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary" :class="{ 'pointer-events-none opacity-60': busy }">
               <AdminIcon name="plus" :size="16" />Lampirkan
               <input ref="attachInput" type="file" multiple class="sr-only" :accept="ATTACH_ACCEPT" :disabled="busy" @change="pickAttachments" />
             </label>

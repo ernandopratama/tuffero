@@ -25,9 +25,9 @@ const refreshing = ref(false);
 const error = ref('');
 const showAllMissing = ref(false);
 
-const chip = 'inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full border px-4 text-label-md transition-[transform,background-color,color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]';
+const chip = 'inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full border px-4 text-label-md transition-[transform,translate,scale,background-color,color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]';
 const card = 'rounded-card border border-border bg-surface p-5 shadow-card';
-const link = 'inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-surface px-4 text-label-md transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]';
+const link = 'inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-full border border-border bg-surface px-4 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]';
 
 // Satu kolom per platform yang punya konten; dengan filter platform hanya satu kolom penuh.
 const groups = computed(() => Object.keys(PLATFORMS)
@@ -109,7 +109,7 @@ onMounted(load);
           <h2 id="missing-title" class="text-label-md">{{ data.needs_update.length }} konten diposting belum dicatat dalam 3 hari terakhir</h2>
           <ul class="mt-2 flex flex-wrap gap-2">
             <li v-for="item in missing" :key="item.draft_id" class="min-w-0 max-w-full">
-              <router-link :to="{ name: 'AdminMarketingDrafts', query: { draf: item.draft_id } }" class="inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border border-warning/30 bg-surface px-3 text-body-sm text-primary transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]">
+              <router-link :to="{ name: 'AdminMarketingDrafts', query: { draf: item.draft_id } }" class="inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border border-warning/30 bg-surface px-3 text-body-sm text-primary transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]">
                 <FaIcon name="pen-to-square" :size="12" class="text-secondary" /><span class="truncate">#{{ item.number }} {{ item.title }}</span>
               </router-link>
             </li>
