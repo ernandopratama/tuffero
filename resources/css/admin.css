@@ -100,7 +100,8 @@
 /* Semua tombol: bentuk pil dan umpan balik tekan 0,97 selama 160 ms. Input dan select tetap kotak. */
 @layer base {
     button {
-        transition-property: transform, background-color, border-color, color, opacity;
+        /* translate dan scale: utilitas Tailwind 4 (active:scale-*, hover:-translate-*) memakai properti terpisah dari transform. */
+        transition-property: transform, translate, scale, background-color, border-color, color, opacity;
         transition-duration: 160ms;
         transition-timing-function: var(--ease-out-strong);
     }
@@ -111,7 +112,8 @@ button.rounded {
     border-radius: 9999px;
 }
 
-button:not(:disabled):active {
+/* Tombol yang sudah memakai active:scale-[...] dilewati, supaya tidak mengecil dua kali (properti scale + transform). */
+button:not(:disabled, [class*="active:scale-["]):active {
     transform: scale(0.97);
 }
 

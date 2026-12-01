@@ -144,7 +144,7 @@ onBeforeUnmount(() => {
     <button
       ref="button"
       type="button"
-      class="relative flex size-10 items-center justify-center rounded-full text-secondary transition-[transform,background-color,color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]"
+      class="relative flex size-10 items-center justify-center rounded-full text-secondary transition-[transform,translate,scale,background-color,color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]"
       :aria-expanded="open"
       aria-controls="notification-panel"
       :aria-label="bellLabel"
@@ -165,7 +165,7 @@ onBeforeUnmount(() => {
           <button v-if="unread" type="button" class="rounded-full px-3 py-1.5 pointer-coarse:min-h-11 text-label-md text-secondary transition-colors hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary" @click="readAll">Tandai semua dibaca</button>
           <button
             type="button"
-            class="flex size-9 pointer-coarse:size-11 items-center justify-center rounded-full text-secondary transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary active:scale-[0.97]"
+            class="flex size-9 pointer-coarse:size-11 items-center justify-center rounded-full text-secondary transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary active:scale-[0.97]"
             :aria-pressed="sound"
             :aria-label="sound ? 'Suara notifikasi menyala' : 'Suara notifikasi mati'"
             @click="toggleSound"

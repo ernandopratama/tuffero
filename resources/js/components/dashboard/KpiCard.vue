@@ -34,7 +34,7 @@ const bars = computed(() => {
     :is="clickable ? 'button' : 'article'"
     :type="clickable ? 'button' : undefined"
     class="flex animate-rise flex-col sm:min-h-[11rem] gap-2.5 rounded-card border border-border bg-surface p-5 text-left shadow-card"
-    :class="clickable ? 'w-full cursor-pointer transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.98]' : ''"
+    :class="clickable ? 'w-full cursor-pointer transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.98]' : ''"
     :style="{ animationDelay: `${60 + index * 50}ms` }"
     :aria-label="clickable ? `${kpi.label}: ${value}. Buka rincian` : kpi.label"
     :aria-haspopup="clickable ? 'dialog' : undefined"

@@ -49,7 +49,7 @@ const target = (row) => (row.to ? { name: row.to, query: row.query } : undefined
     <RouterLink
       v-if="list.more"
       :to="{ name: list.more.to, query: list.more.query }"
-      class="mt-auto inline-flex h-10 items-center justify-center rounded-full border border-border bg-surface px-5 text-label-md transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]"
+      class="mt-auto inline-flex h-10 items-center justify-center rounded-full border border-border bg-surface px-5 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]"
     >{{ list.more.label }}</RouterLink>
 
     <slot name="footer" />

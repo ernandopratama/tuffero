@@ -255,7 +255,7 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
     <header class="flex h-14 items-center gap-2 rounded-full border border-border bg-surface/95 pl-2 pr-2 shadow-card backdrop-blur-md sm:gap-3 lg:pl-3">
       <button
         type="button"
-        class="flex size-10 shrink-0 items-center justify-center rounded-full text-secondary transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] max-md:hidden lg:hidden"
+        class="flex size-10 shrink-0 items-center justify-center rounded-full text-secondary transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] max-md:hidden lg:hidden"
         :aria-expanded="panelOpen"
         aria-controls="admin-menu-panel"
         aria-label="Buka menu"
@@ -281,7 +281,7 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
         <button
           ref="profileButton"
           type="button"
-          class="flex h-10 items-center gap-2 rounded-full py-1 pl-1 pr-2 transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] sm:pr-3"
+          class="flex h-10 items-center gap-2 rounded-full py-1 pl-1 pr-2 transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] sm:pr-3"
           aria-haspopup="menu"
           :aria-expanded="profileOpen"
           @click="toggleProfile($event.detail === 0)"
@@ -306,7 +306,7 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
               <router-link
                 :to="{ name: 'AdminProfile' }"
                 role="menuitem"
-                class="flex h-11 items-center gap-3 rounded-2xl px-3 text-label-md transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.98]"
+                class="flex h-11 items-center gap-3 rounded-2xl px-3 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.98]"
                 :class="route.name === 'AdminProfile' ? 'bg-accent' : ''"
                 :aria-current="route.name === 'AdminProfile' ? 'page' : undefined"
               >
@@ -317,7 +317,7 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
                 v-if="auth.can('settings.manage')"
                 :to="{ name: 'AdminSettings' }"
                 role="menuitem"
-                class="flex h-11 items-center gap-3 rounded-2xl px-3 text-label-md transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.98]"
+                class="flex h-11 items-center gap-3 rounded-2xl px-3 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.98]"
                 :class="route.name === 'AdminSettings' ? 'bg-accent' : ''"
                 :aria-current="route.name === 'AdminSettings' ? 'page' : undefined"
               >
@@ -329,7 +329,7 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
               <button
                 type="button"
                 role="menuitem"
-                class="flex h-11 w-full items-center gap-3 rounded-2xl px-3 text-left text-label-md transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.98]"
+                class="flex h-11 w-full items-center gap-3 rounded-2xl px-3 text-left text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.98]"
                 @click="logout"
               >
                 <AdminIcon name="logout" />
@@ -353,7 +353,7 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
           <div @pointerenter="showTip($event, 'Perluas menu')" @pointerleave="hideTip" @focusin="showTip($event, 'Perluas menu')" @focusout="hideTip">
             <button
               type="button"
-              class="flex size-10 items-center justify-center rounded-2xl text-secondary transition-[transform,background-color,color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] [@media(max-height:820px)]:size-9"
+              class="flex size-10 items-center justify-center rounded-2xl text-secondary transition-[transform,translate,scale,background-color,color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] [@media(max-height:820px)]:size-9"
               :aria-expanded="panelOpen"
               aria-controls="admin-menu-panel"
               aria-label="Perluas menu"
@@ -380,7 +380,7 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
             <div class="shrink-0" @pointerenter="showTip($event, item.label)" @pointerleave="hideTip" @focusin="showTip($event, item.label)" @focusout="hideTip">
               <a
                 :href="router.resolve(item.to).href"
-                class="flex size-10 items-center justify-center rounded-2xl transition-[transform,background-color,color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] [@media(max-height:820px)]:size-9"
+                class="flex size-10 items-center justify-center rounded-2xl transition-[transform,translate,scale,background-color,color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] [@media(max-height:820px)]:size-9"
                 :class="isActive(item) ? 'bg-accent text-primary' : 'text-secondary hover:bg-accent-tint-15 hover:text-primary'"
                 :aria-current="isActive(item) ? 'page' : undefined"
                 :aria-label="item.label"
@@ -395,7 +395,7 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
 
       <span
         class="pointer-events-none fixed z-[60] hidden -translate-y-1/2 whitespace-nowrap rounded-xl bg-primary px-3 py-1.5 text-label-md text-background shadow-pop lg:block"
-        :class="[tip.show ? 'translate-x-0 opacity-100' : '-translate-x-1 opacity-0', tip.instant ? 'transition-none' : 'transition-[opacity,transform] duration-150 ease-out-strong']"
+        :class="[tip.show ? 'translate-x-0 opacity-100' : '-translate-x-1 opacity-0', tip.instant ? 'transition-none' : 'transition-[opacity,transform,translate,scale] duration-150 ease-out-strong']"
         :style="{ left: `${tip.x}px`, top: `${tip.y}px` }"
         role="presentation"
         aria-hidden="true"
@@ -418,7 +418,7 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
               <FlipClock />
               <button
                 type="button"
-                class="flex size-10 items-center justify-center rounded-full text-secondary transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] [@media(max-height:820px)]:size-9"
+                class="flex size-10 items-center justify-center rounded-full text-secondary transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] [@media(max-height:820px)]:size-9"
                 aria-label="Tutup menu"
                 @click="closePanel"
               >
@@ -432,7 +432,7 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
             <nav data-panel-fade class="min-w-[268px] flex-1 overflow-y-auto p-2 [scrollbar-color:var(--color-border)_transparent] [scrollbar-width:thin]" aria-label="Semua menu">
             <router-link
               :to="OVERVIEW.to"
-              class="mt-1 flex h-11 items-center gap-3 rounded-2xl px-2 text-label-md transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.98]"
+              class="mt-1 flex h-11 items-center gap-3 rounded-2xl px-2 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.98]"
               :class="isActive(OVERVIEW) ? 'bg-accent' : ''"
               :aria-current="isActive(OVERVIEW) ? 'page' : undefined"
             >
@@ -447,7 +447,7 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
                   <router-link
                     v-if="item.to"
                     :to="item.to"
-                    class="flex h-11 items-center gap-3 rounded-2xl px-2 text-label-md transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.98]"
+                    class="flex h-11 items-center gap-3 rounded-2xl px-2 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.98]"
                     :class="isActive(item) ? 'bg-accent' : ''"
                     :aria-current="isActive(item) ? 'page' : undefined"
                   >

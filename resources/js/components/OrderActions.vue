@@ -88,7 +88,7 @@ function printLabel() {
     window.open(`${router.resolve({ name: 'AdminOrderLabel', params: { id: props.order.id } }).href}?print=1`, '_blank', 'noopener');
 }
 
-const press = 'transition-[transform,background-color,opacity] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
+const press = 'transition-[transform,translate,scale,background-color,opacity] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
 const primary = `flex min-h-10 items-center justify-center gap-1.5 rounded-full bg-accent px-4 text-label-md hover:bg-accent-hover ${press}`;
 const outline = `flex min-h-10 items-center justify-center gap-1.5 rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 ${press}`;
 </script>

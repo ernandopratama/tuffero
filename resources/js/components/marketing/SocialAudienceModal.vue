@@ -70,7 +70,7 @@ defineExpose({ open });
           <label
             v-for="(label, key) in PLATFORMS"
             :key="key"
-            class="relative flex min-h-11 cursor-pointer select-none items-center justify-center gap-2 rounded-2xl border px-4 py-2 text-label-md transition-[background-color,border-color,transform] duration-[160ms] ease-out-strong active:scale-[0.97]"
+            class="relative flex min-h-11 cursor-pointer select-none items-center justify-center gap-2 rounded-2xl border px-4 py-2 text-label-md transition-[background-color,border-color,transform,translate,scale] duration-[160ms] ease-out-strong active:scale-[0.97]"
             :class="form.platform === key ? 'border-primary bg-accent-tint-15' : 'border-border bg-surface hover:border-secondary'"
           >
             <input v-model="form.platform" type="radio" name="audience-platform" :value="key" class="peer sr-only">
@@ -96,16 +96,16 @@ defineExpose({ open });
               <input v-model="row.percent" type="text" inputmode="decimal" :aria-label="`${title}, persen baris ${index + 1}`" placeholder="0" :class="`${field} pr-8 text-right`">
               <span class="pointer-events-none absolute inset-y-0 right-3 grid place-items-center text-body-sm text-secondary" aria-hidden="true">%</span>
             </span>
-            <button type="button" class="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full text-secondary transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-error-surface hover:text-error focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]" :aria-label="`Hapus baris ${index + 1} ${title}`" @click="removeRow(group, index)"><FaIcon name="xmark" :size="14" /></button>
+            <button type="button" class="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full text-secondary transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-error-surface hover:text-error focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]" :aria-label="`Hapus baris ${index + 1} ${title}`" @click="removeRow(group, index)"><FaIcon name="xmark" :size="14" /></button>
           </li>
         </ul>
-        <button v-if="form[group].length < 12" type="button" class="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full px-3 text-label-md text-secondary transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]" @click="addRow(group)"><FaIcon name="plus" :size="12" />Tambah baris</button>
+        <button v-if="form[group].length < 12" type="button" class="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full px-3 text-label-md text-secondary transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]" @click="addRow(group)"><FaIcon name="plus" :size="12" />Tambah baris</button>
       </section>
     </form>
 
     <template #footer>
-      <button type="button" class="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-secondary px-5 text-label-md transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]" @click="modal.close()">Batal</button>
-      <button type="submit" form="social-audience-form" :disabled="busy" class="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-accent px-5 text-label-md transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60">
+      <button type="button" class="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-secondary px-5 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]" @click="modal.close()">Batal</button>
+      <button type="submit" form="social-audience-form" :disabled="busy" class="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-accent px-5 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60">
         <FaIcon name="check" :size="14" />{{ busy ? 'Menyimpan...' : 'Simpan demografi' }}
       </button>
     </template>

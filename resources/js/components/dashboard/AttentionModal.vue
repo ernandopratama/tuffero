@@ -42,7 +42,7 @@ defineExpose({ open: () => modal.value.showModal() });
     <template #footer>
       <button
         type="button"
-        class="inline-flex h-10 items-center rounded-full border border-border bg-surface px-5 text-label-md transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]"
+        class="inline-flex h-10 items-center rounded-full border border-border bg-surface px-5 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]"
         @click="modal.close()"
       >
         Tutup

@@ -19,7 +19,7 @@ const note = ref('');
 const tomorrow = () => new Date(Date.now() + 86400000 + 7 * 3600000).toISOString().slice(0, 10);
 const dueOn = ref(tomorrow());
 
-const press = 'transition-[transform,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60';
+const press = 'transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60';
 const open = computed(() => items.value.filter((item) => !item.done_at));
 const done = computed(() => items.value.filter((item) => item.done_at));
 

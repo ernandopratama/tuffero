@@ -47,11 +47,11 @@ const STATUS_SOLID = { draft: 'bg-[#64748B]', in_review: 'bg-[#B45309]', approve
 const PLATFORM_SOLID = { instagram: 'bg-[#C13584]', tiktok: 'bg-[#111827]' };
 const ORIGIN_SOLID = { ai: 'bg-[#6D28D9]', hermes: 'bg-[#0F766E]' };
 // Kotak ringkasan: garis tegas dan bayangan solid (gaya modal Detail pesanan); di ponsel menjadi baris ringkas.
-const tile = 'max-sm:flex max-sm:items-center max-sm:justify-between max-sm:gap-3 rounded-2xl border border-primary p-3 shadow-[4px_4px_0_0_var(--color-primary)] transition-[transform,box-shadow] duration-150 ease-out-strong [@media(hover:hover)]:hover:-translate-x-px [@media(hover:hover)]:hover:-translate-y-px [@media(hover:hover)]:hover:shadow-[6px_6px_0_0_var(--color-primary)]';
+const tile = 'max-sm:flex max-sm:items-center max-sm:justify-between max-sm:gap-3 rounded-2xl border border-primary p-3 shadow-[4px_4px_0_0_var(--color-primary)] transition-[transform,translate,scale,box-shadow] duration-150 ease-out-strong [@media(hover:hover)]:hover:-translate-x-px [@media(hover:hover)]:hover:-translate-y-px [@media(hover:hover)]:hover:shadow-[6px_6px_0_0_var(--color-primary)]';
 const tileLabel = 'text-label-sm uppercase tracking-wide';
 const pill = 'inline-flex rounded-full px-3 py-1 text-label-md text-surface';
 
-const press = 'transition-[transform,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
+const press = 'transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
 const field = 'mt-1 block w-full rounded-2xl border border-secondary bg-surface px-3 py-2 text-body-md font-normal focus:outline-2 focus:outline-primary disabled:opacity-70';
 const btn = `inline-flex min-h-10 items-center gap-1.5 rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 ${press}`;
 const btnPrimary = `inline-flex min-h-10 items-center gap-1.5 rounded-full bg-accent px-4 text-label-md hover:bg-accent-hover ${press}`;

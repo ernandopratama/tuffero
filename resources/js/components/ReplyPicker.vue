@@ -43,7 +43,7 @@ const sending = ref(false);
 const emailError = ref('');
 const emailOk = ref('');
 
-const press = 'transition-[transform,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60';
+const press = 'transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60';
 const unfinished = computed(() => /\{[a-z_]+\}|\(isi [^)]*\)/.test(text.value));
 
 async function load() {

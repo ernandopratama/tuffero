@@ -94,7 +94,7 @@ defineExpose({ open });
           <label
             v-for="(label, key) in PLATFORMS"
             :key="key"
-            class="relative flex min-h-11 cursor-pointer select-none items-center justify-center gap-2 rounded-2xl border px-4 py-2 text-label-md transition-[background-color,border-color,transform] duration-[160ms] ease-out-strong active:scale-[0.97]"
+            class="relative flex min-h-11 cursor-pointer select-none items-center justify-center gap-2 rounded-2xl border px-4 py-2 text-label-md transition-[background-color,border-color,transform,translate,scale] duration-[160ms] ease-out-strong active:scale-[0.97]"
             :class="[form.platform === key ? 'border-primary bg-accent-tint-15' : 'border-border bg-surface hover:border-secondary', editing ? 'cursor-not-allowed opacity-60' : '']"
           >
             <input v-model="form.platform" type="radio" name="platform" :value="key" :disabled="Boolean(editing)" class="peer sr-only">
@@ -150,8 +150,8 @@ defineExpose({ open });
     </form>
 
     <template #footer>
-      <button type="button" class="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-secondary px-5 text-label-md transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]" @click="modal.close()">Batal</button>
-      <button type="submit" form="social-record-form" :disabled="busy" class="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-accent px-5 text-label-md transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60">
+      <button type="button" class="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-secondary px-5 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]" @click="modal.close()">Batal</button>
+      <button type="submit" form="social-record-form" :disabled="busy" class="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-accent px-5 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60">
         <FaIcon name="check" :size="14" />{{ busy ? 'Menyimpan...' : (editing ? 'Simpan perubahan' : 'Simpan catatan') }}
       </button>
     </template>

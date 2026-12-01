@@ -44,7 +44,7 @@ const { rows, meta, page, perPage, search, filter, loading, error, load } = useD
 const actionError = ref('');
 const busy = ref(false);
 
-const press = 'transition-[transform,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
+const press = 'transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
 const toneOf = (item) => STATUS_TONE[item.status] || 'neutral';
 
 // Tahap persetujuan: CS memvalidasi, Admin Toko memberi ACC, lalu selesai (D-123: tanpa ACC Pemilik; aturan sebenarnya dijaga server).
@@ -207,7 +207,7 @@ async function submitReject() {
           :href="contactLink(row)"
           target="_blank"
           rel="noopener noreferrer"
-          class="inline-flex size-9 items-center justify-center rounded-full text-primary transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]"
+          class="inline-flex size-9 items-center justify-center rounded-full text-primary transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]"
           :aria-label="`Hubungi pelanggan ${row.request_number} lewat WhatsApp`"
           title="Hubungi pelanggan"
         ><AdminIcon name="mail" :size="18" /></a>

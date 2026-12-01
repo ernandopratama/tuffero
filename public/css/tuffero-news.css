@@ -224,9 +224,11 @@ dialog.tf-news.is-closing::backdrop{ animation: tf-news-fade 160ms ease-out reve
 .tf-news-foot{ display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 20px var(--news-pad) 0; }
 .tf-news-dots{ display: flex; align-items: center; gap: 20px; }
 /* Titik bisa diklik (mouse/sentuh); keyboard memakai panah. Area klik diperbesar lewat ::after. */
-.tf-news-dot{ position: relative; width: 8px; height: 8px; padding: 0; border: 0; border-radius: 50%; background: #DCCBAE; cursor: pointer; transition: width 200ms var(--news-ease), height 200ms var(--news-ease), background-color 200ms ease; }
+/* Kotak tetap 12px; titik digambar ::before dan membesar lewat scale, supaya titik lain tidak bergeser tiap ganti slide. */
+.tf-news-dot{ position: relative; width: 12px; height: 12px; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
+.tf-news-dot::before{ content: ""; position: absolute; inset: 0; border-radius: 50%; background: #DCCBAE; transform: scale(0.6667); transition: transform 200ms var(--news-ease), background-color 200ms ease; }
 .tf-news-dot::after{ content: ""; position: absolute; inset: -9px; }
-.tf-news-dot.is-on{ width: 12px; height: 12px; background: var(--news-gold); }
+.tf-news-dot.is-on::before{ transform: none; background: var(--news-gold); }
 
 /* Cincin progres (hitung mundur slide, selama --news-auto): di luar titik aktif, tidak mengubah tata letak. Berhenti dan
    hilang begitu pengunjung mengambil alih (.is-manual). Dimulai dari atas, searah jarum jam, mengisi #6D4C3D. */
@@ -272,7 +274,7 @@ dialog.tf-news.is-closing::backdrop{ animation: tf-news-fade 160ms ease-out reve
 	dialog.tf-news[open]{ animation-name: tf-news-fade; }
 	dialog.tf-news.is-closing{ animation-name: tf-news-fade-out; }
 	@keyframes tf-news-fade-out{ to{ opacity: 0; } }
-	.tf-news-dot,
+	.tf-news-dot::before,
 	.tf-news-cta::before,
 	.tf-news-cta-icon{ transition: none; }
 }

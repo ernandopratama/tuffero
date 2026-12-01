@@ -19,7 +19,7 @@ const busy = ref(false);
 const error = ref('');
 
 const initials = computed(() => (props.name || '?').trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join('').toUpperCase());
-const press = 'transition-[transform,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
+const press = 'transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
 
 async function onPick(event) {
     const file = event.target.files[0];

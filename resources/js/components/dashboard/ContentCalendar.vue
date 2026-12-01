@@ -110,7 +110,7 @@ function pick(cell) {
 
 const label = (cell) => `${longDay.format(parse(cell.id))}, ${cell.items.length ? `${cell.items.length} draf` : 'tidak ada draf'}`;
 
-const press = 'transition-[transform,background-color,border-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.97]';
+const press = 'transition-[transform,translate,scale,background-color,border-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.97]';
 const iconBtn = `grid size-11 shrink-0 place-items-center rounded-full border border-background/20 bg-background/10 hover:bg-background/20 sm:pointer-fine:size-10 ${press}`;
 
 onMounted(load);

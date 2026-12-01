@@ -228,7 +228,7 @@ onMounted(loadRoles);
       <h2 class="font-heading text-headline-sm">Izin tiap role</h2>
       <p class="mt-1 text-body-sm text-secondary">Role dan izin kini diatur di halaman Role dan Izin.</p>
     </div>
-    <router-link :to="{ name: 'AdminRoles' }" class="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-secondary px-4 text-label-md transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]">Buka Role dan Izin</router-link>
+    <router-link :to="{ name: 'AdminRoles' }" class="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-secondary px-4 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]">Buka Role dan Izin</router-link>
   </section>
 
   <AppModal ref="dialog" :variant="editing ? 'update' : 'create'" :title="editing ? 'Ubah akun' : 'Tambah akun'">

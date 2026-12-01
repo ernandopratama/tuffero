@@ -37,7 +37,7 @@ const CHECKLIST = [
 const STEPS = ['Diajukan', 'Video', 'Keputusan', 'Dana'];
 const CURRENT_STEP = { submitted: 1, awaiting_evidence: 1, under_review: 2, approved: 3, refunded: 4 };
 const DOT = { ok: 'bg-success', warn: 'bg-warning', info: 'bg-info', bad: 'bg-error', neutral: 'bg-secondary' };
-const press = 'transition-[transform,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
+const press = 'transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
 const field = 'mt-1 w-full rounded-2xl border border-secondary bg-surface px-3 py-2 text-body-md focus:outline-2 focus:outline-primary';
 
 const canProcess = computed(() => auth.can('refunds.process'));

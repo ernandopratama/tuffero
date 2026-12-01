@@ -33,10 +33,10 @@ const audienceModal = ref(null);
 const confirming = ref('');
 const busy = ref(false);
 
-const chip = 'inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full border px-4 text-label-md transition-[transform,background-color,color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]';
+const chip = 'inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full border px-4 text-label-md transition-[transform,translate,scale,background-color,color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]';
 const card = 'rounded-card border border-border bg-surface p-5 shadow-card';
-const button = 'inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-border bg-surface px-4 text-label-md transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60';
-const primary = 'inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-accent px-5 text-label-md transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]';
+const button = 'inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-border bg-surface px-4 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60';
+const primary = 'inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full bg-accent px-5 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]';
 
 const shown = computed(() => ORDER.filter((name) => data.value?.platforms?.[name]));
 const noun = computed(() => periodNoun(period.value));
@@ -186,7 +186,7 @@ async function removeAudience(snapshot) {
             <h2 id="stale-title" class="text-label-md">{{ stale.map((item) => PLATFORMS[item.platform]).join(' dan ') }} belum dicatat lebih dari 2 hari</h2>
             <p class="text-body-sm">{{ stale.map((item) => item.last_recorded_on ? `${PLATFORMS[item.platform]}: terakhir ${formatDay(item.last_recorded_on)}` : `${PLATFORMS[item.platform]}: belum pernah dicatat`).join('. ') }}.</p>
           </div>
-          <button v-if="canManage" type="button" class="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-warning/40 bg-surface px-4 text-label-md text-primary transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]" @click="record(null, stale[0].platform)"><FaIcon name="pen-to-square" :size="13" />Catat sekarang</button>
+          <button v-if="canManage" type="button" class="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-warning/40 bg-surface px-4 text-label-md text-primary transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]" @click="record(null, stale[0].platform)"><FaIcon name="pen-to-square" :size="13" />Catat sekarang</button>
         </section>
 
         <!-- Followers: satu kartu per akun, sumbu grafik dipotong supaya pertumbuhan pelan tetap terlihat -->
@@ -304,8 +304,8 @@ async function removeAudience(snapshot) {
                       <button type="button" class="min-h-10 cursor-pointer rounded-full px-3 text-label-md hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" @click="confirming = ''">Batal</button>
                     </template>
                     <template v-else>
-                      <button type="button" class="min-h-10 cursor-pointer rounded-full px-3 text-label-md text-secondary transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]" @click="audienceModal.open(data.audience[name])">Ubah</button>
-                      <button type="button" class="min-h-10 cursor-pointer rounded-full px-3 text-label-md text-error transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-error-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]" @click="confirming = data.audience[name].id">Hapus</button>
+                      <button type="button" class="min-h-10 cursor-pointer rounded-full px-3 text-label-md text-secondary transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]" @click="audienceModal.open(data.audience[name])">Ubah</button>
+                      <button type="button" class="min-h-10 cursor-pointer rounded-full px-3 text-label-md text-error transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-error-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]" @click="confirming = data.audience[name].id">Hapus</button>
                     </template>
                   </span>
                 </template>
@@ -365,8 +365,8 @@ async function removeAudience(snapshot) {
                       <button type="button" class="min-h-10 cursor-pointer rounded-full px-3 text-label-md hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" @click="confirming = ''">Batal</button>
                     </template>
                     <template v-else>
-                      <button type="button" class="size-10 cursor-pointer rounded-full text-secondary transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]" :aria-label="`Ubah catatan ${PLATFORMS[row.platform]} ${formatDay(row.period_end)}`" @click="record(row)"><FaIcon name="pen-to-square" :size="14" class="mx-auto" /></button>
-                      <button type="button" class="size-10 cursor-pointer rounded-full text-error transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-error-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]" :aria-label="`Hapus catatan ${PLATFORMS[row.platform]} ${formatDay(row.period_end)}`" @click="confirming = row.id"><FaIcon name="trash" :size="14" class="mx-auto" /></button>
+                      <button type="button" class="size-10 cursor-pointer rounded-full text-secondary transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]" :aria-label="`Ubah catatan ${PLATFORMS[row.platform]} ${formatDay(row.period_end)}`" @click="record(row)"><FaIcon name="pen-to-square" :size="14" class="mx-auto" /></button>
+                      <button type="button" class="size-10 cursor-pointer rounded-full text-error transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-error-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]" :aria-label="`Hapus catatan ${PLATFORMS[row.platform]} ${formatDay(row.period_end)}`" @click="confirming = row.id"><FaIcon name="trash" :size="14" class="mx-auto" /></button>
                     </template>
                   </td>
                 </tr>
@@ -386,7 +386,7 @@ async function removeAudience(snapshot) {
             <button type="button" :disabled="busy" class="min-h-11 cursor-pointer rounded-full bg-error px-4 text-label-md text-surface hover:bg-error/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60" @click="removeTests">Hapus semua data tes</button>
             <button type="button" class="min-h-11 cursor-pointer rounded-full px-4 text-label-md hover:bg-info/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" @click="confirming = ''">Batal</button>
           </span>
-          <button v-else type="button" class="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-info/40 bg-surface px-4 text-label-md text-primary transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-error-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]" @click="confirming = 'tests'"><FaIcon name="trash" :size="13" />Hapus data tes</button>
+          <button v-else type="button" class="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-info/40 bg-surface px-4 text-label-md text-primary transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-error-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]" @click="confirming = 'tests'"><FaIcon name="trash" :size="13" />Hapus data tes</button>
         </template>
       </section>
     </div>

@@ -29,13 +29,13 @@ const { isDark, setDark } = useTheme();
 .tfs-input:focus-visible + .tfs-box { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 .tfs-track { display: block; position: relative; width: 90px; height: 50px; background-color: #83d8ff; border-radius: 84px; overflow: hidden; transform: scale(var(--tfs-scale)); transform-origin: top left; transition: background-color 200ms cubic-bezier(0.445, 0.05, 0.55, 0.95); }
 
-.tfs-handler { display: inline-block; position: absolute; z-index: 1; top: 3px; left: 3px; width: 44px; height: 44px; background-color: #ffd43b; border-radius: 50px; box-shadow: 0 0 10px 2px rgba(255, 212, 59, 0.85), 0 2px 6px rgba(0, 0, 0, 0.2); transition: all 400ms cubic-bezier(0.68, -0.55, 0.265, 1.55); transform: rotate(-45deg); }
+.tfs-handler { display: inline-block; position: absolute; z-index: 1; top: 3px; left: 3px; width: 44px; height: 44px; background-color: #ffd43b; border-radius: 50px; box-shadow: 0 0 10px 2px rgba(255, 212, 59, 0.85), 0 2px 6px rgba(0, 0, 0, 0.2); transition: transform 400ms cubic-bezier(0.68, -0.55, 0.265, 1.55), background-color 400ms ease, box-shadow 400ms ease; transform: rotate(-45deg); }
 .tfs-crater { position: absolute; background-color: #e8cda5; opacity: 0; border-radius: 100%; transition: opacity 200ms ease-in-out; }
 .tfs-crater-1 { top: 18px; left: 10px; width: 4px; height: 4px; }
 .tfs-crater-2 { top: 28px; left: 22px; width: 6px; height: 6px; }
 .tfs-crater-3 { top: 10px; left: 25px; width: 8px; height: 8px; }
 
-.tfs-star { position: absolute; background-color: #fff; border-radius: 50%; transition: all 300ms cubic-bezier(0.445, 0.05, 0.55, 0.95); }
+.tfs-star { position: absolute; background-color: #fff; border-radius: 50%; transition-property: width, height, transform, opacity; transition-duration: 300ms; transition-timing-function: cubic-bezier(0.445, 0.05, 0.55, 0.95); }
 .tfs-star-1 { top: 10px; left: 35px; z-index: 0; width: 30px; height: 3px; }
 .tfs-star-2 { top: 18px; left: 28px; z-index: 1; width: 30px; height: 3px; }
 .tfs-star-3 { top: 27px; left: 40px; z-index: 0; width: 30px; height: 3px; }

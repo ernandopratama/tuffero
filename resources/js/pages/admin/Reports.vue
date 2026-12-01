@@ -155,7 +155,7 @@ const stickyCol = 'sticky left-0 z-[1] bg-surface';
             <option v-for="g in GROUPS" :key="g.value" :value="g.value">{{ g.label }}</option>
           </select>
         </label>
-        <button type="submit" class="inline-flex h-10 cursor-pointer items-center justify-center rounded-full bg-primary px-5 text-label-md text-background transition-[transform,opacity] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60" :disabled="reloading">{{ reloading ? 'Memuat...' : 'Terapkan' }}</button>
+        <button type="submit" class="inline-flex h-10 cursor-pointer items-center justify-center rounded-full bg-primary px-5 text-label-md text-background transition-[transform,translate,scale,opacity] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-60" :disabled="reloading">{{ reloading ? 'Memuat...' : 'Terapkan' }}</button>
       </form>
       <p v-if="filterError" role="alert" class="mt-3 text-body-sm text-error">{{ filterError }}</p>
       <p v-else class="mt-3 text-body-sm" aria-live="polite">Menampilkan <span class="font-semibold">{{ periodText }}</span>.</p>

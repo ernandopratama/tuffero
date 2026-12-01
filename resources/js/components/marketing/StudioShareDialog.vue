@@ -16,7 +16,7 @@ const emit = defineEmits(['changed']);
 
 const ROLE_OPTIONS = [{ value: 'view', label: 'Lihat', fa: 'eye' }, { value: 'edit', label: 'Edit', fa: 'pen-to-square' }];
 const field = 'mt-1 block min-h-11 w-full rounded-2xl border border-secondary bg-surface px-3 py-2 text-body-md font-normal focus:outline-2 focus:outline-primary';
-const btn = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 transition-[transform,background-color] duration-[160ms] ease-out-strong active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60';
+const btn = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60';
 
 const dialog = ref(null);
 const targets = ref([]);

@@ -89,8 +89,8 @@ async function decide(item, approve) {
           <label class="grid gap-1 text-label-md">Catatan <span class="font-normal text-secondary">(wajib bila menolak)</span>
             <input v-model="form(item.id).note" maxlength="255" class="h-11 rounded-2xl border border-secondary bg-surface px-3 text-body-md focus:border-primary focus:outline-2 focus:outline-primary">
           </label>
-          <button type="button" :disabled="form(item.id).busy" class="inline-flex h-11 cursor-pointer items-center justify-center rounded-full border border-secondary px-5 text-label-md transition-[transform,background-color] duration-[160ms] hover:bg-accent-tint-15 active:scale-[0.97] disabled:opacity-60" @click="decide(item, false)">Tolak</button>
-          <button type="button" :disabled="form(item.id).busy" class="inline-flex h-11 cursor-pointer items-center justify-center rounded-full bg-primary px-5 text-label-md text-background transition-[transform,opacity] duration-[160ms] hover:opacity-90 active:scale-[0.97] disabled:opacity-60" @click="decide(item, true)">Setujui</button>
+          <button type="button" :disabled="form(item.id).busy" class="inline-flex h-11 cursor-pointer items-center justify-center rounded-full border border-secondary px-5 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] hover:bg-accent-tint-15 active:scale-[0.97] disabled:opacity-60" @click="decide(item, false)">Tolak</button>
+          <button type="button" :disabled="form(item.id).busy" class="inline-flex h-11 cursor-pointer items-center justify-center rounded-full bg-primary px-5 text-label-md text-background transition-[transform,translate,scale,opacity] duration-[160ms] hover:opacity-90 active:scale-[0.97] disabled:opacity-60" @click="decide(item, true)">Setujui</button>
         </form>
         <p v-else-if="item.status === 'pending' && item.mine" class="mt-2 text-body-sm text-secondary">Menunggu keputusan orang lain.</p>
         <p v-if="forms[item.id]?.error" role="alert" class="mt-2 text-body-sm text-error">{{ forms[item.id].error }}</p>

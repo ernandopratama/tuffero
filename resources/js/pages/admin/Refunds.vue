@@ -42,7 +42,7 @@ const countOf = (tab) => (tab.value === '' ? Object.values(counts.value).reduce(
 const toneOf = (row) => REFUND_STATUS_TONE[row.status] || 'neutral';
 const isReturn = (row) => row.reason_type === 'return_unopened';
 
-const press = 'transition-[transform,background-color,color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]';
+const press = 'transition-[transform,translate,scale,background-color,color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]';
 </script>
 
 <template>

@@ -266,7 +266,7 @@ const FIELDS = {
     'pwa.admin_enabled': { label: 'Aplikasi admin untuk staf', hint: 'Bawaan 0. Bila aktif, semua role staf yang sudah masuk bisa memasang Tuffero Admin dari halaman Profil. Mematikannya menghentikan pemasangan baru; aplikasi yang sudah terpasang tidak ikut terhapus.', input: 'switch' },
 };
 
-const press = 'transition-[transform,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
+const press = 'transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
 
 const settings = ref([]);
 const lockForm = reactive({ password: '', password_confirmation: '', set: false, busy: false, error: '', success: false });

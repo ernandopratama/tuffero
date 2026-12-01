@@ -42,8 +42,10 @@ defineProps({
   box-shadow: 6px 6px 0 var(--color-secondary);
   transform: skewX(-15deg);
   cursor: pointer;
-  transition: box-shadow 1s;
+  transition: box-shadow 1s, transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
 }
+/* Tekan: tetap miring. Aturan tekan global admin (transform: scale) akan menghapus kemiringan tombol ini. */
+.tf-cta:not(:disabled):active { transform: skewX(-15deg) scale(0.97); }
 .tf-cta:focus { outline: none; }
 /* Fokus keyboard tetap terlihat (desain asli menghapus outline). */
 .tf-cta:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 4px; }
@@ -70,6 +72,7 @@ defineProps({
 
 @media (prefers-reduced-motion: reduce) {
   .tf-cta, .tf-cta-arrow, .one, .two { transition: none; }
+  .tf-cta:not(:disabled):active { transform: skewX(-15deg); }
   .tf-cta:hover .one, .tf-cta:hover .two, .tf-cta:hover .three { animation: none; }
 }
 </style>

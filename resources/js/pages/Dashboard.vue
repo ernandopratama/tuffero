@@ -105,7 +105,7 @@ onMounted(() => load());
       <p class="mt-1 text-secondary">{{ error }}</p>
       <button
         type="button"
-        class="mt-4 inline-flex h-10 items-center rounded-full bg-accent px-5 text-label-md transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]"
+        class="mt-4 inline-flex h-10 items-center rounded-full bg-accent px-5 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]"
         @click="load()"
       >
         Coba lagi
@@ -132,7 +132,7 @@ onMounted(() => load());
               v-for="([label, icon, to], i) in shortcuts"
               :key="to"
               :to="{ name: to }"
-              class="inline-flex h-10 items-center gap-2 rounded-full px-5 text-label-md transition-[transform,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]"
+              class="inline-flex h-10 items-center gap-2 rounded-full px-5 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]"
               :class="i === 0 ? 'bg-accent hover:bg-accent-hover' : 'border border-border bg-surface hover:bg-accent-tint-15'"
             >
               <AdminIcon :name="icon" :size="18" />{{ label }}
@@ -199,7 +199,7 @@ onMounted(() => load());
           <template v-if="list.key === 'integrations'" #footer>
             <button
               type="button"
-              class="mt-auto inline-flex h-10 items-center justify-center rounded-full border border-border bg-surface px-5 text-label-md transition-[transform,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60"
+              class="mt-auto inline-flex h-10 items-center justify-center rounded-full border border-border bg-surface px-5 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60"
               :disabled="checking"
               @click="checkIntegrations"
             >

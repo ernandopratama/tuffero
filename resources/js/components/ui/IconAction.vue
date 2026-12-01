@@ -37,7 +37,7 @@ const onFocus = (e) => { if (e.currentTarget.matches(':focus-visible')) showTip(
     :target="href ? '_blank' : undefined"
     :rel="href ? 'noopener noreferrer' : undefined"
     :disabled="!to && !href && disabled ? true : undefined"
-    class="relative inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full transition-[transform,background-color,color] duration-[160ms] ease-out-strong after:absolute after:-inset-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
+    class="relative inline-flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full transition-[transform,translate,scale,background-color,color] duration-[160ms] ease-out-strong after:absolute after:-inset-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40"
     :class="TONES[tone]"
     :aria-label="[label, subject, href ? '(tab baru)' : ''].filter(Boolean).join(' ')"
     @pointerenter="onEnter"

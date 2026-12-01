@@ -20,7 +20,7 @@ const fieldErrors = ref({});
 const blank = { title: '', title_en: '', keywords: '', answer_id: '', answer_en: '', sort_order: '', is_active: true, is_suggested: false };
 const form = reactive({ ...blank });
 
-const press = 'transition-[transform,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
+const press = 'transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
 const field = 'mt-1 block w-full rounded-2xl border border-secondary bg-surface px-3 py-2 text-body-md font-normal focus:outline-2 focus:outline-primary';
 const TOGGLES = [
     { key: 'is_active', title: 'Aktif', text: 'Dipakai chat toko untuk menjawab.' },

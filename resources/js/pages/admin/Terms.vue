@@ -17,7 +17,7 @@ const CONFIG = {
     privacy: { api: '/admin/privacy', title: 'Kebijakan Privasi', short: 'Privasi', anchor: 'privasi', description: 'Teks yang tampil di halaman Kontak toko (Indonesia dan Inggris). Setiap perubahan menaikkan versi Privasi, terpisah dari versi Syarat dan Ketentuan.', empty: 'Belum ada butir yang tayang. Toko memakai teks bawaan sampai ada butir yang tayang.', deleteNote: 'Butir ini dihapus dari Kebijakan Privasi di toko dan versi Privasi dinaikkan. Tindakan ini tidak bisa dibatalkan.' },
 };
 const cfg = computed(() => CONFIG[props.kind] || CONFIG.terms);
-const press = 'transition-[transform,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
+const press = 'transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
 const field = 'mt-1 w-full rounded-2xl border border-secondary bg-surface px-3 py-2 text-body-md focus:outline-2 focus:outline-primary';
 
 const sections = ref([]);

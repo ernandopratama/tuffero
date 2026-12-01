@@ -26,7 +26,7 @@ const COLUMNS = computed(() => [
     { key: 'expires_at', label: 'Batas bayar' },
     ...(canRefund ? [{ key: 'actions', label: 'Aksi' }] : []),
 ]);
-const press = 'transition-[transform,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
+const press = 'transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
 const PAYMENT_TONE = { paid: 'ok', pending: 'warn', refund_pending: 'warn', refunded: 'info', cancelled: 'bad', expired: 'neutral' };
 
 const { rows, meta, page, perPage, search, filter, loading, error, load } = useDataTable('/admin/payments', { filters: { payment_status: '' } });

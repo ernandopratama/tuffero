@@ -224,7 +224,7 @@ onMounted(load);
             <option value="cs">Hanya CS</option>
           </select>
         </label>
-        <button ref="sendButton" :disabled="saving" class="note-send flex min-h-11 shrink-0 items-center overflow-hidden whitespace-nowrap rounded-full bg-primary py-2 pl-4 pr-5 text-label-md text-background transition-[transform,opacity] duration-[160ms] ease-out-strong hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.95] disabled:opacity-60" :data-flying="flying || undefined">
+        <button ref="sendButton" :disabled="saving" class="note-send flex min-h-11 shrink-0 items-center overflow-hidden whitespace-nowrap rounded-full bg-primary py-2 pl-4 pr-5 text-label-md text-background transition-[transform,translate,scale,opacity] duration-[160ms] ease-out-strong hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.95] disabled:opacity-60" :data-flying="flying || undefined">
           <span class="note-send-fly"><svg class="note-send-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M1.946 9.315c-.522-.174-.527-.455.01-.634l19.087-6.362c.529-.176.832.12.684.638l-5.454 19.086c-.15.529-.455.547-.679.045L12 14l6-8-8 6-8.054-2.685z" /></svg></span>
           <span class="note-send-label ml-1.5 block">{{ saving ? 'Mengirim...' : 'Kirim catatan' }}</span>
         </button>
