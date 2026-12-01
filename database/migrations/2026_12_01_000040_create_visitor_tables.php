@@ -34,7 +34,7 @@ return new class extends Migration
             $table->string('utm_campaign', 100)->nullable();
             $table->string('device', 8)->nullable();
             $table->char('locale', 2)->nullable();
-            $table->timestamp('created_at')->index();
+            $table->dateTime('created_at')->index();
             $table->index(['type', 'created_at']);
         });
 

@@ -29,7 +29,7 @@ return new class extends Migration
             $table->string('decision_note', 255)->nullable();
             $table->string('error', 255)->nullable();
             $table->timestamp('decided_at')->nullable();
-            $table->timestamp('expires_at');
+            $table->dateTime('expires_at');
             $table->timestamps();
             $table->index(['status', 'expires_at']);
         });

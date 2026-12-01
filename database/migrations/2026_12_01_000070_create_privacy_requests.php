@@ -30,7 +30,7 @@ return new class extends Migration
             $table->string('decision_note', 500)->nullable();
             $table->string('export_path', 255)->nullable();
             $table->timestamp('export_expires_at')->nullable();
-            $table->timestamp('due_at');
+            $table->dateTime('due_at');
             $table->timestamp('completed_at')->nullable();
             $table->timestamps();
             $table->index(['status', 'due_at']);
