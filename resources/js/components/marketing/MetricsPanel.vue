@@ -198,7 +198,7 @@ watch(() => props.draft.id, async () => {
     </form>
 
     <!-- Riwayat harian (tren): views bertambah berapa dari catatan sebelumnya -->
-    <div v-if="rows.length" class="overflow-x-auto rounded-3xl border border-border bg-surface">
+    <div v-if="rows.length" class="relative overflow-x-auto rounded-3xl border border-border bg-surface">
       <table class="w-full min-w-[720px] text-body-sm">
         <caption class="sr-only">Riwayat metrik harian</caption>
         <thead class="text-left text-label-sm uppercase tracking-wide text-secondary">

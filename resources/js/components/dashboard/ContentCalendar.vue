@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import AdminIcon from '../AdminIcon.vue';
+import TidyText from '../TidyText.vue';
 import AppModal from '../ui/AppModal.vue';
 import api from '../../utils/api';
 import { sourceLinks } from '../../utils/sourceLinks';
@@ -221,7 +222,7 @@ onMounted(load);
             <div class="space-y-3 border-t border-border px-4 py-3">
               <p class="flex items-center gap-1.5 text-body-sm text-secondary"><AdminIcon name="user" :size="16" class="shrink-0" />{{ row.origin === 'hermes' ? 'Dikirim Hermes (riset terjadwal)' : `Disusun ${row.creator || 'akun yang sudah dihapus'}` }}</p>
               <p v-if="row.review_note" class="flex gap-2 rounded-2xl bg-secondary-tint-12 px-3 py-2 text-body-sm"><AdminIcon name="info" :size="18" class="mt-0.5 shrink-0" /><span>Catatan {{ row.reviewer || 'peninjau' }}: {{ row.review_note }}</span></p>
-              <p class="max-w-prose whitespace-pre-line break-words text-body-sm leading-relaxed">{{ row.body }}</p>
+              <TidyText :text="row.body" class="max-w-prose text-body-sm leading-relaxed" />
               <div v-if="row.sources || row.source_period" class="space-y-1.5">
                 <h4 class="flex flex-wrap items-center gap-x-1.5 text-label-md"><AdminIcon name="document" :size="16" />Sumber<span v-if="row.source_period" class="font-normal text-secondary">· data {{ row.source_period }}</span></h4>
                 <ul v-if="row.sources" class="divide-y divide-border overflow-hidden rounded-xl border border-border bg-surface">

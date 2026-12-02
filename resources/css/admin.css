@@ -183,6 +183,8 @@ input[aria-invalid='true'], select[aria-invalid='true'], textarea[aria-invalid='
     transition: transform 300ms var(--ease-out-strong, ease-out);
 }
 .tf-switch.is-on .tf-switch-knob { transform: translateX(32px); }
+/* Layar sentuh: area ketuk saklar 44px lewat ::after tanpa mengubah tata letak (audit responsif 2026-12-02). */
+@media (pointer: coarse) { .tf-switch::after { content: ""; position: absolute; inset: -6px 0; } }
 .tf-switch:active .tf-switch-knob { transform: translateX(0) scale(0.97); }
 .tf-switch.is-on:active .tf-switch-knob { transform: translateX(32px) scale(0.97); }
 .tf-switch:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 3px; }

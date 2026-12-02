@@ -162,7 +162,7 @@ function removeReference(reference) {
                 <div v-if="scene.voice_over" class="rounded-xl bg-background/70 px-3 py-2"><dt class="flex items-center gap-1 text-label-sm text-secondary"><AdminIcon name="volume" :size="12" />Voice over</dt><dd class="mt-0.5 break-words text-body-sm">{{ scene.voice_over }}</dd></div>
               </dl>
               <details v-if="scene.prompt" class="group mt-2">
-                <summary class="flex min-h-9 cursor-pointer list-none items-center gap-1.5 text-label-sm text-secondary hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"><AdminIcon name="sparkles" :size="12" />Prompt video AI<AdminIcon name="chevron-down" :size="12" class="transition-transform duration-150 group-open:rotate-180" /></summary>
+                <summary class="flex min-h-9 cursor-pointer pointer-coarse:min-h-11 list-none items-center gap-1.5 text-label-sm text-secondary hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"><AdminIcon name="sparkles" :size="12" />Prompt video AI<AdminIcon name="chevron-down" :size="12" class="transition-transform duration-150 group-open:rotate-180" /></summary>
                 <p class="mt-1 break-words rounded-xl bg-secondary-tint-12 px-3 py-2 text-body-sm" lang="en">{{ scene.prompt }}</p>
               </details>
             </article>

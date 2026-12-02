@@ -203,7 +203,7 @@ async function confirmDelete() {
       </form>
 
       <p v-if="!accounts.length" class="mt-space-md rounded-2xl bg-background px-4 py-6 text-center text-body-sm text-secondary">Belum ada catatan performa akun.</p>
-      <div v-else class="mt-space-md overflow-x-auto">
+      <div v-else class="relative mt-space-md overflow-x-auto">
         <table class="w-full min-w-[44rem] text-left text-body-sm tabular-nums">
           <thead class="text-label-sm text-secondary">
             <tr><th scope="col" class="py-2 pr-3">Periode</th><th v-for="(label, key) in ACCOUNT_FIELDS" :key="key" scope="col" class="py-2 pr-3 text-right">{{ label }}</th><th v-if="canRecord" scope="col" class="py-2"><span class="sr-only">Aksi</span></th></tr>
@@ -266,8 +266,8 @@ async function confirmDelete() {
     </form>
     <template #footer>
       <button type="button" :disabled="storyBusy" :class="btn" @click="storyDialog.close()">Batal</button>
-      <!-- mr/mb: ruang untuk bayangan tombol miring -->
-      <CtaButton type="submit" form="akc-story-metric-form" :busy="storyBusy" class="mb-1.5 mr-2">{{ storyBusy ? 'Menyimpan...' : 'Simpan' }}</CtaButton>
+      <!-- ml/mr/mb: jarak dari tombol sebelah dan ruang untuk sisi serta bayangan tombol miring -->
+      <CtaButton type="submit" form="akc-story-metric-form" :busy="storyBusy" class="mb-1.5 ml-3 mr-2">{{ storyBusy ? 'Menyimpan...' : 'Simpan' }}</CtaButton>
     </template>
   </AppModal>
 

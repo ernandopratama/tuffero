@@ -3,12 +3,12 @@ import ThemeRow from './ui/ThemeRow.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AdminIcon from './AdminIcon.vue';
-import { OVERVIEW } from '../utils/adminMenu';
 
 // Navbar bawah admin, hanya di smartphone (di bawah 768px, lewat CSS). Tablet dan desktop tetap memakai dock dan drawer.
 // Kapsul berisi Ringkasan + 3 menu pertama yang boleh dibuka role ini; sisanya ada di menu cepat yang tumbuh dari kapsul.
 const props = defineProps({
     menu: { type: Array, required: true },
+    overview: { type: Object, required: true },
     isActive: { type: Function, required: true },
 });
 
@@ -18,7 +18,7 @@ const panel = ref(null);
 const fab = ref(null);
 
 const built = computed(() => props.menu.map((group) => ({ ...group, items: group.items.filter((item) => item.to) })));
-const tabs = computed(() => [OVERVIEW, ...built.value.flatMap((group) => group.items)].slice(0, 4));
+const tabs = computed(() => [props.overview, ...built.value.flatMap((group) => group.items)].slice(0, 4));
 const rest = computed(() => built.value
     .map((group) => ({ ...group, items: group.items.filter((item) => !tabs.value.includes(item)) }))
     .filter((group) => group.items.length));

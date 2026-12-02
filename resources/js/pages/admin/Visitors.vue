@@ -303,7 +303,7 @@ const limiterLabel = (name) => LIMITER[name] || name;
         <h2 id="limit-title" class="font-heading text-headline-sm">Batas akses terlewati</h2>
         <p class="text-body-sm text-secondary">IP yang terkena batas permintaan (429). Disimpan 14 hari.<template v-if="data.ip_masked"> IP disamarkan; IP lengkap hanya untuk Super Admin.</template></p>
         <p v-if="!data.rate_limits.length" class="mt-4 rounded-2xl bg-background px-4 py-6 text-center text-body-sm text-secondary">Tidak ada yang terkena batas di periode ini.</p>
-        <div v-else class="mt-4 overflow-x-auto">
+        <div v-else class="relative mt-4 overflow-x-auto">
           <table class="w-full min-w-[32rem] text-left text-body-sm">
             <caption class="sr-only">Batas akses terlewati per IP</caption>
             <thead class="text-secondary"><tr><th scope="col" class="py-2 pr-3 font-medium">Batas</th><th scope="col" class="py-2 pr-3 font-medium">IP</th><th scope="col" class="py-2 pr-3 text-right font-medium">Kali</th><th scope="col" class="py-2 pr-3 font-medium">Terakhir</th><th v-if="canBlock" scope="col" class="py-2 font-medium"><span class="sr-only">Aksi</span></th></tr></thead>

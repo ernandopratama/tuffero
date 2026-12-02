@@ -541,7 +541,7 @@ onMounted(() => {
           </div>
 
           <details class="mt-space-sm text-body-sm">
-            <summary class="cursor-pointer text-label-md">Cara menangani</summary>
+            <summary class="cursor-pointer text-label-md pointer-coarse:py-3.5">Cara menangani</summary>
             <ol class="mt-1 list-decimal space-y-1 pl-5 text-secondary">
               <li v-for="step in GUIDE[item.key].steps" :key="step">{{ step }}</li>
             </ol>

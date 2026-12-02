@@ -58,6 +58,7 @@ const MENU = [
             { label: 'Cerita', icon: 'edit', any: ['akc.view'], to: { name: 'AdminAkcStories' } },
             { label: 'Studio Video AKC', short: 'Video', icon: 'video', any: ['akc.view'], to: { name: 'AdminStudioVideo', query: { ruang: 'akc' } } },
             { label: 'Riset AI', short: 'Riset', icon: 'sparkles', any: ['akc.view'], to: { name: 'AdminAkcResearch' } },
+            { label: 'Generator Caption', short: 'Caption', icon: 'copy', any: ['akc.view'], to: { name: 'AdminAkcCaptions' } },
             { label: 'Metrik', icon: 'chart', any: ['akc.metrics'], to: { name: 'AdminAkcMetrics' } },
             { label: 'Profil Niche', short: 'Niche', icon: 'user', any: ['akc.view'], to: { name: 'AdminAkcProfile' } },
         ],
@@ -96,8 +97,30 @@ const MENU = [
 
 export const OVERVIEW = { label: 'Ringkasan', icon: 'home', to: { name: 'Dashboard' } };
 
+// D-188: akun yang hanya memegang izin AKC (Admin AKC) mendapat menu sendiri. Ringkasan membuka Ringkasan AKC,
+// jadi menu "Ringkasan AKC" tidak muncul dua kali, dan menu dikelompokkan menurut pekerjaannya.
+const AKC_MENU = [
+    {
+        label: 'Konten',
+        items: [
+            { label: 'Cerita', icon: 'edit', any: ['akc.view'], to: { name: 'AdminAkcStories' } },
+            { label: 'Studio Video', short: 'Video', icon: 'video', any: ['akc.view'], to: { name: 'AdminStudioVideo', query: { ruang: 'akc' } } },
+            { label: 'Riset AI', short: 'Riset', icon: 'sparkles', any: ['akc.view'], to: { name: 'AdminAkcResearch' } },
+            { label: 'Generator Caption', short: 'Caption', icon: 'copy', any: ['akc.view'], to: { name: 'AdminAkcCaptions' } },
+        ],
+    },
+    { label: 'Analisis', items: [{ label: 'Metrik', icon: 'chart', any: ['akc.metrics'], to: { name: 'AdminAkcMetrics' } }] },
+    { label: 'Pengaturan', items: [{ label: 'Profil Niche', short: 'Niche', icon: 'user', any: ['akc.view'], to: { name: 'AdminAkcProfile' } }] },
+];
+
+const AKC_OVERVIEW = { label: 'Ringkasan', icon: 'home', to: { name: 'AdminAkc' } };
+
+export const akcOnly = (permissions) => permissions.length > 0 && permissions.every((permission) => permission.startsWith('akc.'));
+
+export const overviewFor = (permissions) => (akcOnly(permissions) ? AKC_OVERVIEW : OVERVIEW);
+
 export function menuFor(permissions) {
-    return MENU
+    return (akcOnly(permissions) ? AKC_MENU : MENU)
         .map((group) => ({
             ...group,
             items: group.items.filter((item) => item.any.some((permission) => permissions.includes(permission))),

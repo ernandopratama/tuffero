@@ -1,6 +1,8 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import AdminIcon from '../../components/AdminIcon.vue';
+import TidyText from '../../components/TidyText.vue';
 import AppModal from '../../components/ui/AppModal.vue';
 import IconAction from '../../components/ui/IconAction.vue';
 import PageHeader from '../../components/ui/PageHeader.vue';
@@ -39,7 +41,16 @@ async function load() {
         loading.value = false;
     }
 }
-onMounted(load);
+// `?baru=1` dari Ringkasan AKC langsung membuka dialog Riset ide (bila riset AI aktif).
+const route = useRoute();
+const router = useRouter();
+onMounted(async () => {
+    await load();
+    if (route.query.baru && canManage.value && aiEnabled.value) {
+        router.replace({ query: {} });
+        openDialog();
+    }
+});
 
 // Riset baru: brief opsional; bisa memakan sampai 2 menit karena mencari di web.
 const dialog = ref(null);
@@ -133,7 +144,7 @@ async function confirmDelete() {
         </div>
         <div v-if="openId === row.id" class="border-t border-border p-space-md max-sm:p-4">
           <p v-if="row.brief" class="mb-3 rounded-2xl bg-secondary-tint-12 px-3 py-2 text-body-sm break-words">Brief: {{ row.brief }}</p>
-          <p class="whitespace-pre-line break-words text-body-md">{{ row.body }}</p>
+          <TidyText :text="row.body" class="text-body-md" />
           <h3 class="mt-4 text-label-md">Sumber</h3>
           <ul class="mt-1 space-y-1">
             <li v-for="source in row.sources" :key="source.url" class="min-w-0 text-body-sm">

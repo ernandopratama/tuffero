@@ -97,7 +97,7 @@ onMounted(load);
     <p v-if="error" role="alert" class="mt-2 text-body-sm text-error">{{ error }}</p>
 
     <details v-if="done.length" class="mt-space-sm text-body-sm text-secondary">
-      <summary class="cursor-pointer">Selesai baru-baru ini ({{ done.length }})</summary>
+      <summary class="cursor-pointer pointer-coarse:py-3.5">Selesai baru-baru ini ({{ done.length }})</summary>
       <ul class="mt-2 space-y-1">
         <li v-for="item in done" :key="item.id" class="break-words">{{ item.note }} · selesai {{ formatDate(item.done_at) }}</li>
       </ul>

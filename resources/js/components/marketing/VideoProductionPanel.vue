@@ -2,6 +2,8 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import AdminIcon from '../AdminIcon.vue';
 import VideoLoader from './VideoLoader.vue';
+import TidyText from '../TidyText.vue';
+import WorkerQuestionCard from './WorkerQuestionCard.vue';
 import api from '../../utils/api';
 import { apiError } from '../../utils/apiError';
 
@@ -76,6 +78,12 @@ const minutes = (ms) => (ms ? `${Math.max(1, Math.round(ms / 60000))} menit` : n
 const totalCost = computed(() => video.value.ai_cost_usd ?? 0);
 
 const prompt = ref('');
+// Tinggi kotak revisi mengikuti isi; CSS field-sizing menangani browser baru, ini cadangan untuk yang belum (mis. Firefox).
+const fitPrompt = (e) => {
+    if (CSS.supports?.('field-sizing', 'content')) return;
+    e.target.style.height = 'auto';
+    e.target.style.height = `${e.target.scrollHeight + 2}px`;
+};
 const busy = ref(false);
 const error = ref('');
 const copied = ref(null);
@@ -224,10 +232,7 @@ onBeforeUnmount(() => clearInterval(timer));
       </div>
 
       <!-- Pekerja bertanya -->
-      <div v-if="state === 'needs_input' && active" class="mt-space-md rounded-2xl border border-warning bg-warning-surface p-4">
-        <p class="flex items-center gap-2 text-label-md text-warning"><AdminIcon name="alert" :size="16" />Laptop editor butuh jawaban (versi {{ active.version }})</p>
-        <p class="mt-1 whitespace-pre-line break-words text-body-md">{{ active.question }}</p>
-      </div>
+      <WorkerQuestionCard v-if="state === 'needs_input' && active" :question="active.question ?? ''" :version="active.version" />
 
       <!-- Gagal -->
       <div v-if="state === 'failed' && latest" class="mt-space-md rounded-2xl bg-error-surface p-4 text-on-error-surface">
@@ -257,7 +262,7 @@ onBeforeUnmount(() => clearInterval(timer));
       <form v-if="canManage && ['review', 'needs_input', 'failed'].includes(state)" class="mt-space-md" @submit.prevent="revise">
         <label class="block text-label-md">
           {{ state === 'needs_input' ? 'Jawaban untuk laptop editor' : 'Revisi lewat prompt' }}
-          <textarea v-model="prompt" rows="3" :maxlength="MAX_PROMPT" :disabled="busy" :placeholder="state === 'needs_input' ? 'Contoh: pakai musik versi 2.' : 'Contoh: caption kedua terlalu cepat, beri jeda; ganti foto pembuka dengan foto acuan 3.'" :class="`${field} resize-y`" @paste="pasteAttachments"></textarea>
+          <textarea v-model="prompt" rows="3" :maxlength="MAX_PROMPT" :disabled="busy" :placeholder="state === 'needs_input' ? 'Contoh: pakai musik versi 2.' : 'Contoh: caption kedua terlalu cepat, beri jeda; ganti foto pembuka dengan foto acuan 3.'" :class="`${field} min-h-24 max-h-[60dvh] resize-none [field-sizing:content]`" @input="fitPrompt" @paste="pasteAttachments"></textarea>
         </label>
         <div class="mt-1 flex flex-wrap items-center justify-between gap-2">
           <span class="text-label-sm text-secondary">Dikerjakan sebagai versi baru{{ rolledBack ? ` dari versi ${reviewJob.version}` : '' }}. Hanya tentang video ini.</span>
@@ -358,7 +363,7 @@ onBeforeUnmount(() => clearInterval(timer));
             <span v-if="job.ai.models.length" class="text-secondary">{{ job.ai.models.map((m) => modelName(m.name)).join(' + ') }}<template v-if="minutes(job.ai.duration_ms)">, {{ minutes(job.ai.duration_ms) }}</template></span>
           </p>
           <p v-if="job.prompt" class="mt-1 break-words text-body-sm"><span class="text-secondary">Prompt:</span> {{ job.prompt }}</p>
-          <p v-if="job.question" class="mt-1 break-words text-body-sm"><span class="text-secondary">Pertanyaan:</span> {{ job.question }}</p>
+          <div v-if="job.question" class="mt-1 text-body-sm"><span class="text-secondary">Pertanyaan:</span><TidyText :text="job.question" class="mt-0.5" /></div>
           <p v-if="job.error" class="mt-1 break-words text-body-sm text-error">{{ job.error }}</p>
           <p v-if="job.base_version && job.kind !== 'generate'" class="mt-1 text-body-sm text-secondary">Dari versi {{ job.base_version }}</p>
           <a v-if="job.preview_url" :href="job.preview_url" target="_blank" rel="noopener" class="mt-1 inline-flex min-h-11 items-center gap-1 text-body-sm text-primary underline-offset-2 hover:underline">Buka preview v{{ job.version }}</a>

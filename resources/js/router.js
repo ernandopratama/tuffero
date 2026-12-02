@@ -314,7 +314,9 @@ const routes = [
             {
                 path: 'alur-kisah-cerita',
                 name: 'AdminAkc',
-                component: () => import('./pages/admin/AkcOverview.vue'),
+                // Ringkasan AKC memakai halaman Ringkasan Tuffero dengan sumber data AKC (bentuk datanya sama).
+                component: () => import('./pages/Dashboard.vue'),
+                props: { endpoint: '/admin/akc/overview', akc: true },
                 meta: { permission: 'akc.view' },
             },
             {
@@ -327,6 +329,12 @@ const routes = [
                 path: 'alur-kisah-cerita/riset',
                 name: 'AdminAkcResearch',
                 component: () => import('./pages/admin/AkcResearch.vue'),
+                meta: { permission: 'akc.view' },
+            },
+            {
+                path: 'alur-kisah-cerita/caption',
+                name: 'AdminAkcCaptions',
+                component: () => import('./pages/admin/AkcCaptions.vue'),
                 meta: { permission: 'akc.view' },
             },
             {

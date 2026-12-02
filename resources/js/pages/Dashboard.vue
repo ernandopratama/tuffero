@@ -14,6 +14,12 @@ import api from '../utils/api';
 import { apiError } from '../utils/apiError';
 import { roleLabel as labelOf } from '../utils/adminMenu';
 
+// Halaman ini juga dipakai Ringkasan Alur Kisah Cerita (D-188): `akc` mengganti sumber data, tombol cepat, dan menyembunyikan kartu Tuffero.
+const props = defineProps({
+    endpoint: { type: String, default: '/admin/dashboard' },
+    akc: { type: Boolean, default: false },
+});
+
 const auth = useAuthStore();
 
 // Dua tombol cepat per role. Tombol hanya tampil bila akun memang boleh membuka halamannya.
@@ -25,6 +31,13 @@ const SHORTCUTS = {
     warehouse: [['Mulai pengemasan', 'box', 'AdminFulfillment', 'orders.view_fulfillment'], ['Sesuaikan stok', 'warehouse', 'AdminStock', 'stock.adjust']],
     marketing: [['Kelola voucher', 'ticket', 'AdminVouchers', 'vouchers.manage'], ['Kelola konten', 'sparkles', 'AdminContents', 'content.manage']],
 };
+// AKC: dua tombol pertama yang boleh dipakai (penulis menulis dan meriset, pemberi persetujuan memutuskan dan melihat metrik).
+const AKC_SHORTCUTS = [
+    ['Tulis cerita', 'edit', 'AdminAkcStories', 'akc.manage', { baru: '1' }],
+    ['Riset ide', 'sparkles', 'AdminAkcResearch', 'akc.manage', { baru: '1' }],
+    ['Putuskan cerita', 'check', 'AdminAkcStories', 'akc.approve', { status: 'in_review' }],
+    ['Lihat metrik', 'chart', 'AdminAkcMetrics', 'akc.metrics'],
+];
 
 const data = ref(null);
 const loading = ref(true);
@@ -38,17 +51,17 @@ const greeting = computed(() => {
 const today = new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
 const roleLabel = computed(() => labelOf(auth.activeRole, auth.user?.role_label));
 // Kalender konten: Super Admin, Pemilik, dan Marketing (pemegang izin menyusun atau memutuskan draf konten).
-const showCalendar = computed(() => auth.can('marketing_drafts.manage') || auth.can('marketing_drafts.approve'));
+const showCalendar = computed(() => !props.akc && (auth.can('marketing_drafts.manage') || auth.can('marketing_drafts.approve')));
 // Kartu performa konten: juga untuk pemegang izin mencatat metrik (Admin Toko).
-const showMetrics = computed(() => showCalendar.value || auth.can('content_metrics.manage'));
-const shortcuts = computed(() => (SHORTCUTS[auth.activeRole] || []).filter(([, , , permission]) => auth.can(permission)));
+const showMetrics = computed(() => !props.akc && (showCalendar.value || auth.can('content_metrics.manage')));
+const shortcuts = computed(() => (props.akc ? AKC_SHORTCUTS : SHORTCUTS[auth.activeRole] || []).filter(([, , , permission]) => auth.can(permission)).slice(0, props.akc ? 2 : undefined));
 
 async function load(quiet = false) {
     // Muat ulang diam-diam (tanpa kerangka) dipakai setelah cek integrasi supaya halaman tidak berkedip.
     if (!quiet) loading.value = true;
     error.value = '';
     try {
-        const { data: body } = await api.get('/admin/dashboard');
+        const { data: body } = await api.get(props.endpoint);
         data.value = body.data;
     } catch (e) {
         error.value = apiError(e).message;
@@ -90,7 +103,7 @@ onMounted(() => load());
 
 <template>
   <div :aria-busy="loading">
-    <h1 class="sr-only">Ringkasan {{ roleLabel }}</h1>
+    <h1 class="sr-only">{{ akc ? 'Ringkasan Alur Kisah Cerita' : `Ringkasan ${roleLabel}` }}</h1>
 
     <!-- memuat: kerangka dengan ukuran sama supaya halaman tidak melompat -->
     <div v-if="loading" class="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:grid-cols-[minmax(0,2fr)_repeat(3,minmax(0,1fr))]" role="status" aria-label="Memuat ringkasan">
@@ -120,6 +133,9 @@ onMounted(() => load());
               <p class="inline-flex items-center gap-2 rounded-full border border-border bg-background px-3 py-1 text-label-md text-secondary">
                 <span class="size-2 rounded-full bg-success" aria-hidden="true"></span>{{ today }}
               </p>
+              <p v-if="akc" class="inline-flex items-center gap-2 rounded-full border border-border bg-background px-3 py-1 text-label-md text-secondary">
+                <AdminIcon name="instagram" :size="14" />@alurkisahcerita
+              </p>
               <p v-if="data.store_hours" class="inline-flex items-center gap-2 rounded-full border border-border bg-background px-3 py-1 text-label-md text-secondary" role="status">
                 <span class="size-2 rounded-full" :class="data.store_hours.open ? 'bg-success' : 'bg-secondary'" aria-hidden="true"></span>{{ data.store_hours.text }}
               </p>
@@ -129,9 +145,9 @@ onMounted(() => load());
           </div>
           <div v-if="shortcuts.length" class="flex flex-wrap gap-2.5">
             <router-link
-              v-for="([label, icon, to], i) in shortcuts"
-              :key="to"
-              :to="{ name: to }"
+              v-for="([label, icon, to, , query], i) in shortcuts"
+              :key="label"
+              :to="{ name: to, query }"
               class="inline-flex h-10 items-center gap-2 rounded-full px-5 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]"
               :class="i === 0 ? 'bg-accent hover:bg-accent-hover' : 'border border-border bg-surface hover:bg-accent-tint-15'"
             >
@@ -145,7 +161,7 @@ onMounted(() => load());
 
       <AttentionModal ref="attentionModal" :items="data.attention" :total="attentionTotal" />
 
-      <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div v-if="data.chart || data.gauge" class="grid grid-cols-1 gap-4" :class="data.gauge ? 'lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]' : ''">
         <section v-if="data.chart" class="animate-rise rounded-card border border-border bg-surface p-6 shadow-card" style="animation-delay: 240ms" aria-labelledby="chart-title">
           <header class="mb-4 flex flex-wrap items-center justify-between gap-2">
             <h2 id="chart-title" class="font-heading text-headline-sm">{{ data.chart.title }}</h2>
