@@ -120,7 +120,7 @@ onMounted(load);
 
   <AppModal ref="dialog" variant="update" title="Ubah gudang" :subtitle="target ? `${target.code}` : ''">
     <form v-if="target" id="warehouse-form" class="space-y-space-md" @submit.prevent="save">
-      <p v-if="formError" role="alert" class="rounded bg-error-surface px-3 py-2 text-body-sm text-on-error-surface">{{ formError }}</p>
+      <p v-if="formError" role="alert" class="rounded bg-error-surface px-3 py-2 pointer-coarse:min-h-11 text-body-sm text-on-error-surface">{{ formError }}</p>
       <label class="block text-label-md">
         Nama
         <input v-model="form.name" required maxlength="100" :class="input">
@@ -164,8 +164,8 @@ onMounted(load);
       </label>
     </form>
     <template #footer>
-      <button type="button" class="rounded border border-secondary px-4 py-2 text-label-md hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary" @click="dialog.close()">Batal</button>
-      <button form="warehouse-form" :disabled="saving" class="rounded bg-accent px-4 py-2 text-label-md hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60">{{ saving ? 'Menyimpan...' : 'Simpan' }}</button>
+      <button type="button" class="rounded border border-secondary px-4 py-2 pointer-coarse:min-h-11 text-label-md hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary" @click="dialog.close()">Batal</button>
+      <button form="warehouse-form" :disabled="saving" class="rounded bg-accent px-4 py-2 pointer-coarse:min-h-11 text-label-md hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60">{{ saving ? 'Menyimpan...' : 'Simpan' }}</button>
     </template>
   </AppModal>
 </template>

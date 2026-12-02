@@ -93,7 +93,8 @@ class AdminDashboardTest extends TestCase
         $this->assertCount(match ($role) {
             'super-admin' => 4,
             'customer-service' => 6,
-            'owner' => 7,
+            // D-188: ditambah antrean cerita AKC yang menunggu persetujuan.
+            'owner' => 8,
             default => 3,
         }, $data['lists']);
         $this->assertIsString($data['summary']);
@@ -767,7 +768,7 @@ class AdminDashboardTest extends TestCase
 
         $this->getJson('/api/v1/admin/dashboard')->assertOk();
 
-        // Cache pemeriksaan dimatikan di uji (TestCase); angka ini sudah termasuk pemeriksaan sistem, keamanan, pesanan macet, integrasi, dan refund.
-        $this->assertLessThan(91, $queries);
+        // Cache pemeriksaan dimatikan di uji (TestCase); angka ini sudah termasuk pemeriksaan sistem, keamanan, pesanan macet, integrasi, dan refund, ditambah satu hitungan cerita AKC (D-188).
+        $this->assertLessThan(92, $queries);
     }
 }

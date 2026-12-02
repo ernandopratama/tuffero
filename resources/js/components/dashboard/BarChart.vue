@@ -166,7 +166,7 @@ const describe = (g) => `${g.label}: ${props.chart.series.map((s, k) => `${s.nam
         <tbody>
           <tr v-for="g in groups" :key="g.i"><th scope="row">{{ g.label }}</th><td v-for="(s, k) in chart.series" :key="s.key">{{ fmt(g.values[k]) }}</td></tr>
         </tbody>
-        <tfoot><tr><th scope="row">Total</th><td v-for="(s, k) in chart.series" :key="s.key">{{ fmt(total[k]) }}</td></tr></tfoot>
+        <tfoot v-if="!chart.no_total"><tr><th scope="row">Total</th><td v-for="(s, k) in chart.series" :key="s.key">{{ fmt(total[k]) }}</td></tr></tfoot>
       </table>
     </div>
   </div>

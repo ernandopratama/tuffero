@@ -605,6 +605,8 @@ Route::prefix('v1')->group(function () {
             Route::get('/stories', [AkcController::class, 'stories'])->middleware('permission:akc.view');
             Route::get('/profile', [AkcController::class, 'profile'])->middleware('permission:akc.view');
             Route::get('/research', [AkcController::class, 'research'])->middleware('permission:akc.view');
+            Route::get('/overview', [AkcController::class, 'overview'])->middleware('permission:akc.view');
+            Route::get('/captions', [AkcController::class, 'captions'])->middleware('permission:akc.view');
             // Metrik (tahap 5a): lihat Admin AKC, Pemilik, Super Admin; catat Admin AKC dan Super Admin.
             Route::get('/metrics', [AkcMetricController::class, 'index'])->middleware('permission:akc.metrics');
             Route::middleware(['permission:akc.metrics', 'permission:akc.manage'])->group(function () {
@@ -622,6 +624,9 @@ Route::prefix('v1')->group(function () {
                 Route::put('/profile', [AkcController::class, 'updateProfile']);
                 Route::post('/research', [AkcController::class, 'generateResearch'])->middleware('throttle:marketing-ai');
                 Route::delete('/research/{research}', [AkcController::class, 'destroyResearch'])->whereUlid('research');
+                Route::post('/captions', [AkcController::class, 'generateCaptions'])->middleware('throttle:marketing-ai');
+                Route::post('/captions/{caption}/apply', [AkcController::class, 'applyCaption'])->whereUlid('caption');
+                Route::delete('/captions/{caption}', [AkcController::class, 'destroyCaption'])->whereUlid('caption');
             });
         });
         // Generator Caption (tim marketing menulis isi video atau prompt, AI membalas tiga variasi caption untuk disalin).

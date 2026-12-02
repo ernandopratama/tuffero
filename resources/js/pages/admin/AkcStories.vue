@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import AdminIcon from '../../components/AdminIcon.vue';
 import AddButton from '../../components/ui/AddButton.vue';
 import AppModal from '../../components/ui/AppModal.vue';
@@ -64,7 +65,17 @@ async function load(quiet = false) {
         loading.value = false;
     }
 }
-onMounted(load);
+// Tautan dari Ringkasan AKC: `?status=` membuka filter status, `?baru=1` langsung membuka formulir tambah.
+const route = useRoute();
+const router = useRouter();
+onMounted(async () => {
+    if (STATUS[route.query.status]) filter.value = route.query.status;
+    await load();
+    if (route.query.baru && canManage.value && !loadError.value) {
+        router.replace({ query: { ...route.query, baru: undefined } });
+        open();
+    }
+});
 
 // Formulir tambah dan ubah. Pemilik membuka dalam mode baca.
 const dialog = ref(null);
@@ -283,8 +294,8 @@ async function confirmDelete() {
     </form>
     <template #footer>
       <button type="button" :class="btn" @click="dialog.close()">Tutup</button>
-      <!-- mr/mb: ruang untuk bayangan tombol miring -->
-      <CtaButton v-if="!readOnly" type="submit" form="akc-story-form" :busy="saving" class="mb-1.5 mr-2">{{ saving ? 'Menyimpan...' : (editing ? 'Simpan' : 'Buat cerita') }}</CtaButton>
+      <!-- ml/mr/mb: jarak dari tombol sebelah dan ruang untuk sisi serta bayangan tombol miring -->
+      <CtaButton v-if="!readOnly" type="submit" form="akc-story-form" :busy="saving" class="mb-1.5 ml-3 mr-2">{{ saving ? 'Menyimpan...' : (editing ? 'Simpan' : 'Buat cerita') }}</CtaButton>
     </template>
   </AppModal>
 

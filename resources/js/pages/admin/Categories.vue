@@ -163,7 +163,7 @@ onMounted(load);
   <AppModal ref="dialog" :variant="target?.item ? 'update' : 'create'" :title="title">
     <form v-if="target" id="category-form" class="space-y-space-md" @submit.prevent="save">
       <p v-if="target.kind === 'type'" class="text-body-sm text-secondary">Di kategori {{ target.parent.name_id }}.</p>
-      <p v-if="formError" role="alert" class="rounded bg-error-surface px-3 py-2 text-body-sm text-on-error-surface">{{ formError }}</p>
+      <p v-if="formError" role="alert" class="rounded bg-error-surface px-3 py-2 pointer-coarse:min-h-11 text-body-sm text-on-error-surface">{{ formError }}</p>
       <label class="block text-label-md">
         Nama (Bahasa Indonesia)
         <input v-model="form.name_id" required maxlength="80" class="mt-1 w-full rounded border border-secondary px-3 py-2 text-body-md focus:outline-2 focus:outline-primary">
@@ -197,8 +197,8 @@ onMounted(load);
       </label>
     </form>
     <template #footer>
-      <button type="button" class="rounded border border-secondary px-4 py-2 text-label-md hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary" @click="dialog.close()">Batal</button>
-      <button form="category-form" :disabled="saving" class="rounded bg-accent px-4 py-2 text-label-md hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60">{{ saving ? 'Menyimpan...' : 'Simpan' }}</button>
+      <button type="button" class="rounded border border-secondary px-4 py-2 pointer-coarse:min-h-11 text-label-md hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary" @click="dialog.close()">Batal</button>
+      <button form="category-form" :disabled="saving" class="rounded bg-accent px-4 py-2 pointer-coarse:min-h-11 text-label-md hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60">{{ saving ? 'Menyimpan...' : 'Simpan' }}</button>
     </template>
   </AppModal>
 </template>

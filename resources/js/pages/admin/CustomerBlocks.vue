@@ -117,8 +117,8 @@ const input = 'mt-1 w-full rounded border border-secondary px-3 py-2 text-body-m
       <p class="text-label-md">Menunggu keputusan Pemilik</p>
       <p>Diajukan {{ rule.pending.requested_by || '-' }} pada {{ formatDate(rule.pending.requested_at) }}: {{ rule.pending.note }}</p>
       <div v-if="canApprove" class="mt-space-sm flex flex-wrap gap-space-sm">
-        <button type="button" class="rounded bg-accent px-4 py-2 text-label-md hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" @click="open('rule_approve')">Setujui</button>
-        <button type="button" class="rounded border border-secondary px-4 py-2 text-label-md hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary" @click="open('rule_reject')">Tolak</button>
+        <button type="button" class="rounded bg-accent px-4 py-2 pointer-coarse:min-h-11 text-label-md hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" @click="open('rule_approve')">Setujui</button>
+        <button type="button" class="rounded border border-secondary px-4 py-2 pointer-coarse:min-h-11 text-label-md hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary" @click="open('rule_reject')">Tolak</button>
       </div>
     </div>
     <p v-else-if="rule.last_decision" class="mt-space-md text-body-sm text-secondary">
@@ -127,7 +127,7 @@ const input = 'mt-1 w-full rounded border border-secondary px-3 py-2 text-body-m
 
     <div v-if="canManage && !rule.pending" class="mt-space-md">
       <button v-if="!rule.enabled" type="button" class="rounded bg-accent px-4 py-2 pointer-coarse:min-h-11 text-label-md hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" @click="open('rule_request')">Ajukan nyalakan</button>
-      <button v-else type="button" class="rounded border border-secondary px-4 py-2 text-label-md hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary" @click="open('rule_disable')">Matikan</button>
+      <button v-else type="button" class="rounded border border-secondary px-4 py-2 pointer-coarse:min-h-11 text-label-md hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary" @click="open('rule_disable')">Matikan</button>
     </div>
   </section>
 
@@ -184,7 +184,7 @@ const input = 'mt-1 w-full rounded border border-secondary px-3 py-2 text-body-m
 
   <AppModal ref="dialog" :variant="mode === 'add' ? 'create' : 'update'" :title="TITLES[mode]" :subtitle="target && !isRuleMode ? target.phone : ''">
     <form id="block-form" class="space-y-space-md" @submit.prevent="save">
-      <p v-if="formError" role="alert" class="rounded bg-error-surface px-3 py-2 text-body-sm text-on-error-surface">{{ formError }}</p>
+      <p v-if="formError" role="alert" class="rounded bg-error-surface px-3 py-2 pointer-coarse:min-h-11 text-body-sm text-on-error-surface">{{ formError }}</p>
       <p v-if="mode === 'rule_request'" class="text-body-sm text-secondary">Aturan baru menyala setelah Pemilik menyetujui. Sebaiknya Syarat dan Ketentuan serta Kebijakan Privasi sudah menyebut daftar blokir.</p>
       <p v-if="mode === 'release'" class="text-body-sm text-secondary">Pelanggan ini bisa membuat pesanan lagi. Untuk blokir otomatis, hitungan retur mulai dari awal.</p>
       <template v-if="mode === 'add'">
@@ -214,8 +214,8 @@ const input = 'mt-1 w-full rounded border border-secondary px-3 py-2 text-body-m
       </label>
     </form>
     <template #footer>
-      <button type="button" class="rounded border border-secondary px-4 py-2 text-label-md hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary" @click="dialog.close()">Batal</button>
-      <button form="block-form" :disabled="saving" class="rounded bg-accent px-4 py-2 text-label-md hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60">{{ saving ? 'Menyimpan...' : SUBMIT_LABELS[mode] || 'Simpan' }}</button>
+      <button type="button" class="rounded border border-secondary px-4 py-2 pointer-coarse:min-h-11 text-label-md hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary" @click="dialog.close()">Batal</button>
+      <button form="block-form" :disabled="saving" class="rounded bg-accent px-4 py-2 pointer-coarse:min-h-11 text-label-md hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60">{{ saving ? 'Menyimpan...' : SUBMIT_LABELS[mode] || 'Simpan' }}</button>
     </template>
   </AppModal>
 </template>

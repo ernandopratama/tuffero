@@ -233,7 +233,7 @@ onMounted(loadRoles);
 
   <AppModal ref="dialog" :variant="editing ? 'update' : 'create'" :title="editing ? 'Ubah akun' : 'Tambah akun'">
     <form id="user-form" class="space-y-space-md" @submit.prevent="save">
-      <p v-if="formError" role="alert" class="rounded bg-error-surface px-3 py-2 text-body-sm text-on-error-surface">{{ formError }}</p>
+      <p v-if="formError" role="alert" class="rounded bg-error-surface px-3 py-2 pointer-coarse:min-h-11 text-body-sm text-on-error-surface">{{ formError }}</p>
       <label class="block text-label-md">
         Nama
         <input v-model="form.name" required autocomplete="off" class="mt-1 w-full rounded border border-secondary px-3 py-2 text-body-md focus:outline-2 focus:outline-primary">
@@ -278,8 +278,8 @@ onMounted(loadRoles);
 
     </form>
     <template #footer>
-      <button type="button" class="rounded border border-secondary px-4 py-2 text-label-md hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary" @click="dialog.close()">Batal</button>
-      <button form="user-form" :disabled="saving" class="rounded bg-accent px-4 py-2 text-label-md hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60">{{ saving ? 'Menyimpan...' : 'Simpan' }}</button>
+      <button type="button" class="rounded border border-secondary px-4 py-2 pointer-coarse:min-h-11 text-label-md hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary" @click="dialog.close()">Batal</button>
+      <button form="user-form" :disabled="saving" class="rounded bg-accent px-4 py-2 pointer-coarse:min-h-11 text-label-md hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60">{{ saving ? 'Menyimpan...' : 'Simpan' }}</button>
     </template>
   </AppModal>
 

@@ -136,7 +136,7 @@ defineExpose({ open });
         <input v-model="recoveryCode" maxlength="32" placeholder="xxxxx-xxxxx" :class="[field, 'font-mono', fields.code ? 'border-error' : 'border-secondary']">
         <span v-if="fields.code" role="alert" class="mt-1 block text-body-sm font-normal text-error">{{ fields.code[0] }}</span>
       </label>
-      <button type="button" :class="`text-label-md text-secondary underline hover:text-primary ${press}`" @click="useRecovery = !useRecovery; fields = {}">{{ useRecovery ? 'Pakai kode autentikator' : 'HP hilang? Pakai kode pemulihan' }}</button>
+      <button type="button" :class="`text-label-md text-secondary underline hover:text-primary pointer-coarse:min-h-11 ${press}`" @click="useRecovery = !useRecovery; fields = {}">{{ useRecovery ? 'Pakai kode autentikator' : 'HP hilang? Pakai kode pemulihan' }}</button>
     </form>
 
     <!-- 2. Pasang -->

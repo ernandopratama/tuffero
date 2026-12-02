@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AkcStory;
 use App\Models\AuditLog;
 use App\Models\FollowUp;
 use App\Models\MarketingDraft;
@@ -48,7 +49,7 @@ class DashboardService
     /** @var array<string, array{kpis: list<string>, chart: string, gauge: string, lists: list<string>}> */
     private const LAYOUT = [
         'super-admin' => ['kpis' => ['orders_today', 'staff_active', 'attention_total'], 'chart' => 'orders_monthly', 'gauge' => 'mfa', 'lists' => ['audit_recent', 'attention', 'integrations', 'top_products']],
-        'owner' => ['kpis' => ['revenue_month', 'orders_month', 'cancel_open', 'attention_total'], 'chart' => 'revenue_monthly', 'gauge' => 'cancel_on_time', 'lists' => ['cancel_decided', 'refund_decide_queue', 'draft_review_queue', 'attention', 'top_products', 'stock_alerts', 'audit_recent']],
+        'owner' => ['kpis' => ['revenue_month', 'orders_month', 'cancel_open', 'attention_total'], 'chart' => 'revenue_monthly', 'gauge' => 'cancel_on_time', 'lists' => ['cancel_decided', 'refund_decide_queue', 'draft_review_queue', 'akc_review_queue', 'attention', 'top_products', 'stock_alerts', 'audit_recent']],
         'store-admin' => ['kpis' => ['to_process', 'low_stock', 'vouchers_active', 'attention_total'], 'chart' => 'orders_daily', 'gauge' => 'shipped_today', 'lists' => ['cancel_acc_queue', 'stock_alerts', 'top_products']],
         'customer-service' => ['kpis' => ['cancel_validate_pending', 'refund_pending', 'cancel_overdue', 'attention_total'], 'chart' => 'cancel_weekly', 'gauge' => 'cancel_on_time', 'lists' => ['cancel_validate_queue', 'refund_queue', 'followup_due', 'shipment_problems', 'low_reviews', 'orders_recent']],
         'warehouse' => ['kpis' => ['to_pack', 'awaiting_waybill', 'low_stock', 'attention_total'], 'chart' => 'stock_monthly', 'gauge' => 'packed_today', 'lists' => ['pack_queue', 'stock_alerts', 'stock_activity']],
@@ -295,6 +296,10 @@ class DashboardService
         if ($user->can('refunds.process')) {
             $add('refund_process', Refund::whereIn('status', [Refund::SUBMITTED, Refund::AWAITING_EVIDENCE])->count(), ':n pengajuan refund perlu diproses (hubungi pelanggan atau periksa video)', 'warn', 'AdminRefunds');
             $add('refund_payout', Refund::where('status', Refund::APPROVED)->count(), ':n refund disetujui, menunggu diselesaikan (transfer, kirim ulang, atau voucher)', 'warn', 'AdminRefunds');
+        }
+
+        if ($user->can('akc.approve')) {
+            $add('akc_review', AkcStory::where('status', AkcStory::IN_REVIEW)->count(), ':n cerita AKC menunggu persetujuan', 'warn', 'AdminAkcStories');
         }
 
         if ($user->can('refunds.decide')) {
@@ -720,6 +725,7 @@ class DashboardService
             'cancel_decided' => $user->can('cancellations.view') ? $this->cancelDecided($key) : null,
             'refund_decide_queue' => $user->can('refunds.decide') ? $this->refundDecideQueue($key) : null,
             'draft_review_queue' => $user->can('marketing_drafts.approve') ? $this->draftReviewQueue($key) : null,
+            'akc_review_queue' => $user->can('akc.approve') ? $this->akcReviewQueue($key) : null,
             'cancel_acc_queue' => $user->can('orders.cancel') ? $this->cancelQueue($key, 'Antrean ACC pembatalan', OrderCancellationRequest::VALIDATED, 'Divalidasi CS') : null,
             'cancel_validate_queue' => $user->can('orders.cancel_request') ? $this->cancelQueue($key, 'Antrean validasi', OrderCancellationRequest::SUBMITTED, 'Baru') : null,
             'refund_queue' => $user->can('refunds.process') ? $this->refundQueue($key) : null,
@@ -855,6 +861,17 @@ class DashboardService
         ])->all();
 
         return $this->listData($key, 'Refund menunggu keputusan', null, $rows, 'Tidak ada refund yang menunggu keputusan.', ['label' => 'Lihat semua refund', 'to' => 'AdminRefunds']);
+    }
+
+    /** D-188: cerita Alur Kisah Cerita yang menunggu keputusan Pemilik atau Super Admin. Hanya judul dan format, tanpa isi naskah. */
+    private function akcReviewQueue(string $key): array
+    {
+        $rows = AkcStory::where('status', AkcStory::IN_REVIEW)->orderBy('submitted_at')->limit(3)->get()->map(fn (AkcStory $s) => [
+            'icon' => 'edit', 'tone' => 'warn', 'title' => '#'.$s->number.' '.$s->title, 'subtitle' => AkcStory::FORMATS[$s->format] ?? $s->format,
+            'chip' => ['text' => 'Diajukan', 'tone' => 'warn'], 'at' => $s->submitted_at?->toIso8601String(), 'to' => 'AdminAkcStories', 'query' => ['status' => AkcStory::IN_REVIEW],
+        ])->all();
+
+        return $this->listData($key, 'Cerita AKC menunggu persetujuan', 'Instagram @alurkisahcerita', $rows, 'Tidak ada cerita AKC yang menunggu.', ['label' => 'Buka Cerita AKC', 'to' => 'AdminAkcStories', 'query' => ['status' => AkcStory::IN_REVIEW]]);
     }
 
     /** Draf konten yang sudah diajukan Marketing dan belum diputuskan (`marketing_drafts.approve`), yang paling lama menunggu dulu. */

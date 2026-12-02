@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AdminIcon from '../../components/AdminIcon.vue';
+import TidyText from '../../components/TidyText.vue';
 import MetricsPanel from '../../components/marketing/MetricsPanel.vue';
 import StoryboardPanel from '../../components/marketing/StoryboardPanel.vue';
 import VideoProductionPanel from '../../components/marketing/VideoProductionPanel.vue';
@@ -555,7 +556,7 @@ onBeforeUnmount(() => {
                 </p>
               </li>
             </ol>
-            <p v-else class="max-w-prose whitespace-pre-line break-words text-body-md leading-relaxed">{{ form.body }}</p>
+            <TidyText v-else :text="form.body" class="max-w-prose text-body-md leading-relaxed" />
           </section>
 
           <section v-if="sourceLinksList.length || (!isTrend && form.source_period)" aria-label="Sumber" class="rounded-2xl border border-border p-4">
@@ -745,8 +746,8 @@ onBeforeUnmount(() => {
     <MetricsPanel v-if="editing && editing.status === 'posted'" :draft="editing" :can-edit="canRecordMetrics" @changed="load(true)" />
     <template #footer>
       <button type="button" :class="btn" @click="dialog.close()">Tutup</button>
-      <!-- mr/mb: ruang untuk bayangan tombol miring -->
-      <CtaButton v-if="!readOnly" type="submit" form="draft-form" :busy="saving" class="mb-1.5 mr-2">{{ saving ? 'Menyimpan...' : (editing ? 'Simpan' : 'Buat draf') }}</CtaButton>
+      <!-- ml/mr/mb: jarak dari tombol sebelah dan ruang untuk sisi serta bayangan tombol miring -->
+      <CtaButton v-if="!readOnly" type="submit" form="draft-form" :busy="saving" class="mb-1.5 ml-3 mr-2">{{ saving ? 'Menyimpan...' : (editing ? 'Simpan' : 'Buat draf') }}</CtaButton>
     </template>
   </AppModal>
 

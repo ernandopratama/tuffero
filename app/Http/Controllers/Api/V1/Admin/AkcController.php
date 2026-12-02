@@ -4,10 +4,13 @@ namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\AkcStoryRequest;
+use App\Models\AkcCaption;
 use App\Models\AkcProfile;
 use App\Models\AkcResearch;
 use App\Models\AkcStory;
 use App\Models\AuditLog;
+use App\Services\AkcCaptionGenerator;
+use App\Services\AkcOverviewService;
 use App\Services\AkcResearchGenerator;
 use App\Services\AkcStoryService;
 use App\Services\Marketing\MarketingModelException;
@@ -25,6 +28,12 @@ class AkcController extends Controller
     use ApiResponse;
 
     public function __construct(private AkcStoryService $stories) {}
+
+    /** Ringkasan AKC (bentuk data sama dengan Ringkasan Tuffero). */
+    public function overview(Request $request, AkcOverviewService $overview): JsonResponse
+    {
+        return $this->success('Overview retrieved.', $overview->build($request->user()));
+    }
 
     public function stories(): JsonResponse
     {
@@ -112,6 +121,60 @@ class AkcController extends Controller
         return $this->success('Research deleted.');
     }
 
+    /** Generator Caption AKC: riwayat 30 terakhir dan daftar cerita untuk dipilih sebagai bahan. */
+    public function captions(): JsonResponse
+    {
+        $items = AkcCaption::with(['user:id,name', 'story:id,public_id,number,title'])->orderByDesc('created_at')->orderByDesc('id')->limit(30)->get();
+        $stories = AkcStory::orderByDesc('id')->limit(100)->get(['id', 'public_id', 'number', 'format', 'title', 'body', 'caption', 'status']);
+
+        return $this->success('Captions retrieved.', [
+            'items' => $items->map(fn (AkcCaption $c) => $this->presentCaption($c))->values(),
+            'stories' => $stories->map(fn (AkcStory $s) => ['id' => $s->public_id, ...$s->only(['number', 'format', 'title', 'body', 'caption', 'status'])])->values(),
+            'ai_enabled' => AkcResearchGenerator::enabled(),
+        ]);
+    }
+
+    public function generateCaptions(Request $request, AkcCaptionGenerator $generator): JsonResponse
+    {
+        $data = $request->validate([
+            'story' => ['nullable', 'string', 'size:26'],
+            'format' => ['required', Rule::in(array_keys(AkcStory::FORMATS))],
+            'brief' => ['required', 'string', 'min:10', 'max:4000'],
+        ]);
+        $story = filled($data['story'] ?? null) ? AkcStory::where('public_id', $data['story'])->firstOrFail() : null;
+
+        try {
+            $caption = $generator->generate(['format' => $data['format'], 'brief' => $data['brief']], $story, $request->user());
+        } catch (MarketingModelException $exception) {
+            // Pesan sudah aman untuk staf: hanya jenis kegagalan, tanpa isi prompt atau jawaban.
+            report($exception);
+
+            return $this->error($exception->getMessage(), [], 503);
+        }
+
+        return $this->success('Captions generated.', $this->presentCaption($caption), 201);
+    }
+
+    /** Pasang satu variasi ke caption cerita. Hanya cerita Draf atau Ditolak (dicek ulang di AkcStoryService, tercatat audit). */
+    public function applyCaption(Request $request, AkcCaption $caption): JsonResponse
+    {
+        $data = $request->validate([
+            'story' => ['required', 'string', 'size:26'],
+            'index' => ['required', 'integer', 'min:0', 'max:'.(count($caption->captions) - 1)],
+        ]);
+        $story = AkcStory::where('public_id', $data['story'])->firstOrFail();
+
+        return $this->success('Caption applied.', $this->present($this->stories->update($story, ['caption' => $caption->captions[$data['index']]], $request->user())));
+    }
+
+    public function destroyCaption(Request $request, AkcCaption $caption): JsonResponse
+    {
+        AuditLog::record('akc_caption.deleted', $caption, ['format' => $caption->format], $request->user()->id);
+        $caption->delete();
+
+        return $this->success('Caption deleted.');
+    }
+
     public function profile(): JsonResponse
     {
         return $this->success('Profile retrieved.', $this->presentProfile(AkcProfile::current()));
@@ -135,6 +198,20 @@ class AkcController extends Controller
         $profile->loadMissing('editor:id,name');
 
         return [...$profile->only(['niche', 'audience', 'tone', 'avoid']), 'updated_at' => $profile->updated_at, 'editor' => $profile->editor?->name];
+    }
+
+    /** @return array<string, mixed> */
+    private function presentCaption(AkcCaption $caption): array
+    {
+        $caption->loadMissing(['user:id,name', 'story:id,public_id,number,title']);
+
+        return [
+            'id' => $caption->public_id,
+            ...$caption->only(['format', 'brief', 'captions']),
+            'story' => $caption->story ? ['id' => $caption->story->public_id, 'number' => $caption->story->number, 'title' => $caption->story->title] : null,
+            'author' => $caption->user?->name,
+            'created_at' => $caption->created_at,
+        ];
     }
 
     /** @return array<string, mixed> */

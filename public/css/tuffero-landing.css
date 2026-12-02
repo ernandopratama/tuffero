@@ -3537,6 +3537,9 @@ html .tf-hero-content.is-welcome{ padding-top: 44px; }
 	/* Kontrol 32-36px lain (audit responsif 2026-11-24, prioritas sedang). */
 	.tf-cat-chips button, .tf-contact-copy, .tf-co-head-link, .tf-co-help-link, .tf-od-link, .tf-cartp-remove, .tf-bnav-lang button{ min-height: 44px; }
 	.tf-voucher-list .tf-btn{ height: 44px; }
+	/* Audit responsif 2026-12-02: tautan kembali akun dan checkout (32px) serta tab Voucher Saya (40px). */
+	.tf-acct-back, .tf-co-back, .tf-voucher-tabs button{ min-height: 44px; }
+	.tf-vpick-code .tf-btn, .tf-vpick-sheet > footer .tf-btn{ height: 44px; }
 	.tf-bnav-search button{ width: 44px; height: 44px; }
 	/* Hasil audit Playwright 2026-11-24 (prioritas rendah). Kolom isian 42px jadi 44px; stepper sudah 44px termasuk bingkai. */
 	.tf input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="hidden"]), .tf select{ min-height: 44px; }

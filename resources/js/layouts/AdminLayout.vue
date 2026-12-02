@@ -10,7 +10,7 @@ import ThemeSwitch from '../components/ui/ThemeSwitch.vue';
 import NotificationBell from '../components/NotificationBell.vue';
 import QuickSearch from '../components/QuickSearch.vue';
 import { useAuthStore } from '../stores/auth';
-import { menuFor, OVERVIEW, roleLabel as labelOf } from '../utils/adminMenu';
+import { menuFor, overviewFor, roleLabel as labelOf } from '../utils/adminMenu';
 
 // Widget CS hanya untuk Pemilik dan Super Admin. Dimuat terpisah supaya role lain tidak mengunduhnya.
 const ReviewAlert = defineAsyncComponent(() => import('../components/ReviewAlert.vue'));
@@ -31,16 +31,18 @@ const profileWrap = ref(null);
 const profileButton = ref(null);
 
 const menu = computed(() => menuFor(auth.permissions));
+// Admin AKC: Ringkasan membuka Ringkasan AKC (D-188).
+const overview = computed(() => overviewFor(auth.permissions));
 const roleLabel = computed(() => labelOf(auth.activeRole, auth.user?.role_label));
 // Dock hanya berisi tautan; menu yang belum dibangun tampil sebagai "Segera" di panel menu.
-const railItems = computed(() => [OVERVIEW, ...menu.value.flatMap((group) => group.items)].filter((item) => item.to));
+const railItems = computed(() => [overview.value, ...menu.value.flatMap((group) => group.items)].filter((item) => item.to));
 
 const isActive = (item) => !!item.to && [route.name, route.meta.menu].includes(item.to.name);
 
 // Lokasi untuk bilah atas dan judul tab: "Operasional / Pesanan".
 const crumb = computed(() => {
     if (route.meta.crumb) return route.meta.crumb;
-    if (route.name === 'Dashboard') return ['Utama', 'Ringkasan'];
+    if (route.name === 'Dashboard' || route.name === overview.value.to.name) return ['Utama', 'Ringkasan'];
     if (route.name === 'AccessDenied') return ['Akses', 'Akses ditolak'];
     for (const group of menu.value) {
         const found = group.items.find(isActive);
@@ -345,7 +347,7 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
     </div>
 
     <!-- Di smartphone ruang bawah disisakan untuk navbar bawah (64px + jarak). -->
-    <div class="flex items-start gap-4 px-3 pb-28 pt-4 md:pb-8 lg:px-5">
+    <div class="flex items-start gap-4 px-3 pb-36 pt-4 md:pb-24 lg:px-5">
       <!-- Dock ikon (desktop) -->
       <aside ref="dock" class="sticky top-[92px] z-20 hidden max-h-[calc(100vh-108px)] shrink-0 flex-col gap-3 [@media(max-height:820px)]:gap-2" :class="panelOpen || panelLeaving ? 'lg:hidden' : 'lg:flex'" aria-label="Navigasi cepat">
         <!-- Perluas menu di paling atas, tema di bawahnya -->
@@ -431,13 +433,13 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
           <div data-panel-nav class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[28px] border border-border bg-surface shadow-float lg:shadow-card">
             <nav data-panel-fade class="min-w-[268px] flex-1 overflow-y-auto p-2 [scrollbar-color:var(--color-border)_transparent] [scrollbar-width:thin]" aria-label="Semua menu">
             <router-link
-              :to="OVERVIEW.to"
+              :to="overview.to"
               class="mt-1 flex h-11 items-center gap-3 rounded-2xl px-2 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.98]"
-              :class="isActive(OVERVIEW) ? 'bg-accent' : ''"
-              :aria-current="isActive(OVERVIEW) ? 'page' : undefined"
+              :class="isActive(overview) ? 'bg-accent' : ''"
+              :aria-current="isActive(overview) ? 'page' : undefined"
             >
-              <AdminIcon :name="OVERVIEW.icon" />
-              {{ OVERVIEW.label }}
+              <AdminIcon :name="overview.icon" />
+              {{ overview.label }}
             </router-link>
 
             <div v-for="group in menu" :key="group.label" class="mt-4">
@@ -479,7 +481,7 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
       <div v-if="panelOpen" class="fixed inset-0 z-40 bg-primary/40 lg:hidden" aria-hidden="true" @click="closePanel"></div>
     </Transition>
 
-    <AdminBottomNav :menu="menu" :is-active="isActive" />
+    <AdminBottomNav :menu="menu" :overview="overview" :is-active="isActive" />
     <ActionTooltip />
     <CustomerServiceWidget v-if="CS_WIDGET_ROLES.includes(auth.activeRole)" />
     <ReviewAlert v-if="auth.can('orders.review_alert')" />

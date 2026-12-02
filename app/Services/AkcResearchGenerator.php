@@ -43,6 +43,16 @@ TXT;
         return MarketingGenerator::enabled();
     }
 
+    /** Kuota harian AKC dipakai bersama Riset AI dan Generator Caption AKC; terpisah dari kuota AI Marketing Tuffero. */
+    public static function consumeDailyQuota(): void
+    {
+        $day = 'akc-ai:'.now()->toDateString();
+        Cache::add($day, 0, now()->endOfDay());
+        if (Cache::increment($day) > self::DAILY_LIMIT) {
+            throw new MarketingModelException('Batas AI Alur Kisah Cerita hari ini sudah tercapai. Coba lagi besok.');
+        }
+    }
+
     public function generate(?string $brief, ?User $actor, string $origin = AkcResearch::MANUAL): AkcResearch
     {
         if (! self::enabled()) {
@@ -54,11 +64,7 @@ TXT;
             throw new MarketingModelException('Isi Profil Niche dulu supaya riset punya arah.');
         }
 
-        $day = 'akc-ai:'.now()->toDateString();
-        Cache::add($day, 0, now()->endOfDay());
-        if (Cache::increment($day) > self::DAILY_LIMIT) {
-            throw new MarketingModelException('Batas riset AI hari ini sudah tercapai. Coba lagi besok.');
-        }
+        self::consumeDailyQuota();
 
         $period = now()->subDays(7)->format('j M Y').' sampai '.now()->format('j M Y');
         $result = $this->model->generate(self::SYSTEM, $this->prompt($profile, $brief, $period), true);

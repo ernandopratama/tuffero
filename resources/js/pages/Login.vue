@@ -301,7 +301,7 @@ const ghostBtn = 'inline-flex h-10 items-center justify-center gap-2 rounded-ful
               <img :src="enrollment.qr_code" alt="Kode QR untuk aplikasi authenticator" width="220" height="220" class="block size-[180px] sm:size-[220px]">
             </div>
             <details class="rounded-2xl border border-border bg-background/60 px-4 py-2.5 lg:max-w-[244px]">
-              <summary class="cursor-pointer list-none text-center text-label-md text-secondary marker:hidden hover:text-primary focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">Tidak bisa memindai? Ketik kuncinya</summary>
+              <summary class="cursor-pointer list-none text-center pointer-coarse:py-3 text-label-md text-secondary marker:hidden hover:text-primary focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">Tidak bisa memindai? Ketik kuncinya</summary>
               <div class="mt-3 space-y-2">
                 <code class="block break-all rounded-xl bg-accent-tint-12 px-3 py-2 text-center font-mono text-body-sm tracking-wider">{{ enrollment.secret }}</code>
                 <button type="button" :class="[ghostBtn, 'w-full']" @click="copyKey">{{ keyCopied ? 'Tersalin' : 'Salin kunci' }}</button>

@@ -145,6 +145,8 @@ export const ACTIONS = {
     'akc_profile.updated': 'Profil niche AKC diubah',
     'akc_research.generated': 'Riset AI AKC dibuat',
     'akc_research.deleted': 'Riset AI AKC dihapus',
+    'akc_caption.generated': 'Caption AKC dibuat',
+    'akc_caption.deleted': 'Riwayat caption AKC dihapus',
     'akc_metric.account_saved': 'Metrik akun AKC dicatat',
     'akc_metric.account_deleted': 'Metrik akun AKC dihapus',
     'akc_metric.story_saved': 'Metrik cerita AKC dicatat',

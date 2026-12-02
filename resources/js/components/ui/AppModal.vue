@@ -84,7 +84,7 @@ defineExpose({ showModal, close });
     @cancel="onCancel"
     @close="onClosed"
   >
-    <!-- HP (< 640px): bottom sheet selebar layar; dvh supaya kaki modal tidak tertutup toolbar Safari (DESIGN_SYSTEM §4.5). -->
+    <!-- HP (< 640px): bottom sheet selebar layar; dvh supaya kaki modal tidak tertutup toolbar Safari, dan bagian paling bawah memberi ruang garis home iPhone (safe-area) (DESIGN_SYSTEM §4.5). -->
     <div class="flex max-h-[90dvh] flex-col">
       <header class="flex shrink-0 items-center gap-3 px-5 py-4 sm:px-6" :class="look.head">
         <span class="flex size-10 shrink-0 items-center justify-center rounded-full" :class="look.chip"><AdminIcon :name="look.icon" /></span>
@@ -109,11 +109,11 @@ defineExpose({ showModal, close });
       </div>
 
       <!-- relative: elemen absolut di dalam (mis. input file sr-only) berpatokan pada area gulir ini, bukan pada dialog. Tanpanya, memfokuskan input yang letaknya jauh di bawah menggulir dialog (overflow hidden) dan modal tampak putih di Firefox. -->
-      <div class="relative min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6" @input="touched = true" @change="touched = true">
+      <div class="relative min-h-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6" :class="!$slots.footer && 'max-sm:pb-[calc(1.25rem+env(safe-area-inset-bottom))]'" @input="touched = true" @change="touched = true">
         <slot />
       </div>
 
-      <footer v-if="$slots.footer" class="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border bg-background/60 px-5 py-3 sm:px-6">
+      <footer v-if="$slots.footer" class="flex shrink-0 flex-wrap justify-end gap-2 border-t border-border bg-background/60 px-5 py-3 max-sm:pb-[calc(0.75rem+env(safe-area-inset-bottom))] sm:px-6">
         <slot name="footer" />
       </footer>
     </div>
