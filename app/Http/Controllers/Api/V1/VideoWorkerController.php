@@ -94,6 +94,19 @@ class VideoWorkerController extends Controller
         return $this->job($record, 'Usage saved.');
     }
 
+    /** Saldo akun ElevenLabs dari laptop editor (GET /v1/user/subscription di sana); hanya angka. */
+    public function elevenLabs(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'character_limit' => ['required', 'integer', 'min:0', 'max:100000000'],
+            'character_count' => ['required', 'integer', 'min:0', 'max:100000000'],
+            'next_reset_unix' => ['nullable', 'integer', 'min:0', 'max:4102444800'],
+        ]);
+        $this->videos->recordElevenLabs($data);
+
+        return response()->json(['success' => true, 'message' => 'Balance saved.', 'data' => $this->videos->elevenLabs()]);
+    }
+
     public function preview(Request $request, string $job): JsonResponse
     {
         $request->validate(['video' => ['required', 'file', 'mimetypes:video/mp4', 'max:'.config('marketing.video_max_kb')]], $this->videoMessages());

@@ -93,10 +93,10 @@ class AkcStoryTest extends TestCase
         $owner = $this->staff('owner');
         $id = $this->create($author);
 
-        // Pemilik melihat dan memutuskan, tetapi tidak menyusun.
+        // D-196: Pemilik melihat, memutuskan, dan juga boleh menyusun (akc.manage).
         $this->actingAs($owner)->getJson(self::URL)->assertOk()->assertJsonCount(1, 'data.items');
-        $this->actingAs($owner)->postJson(self::URL, $this->payload())->assertForbidden();
-        $this->actingAs($owner)->putJson('/api/v1/admin/akc/profile', ['niche' => 'x'])->assertForbidden();
+        $this->actingAs($owner)->postJson(self::URL, $this->payload())->assertCreated();
+        $this->assertNotSame(403, $this->actingAs($owner)->putJson('/api/v1/admin/akc/profile', ['niche' => 'x'])->status());
 
         // Admin AKC tidak memutuskan ceritanya sendiri.
         $this->actingAs($author)->postJson(self::URL."/{$id}/move", ['action' => 'submit'])->assertOk();

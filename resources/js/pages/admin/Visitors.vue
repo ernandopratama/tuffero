@@ -291,7 +291,7 @@ const limiterLabel = (name) => LIMITER[name] || name;
         <ul v-else class="mt-2 divide-y divide-border">
           <li v-for="item in blocks" :key="item.id" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2.5 text-body-sm">
             <div class="min-w-0 flex-1">
-              <p class="font-mono">{{ item.ip }}</p>
+              <p class="break-all font-mono">{{ item.ip }}</p>
               <p class="text-secondary [overflow-wrap:anywhere]">{{ item.reason }} · {{ until(item) }} · oleh {{ item.created_by || 'Sistem' }}</p>
             </div>
             <button type="button" :disabled="unblocking === item.id" class="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-secondary px-4 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] hover:bg-accent-tint-15 active:scale-[0.97] disabled:opacity-60" @click="unblock(item)">{{ unblocking === item.id ? 'Membuka...' : 'Buka blokir' }}</button>

@@ -12,6 +12,7 @@ use App\Services\ImageService;
 use App\Services\Marketing\MarketingModelException;
 use App\Services\MarketingDraftService;
 use App\Services\MarketingGenerator;
+use App\Services\VideoProductionService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -44,6 +45,7 @@ class MarketingDraftController extends Controller
             'video_tools' => MarketingDraft::videoTools(),
             'voices' => config('marketing.voices'),
             'voice_default' => config('marketing.voice_default'),
+            'elevenlabs' => app(VideoProductionService::class)->elevenLabs(),
             'week' => [
                 'videos' => $week->where('type', 'video_script')->count(),
             ],

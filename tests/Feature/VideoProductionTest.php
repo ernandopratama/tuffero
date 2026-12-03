@@ -261,4 +261,25 @@ class VideoProductionTest extends TestCase
         Storage::disk('local')->assertMissing($asset->path);
         $this->assertTrue(AuditLog::where('action', 'marketing_draft.asset_deleted')->exists());
     }
+
+    public function test_worker_reports_elevenlabs_balance_and_forms_show_it(): void
+    {
+        $marketing = $this->staff('marketing');
+        $owner = $this->staff('owner');
+        $this->actingAs($marketing)->getJson(self::ADMIN)->assertOk()->assertJsonPath('data.elevenlabs', null);
+
+        $url = '/api/v1/integrations/video-worker/elevenlabs';
+        $this->postJson($url, ['character_limit' => 30000, 'character_count' => 100])->assertUnauthorized();
+        $this->postJson($url, ['character_limit' => -1, 'character_count' => 100], $this->worker())->assertUnprocessable()->assertJsonValidationErrors('character_limit');
+        $this->postJson($url, ['character_limit' => 30000, 'character_count' => 100, 'next_reset_unix' => 1798675200], $this->worker())->assertOk()
+            ->assertJsonPath('data.remaining', 29900)->assertJsonPath('data.low', false);
+        $this->actingAs($marketing)->getJson(self::ADMIN)->assertJsonPath('data.elevenlabs.remaining', 29900)->assertJsonPath('data.elevenlabs.limit', 30000);
+
+        // Sisa di bawah satu part narasi = dikunci di formulir (low), juga di Studio Video.
+        $this->postJson($url, ['character_limit' => 30000, 'character_count' => 29990], $this->worker())->assertOk();
+        $this->actingAs($marketing)->getJson(self::ADMIN)->assertJsonPath('data.elevenlabs.remaining', 10)->assertJsonPath('data.elevenlabs.low', true);
+        $this->actingAs($owner)->getJson('/api/v1/admin/studio-videos')->assertOk()->assertJsonPath('data.elevenlabs.low', true);
+        // Pemakaian melebihi batas tidak membuat sisa negatif.
+        $this->postJson($url, ['character_limit' => 30000, 'character_count' => 30500], $this->worker())->assertJsonPath('data.remaining', 0);
+    }
 }

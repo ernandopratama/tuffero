@@ -91,6 +91,15 @@ class StudioVideoTest extends TestCase
         $this->actingAs($owner)->postJson(self::URL, [...self::FORM, 'video_tool' => 'staff', 'video_style' => null])->assertUnprocessable()->assertJsonValidationErrors('video_tool');
         $this->actingAs($owner)->postJson(self::URL, [...self::FORM, 'video_style' => null])->assertUnprocessable()->assertJsonValidationErrors('video_style');
         $this->actingAs($owner)->postJson(self::URL, [...self::FORM, 'video_tool' => 'veo', 'video_style' => 'A'])->assertUnprocessable()->assertJsonValidationErrors('video_style');
+        // Blender disiapkan tapi tersembunyi sampai dinyalakan (STUDIO_BLENDER_ENABLED).
+        $this->actingAs($owner)->postJson(self::URL, [...self::FORM, 'video_tool' => 'blender', 'video_style' => null])->assertUnprocessable()->assertJsonValidationErrors('video_tool');
+        $this->assertArrayNotHasKey('blender', $this->actingAs($owner)->getJson(self::URL)->json('data.tools'));
+        config(['marketing.studio_tools.blender.enabled' => true]);
+        $this->assertArrayHasKey('blender', $this->actingAs($owner)->getJson(self::URL)->json('data.tools'));
+        $this->actingAs($owner)->postJson(self::URL, [...self::FORM, 'video_tool' => 'blender', 'video_style' => null])->assertCreated()->assertJsonPath('data.item.video_tool', 'blender');
+        config(['marketing.studio_tools.blender.enabled' => false]);
+        // Gaya D (clay) hanya ada di Studio Video, tidak di draf Marketing.
+        $this->actingAs($owner)->postJson(self::URL, [...self::FORM, 'video_tool' => 'kit3d', 'video_style' => 'D'])->assertCreated()->assertJsonPath('data.item.video_style', 'D');
         $this->actingAs($owner)->postJson(self::URL, [...self::FORM, 'narration_language' => null])->assertUnprocessable()->assertJsonValidationErrors('narration_language');
         $this->actingAs($owner)->postJson(self::URL, [...self::FORM, 'narration_language' => 'xx'])->assertUnprocessable()->assertJsonValidationErrors('narration_language');
         $this->actingAs($owner)->postJson(self::URL, [...self::FORM, 'prompt' => 'pendek'])->assertUnprocessable()->assertJsonValidationErrors('prompt');

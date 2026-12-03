@@ -11,6 +11,7 @@ use App\Models\StudioVideoAsset;
 use App\Models\User;
 use App\Notifications\StaffEvent;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -26,6 +27,37 @@ use Illuminate\Validation\ValidationException;
 class VideoProductionService
 {
     public function __construct(private StaffNotifier $notifier, private ImageService $images) {}
+
+    /** Saldo ElevenLabs terakhir yang dilaporkan pekerja laptop (server tidak memegang API key ElevenLabs). */
+    public const ELEVENLABS_KEY = 'video-worker:elevenlabs';
+
+    /** @param  array{character_limit: int, character_count: int, next_reset_unix?: int|null}  $data */
+    public function recordElevenLabs(array $data): void
+    {
+        Cache::put(self::ELEVENLABS_KEY, [
+            'limit' => (int) $data['character_limit'],
+            'used' => (int) $data['character_count'],
+            'reset_at' => isset($data['next_reset_unix']) ? now()->setTimestamp((int) $data['next_reset_unix'])->toIso8601String() : null,
+            'reported_at' => now()->toIso8601String(),
+        ], now()->addDays(30));
+    }
+
+    /**
+     * Saldo untuk formulir suara: null bila pekerja belum pernah melapor. `low` = sisa di bawah satu part narasi
+     * (marketing.elevenlabs_low_credits), sehingga suara ElevenLabs dikunci di formulir.
+     *
+     * @return array{limit: int, used: int, remaining: int, reset_at: ?string, reported_at: string, low: bool}|null
+     */
+    public function elevenLabs(): ?array
+    {
+        $saved = Cache::get(self::ELEVENLABS_KEY);
+        if (! is_array($saved)) {
+            return null;
+        }
+        $remaining = max(0, $saved['limit'] - $saved['used']);
+
+        return [...$saved, 'remaining' => $remaining, 'low' => $remaining < (int) config('marketing.elevenlabs_low_credits')];
+    }
 
     // ---------------------------------------------------------------- dashboard (Marketing)
 

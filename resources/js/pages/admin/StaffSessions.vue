@@ -66,7 +66,7 @@ async function revoke(item) {
       <li v-for="item in items" :key="item.token" class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
         <div class="min-w-0 flex-1">
           <p class="text-label-md">{{ item.user || 'Akun terhapus' }} <span class="font-normal text-secondary">· {{ roleLabel(item.role) }}</span></p>
-          <p class="text-body-sm text-secondary">{{ item.browser }} di {{ item.os }} · <span class="font-mono">{{ item.ip || '-' }}</span> · aktif {{ timeAgo(item.last_active) }}</p>
+          <p class="text-body-sm text-secondary">{{ item.browser }} di {{ item.os }} · <span class="break-all font-mono">{{ item.ip || '-' }}</span> · aktif {{ timeAgo(item.last_active) }}</p>
         </div>
         <span v-if="item.current" class="rounded-full bg-success-surface px-3 py-1 text-label-md text-success">Sesi ini</span>
         <button v-else type="button" :disabled="busy === item.token" class="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-secondary px-4 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] hover:bg-accent-tint-15 active:scale-[0.97] disabled:opacity-60" :aria-label="`Keluarkan sesi ${item.user} di ${item.browser}`" @click="revoke(item)">{{ busy === item.token ? 'Mengeluarkan...' : 'Keluarkan' }}</button>

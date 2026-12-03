@@ -125,11 +125,11 @@ class AkcCaptionTest extends TestCase
         $author = $this->staff('admin-akc');
         $caption = $this->actingAs($author)->postJson(self::URL, ['format' => 'reels', 'brief' => 'Cerita misteri malam Jumat'])->json('data.id');
 
-        // Pemilik boleh melihat riwayat tetapi tidak membuat atau menghapus.
+        // D-196: Pemilik memegang akc.manage, jadi boleh membuat dan menghapus juga.
         $owner = $this->staff('owner');
         $this->actingAs($owner)->getJson(self::URL)->assertOk();
-        $this->actingAs($owner)->postJson(self::URL, ['format' => 'reels', 'brief' => 'Cerita misteri malam Jumat'])->assertForbidden();
-        $this->actingAs($owner)->deleteJson(self::URL."/{$caption}")->assertForbidden();
+        $own = $this->actingAs($owner)->postJson(self::URL, ['format' => 'reels', 'brief' => 'Cerita misteri malam Jumat'])->assertCreated()->json('data.id');
+        $this->actingAs($owner)->deleteJson(self::URL."/{$own}")->assertOk();
 
         foreach (['marketing', 'customer-service'] as $role) {
             $this->actingAs($this->staff($role))->getJson(self::URL)->assertForbidden();
@@ -137,6 +137,6 @@ class AkcCaptionTest extends TestCase
 
         $this->actingAs($author)->deleteJson(self::URL."/{$caption}")->assertOk();
         $this->assertDatabaseCount('akc_captions', 0);
-        $this->assertSame(1, AuditLog::where('action', 'akc_caption.deleted')->count());
+        $this->assertSame(2, AuditLog::where('action', 'akc_caption.deleted')->count());
     }
 }

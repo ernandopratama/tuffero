@@ -67,8 +67,21 @@ class SecurityHeadersMiddleware
     private function reportOnlyPolicy(): string
     {
         $nonce = "'nonce-".Vite::cspNonce()."'";
+        $policy = self::CSP_REPORT_ONLY;
 
-        return collect(self::CSP_REPORT_ONLY)
+        // Server Vite dev (npm run dev) memuat CSS, font, dan HMR websocket dari origin lain. Tanpa ini konsol lokal
+        // penuh pelanggaran palsu. Tidak pernah berlaku di production.
+        if (! app()->isProduction() && Vite::isRunningHot()) {
+            $dev = rtrim((string) file_get_contents(Vite::hotFile()));
+            // CSP tidak menerima alamat IPv6 seperti http://[::1]:5174; untuk itu cukup skemanya (http: dan ws:).
+            $source = str_contains($dev, '[') ? strtok($dev, ':').':' : $dev;
+            foreach (['script-src', 'style-src', 'img-src', 'font-src'] as $directive) {
+                $policy[$directive] .= ' '.$source;
+            }
+            $policy['connect-src'] .= ' '.$source.' '.preg_replace('#^http#', 'ws', $source);
+        }
+
+        return collect($policy)
             ->map(fn (string $value, string $directive) => $directive.' '.str_replace('{nonce}', $nonce, $value))
             ->implode('; ');
     }

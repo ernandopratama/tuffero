@@ -25,6 +25,8 @@ onMounted(async () => {
         available.value = true;
         return;
     }
+    // Saklar aplikasi admin mati: manifest pasti 404, jadi tidak perlu diperiksa (admin.blade.php).
+    if (!document.querySelector('meta[name="tf-admin-pwa"]')) return;
     try {
         const res = await fetch(MANIFEST, { method: 'HEAD', credentials: 'same-origin' });
         if (!res.ok) return;

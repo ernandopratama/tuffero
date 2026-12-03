@@ -3,6 +3,8 @@ import api from '../utils/api';
 
 // Header, guard rute, dan checkout bisa bertanya bersamaan; cukup satu request.
 let userRequest = null;
+// Ada sesi atau tidak (meta dari admin.blade.php, lalu diperbarui setiap setUser). Tanpa sesi, /auth/user pasti 401, jadi tidak ditanyakan.
+let sessionHint = typeof document === 'undefined' || document.querySelector('meta[name="tf-session"]') !== null;
 
 export const useAuthStore = defineStore('auth', {
     state: () => ({
@@ -28,6 +30,7 @@ export const useAuthStore = defineStore('auth', {
                 }
                 : null;
             this.isAuthenticated = this.user !== null;
+            sessionHint = this.isAuthenticated;
         },
 
         async login(credentials) {
@@ -76,6 +79,10 @@ export const useAuthStore = defineStore('auth', {
         },
 
         async loadUser() {
+            if (!sessionHint) {
+                this.setUser(null);
+                return false;
+            }
             try {
                 const response = await api.get('/auth/user');
                 if (response.data.success) {

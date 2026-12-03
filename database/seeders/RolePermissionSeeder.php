@@ -29,7 +29,8 @@ class RolePermissionSeeder extends Seeder
             // D-186: memutuskan persetujuan dua orang.
             'approvals.decide',
             // D-188: modul Alur Kisah Cerita (lihat, putuskan cerita, metrik).
-            'akc.view', 'akc.approve', 'akc.metrics',
+            // D-196: Pemilik juga mengelola AKC (membuat video Studio AKC, cerita, riset, metrik).
+            'akc.view', 'akc.manage', 'akc.approve', 'akc.metrics',
         ],
         'store-admin' => [
             'customers.view', 'customer_blocks.view', 'customer_blocks.manage', 'products.view', 'products.manage', 'categories.manage', 'campaigns.manage', 'vouchers.view', 'vouchers.manage', 'stock.view',

@@ -156,7 +156,7 @@ const input = 'mt-1 w-full rounded border border-secondary px-3 py-2 text-body-m
       <span class="block font-mono text-label-md">{{ row.phone }}</span>
       <span class="block text-body-sm">{{ row.customer_name }}</span>
       <span v-if="row.address_summary" class="block text-body-sm text-secondary">{{ row.address_summary }}</span>
-      <span v-if="row.ip_address" class="block font-mono text-label-sm text-secondary">IP {{ row.ip_address }} (bukti)</span>
+      <span v-if="row.ip_address" class="block break-all font-mono text-label-sm text-secondary">IP {{ row.ip_address }} (bukti)</span>
     </template>
     <template #cell-source="{ row }">
       <span class="block text-label-md">{{ row.source === 'auto' ? 'Otomatis' : 'Manual' }}</span>

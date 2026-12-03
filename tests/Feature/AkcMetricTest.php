@@ -83,8 +83,9 @@ class AkcMetricTest extends TestCase
     public function test_access_is_limited_to_akc_owner_and_super_admin(): void
     {
         $owner = $this->staff('owner');
-        $this->actingAs($owner)->getJson(self::URL)->assertOk()->assertJsonPath('data.can_record', false);
-        $this->actingAs($owner)->postJson(self::URL.'/account', ['period_days' => 7, 'period_end' => '2026-11-30', 'followers_total' => 1])->assertForbidden();
+        $this->actingAs($owner)->getJson(self::URL)->assertOk()->assertJsonPath('data.can_record', true);
+        // D-196: Pemilik memegang akc.manage, jadi boleh mencatat metrik.
+        $this->actingAs($owner)->postJson(self::URL.'/account', ['period_days' => 7, 'period_end' => '2026-11-30', 'followers_total' => 1])->assertCreated();
 
         $this->actingAs($this->staff('super-admin'))->postJson(self::URL.'/account', ['period_days' => 1, 'period_end' => '2026-11-30', 'followers_total' => 1])->assertCreated();
 

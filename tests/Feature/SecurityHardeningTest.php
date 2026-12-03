@@ -8,6 +8,7 @@ use App\Services\SystemHealthService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Facades\Vite;
 use Tests\TestCase;
 
 /**
@@ -90,6 +91,34 @@ class SecurityHardeningTest extends TestCase
         $this->assertStringContainsString('<script nonce="'.$match[1].'">', (string) $response->getContent());
         // CSP yang ditegakkan belum berubah sampai laporan Report-Only bersih.
         $this->assertStringContainsString("'unsafe-inline'", (string) $response->headers->get('Content-Security-Policy'));
+    }
+
+    public function test_report_only_csp_allows_the_vite_dev_server_outside_production_only(): void
+    {
+        $hot = tempnam(sys_get_temp_dir(), 'hot');
+        file_put_contents($hot, 'http://[::1]:5174');
+        Vite::useHotFile($hot);
+
+        try {
+            $policy = (string) $this->get('/')->headers->get('Content-Security-Policy-Report-Only');
+            // IPv6 tidak sah di CSP, jadi hanya skemanya.
+            $this->assertStringContainsString("font-src 'self' data: http:;", $policy);
+            $this->assertStringContainsString('connect-src', $policy);
+            $this->assertStringContainsString(' ws:', $policy);
+            $this->assertStringNotContainsString('[::1]', $policy);
+
+            file_put_contents($hot, 'http://localhost:5174');
+            $policy = (string) $this->get('/')->headers->get('Content-Security-Policy-Report-Only');
+            $this->assertStringContainsString("font-src 'self' data: http://localhost:5174", $policy);
+            $this->assertStringContainsString('ws://localhost:5174', $policy);
+
+            $this->production();
+            $policy = (string) $this->get(self::ROOT.'/')->headers->get('Content-Security-Policy-Report-Only');
+            $this->assertStringNotContainsString('5174', $policy);
+            $this->assertStringNotContainsString(' ws:', $policy);
+        } finally {
+            unlink($hot);
+        }
     }
 
     public function test_hsts_is_sent_only_in_production_over_https_when_enabled(): void

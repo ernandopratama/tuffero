@@ -47,7 +47,8 @@ class AkcRoleTest extends TestCase
     {
         $owner = $this->staff('owner');
         $this->assertTrue($owner->can('akc.view') && $owner->can('akc.approve') && $owner->can('akc.metrics'));
-        $this->assertFalse($owner->can('akc.manage'));
+        // D-196: Pemilik juga mengelola AKC.
+        $this->assertTrue($owner->can('akc.manage'));
 
         $this->assertTrue($this->staff('super-admin')->can('akc.manage'));
 

@@ -156,7 +156,7 @@ onBeforeUnmount(() => {
     <span class="sr-only" role="status" aria-live="polite">{{ announce }}</span>
 
     <Transition enter-active-class="animate-pop" leave-active-class="transition-opacity duration-100 ease-out" leave-to-class="opacity-0">
-      <section v-if="open" id="notification-panel" aria-label="Notifikasi" class="absolute right-0 top-full z-50 mt-2 w-[min(24rem,calc(100vw-1.5rem))] origin-top-right rounded-3xl border border-border bg-surface shadow-float">
+      <section v-if="open" id="notification-panel" aria-label="Notifikasi" class="absolute right-0 top-full z-50 mt-2 w-[min(24rem,calc(100vw-1.5rem))] origin-top-right max-sm:fixed max-sm:inset-x-3 max-sm:top-20 max-sm:mt-0 max-sm:w-auto max-sm:max-h-[calc(100dvh-11rem)] max-sm:overflow-y-auto max-sm:overscroll-contain rounded-3xl border border-border bg-surface shadow-float">
         <header class="flex items-center gap-2 border-b border-border px-4 py-3">
           <div class="min-w-0 flex-1">
             <h2 class="font-heading text-headline-sm">Notifikasi</h2>
