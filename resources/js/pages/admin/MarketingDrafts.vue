@@ -9,6 +9,8 @@ import VideoProductionPanel from '../../components/marketing/VideoProductionPane
 import AddButton from '../../components/ui/AddButton.vue';
 import AppModal from '../../components/ui/AppModal.vue';
 import CtaButton from '../../components/ui/CtaButton.vue';
+import ElevenLabsBalance from '../../components/marketing/ElevenLabsBalance.vue';
+import { firstOpenVoice, voiceOptions } from '../../utils/voices';
 import IconAction from '../../components/ui/IconAction.vue';
 import PageHeader from '../../components/ui/PageHeader.vue';
 import SegmentedControl from '../../components/ui/SegmentedControl.vue';
@@ -74,6 +76,7 @@ const aiEnabled = ref(false);
 const videoTools = ref({});
 const voices = ref({});
 const voiceDefault = ref('velora');
+const elevenlabs = ref(null);
 const aiDialog = ref(null);
 const aiBlank = { type: 'video_script', platform: '', brief: '', scheduled_on: '' };
 const ai = reactive({ ...aiBlank });
@@ -138,7 +141,7 @@ const DURATION_OPTIONS = [{ value: '', label: 'Bawaan' }, ...DURATIONS.map((seco
 const TOOL_ICONS = { staff: 'photos', lemo: 'layers', kit3d: 'box', veo: 'sparkles' };
 const TOOL_OPTIONS = computed(() => Object.entries(videoTools.value).map(([value, tool]) => ({ value, label: tool.label, hint: tool.hint, icon: TOOL_ICONS[value] ?? 'video' })));
 // Suara narasi (D-177). Kosong = suara bawaan; memilih Google = izin memakainya.
-const VOICE_OPTIONS = computed(() => Object.entries(voices.value).map(([value, v]) => ({ value, label: `${v.label}, ${v.gender.toLowerCase()}`, hint: `${v.provider}. ${v.hint}`, fa: v.gender === 'Cowok' ? 'mars' : 'venus' })));
+const VOICE_OPTIONS = computed(() => voiceOptions(voices.value, elevenlabs.value));
 // Tanpa narasi (D-182): video teks layar + musik, voice over storyboard diabaikan.
 const NARRATION_OPTIONS = [{ value: true, label: 'Dengan narasi', fa: 'microphone' }, { value: false, label: 'Tanpa narasi', fa: 'microphone-slash' }];
 const voiceLabel = (key) => { const v = voices.value[key || voiceDefault.value]; return v ? `${v.label}, ${v.gender.toLowerCase()} (${v.provider})` : key; };
@@ -269,6 +272,7 @@ async function load(quiet = false) {
         videoTools.value = data.data.video_tools ?? {};
         voices.value = data.data.voices ?? {};
         voiceDefault.value = data.data.voice_default ?? 'velora';
+        elevenlabs.value = data.data.elevenlabs ?? null;
         week.value = data.data.week;
         // Draf yang sedang dibuka ikut diperbarui (storyboard, foto, catatan); isi formulir tidak ditimpa.
         if (editing.value) editing.value = items.value.find((row) => row.id === editing.value.id) ?? editing.value;
@@ -313,7 +317,7 @@ function open(row = null) {
         voice: row.voice ?? '',
         narration: row.narration ?? true,
         with_mascot: Boolean(row.with_mascot),
-    } : {});
+    } : { voice: elevenlabs.value?.low ? firstOpenVoice(voices.value, elevenlabs.value, voiceDefault.value) : '' }); // kredit ElevenLabs rendah: draf baru langsung memakai suara Google
     dialog.value.showModal();
     fitAll();
 }
@@ -676,6 +680,7 @@ onBeforeUnmount(() => {
                   <div v-if="form.narration && VOICE_OPTIONS.length">
                     <p class="mb-2 text-label-md">Suara narasi <span class="font-normal text-secondary">(kosong = {{ voiceLabel('') }})</span></p>
                     <SegmentedControl v-model="form.voice" variant="card" label="Suara narasi" :options="VOICE_OPTIONS" :disabled="readOnly" />
+                    <ElevenLabsBalance v-if="!readOnly" :balance="elevenlabs" :provider="voices[form.voice || voiceDefault]?.provider ?? ''" class="mt-2" />
                     <span v-if="fieldErrors.voice" class="mt-1 block text-body-sm text-error">{{ fieldErrors.voice[0] }}</span>
                   </div>
                   <label class="block text-label-md">

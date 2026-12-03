@@ -11,6 +11,7 @@ use App\Http\Middleware\HideAdminFromCustomers;
 use App\Http\Middleware\RedirectForStoreAccount;
 use App\Http\Middleware\SecurityHeadersMiddleware;
 use App\Http\Middleware\SetStoreContext;
+use App\Http\Middleware\ThrottlePerRoute;
 use App\Services\SiteLock;
 use App\Services\VisitorTracker;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -44,6 +45,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // Gerbang staf harus mendahului binding model, supaya pelanggan tidak bisa membedakan data ada (403) dan tidak ada (404).
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: EnsureStaff::class);
         $middleware->alias([
+            'throttle' => ThrottlePerRoute::class,
             'role' => RoleMiddleware::class,
             'permission' => PermissionMiddleware::class,
             'role_or_permission' => RoleOrPermissionMiddleware::class,

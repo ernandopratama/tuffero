@@ -11,15 +11,19 @@ import { apiError } from '../../utils/apiError';
 const props = defineProps({
     item: { type: Object, required: true },
     locked: { type: Boolean, default: false },
+    // Akun yang hanya boleh melihat video (D-183): tidak bisa menambah atau menghapus bahan, dan diberi tahu alasannya.
+    readOnly: { type: Boolean, default: false },
 });
 const emit = defineEmits(['changed']);
 // Dua elemen akar (bagian + dialog): class dari halaman diteruskan ke bagian, bukan ke dialog.
 defineOptions({ inheritAttrs: false });
 
 const KIND = { image: ['image', 'Foto'], video: ['video', 'Video'], document: ['document', 'PDF'], text: ['document', 'Teks'] };
-const ACCEPT = 'image/jpeg,image/png,video/mp4,video/quicktime,video/webm,application/pdf,text/plain,.txt,.md';
+// Dua tombol: daftar jenis campuran (foto + video + PDF + teks) membuat pemilih file Chrome di sebagian HP Android (mis. Samsung)
+// tidak terbuka sama sekali. Jenis yang diterima tetap diperiksa server dari isi berkas.
+const ACCEPT_MEDIA = 'image/*,video/*';
+const ACCEPT_DOC = 'application/pdf,text/plain,.pdf,.txt,.md';
 
-const fileInput = ref(null);
 const progress = ref(null);
 const busyId = ref(null);
 const error = ref('');
@@ -28,9 +32,13 @@ const full = computed(() => props.item.assets.length >= props.item.max_assets);
 const deleteDate = computed(() => (props.item.assets_delete_at ? new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(props.item.assets_delete_at)) : ''));
 const size = (bytes) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
 
-// Unggah satu berkas: dari tombol "Tambah bahan" atau dari gambar yang ditempel (Ctrl+V).
-async function upload(source) {
-    const file = source instanceof File ? source : fileInput.value?.files?.[0];
+// Unggah satu berkas: dari tombol Foto/Video atau Dokumen, atau dari gambar yang ditempel (Ctrl+V).
+function pick(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    upload(file);
+}
+async function upload(file) {
     if (!file) return;
     error.value = '';
     progress.value = 0;
@@ -46,7 +54,6 @@ async function upload(source) {
         error.value = apiError(e).message;
     } finally {
         progress.value = null;
-        if (fileInput.value) fileInput.value.value = '';
     }
 }
 
@@ -54,7 +61,7 @@ async function upload(source) {
 // jadi diberi nama bertanggal; beberapa gambar sekaligus diunggah berurutan.
 let pasteCount = 0;
 async function paste(event) {
-    if (props.locked || full.value || progress.value !== null) return;
+    if (props.locked || props.readOnly || full.value || progress.value !== null) return;
     const images = [...(event.clipboardData?.files ?? [])].filter((file) => ['image/png', 'image/jpeg'].includes(file.type));
     if (!images.length) return;
     event.preventDefault();
@@ -92,22 +99,26 @@ async function remove() {
 </script>
 
 <template>
-  <section v-bind="$attrs" class="mt-4 rounded-3xl border border-border bg-accent-tint-12 p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" :tabindex="locked ? undefined : 0" :aria-labelledby="`bahan-${item.id}`" @paste="paste">
+  <section v-bind="$attrs" class="mt-4 rounded-3xl border border-border bg-accent-tint-12 p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" :tabindex="locked || readOnly ? undefined : 0" :aria-labelledby="`bahan-${item.id}`" @paste="paste">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h4 :id="`bahan-${item.id}`" class="flex items-center gap-2 text-label-md"><AdminIcon name="photos" :size="18" />Bahan <span class="text-body-sm text-secondary">({{ item.assets.length }}/{{ item.max_assets }})</span></h4>
-      <label
-        v-if="!locked && !full"
-        class="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-secondary bg-surface px-4 text-label-md hover:bg-accent-tint-15 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary"
-        :class="{ 'pointer-events-none opacity-60': progress !== null }"
-      >
-        <AdminIcon name="plus" :size="16" />{{ progress !== null ? `Mengunggah${progress ? ` ${progress}%` : '...'}` : 'Tambah bahan' }}
-        <input ref="fileInput" type="file" class="sr-only" :accept="ACCEPT" :disabled="progress !== null" @change="upload" />
-      </label>
+      <div v-if="!locked && !readOnly && !full" class="flex flex-wrap gap-2">
+        <label
+          v-for="btn in [{ accept: ACCEPT_MEDIA, icon: 'photos', text: 'Foto/Video' }, { accept: ACCEPT_DOC, icon: 'document', text: 'Dokumen' }]"
+          :key="btn.text"
+          class="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-secondary bg-surface px-4 text-label-md hover:bg-accent-tint-15 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary"
+          :class="{ 'pointer-events-none opacity-60': progress !== null }"
+        >
+          <AdminIcon :name="btn.icon" :size="16" />{{ progress !== null ? `Mengunggah${progress ? ` ${progress}%` : '...'}` : btn.text }}
+          <input type="file" class="sr-only" :accept="btn.accept" :disabled="progress !== null" :aria-label="`Tambah bahan: ${btn.text}`" @change="pick" />
+        </label>
+      </div>
     </div>
     <p class="mt-1 text-body-sm text-secondary">
       Foto JPG/PNG (maks 10 MB), video MP4/MOV/WebM (maks 50 MB), PDF (maks 20 MB), atau catatan TXT. Tangkapan layar bisa ditempel langsung: klik bagian ini lalu tekan Ctrl+V. Laptop editor memakainya sebagai visual atau sumber fakta.
-      <template v-if="locked"> Bahan terkunci selama video dibuat.</template>
+      <template v-if="locked && !readOnly"> Bahan terkunci selama video dibuat.</template>
     </p>
+    <p v-if="readOnly" class="mt-2 rounded-2xl bg-info-surface px-4 py-3 text-body-sm text-info">Anda hanya bisa melihat video ini, jadi tidak bisa menambah atau menghapus bahan. Minta pembuat video atau Super Admin memberi akses ubah.</p>
     <p v-if="item.assets_delete_at" class="mt-2 rounded-2xl bg-warning-surface px-4 py-3 text-body-sm text-warning">Video final sudah jadi. Bahan dihapus otomatis dari server pada {{ deleteDate }} (7 hari setelah final). Unduh dulu bila masih perlu.</p>
     <p v-if="error" role="alert" class="mt-2 rounded-2xl bg-error-surface px-4 py-3 text-body-sm text-on-error-surface">{{ error }}</p>
     <ul v-if="item.assets.length" class="mt-3 space-y-2">
@@ -117,7 +128,7 @@ async function remove() {
           <span class="block truncate text-label-md underline-offset-2 hover:underline">{{ asset.name }}</span>
           <span class="block text-body-sm text-secondary">{{ KIND[asset.kind]?.[1] ?? asset.kind }} · {{ size(asset.size) }}</span>
         </a>
-        <TrashButton v-if="!locked" icon-only :subject="`bahan ${asset.name}`" :class="{ 'pointer-events-none opacity-60': busyId === asset.id }" @click="askRemove(asset)" />
+        <TrashButton v-if="!locked && !readOnly" icon-only :subject="`bahan ${asset.name}`" :class="{ 'pointer-events-none opacity-60': busyId === asset.id }" @click="askRemove(asset)" />
       </li>
     </ul>
     <p v-else class="mt-3 text-body-sm text-secondary">Belum ada bahan. Tanpa bahan, laptop editor menyusun visual dan fakta dari prompt.</p>

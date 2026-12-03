@@ -16,8 +16,14 @@ const printPage = () => window.print();
 const closeTab = () => window.close();
 
 onMounted(async () => {
+    const ids = String(route.query.ids || '');
+    // Dibuka tanpa pilihan pesanan: server pasti menolak (422), jadi tidak perlu bertanya.
+    if (!ids) {
+        error.value = 'Belum ada pesanan yang dipilih. Pilih pesanan di halaman Pengemasan, lalu buka daftar ambil dari sana.';
+        return;
+    }
     try {
-        const { data: body } = await api.get('/admin/fulfillment/pick-list', { params: { ids: String(route.query.ids || '') } });
+        const { data: body } = await api.get('/admin/fulfillment/pick-list', { params: { ids } });
         data.value = body.data;
         document.title = `Daftar ambil ${dateFormat.format(new Date(body.data.generated_at))}`;
     } catch (e) {

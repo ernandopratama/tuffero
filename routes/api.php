@@ -111,6 +111,7 @@ Route::prefix('v1')->group(function () {
     // Pekerja produksi video di laptop (D-166): token VIDEO_WORKER_TOKEN; ambil antrean, lapor tahap, unggah preview dan final.
     Route::middleware([HermesToken::class.':worker', 'throttle:video-worker'])->prefix('/integrations/video-worker')->group(function () {
         Route::post('/jobs/claim', [VideoWorkerController::class, 'claim']);
+        Route::post('/elevenlabs', [VideoWorkerController::class, 'elevenLabs']);
         Route::post('/jobs/{job}/progress', [VideoWorkerController::class, 'progress'])->whereUlid('job');
         Route::post('/jobs/{job}/ask', [VideoWorkerController::class, 'ask'])->whereUlid('job');
         Route::post('/jobs/{job}/fail', [VideoWorkerController::class, 'fail'])->whereUlid('job');

@@ -255,13 +255,37 @@ const routes = [
                 name: 'AdminStudioVideo',
                 component: () => import('./pages/admin/StudioVideo.vue'),
                 // D-183: pembuat (studio.manage) atau penerima bagikan (penanda studio.shared dari server). D-188: tim AKC (akc.view).
+                // Ruang Tuffero saja; ruang AKC punya halaman sendiri supaya hanya satu menu yang aktif. Tautan lama ?ruang=akc
+                // dan akun yang hanya tim AKC dialihkan ke sana.
+                props: { ruang: 'tuffero' },
                 meta: { anyPermission: ['studio.manage', 'studio.shared', 'akc.view'] },
+                beforeEnter: (to) => {
+                    const auth = useAuthStore();
+                    const akcOnly = !auth.can('studio.manage') && !auth.can('studio.shared');
+                    if (to.query.ruang !== 'akc' && !akcOnly) return true;
+                    const { ruang, ...query } = to.query;
+                    return { name: 'AdminStudioVideoAkc', query };
+                },
+            },
+            {
+                path: 'studio-video-akc',
+                name: 'AdminStudioVideoAkc',
+                component: () => import('./pages/admin/StudioVideo.vue'),
+                props: { ruang: 'akc' },
+                meta: { anyPermission: ['akc.view'] },
             },
             {
                 path: 'studio-video/:id',
                 name: 'AdminStudioVideoDetail',
                 component: () => import('./pages/admin/StudioVideoDetail.vue'),
+                // Video AKC yang dibuka lewat rute ini dipindah ke AdminStudioVideoAkcDetail oleh halamannya.
                 meta: { anyPermission: ['studio.manage', 'studio.shared', 'akc.view'], menu: 'AdminStudioVideo' },
+            },
+            {
+                path: 'studio-video-akc/:id',
+                name: 'AdminStudioVideoAkcDetail',
+                component: () => import('./pages/admin/StudioVideoDetail.vue'),
+                meta: { anyPermission: ['akc.view'], menu: 'AdminStudioVideoAkc' },
             },
             {
                 path: 'laporan',

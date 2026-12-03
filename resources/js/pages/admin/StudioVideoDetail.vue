@@ -5,7 +5,7 @@ import AdminIcon from '../../components/AdminIcon.vue';
 import StudioAssets from '../../components/marketing/StudioAssets.vue';
 import VideoProductionPanel from '../../components/marketing/VideoProductionPanel.vue';
 import StudioShareDialog from '../../components/marketing/StudioShareDialog.vue';
-import { STUDIO_BUSY, STUDIO_STATE, studioStyleLabel, studioToolLabel } from '../../components/marketing/studioVideo';
+import { STUDIO_BUSY, STUDIO_STATE, studioDetailRoute, studioListRoute, studioStyleLabel, studioToolLabel } from '../../components/marketing/studioVideo';
 import AppModal from '../../components/ui/AppModal.vue';
 import PageHeader from '../../components/ui/PageHeader.vue';
 import api from '../../utils/api';
@@ -20,6 +20,8 @@ const dateTime = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeSty
 
 const route = useRoute();
 const router = useRouter();
+// Daftar tujuan tombol kembali: ruang AKC atau Tuffero, mengikuti rute yang sedang dibuka.
+const listRoute = computed(() => (route.name === 'AdminStudioVideoAkcDetail' ? 'AdminStudioVideoAkc' : 'AdminStudioVideo'));
 const item = ref(null);
 const tools = ref({});
 const languages = ref({});
@@ -42,6 +44,8 @@ async function load() {
     try {
         const { data } = await api.get(`/admin/studio-videos/${route.params.id}`);
         item.value = data.data.item;
+        // Tautan lama atau notifikasi: video dibuka di halaman ruangnya sendiri supaya menu yang aktif sesuai.
+        if (route.name !== studioDetailRoute(item.value.workspace)) router.replace({ name: studioDetailRoute(item.value.workspace), params: route.params, query: route.query });
         tools.value = data.data.tools;
         languages.value = data.data.languages;
         platforms.value = data.data.platforms;
@@ -75,7 +79,7 @@ async function confirmDelete() {
     try {
         await api.delete(`/admin/studio-videos/${item.value.id}`, { toast: 'Video dihapus.' });
         deleteDialog.value.close();
-        router.replace({ name: 'AdminStudioVideo' });
+        router.replace({ name: studioListRoute(item.value.workspace) });
     } catch (e) {
         deleteError.value = apiError(e).message;
     } finally {
@@ -85,8 +89,8 @@ async function confirmDelete() {
 </script>
 
 <template>
-  <RouterLink :to="{ name: 'AdminStudioVideo' }" :class="`inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-surface px-4 text-label-md hover:bg-accent-tint-15 ${press}`">
-    <AdminIcon name="chevron-left" :size="16" />Kembali ke Studio Video
+  <RouterLink :to="{ name: listRoute }" :class="`inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-surface px-4 text-label-md hover:bg-accent-tint-15 ${press}`">
+    <AdminIcon name="chevron-left" :size="16" />Kembali ke {{ listRoute === 'AdminStudioVideoAkc' ? 'Studio Video AKC' : 'Studio Video' }}
   </RouterLink>
 
   <!-- Memuat: kerangka seukuran isi supaya halaman tidak melompat -->
@@ -109,14 +113,14 @@ async function confirmDelete() {
 
   <template v-else-if="item">
     <div class="mt-space-md flex flex-wrap items-start justify-between gap-space-md">
-      <PageHeader :title="item.title" icon="video" group="Studio Video">
+      <PageHeader :title="item.title" icon="video" :group="listRoute === 'AdminStudioVideoAkc' ? 'Studio Video AKC' : 'Studio Video'">
         <span class="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
           <span class="rounded-full px-2.5 py-0.5 text-label-sm" :class="STUDIO_STATE[item.video.state]?.[1]">{{ STUDIO_STATE[item.video.state]?.[0] ?? item.video.state }}</span>
           <span>{{ item.creator || 'Akun dihapus' }}, {{ dateTime.format(new Date(item.created_at)) }}</span>
         </span>
       </PageHeader>
       <div class="flex flex-wrap gap-2">
-        <RouterLink v-if="editable" :to="{ name: 'AdminStudioVideo', query: { ubah: item.id } }" :class="btn"><AdminIcon name="edit" :size="16" />Ubah isian</RouterLink>
+        <RouterLink v-if="editable" :to="{ name: listRoute, query: { ubah: item.id } }" :class="btn"><AdminIcon name="edit" :size="16" />Ubah isian</RouterLink>
         <button v-if="access === 'owner' && item.workspace !== 'akc'" type="button" :class="btn" @click="shareDialog.open()"><AdminIcon name="users" :size="16" />Bagikan</button>
         <button v-if="access === 'owner' && !busy" type="button" :class="`${btn} text-error`" @click="deleteError = ''; deleteDialog.showModal()"><AdminIcon name="trash" :size="16" />Hapus</button>
       </div>
@@ -157,7 +161,7 @@ async function confirmDelete() {
           </dl>
         </section>
 
-        <StudioAssets :item="item" :locked="busy || !canEdit" class="!mt-0 !bg-surface shadow-card" @changed="replace" />
+        <StudioAssets :item="item" :locked="busy" :read-only="!canEdit" class="!mt-0 !bg-surface shadow-card" @changed="replace" />
       </aside>
     </div>
   </template>

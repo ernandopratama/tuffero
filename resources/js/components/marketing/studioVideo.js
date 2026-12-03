@@ -13,6 +13,10 @@ export const STUDIO_STATE = {
 // Laptop editor sedang memegang video ini: isian, bahan, dan hapus dikunci.
 export const STUDIO_BUSY = ['queued', 'working', 'finalizing'];
 
+// Ruang Tuffero dan AKC (D-188) punya halaman sendiri; nama rute daftar dan detail mengikuti ruang video.
+export const studioListRoute = (workspace) => (workspace === 'akc' ? 'AdminStudioVideoAkc' : 'AdminStudioVideo');
+export const studioDetailRoute = (workspace) => (workspace === 'akc' ? 'AdminStudioVideoAkcDetail' : 'AdminStudioVideoDetail');
+
 export const studioToolLabel = (tools, item) => tools[item.video_tool]?.label ?? item.video_tool;
 export const studioStyleLabel = (tools, item) => (item.video_style ? tools[item.video_tool]?.styles?.[item.video_style] ?? item.video_style : null);
 
@@ -20,6 +24,6 @@ export const studioStyleLabel = (tools, item) => (item.video_style ? tools[item.
 // menampilkan catatan "contoh belum ada". Tambah kuncinya setelah berkas contoh dibuat.
 const STYLE_PREVIEWS = new Set([
     'lemo/caption-news', 'lemo/tuffero-kabar-dapur', 'lemo/tuffero-sketsa-dapur', 'lemo/tuffero-peta-isometrik', 'lemo/tuffero-etalase-kaca',
-    'lemo/tuffero-buku-popup', 'lemo/tuffero-miniatur', 'kit3d/A', 'kit3d/B', 'kit3d/C',
+    'lemo/tuffero-buku-popup', 'lemo/tuffero-miniatur', 'kit3d/A', 'kit3d/B', 'kit3d/C', 'kit3d/D',
 ]);
 export const studioStylePreview = (tool, style) => (STYLE_PREVIEWS.has(`${tool}/${style}`) ? `/images/studio-styles/${tool}-${style}.webp` : null);

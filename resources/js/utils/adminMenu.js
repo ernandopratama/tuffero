@@ -56,7 +56,7 @@ const MENU = [
         items: [
             { label: 'Ringkasan AKC', short: 'AKC', icon: 'document', any: ['akc.view'], to: { name: 'AdminAkc' } },
             { label: 'Cerita', icon: 'edit', any: ['akc.view'], to: { name: 'AdminAkcStories' } },
-            { label: 'Studio Video AKC', short: 'Video', icon: 'video', any: ['akc.view'], to: { name: 'AdminStudioVideo', query: { ruang: 'akc' } } },
+            { label: 'Studio Video AKC', short: 'Video', icon: 'video', any: ['akc.view'], to: { name: 'AdminStudioVideoAkc' } },
             { label: 'Riset AI', short: 'Riset', icon: 'sparkles', any: ['akc.view'], to: { name: 'AdminAkcResearch' } },
             { label: 'Generator Caption', short: 'Caption', icon: 'copy', any: ['akc.view'], to: { name: 'AdminAkcCaptions' } },
             { label: 'Metrik', icon: 'chart', any: ['akc.metrics'], to: { name: 'AdminAkcMetrics' } },
@@ -104,7 +104,7 @@ const AKC_MENU = [
         label: 'Konten',
         items: [
             { label: 'Cerita', icon: 'edit', any: ['akc.view'], to: { name: 'AdminAkcStories' } },
-            { label: 'Studio Video', short: 'Video', icon: 'video', any: ['akc.view'], to: { name: 'AdminStudioVideo', query: { ruang: 'akc' } } },
+            { label: 'Studio Video', short: 'Video', icon: 'video', any: ['akc.view'], to: { name: 'AdminStudioVideoAkc' } },
             { label: 'Riset AI', short: 'Riset', icon: 'sparkles', any: ['akc.view'], to: { name: 'AdminAkcResearch' } },
             { label: 'Generator Caption', short: 'Caption', icon: 'copy', any: ['akc.view'], to: { name: 'AdminAkcCaptions' } },
         ],

@@ -53,7 +53,7 @@ onMounted(() => load());
       <ol class="mt-4 divide-y divide-border">
         <li v-for="item in items" :key="item.id" class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-2.5">
           <span class="text-label-md">{{ actionLabel(item.action) }}<span v-if="item.target" class="font-normal text-secondary"> · {{ item.target }}</span></span>
-          <span class="text-body-sm text-secondary" :title="formatDate(item.at)">{{ timeAgo(item.at) }}<template v-if="item.ip"> · <span class="font-mono">{{ item.ip }}</span></template></span>
+          <span class="text-body-sm text-secondary" :title="formatDate(item.at)">{{ timeAgo(item.at) }}<template v-if="item.ip"> · <span class="break-all font-mono">{{ item.ip }}</span></template></span>
         </li>
       </ol>
       <div v-if="meta.current_page < meta.last_page" class="mt-3">

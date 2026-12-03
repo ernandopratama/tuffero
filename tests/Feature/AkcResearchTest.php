@@ -95,11 +95,12 @@ class AkcResearchTest extends TestCase
     public function test_access_is_limited_to_akc_roles(): void
     {
         $this->actingAs($this->staff('owner'))->getJson(self::URL)->assertOk();
-        $this->actingAs($this->staff('owner'))->postJson(self::URL)->assertForbidden();
+        // D-196: Pemilik memegang akc.manage, jadi boleh meminta riset.
+        $this->actingAs($this->staff('owner'))->postJson(self::URL)->assertCreated();
         foreach (['store-admin', 'customer-service', 'warehouse', 'marketing'] as $role) {
             $this->actingAs($this->staff($role))->getJson(self::URL)->assertForbidden();
         }
-        $this->assertSame([], $this->model->calls);
+        $this->assertCount(1, $this->model->calls);
     }
 
     public function test_refuses_without_sources_profile_or_quota(): void
@@ -139,7 +140,7 @@ class AkcResearchTest extends TestCase
         $author = $this->staff('admin-akc');
         $id = $this->actingAs($author)->postJson(self::URL)->assertCreated()->json('data.items.0.id');
 
-        $this->actingAs($this->staff('owner'))->deleteJson(self::URL."/{$id}")->assertForbidden();
+        $this->actingAs($this->staff('marketing'))->deleteJson(self::URL."/{$id}")->assertForbidden();
         $this->actingAs($author)->deleteJson(self::URL."/{$id}")->assertOk();
         $this->assertSoftDeleted('akc_research', ['public_id' => $id]);
         $this->assertSame(0, AkcStory::count() + AkcResearch::count());

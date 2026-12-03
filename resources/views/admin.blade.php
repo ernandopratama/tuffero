@@ -15,6 +15,13 @@
 		<meta name="apple-mobile-web-app-status-bar-style" content="default">
 		<link rel="apple-touch-icon" href="{{ asset('images/pwa/admin-apple-180.png') }}">
 	@endif
+	{{-- Penanda untuk SPA: InstallAppCard hanya memeriksa manifest bila saklar menyala, dan stores/auth.js hanya bertanya /auth/user bila ada sesi. Keduanya mencegah 404/401 di konsol. --}}
+	@if (\App\Support\PwaApp::enabled(\App\Support\PwaApp::ADMIN))
+		<meta name="tf-admin-pwa" content="1">
+	@endif
+	@auth
+		<meta name="tf-session" content="1">
+	@endauth
 	<link rel="shortcut icon" type="image/x-icon" href="{{ asset('images/Logo/Tuffero Icon - NoBckgrnd.webp') }}">
 	{{-- D-171: pasang tema sebelum paint pertama supaya mode gelap tidak berkedip terang. Aturan sama dengan composables/useTheme.js. --}}
 	<script nonce="{{ Vite::cspNonce() }}">

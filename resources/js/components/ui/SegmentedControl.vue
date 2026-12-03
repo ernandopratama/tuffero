@@ -5,8 +5,9 @@ import FaIcon from '../FaIcon.vue';
 
 // Pilihan tunggal berbentuk tombol (radio sungguhan, jadi papan ketik dan pembaca layar bekerja): pil kecil untuk pilihan pendek
 // (platform, durasi) atau kartu besar berikon untuk pilihan yang perlu penjelasan (jenis draf, sumber visual).
-// options: [{ value, label, hint?, icon?, fa? }]. `fa` = nama ikon Font Awesome (FaIcon), tampil di kartu dan pil. Nilai dibandingkan dengan ===, jadi angka dan teks kosong dibedakan.
-const model = defineModel({ type: [String, Number], default: '' });
+// options: [{ value, label, hint?, icon?, fa?, disabled? }]. `fa` = nama ikon Font Awesome (FaIcon), tampil di kartu dan pil. Nilai dibandingkan dengan ===, jadi angka dan teks kosong dibedakan.
+// Boolean di urutan terakhir: bila di depan String, Vue mengubah nilai '' menjadi true.
+const model = defineModel({ type: [String, Number, Boolean], default: '' });
 defineProps({
     options: { type: Array, required: true },
     label: { type: String, required: true },
@@ -25,10 +26,10 @@ const name = useId();
       :class="[
         variant === 'card' ? 'rounded-2xl px-4 py-3' : 'justify-center whitespace-nowrap rounded-full px-4 py-2 text-center text-label-md',
         model === option.value ? 'seg-on border-primary bg-accent-tint-15' : 'border-border bg-surface',
-        disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
+        disabled || option.disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
       ]"
     >
-      <input v-model="model" type="radio" :name="name" :value="option.value" :disabled="disabled" class="peer sr-only">
+      <input v-model="model" type="radio" :name="name" :value="option.value" :disabled="disabled || option.disabled" class="peer sr-only">
       <span v-if="variant === 'card' && (option.icon || option.fa)" class="seg-icon grid size-10 shrink-0 place-items-center rounded-full" :class="model === option.value ? 'bg-primary text-background' : 'bg-secondary-tint-12 text-secondary'"><FaIcon v-if="option.fa" :name="option.fa" :size="18" /><AdminIcon v-else :name="option.icon" :size="20" /></span>
       <FaIcon v-if="variant !== 'card' && option.fa" :name="option.fa" :size="14" class="opacity-80" />
       <span class="min-w-0">

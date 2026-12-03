@@ -61,7 +61,8 @@ class AkcStudioVideoTest extends TestCase
 
         $tufferoId = $this->create($owner);
         $this->assertSame(StudioVideo::TUFFERO, StudioVideo::where('public_id', $tufferoId)->value('workspace'));
-        $this->actingAs($owner)->postJson(self::URL, [...self::FORM, 'workspace' => 'akc'])->assertForbidden();
+        // D-196: Pemilik boleh membuat video AKC; tanpa pilihan ruang tetap masuk Tuffero.
+        $this->assertSame(StudioVideo::AKC, StudioVideo::where('public_id', $this->create($owner, ['workspace' => 'akc']))->value('workspace'));
 
         $this->create($this->staff('super-admin'), ['workspace' => 'akc']);
         $this->actingAs($this->staff('marketing'))->postJson(self::URL, self::FORM)->assertForbidden();
@@ -103,8 +104,9 @@ class AkcStudioVideoTest extends TestCase
         $this->actingAs($teammate)->getJson(self::URL."/{$id}")->assertOk()->assertJsonPath('data.item.access', 'edit')->assertJsonPath('data.shares', null);
         $this->actingAs($teammate)->patchJson(self::URL."/{$id}", [...self::FORM, 'title' => 'Mercusuar 2'])->assertOk();
         $this->actingAs($teammate)->deleteJson(self::URL."/{$id}")->assertForbidden();
-        $this->actingAs($owner)->getJson(self::URL."/{$id}")->assertOk()->assertJsonPath('data.item.access', 'view');
-        $this->actingAs($owner)->patchJson(self::URL."/{$id}", self::FORM)->assertForbidden();
+        // D-196: Pemilik memegang akc.manage, jadi setara rekan tim AKC (edit, tidak menghapus).
+        $this->actingAs($owner)->getJson(self::URL."/{$id}")->assertOk()->assertJsonPath('data.item.access', 'edit');
+        $this->actingAs($owner)->deleteJson(self::URL."/{$id}")->assertForbidden();
 
         $this->actingAs($author)->postJson(self::URL.'/shares', ['user' => $owner->public_id, 'can_edit' => false, 'studio' => $id])->assertUnprocessable()->assertJsonValidationErrors('studio');
         $this->actingAs($author)->deleteJson(self::URL."/{$id}")->assertOk();

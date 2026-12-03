@@ -60,17 +60,27 @@ return [
         ],
         'kit3d' => [
             'label' => 'Kit 3D',
-            'hint' => 'Animasi 3D bedah/rakit.',
+            'hint' => 'Animasi 3D bedah/rakit, atau tokoh clay.',
             'styles' => [
                 'A' => 'A · Bedah',
                 'B' => 'B · Rakit dari nol',
                 'C' => 'C · Campuran',
+                // Tokoh dan set dari tanah liat (gaya "Clean & simple"), mulut mengikuti suara; hanya Studio Video.
+                'D' => 'D · Clay',
             ],
         ],
         'veo' => [
             'label' => 'Veo',
             'hint' => 'Klip AI dari Google Flow.',
             'styles' => [],
+        ],
+        // Blender (3 Des 2026): disiapkan, belum dipasang di laptop pekerja. Tersembunyi sampai STUDIO_BLENDER_ENABLED=true,
+        // supaya tidak ada pekerjaan yang gagal karena Blender belum ada. Render Eevee saja (laptop tanpa GPU khusus).
+        'blender' => [
+            'label' => 'Blender',
+            'hint' => 'Adegan 3D Blender (Eevee). Render lama.',
+            'styles' => [],
+            'enabled' => (bool) env('STUDIO_BLENDER_ENABLED', false),
         ],
     ],
 
@@ -99,6 +109,8 @@ return [
     ],
     'voice_default' => 'velora',
 
+    // Sisa kredit ElevenLabs di bawah ini = suara ElevenLabs dikunci di formulir. 1.000 ≈ narasi satu part Reels (laporan kredit 3 Des 2026).
+    'elevenlabs_low_credits' => (int) env('ELEVENLABS_LOW_CREDITS', 1000),
     // Unggahan pekerja: preview dan final MP4 (KB), cover gambar (KB).
     'video_max_kb' => 102400,
     'cover_max_kb' => 5120,

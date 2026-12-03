@@ -78,7 +78,7 @@ class AkcOverviewTest extends TestCase
         $this->story(AkcStory::IN_REVIEW);
 
         $data = $this->actingAs($this->staff('owner'))->getJson(self::URL)->assertOk()->json('data');
-        $this->assertSame(['akc_review_queue', 'akc_research', 'akc_posted'], array_column($data['lists'], 'key'));
+        $this->assertSame(['akc_review_queue', 'akc_revise', 'akc_research', 'akc_posted'], array_column($data['lists'], 'key'));
         $this->assertSame(['status' => 'in_review'], $data['lists'][0]['rows'][0]['query']);
 
         foreach (['store-admin', 'customer-service', 'warehouse', 'marketing'] as $role) {

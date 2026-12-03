@@ -2,13 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\ThrottlePerRoute;
 use App\Models\AuditLog;
 use App\Models\User;
 use App\Notifications\ProfileChangeCode;
 use App\Services\Otp\OtpSender;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Notification;
@@ -250,7 +250,7 @@ class AdminProfileTest extends TestCase
         $this->actingAs($user)->putJson('/api/v1/admin/profile/username', ['username' => 'dipakai', 'channel' => 'email', 'code' => $code])->assertUnprocessable()->assertJsonValidationErrors('username');
 
         // Lima kode salah mengunci saluran; kode yang benar pun ditolak. Batas laju rute dilepas supaya yang diuji kuncinya.
-        $this->withoutMiddleware(ThrottleRequests::class);
+        $this->withoutMiddleware(ThrottlePerRoute::class);
         foreach (range(1, 5) as $try) {
             $this->actingAs($user)->putJson('/api/v1/admin/profile/username', ['username' => 'aman', 'channel' => 'email', 'code' => '000000'])->assertUnprocessable();
         }
@@ -261,7 +261,7 @@ class AdminProfileTest extends TestCase
     public function test_a_rejected_username_never_sends_a_code(): void
     {
         // Batas laju rute dilepas: yang diuji validasinya, bukan throttle.
-        $this->withoutMiddleware(ThrottleRequests::class);
+        $this->withoutMiddleware(ThrottlePerRoute::class);
         $sender = $this->captureCodes();
         $user = $this->staff('owner', ['phone' => '+6281200000002', 'phone_verified_at' => now()]);
         $this->staff('marketing', ['username' => 'dipakai']);

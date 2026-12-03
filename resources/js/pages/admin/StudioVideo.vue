@@ -2,16 +2,17 @@
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AdminIcon from '../../components/AdminIcon.vue';
-import { STUDIO_BUSY, STUDIO_STATE, studioStyleLabel, studioStylePreview, studioToolLabel } from '../../components/marketing/studioVideo';
+import { STUDIO_BUSY, STUDIO_STATE, studioDetailRoute, studioStyleLabel, studioStylePreview, studioToolLabel } from '../../components/marketing/studioVideo';
 import AppModal from '../../components/ui/AppModal.vue';
 import CtaButton from '../../components/ui/CtaButton.vue';
 import PageHeader from '../../components/ui/PageHeader.vue';
 import SegmentedControl from '../../components/ui/SegmentedControl.vue';
+import ElevenLabsBalance from '../../components/marketing/ElevenLabsBalance.vue';
+import { firstOpenVoice, voiceOptions } from '../../utils/voices';
 import TrashButton from '../../components/ui/TrashButton.vue';
 import StudioShareDialog from '../../components/marketing/StudioShareDialog.vue';
 import api from '../../utils/api';
 import { apiError } from '../../utils/apiError';
-import { useAuthStore } from '../../stores/auth';
 
 // Studio Video (D-167): Pemilik dan Super Admin membuat video bebas dari prompt, tidak harus tentang Tuffero. Halaman ini: formulir
 // "Video baru" di atas, daftar video di bawah. Produksi (preview, revisi, bahan, final, caption) ada di halaman detail tiap video.
@@ -26,26 +27,25 @@ const btn = `inline-flex min-h-11 items-center justify-center gap-1.5 rounded-fu
 
 const route = useRoute();
 // D-183: hanya video milik sendiri + yang dibagikan (Super Admin melihat semua). Filter per akun dan urutan dikirim ke server.
-const canCreate = ref(false);
 const owners = ref([]);
 const ownerFilter = ref('');
 const sort = ref('newest');
 const shareAll = ref(null);
 const ACCESS = { edit: 'Edit', view: 'Lihat' };
 const router = useRouter();
-const auth = useAuthStore();
-// D-188: ruang kerja Tuffero dan Alur Kisah Cerita (?ruang=akc dari menu AKC). Video AKC tidak dibagikan.
-const workspaces = ref({ tuffero: 'Tuffero', akc: 'Alur Kisah Cerita' });
+// D-188: ruang kerja Tuffero dan Alur Kisah Cerita. Tiap ruang punya halaman sendiri (rute AdminStudioVideo dan
+// AdminStudioVideoAkc, prop `ruang`), jadi daftar dan formulir di halaman ini selalu satu ruang. Video AKC tidak dibagikan.
+const props = defineProps({ ruang: { type: String, default: 'tuffero' } });
 const createWorkspaces = ref([]);
-const workspaceFilter = ref(['akc', 'tuffero'].includes(route.query.ruang) ? route.query.ruang : '');
-const seesBoth = computed(() => auth.can('akc.view') && (auth.can('studio.manage') || auth.can('studio.shared')));
-const canShareAll = computed(() => createWorkspaces.value.includes('tuffero'));
-const WORKSPACE_OPTIONS = computed(() => createWorkspaces.value.map((value) => ({ value, label: workspaces.value[value] ?? value })));
+const isAkc = computed(() => props.ruang === 'akc');
+const canCreateHere = computed(() => createWorkspaces.value.includes(props.ruang));
+const canShareAll = computed(() => !isAkc.value && canCreateHere.value);
 
 const tools = ref({});
 const languages = ref({});
 const voices = ref({});
 const voiceDefault = ref('velora');
+const elevenlabs = ref(null);
 const platforms = ref({ instagram: 'Instagram', tiktok: 'TikTok' });
 const promptMax = ref(3000);
 const items = ref([]);
@@ -62,7 +62,7 @@ const fieldErrors = ref({});
 
 const TOOL_OPTIONS = computed(() => Object.entries(tools.value).map(([value, tool]) => ({ value, label: tool.label, hint: tool.hint, icon: TOOL_ICONS[value] ?? 'video' })));
 // Suara narasi (D-177): ElevenLabs dan Google, cewek dan cowok. Memilih Google di sini = izin memakainya.
-const VOICE_OPTIONS = computed(() => Object.entries(voices.value).map(([value, v]) => ({ value, label: `${v.label}, ${v.gender.toLowerCase()}`, hint: `${v.provider}. ${v.hint}`, fa: v.gender === 'Cowok' ? 'mars' : 'venus' })));
+const VOICE_OPTIONS = computed(() => voiceOptions(voices.value, elevenlabs.value));
 const PLATFORM_OPTIONS = computed(() => Object.entries(platforms.value).map(([value, label]) => ({ value, label })));
 const styles = computed(() => tools.value[form.video_tool]?.styles ?? {});
 const hasStyles = computed(() => Object.keys(styles.value).length > 0);
@@ -77,19 +77,18 @@ watch(() => form.video_tool, () => {
 
 async function load() {
     try {
-        const { data } = await api.get('/admin/studio-videos', { params: { owner: ownerFilter.value || undefined, sort: sort.value, workspace: workspaceFilter.value || undefined } });
+        const { data } = await api.get('/admin/studio-videos', { params: { owner: ownerFilter.value || undefined, sort: sort.value, workspace: props.ruang } });
         tools.value = data.data.tools;
         languages.value = data.data.languages;
         voices.value = data.data.voices ?? {};
         voiceDefault.value = data.data.voice_default ?? 'velora';
-        if (!form.voice) form.voice = voiceDefault.value;
+        elevenlabs.value = data.data.elevenlabs ?? null;
+        if (!form.voice) form.voice = firstOpenVoice(voices.value, elevenlabs.value, voiceDefault.value);
         platforms.value = data.data.platforms;
         promptMax.value = data.data.prompt_max;
         items.value = data.data.items;
-        canCreate.value = Boolean(data.data.can_create);
         createWorkspaces.value = data.data.create_workspaces ?? [];
-        workspaces.value = data.data.workspaces ?? workspaces.value;
-        if (!createWorkspaces.value.includes(form.workspace)) form.workspace = createWorkspaces.value.includes(workspaceFilter.value) ? workspaceFilter.value : (createWorkspaces.value[0] ?? '');
+        if (!editingId.value) form.workspace = props.ruang;
         owners.value = data.data.owners ?? [];
         loadError.value = '';
     } catch (e) {
@@ -100,7 +99,7 @@ async function load() {
 }
 
 function reset() {
-    Object.assign(form, blank(), { voice: voiceDefault.value, workspace: createWorkspaces.value.includes(workspaceFilter.value) ? workspaceFilter.value : (createWorkspaces.value[0] ?? '') });
+    Object.assign(form, blank(), { voice: firstOpenVoice(voices.value, elevenlabs.value, voiceDefault.value), workspace: props.ruang });
     editingId.value = null;
     error.value = '';
     fieldErrors.value = {};
@@ -132,7 +131,7 @@ async function save() {
         const { data } = editingId.value
             ? await api.patch(`/admin/studio-videos/${editingId.value}`, body, { toast: 'Isian video disimpan.' })
             : await api.post('/admin/studio-videos', body, { toast: 'Video disimpan. Tambahkan bahan bila perlu, lalu tekan "Buat video".' });
-        router.push({ name: 'AdminStudioVideoDetail', params: { id: data.data.item.id } });
+        router.push({ name: studioDetailRoute(data.data.item.workspace), params: { id: data.data.item.id } });
     } catch (e) {
         const { message, fields } = apiError(e);
         error.value = message;
@@ -167,12 +166,11 @@ async function confirmDelete() {
     }
 }
 
-// Menu "Studio Video" dan "Studio Video AKC" membuka rute yang sama; ganti filter bila ?ruang berubah.
-watch(() => route.query.ruang, (ruang) => {
-    const next = ['akc', 'tuffero'].includes(ruang) ? ruang : '';
-    if (next === workspaceFilter.value) return;
-    workspaceFilter.value = next;
-    if (!editingId.value) reset();
+// Pindah antara halaman Tuffero dan AKC memakai komponen yang sama; muat ulang untuk ruang yang baru.
+watch(() => props.ruang, () => {
+    reset();
+    loading.value = true;
+    items.value = [];
     load();
 });
 
@@ -185,9 +183,10 @@ onMounted(async () => {
 </script>
 
 <template>
-  <PageHeader title="Studio Video" description="Buat video apa saja dari prompt, tidak harus tentang Tuffero. Laptop editor membuatnya; Anda meninjau preview, merevisi lewat prompt, lalu menyetujui. Hasil final dan caption bisa diunduh; posting tetap manual." />
+  <PageHeader v-if="isAkc" title="Studio Video AKC" description="Video untuk Alur Kisah Cerita. Terlihat oleh tim AKC, Pemilik, dan Super Admin, dan tidak dibagikan. Laptop editor membuatnya; Anda meninjau preview, merevisi lewat prompt, lalu menyetujui. Posting tetap manual." />
+  <PageHeader v-else title="Studio Video" description="Buat video apa saja dari prompt, tidak harus tentang Tuffero. Laptop editor membuatnya; Anda meninjau preview, merevisi lewat prompt, lalu menyetujui. Hasil final dan caption bisa diunduh; posting tetap manual." />
 
-  <form v-if="canCreate || editingId" ref="formEl" class="mt-space-lg scroll-mt-28 rounded-3xl border bg-surface p-space-md shadow-card" :class="editingId ? 'border-primary' : 'border-border'" @submit.prevent="save">
+  <form v-if="canCreateHere || editingId" ref="formEl" class="mt-space-lg scroll-mt-28 rounded-3xl border bg-surface p-space-md shadow-card" :class="editingId ? 'border-primary' : 'border-border'" @submit.prevent="save">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h2 class="flex items-center gap-2 font-heading text-headline-sm"><span class="grid size-10 place-items-center rounded-full bg-primary text-surface" aria-hidden="true"><AdminIcon :name="editingId ? 'edit' : 'plus'" :size="20" /></span>{{ editingId ? 'Ubah isian video' : 'Video baru' }}</h2>
       <p v-if="editingId" class="text-body-sm text-secondary">Mengubah "{{ form.title }}"</p>
@@ -197,12 +196,7 @@ onMounted(async () => {
     <!-- Desktop: isi video di kiri, pengaturan produksi di kanan. HP dan tablet: satu kolom. -->
     <div class="mt-space-md grid gap-space-md lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:gap-space-lg">
       <div class="min-w-0 space-y-space-md">
-        <fieldset v-if="!editingId && WORKSPACE_OPTIONS.length > 1" class="space-y-2">
-          <legend class="text-label-md">Ruang kerja</legend>
-          <SegmentedControl v-model="form.workspace" label="Ruang kerja" :options="WORKSPACE_OPTIONS" />
-          <span class="block text-body-sm text-secondary">{{ form.workspace === 'akc' ? 'Terlihat oleh tim Alur Kisah Cerita, Pemilik, dan Super Admin. Tidak dibagikan.' : 'Terlihat oleh Anda, Super Admin, dan akun yang Anda bagikan.' }}</span>
-        </fieldset>
-        <p v-else-if="!editingId && form.workspace === 'akc'" class="flex items-start gap-2 rounded-2xl bg-background/70 p-3 text-body-sm text-secondary"><AdminIcon name="info" :size="16" class="mt-0.5 shrink-0" />Video ini masuk ruang Alur Kisah Cerita dan terlihat oleh tim AKC, Pemilik, dan Super Admin.</p>
+        <p v-if="!editingId && isAkc" class="flex items-start gap-2 rounded-2xl bg-background/70 p-3 text-body-sm text-secondary"><AdminIcon name="info" :size="16" class="mt-0.5 shrink-0" />Video ini masuk ruang Alur Kisah Cerita dan terlihat oleh tim AKC, Pemilik, dan Super Admin.</p>
         <label class="block text-label-md">
           Judul
           <input v-model="form.title" type="text" required maxlength="150" placeholder="Contoh: Cara kerja roket" :class="field">
@@ -254,6 +248,7 @@ onMounted(async () => {
         <fieldset v-if="form.narration === 'yes' && VOICE_OPTIONS.length" class="space-y-2">
           <legend class="text-label-md">Suara narasi</legend>
           <SegmentedControl v-model="form.voice" variant="card" label="Suara narasi" :options="VOICE_OPTIONS" />
+          <ElevenLabsBalance :balance="elevenlabs" :provider="voices[form.voice]?.provider ?? ''" />
           <span v-if="fieldErrors.voice" class="block text-body-sm text-error">{{ fieldErrors.voice[0] }}</span>
         </fieldset>
 
@@ -276,16 +271,9 @@ onMounted(async () => {
     <div class="flex flex-wrap items-end justify-between gap-3">
       <div>
         <h2 id="daftar-studio" class="font-heading text-headline-sm">Video</h2>
-        <p class="text-body-sm tabular-nums text-secondary">{{ items.length }} video{{ canCreate || auth.can('akc.view') ? '' : ', dibagikan ke Anda' }}</p>
+        <p class="text-body-sm tabular-nums text-secondary">{{ items.length }} video{{ canCreateHere || isAkc ? '' : ', dibagikan ke Anda' }}</p>
       </div>
       <div class="flex flex-wrap items-end gap-2">
-        <label v-if="seesBoth" class="block min-w-0 text-label-sm text-secondary">
-          Ruang
-          <select v-model="workspaceFilter" class="mt-1 block min-h-11 rounded-full border border-secondary bg-surface px-4 text-label-md text-primary focus:outline-2 focus:outline-primary" @change="router.replace({ query: workspaceFilter ? { ruang: workspaceFilter } : {} }); load()">
-            <option value="">Semua ruang</option>
-            <option v-for="(label, key) in workspaces" :key="key" :value="key">{{ label }}</option>
-          </select>
-        </label>
         <label v-if="owners.length > 1" class="block min-w-0 text-label-sm text-secondary">
           Akun
           <select v-model="ownerFilter" class="mt-1 block min-h-11 rounded-full border border-secondary bg-surface px-4 text-label-md text-primary focus:outline-2 focus:outline-primary" @change="load">
@@ -305,15 +293,15 @@ onMounted(async () => {
     </div>
     <p v-if="loadError" role="alert" class="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-error-surface px-4 py-3 text-body-sm text-on-error-surface">{{ loadError }}<button type="button" :class="`${btn} border-on-error-surface`" @click="load">Coba lagi</button></p>
 
-    <ul v-if="loading" class="grid gap-space-md md:grid-cols-2 xl:grid-cols-3" aria-busy="true" aria-label="Memuat video">
+    <ul v-if="loading" class="grid grid-cols-1 gap-space-md md:grid-cols-2 xl:grid-cols-3" aria-busy="true" aria-label="Memuat video">
       <li v-for="n in 3" :key="n" class="flex gap-4 rounded-3xl border border-border bg-surface p-3">
         <div class="aspect-[9/16] w-20 shrink-0 animate-pulse rounded-2xl bg-accent-tint-12 motion-reduce:animate-none sm:w-24"></div>
         <div class="flex-1 space-y-2 py-1"><div class="h-5 w-2/3 animate-pulse rounded-full bg-accent-tint-12 motion-reduce:animate-none"></div><div class="h-4 w-full animate-pulse rounded-full bg-accent-tint-12 motion-reduce:animate-none"></div></div>
       </li>
     </ul>
-    <p v-else-if="!items.length && !loadError" class="rounded-3xl border border-dashed border-border p-space-md text-center text-body-sm text-secondary">{{ canCreate ? 'Belum ada video. Isi formulir di atas untuk membuat yang pertama.' : 'Belum ada video yang dibagikan ke Anda.' }}</p>
+    <p v-else-if="!items.length && !loadError" class="rounded-3xl border border-dashed border-border p-space-md text-center text-body-sm text-secondary">{{ canCreateHere ? 'Belum ada video. Isi formulir di atas untuk membuat yang pertama.' : 'Belum ada video yang dibagikan ke Anda.' }}</p>
 
-    <ul v-else class="grid gap-space-md md:grid-cols-2 xl:grid-cols-3">
+    <ul v-else class="grid grid-cols-1 gap-space-md md:grid-cols-2 xl:grid-cols-3">
       <li v-for="item in items" :key="item.id" class="studio-card group relative flex gap-4 rounded-3xl border border-border bg-surface p-3 shadow-card transition-[border-color,transform,translate,scale] duration-200 ease-out-strong focus-within:border-primary active:scale-[0.99] motion-reduce:active:scale-100">
         <!-- Gambar kecil: cover final atau bingkai preview terakhir -->
         <div class="relative aspect-[9/16] w-20 shrink-0 overflow-hidden rounded-2xl bg-primary sm:w-24" aria-hidden="true">
@@ -325,12 +313,11 @@ onMounted(async () => {
         <div class="flex min-w-0 flex-1 flex-col">
           <span class="flex flex-wrap gap-1.5">
             <span class="w-fit rounded-full px-2.5 py-0.5 text-label-sm" :class="STUDIO_STATE[item.video.state]?.[1]">{{ STUDIO_STATE[item.video.state]?.[0] ?? item.video.state }}</span>
-            <span v-if="item.workspace === 'akc'" class="w-fit rounded-full bg-[#0F766E] px-2.5 py-0.5 text-label-sm text-surface">AKC</span>
             <span v-if="item.workspace !== 'akc' && item.access && item.access !== 'owner'" class="w-fit rounded-full bg-info-surface px-2.5 py-0.5 text-label-sm text-info">Dibagikan · {{ ACCESS[item.access] }}</span>
           </span>
           <h3 class="mt-1.5 break-words font-heading text-headline-sm leading-tight">
             <!-- Seluruh kartu bisa diklik lewat tautan judul; tombol hapus berada di atas lapisan tautan. -->
-            <RouterLink :to="{ name: 'AdminStudioVideoDetail', params: { id: item.id } }" class="rounded-md after:absolute after:inset-0 after:rounded-3xl after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-primary">{{ item.title }}</RouterLink>
+            <RouterLink :to="{ name: studioDetailRoute(item.workspace), params: { id: item.id } }" class="rounded-md after:absolute after:inset-0 after:rounded-3xl after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-primary">{{ item.title }}</RouterLink>
           </h3>
           <p class="mt-1 line-clamp-2 break-words text-body-sm text-secondary">{{ item.prompt }}</p>
           <p class="mt-auto pt-2 text-label-sm text-secondary">

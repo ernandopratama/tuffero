@@ -54,6 +54,7 @@ class StudioVideoController extends VideoProductionController
             'languages' => config('marketing.studio_languages'),
             'voices' => config('marketing.voices'),
             'voice_default' => config('marketing.voice_default'),
+            'elevenlabs' => app(VideoProductionService::class)->elevenLabs(),
             'platforms' => MarketingDraft::PLATFORMS,
             'prompt_max' => (int) config('marketing.studio_prompt_max'),
             'can_create' => $access->creatableWorkspaces($user) !== [],
@@ -75,6 +76,7 @@ class StudioVideoController extends VideoProductionController
             'languages' => config('marketing.studio_languages'),
             'voices' => config('marketing.voices'),
             'voice_default' => config('marketing.voice_default'),
+            'elevenlabs' => app(VideoProductionService::class)->elevenLabs(),
             'platforms' => MarketingDraft::PLATFORMS,
             'item' => self::presentStudio($studio),
             // Video AKC tidak dibagikan: seluruh tim AKC, Pemilik, dan Super Admin sudah melihatnya (D-188).

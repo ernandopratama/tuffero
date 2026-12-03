@@ -111,7 +111,7 @@ onMounted(load);
             <p class="flex flex-wrap items-center gap-2 text-label-md">{{ item.browser }} di {{ item.os }}
               <span v-if="item.current" class="rounded-full bg-accent px-2 py-0.5 text-label-sm">Perangkat ini</span>
             </p>
-            <p class="text-body-sm text-secondary"><span class="font-mono">{{ item.ip || 'IP tidak tercatat' }}</span> · {{ item.current ? 'aktif sekarang' : `terakhir aktif ${timeAgo(item.last_active)}` }}</p>
+            <p class="text-body-sm text-secondary"><span class="break-all font-mono">{{ item.ip || 'IP tidak tercatat' }}</span> · {{ item.current ? 'aktif sekarang' : `terakhir aktif ${timeAgo(item.last_active)}` }}</p>
           </div>
           <button v-if="!item.current" type="button" :disabled="busy === item.token" :class="`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 ${press}`" @click="revoke(item)">
             <AdminIcon name="logout" :size="16" />{{ busy === item.token ? 'Keluar...' : 'Keluarkan' }}<span class="sr-only"> {{ item.browser }} di {{ item.os }}</span>
