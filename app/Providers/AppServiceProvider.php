@@ -195,6 +195,14 @@ class AppServiceProvider extends ServiceProvider
             Limit::perDay(5000)->by('video-worker-day'),
         ]);
 
+        // Link preview Studio Video (5 Des 2026): halaman dan video (pemutar meminta potongan berkas berkali-kali) per IP, komentar
+        // lebih ketat. Kuota 5 komentar per link tetap dijaga di StudioVideoLinkService.
+        RateLimiter::for('studio-preview', fn (Request $request) => Limit::perMinute(120)->by('studio-preview|'.$request->ip()));
+        RateLimiter::for('studio-preview-comment', fn (Request $request) => [
+            Limit::perMinute(10)->by('studio-preview-comment-minute|'.$request->ip()),
+            Limit::perHour(30)->by('studio-preview-comment-hour|'.$request->ip()),
+        ]);
+
         // Batas kasar per permintaan. Batas pengiriman yang berbiaya (per nomor dan IP, D-093) ada di PhoneOtpService.
         // Password situs (D-162): per IP, plus batas gabungan supaya tebakan dari banyak IP ikut tertahan.
         RateLimiter::for('site-lock', function (Request $request) {

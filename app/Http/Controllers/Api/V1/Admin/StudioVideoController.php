@@ -8,12 +8,15 @@ use App\Models\MarketingDraft;
 use App\Models\MarketingVideoJob;
 use App\Models\StudioVideo;
 use App\Models\StudioVideoAsset;
+use App\Models\StudioVideoLink;
+use App\Models\StudioVideoLinkComment;
 use App\Models\StudioVideoShare;
 use App\Models\User;
 use App\Notifications\StaffEvent;
 use App\Services\RoleService;
 use App\Services\StaffNotifier;
 use App\Services\StudioAccess;
+use App\Services\StudioVideoLinkService;
 use App\Services\VideoProductionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -81,7 +84,89 @@ class StudioVideoController extends VideoProductionController
             'item' => self::presentStudio($studio),
             // Video AKC tidak dibagikan: seluruh tim AKC, Pemilik, dan Super Admin sudah melihatnya (D-188).
             'shares' => $studio->workspace === StudioVideo::TUFFERO && app(StudioAccess::class)->can(request()->user(), $studio, 'owner') ? self::sharesFor($studio) : null,
+            'links' => self::linksFor($studio, self::canManageLinks(request()->user(), $studio)),
         ]);
+    }
+
+    // ---------------------------------------------------------------- link preview (5 Des 2026)
+
+    /** Membuat dan mencabut link: akun yang boleh membuat video di ruang kerja ini dan punya hak edit atas video ini. */
+    private static function canManageLinks(User $user, StudioVideo $studio): bool
+    {
+        $access = app(StudioAccess::class);
+
+        return in_array($studio->workspace, $access->creatableWorkspaces($user), true) && $access->can($user, $studio, 'edit');
+    }
+
+    public function storeLink(Request $request, StudioVideo $studio, StudioVideoLinkService $links): JsonResponse
+    {
+        abort_unless(self::canManageLinks($request->user(), $studio), 403);
+        $links->create($studio, $request->user());
+
+        return $this->success('Preview link created.', ['links' => self::linksFor($studio, true)], 201);
+    }
+
+    public function destroyLink(Request $request, StudioVideo $studio, StudioVideoLink $link, StudioVideoLinkService $links): JsonResponse
+    {
+        abort_unless(self::canManageLinks($request->user(), $studio) && (int) $link->studio_video_id === (int) $studio->id, 403);
+        $links->revoke($link, $request->user());
+
+        return $this->success('Preview link revoked.', ['links' => self::linksFor($studio, true)]);
+    }
+
+    public function showLinkAttachment(StudioVideo $studio, StudioVideoLinkComment $comment): Response
+    {
+        abort_unless((int) $comment->studio_video_id === (int) $studio->id && $comment->attachment_path && Storage::disk('local')->exists($comment->attachment_path), 404);
+
+        return Storage::disk('local')->response($comment->attachment_path, 'komentar.webp', ['Content-Type' => 'image/webp', 'Cache-Control' => 'private, max-age=600', 'X-Content-Type-Options' => 'nosniff']);
+    }
+
+    /** "Jadikan revisi": gambar komentar masuk Bahan, komentar ditandai terpakai; teksnya diisikan ke kotak revisi oleh dashboard. */
+    public function useLinkComment(Request $request, StudioVideo $studio, StudioVideoLinkComment $comment): JsonResponse
+    {
+        $asset = $this->videos->useLinkComment($studio, $comment, $request->user());
+
+        return $this->success('Comment marked for revision.', [
+            'asset' => $asset,
+            'item' => self::presentStudio($studio->refresh()->load(['videoJobs.requester:id,name', 'captionGeneration', 'videoApprover:id,name', 'assets'])),
+            'links' => self::linksFor($studio, self::canManageLinks($request->user(), $studio)),
+        ]);
+    }
+
+    /** @return array{can_manage: bool, max_comments: int, valid_days: int, items: list<array<string, mixed>>, comments: list<array<string, mixed>>} */
+    private static function linksFor(StudioVideo $studio, bool $canManage): array
+    {
+        $links = StudioVideoLink::where('studio_video_id', $studio->id)->with(['creator:id,name', 'comments.user:id,name'])->orderByDesc('id')->get();
+        $number = $links->sortBy('id')->values()->mapWithKeys(fn (StudioVideoLink $link, int $i) => [$link->id => $i + 1]);
+
+        return [
+            'can_manage' => $canManage,
+            'max_comments' => StudioVideoLink::MAX_COMMENTS,
+            'valid_days' => StudioVideoLink::VALID_DAYS,
+            'items' => $links->map(fn (StudioVideoLink $link) => [
+                'id' => $link->public_id,
+                'number' => $number[$link->id],
+                // Token hanya untuk yang boleh mengatur link; penonton biasa cukup melihat komentar.
+                'url' => $canManage && $link->isActive() ? $link->url() : null,
+                'active' => $link->isActive(),
+                'expires_at' => $link->expires_at,
+                'revoked_at' => $link->revoked_at,
+                'creator' => $link->creator?->name,
+                'comments' => $link->comments->count(),
+                'created_at' => $link->created_at,
+            ])->values()->all(),
+            'comments' => $links->flatMap(fn (StudioVideoLink $link) => $link->comments->map(fn (StudioVideoLinkComment $c) => [
+                'id' => $c->public_id,
+                'link' => $number[$link->id],
+                'body' => $c->body,
+                'at_seconds' => $c->at_seconds,
+                'video_label' => $c->video_label,
+                'attachment_url' => $c->attachment_path ? "/api/v1/admin/studio-videos/{$studio->public_id}/link-comments/{$c->public_id}/attachment" : null,
+                'used_at' => $c->used_at,
+                'used_by' => $c->user?->name,
+                'created_at' => $c->created_at,
+            ]))->sortByDesc('created_at')->values()->all(),
+        ];
     }
 
     // ---------------------------------------------------------------- bagikan (D-183)

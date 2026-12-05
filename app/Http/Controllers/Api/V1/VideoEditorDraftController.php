@@ -52,10 +52,14 @@ class VideoEditorDraftController extends Controller
             'music_note' => $draft->music_note,
             'storyboard' => $draft->storyboard,
             'storyboard_at' => $draft->storyboard_at,
-            // nomor foto mengikuti urutan unggah, sama dengan "foto N" di storyboard
-            'references' => $draft->references->values()->map(fn (MarketingDraftReference $reference, int $i) => [
+            // Bahan tambahan dulu (nomor = "foto N" di storyboard), lalu bahan per adegan (`scene`)
+            'references' => $draft->orderedReferences()->map(fn (MarketingDraftReference $reference, int $i) => [
                 'number' => $i + 1,
                 'id' => $reference->public_id,
+                'kind' => $reference->kind,
+                'scene' => $reference->scene,
+                'name' => $reference->original_name,
+                'extension' => $reference->extension(),
                 'url' => "/api/v1/integrations/video-editor/drafts/{$draft->public_id}/references/{$reference->public_id}",
             ]),
         ]]);
@@ -67,7 +71,7 @@ class VideoEditorDraftController extends Controller
         $file = $draft->references->firstWhere('public_id', $reference);
         abort_unless($file && Storage::disk('local')->exists($file->path), 404);
 
-        return Storage::disk('local')->response($file->path, null, ['Content-Type' => 'image/webp', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+        return Storage::disk('local')->response($file->path, null, ['Content-Type' => $file->mime, 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
     }
 
     /** @return Builder<MarketingDraft> */

@@ -8,6 +8,7 @@ use App\Models\MarketingDraft;
 use App\Models\MarketingVideoJob;
 use App\Models\StudioVideo;
 use App\Models\StudioVideoAsset;
+use App\Models\StudioVideoLinkComment;
 use App\Models\User;
 use App\Notifications\StaffEvent;
 use Illuminate\Http\UploadedFile;
@@ -269,6 +270,36 @@ class VideoProductionService
             AuditLog::record($studio->videoAuditPrefix().'.asset_deleted', $studio, ['asset' => $asset->public_id, 'kind' => $asset->kind], $actor->id);
 
             return $studio->refresh();
+        });
+    }
+
+    /**
+     * "Jadikan revisi" dari komentar link preview: gambar komentar (sudah WebP) disalin ke Bahan supaya pekerja ikut mengunduhnya,
+     * lalu komentar ditandai terpakai. Teks revisinya dikirim tim lewat kotak revisi seperti biasa. Mengembalikan nama bahan baru.
+     */
+    public function useLinkComment(StudioVideo $studio, StudioVideoLinkComment $comment, User $actor): ?string
+    {
+        return DB::transaction(function () use ($studio, $comment, $actor) {
+            $studio = $this->lockStudioAssets($studio);
+            abort_unless((int) $comment->studio_video_id === (int) $studio->id, 404);
+            $name = null;
+            $disk = Storage::disk('local');
+            if ($comment->attachment_path && $disk->exists($comment->attachment_path)) {
+                if ($studio->assets()->count() >= StudioVideoAsset::MAX_PER_VIDEO) {
+                    throw ValidationException::withMessages(['file' => 'Bahan penuh (maks '.StudioVideoAsset::MAX_PER_VIDEO.'). Hapus bahan lama dulu supaya gambar komentar ikut terkirim.']);
+                }
+                $path = $studio->videoStoragePrefix().'/bahan/'.Str::random(32).'.webp';
+                $disk->copy($comment->attachment_path, $path);
+                $name = 'komentar-'.substr($comment->public_id, -6).'.webp';
+                $studio->assets()->create([
+                    'kind' => 'image', 'original_name' => $name, 'path' => $path, 'mime' => 'image/webp',
+                    'size_bytes' => $disk->size($path), 'uploaded_by_user_id' => $actor->id,
+                ]);
+            }
+            $comment->forceFill(['used_at' => now(), 'used_by_user_id' => $actor->id])->save();
+            AuditLog::record('studio_video.link_comment_used', $studio, ['comment' => $comment->public_id, 'asset' => $name], $actor->id);
+
+            return $name;
         });
     }
 

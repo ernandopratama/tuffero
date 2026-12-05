@@ -5,6 +5,7 @@ import AdminIcon from '../../components/AdminIcon.vue';
 import StudioAssets from '../../components/marketing/StudioAssets.vue';
 import VideoProductionPanel from '../../components/marketing/VideoProductionPanel.vue';
 import StudioShareDialog from '../../components/marketing/StudioShareDialog.vue';
+import StudioPreviewLinks from '../../components/marketing/StudioPreviewLinks.vue';
 import { STUDIO_BUSY, STUDIO_STATE, studioDetailRoute, studioListRoute, studioStyleLabel, studioToolLabel } from '../../components/marketing/studioVideo';
 import AppModal from '../../components/ui/AppModal.vue';
 import PageHeader from '../../components/ui/PageHeader.vue';
@@ -23,6 +24,9 @@ const router = useRouter();
 // Daftar tujuan tombol kembali: ruang AKC atau Tuffero, mengikuti rute yang sedang dibuka.
 const listRoute = computed(() => (route.name === 'AdminStudioVideoAkcDetail' ? 'AdminStudioVideoAkc' : 'AdminStudioVideo'));
 const item = ref(null);
+// Link preview publik dan komentarnya (5 Des 2026).
+const links = ref(null);
+const panel = ref(null);
 const tools = ref({});
 const languages = ref({});
 const platforms = ref({});
@@ -44,6 +48,7 @@ async function load() {
     try {
         const { data } = await api.get(`/admin/studio-videos/${route.params.id}`);
         item.value = data.data.item;
+        links.value = data.data.links ?? null;
         // Tautan lama atau notifikasi: video dibuka di halaman ruangnya sendiri supaya menu yang aktif sesuai.
         if (route.name !== studioDetailRoute(item.value.workspace)) router.replace({ name: studioDetailRoute(item.value.workspace), params: route.params, query: route.query });
         tools.value = data.data.tools;
@@ -69,6 +74,13 @@ watch(() => route.params.id, (id) => {
 
 // Bahan berubah dari bagian Bahan: pakai data terbaru dari server tanpa memuat ulang semuanya.
 const replace = (updated) => { item.value = updated; };
+
+// "Jadikan revisi": gambar komentar sudah masuk Bahan di server; teksnya diisikan ke kotak revisi untuk ditinjau sebelum dikirim.
+function useComment({ item: updated, links: fresh, text }) {
+    item.value = updated;
+    links.value = fresh;
+    panel.value?.prefill(text);
+}
 
 const deleteDialog = ref(null);
 const deleteBusy = ref(false);
@@ -132,6 +144,7 @@ async function confirmDelete() {
       <!-- Produksi: preview, revisi + lampiran acuan, setujui, final, caption -->
       <div class="min-w-0">
         <VideoProductionPanel
+          ref="panel"
           :draft="item"
           :tools="tools"
           :can-manage="canEdit"
@@ -160,6 +173,8 @@ async function confirmDelete() {
             <dt class="text-secondary">Caption</dt><dd>{{ platforms[item.platform] ?? item.platform }}</dd>
           </dl>
         </section>
+
+        <StudioPreviewLinks v-if="links" v-model:links="links" :studio-id="item.id" :can-revise="!!panel?.canRevise" @use="useComment" />
 
         <StudioAssets :item="item" :locked="busy" :read-only="!canEdit" class="!mt-0 !bg-surface shadow-card" @changed="replace" />
       </aside>

@@ -7,6 +7,7 @@ use App\Models\Concerns\HasVideoProduction;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -136,7 +137,7 @@ class MarketingDraft extends Model
         return ['marketing'];
     }
 
-    /** Satu foto per adegan: 6 sebelum storyboard ada, lalu sebanyak adegannya (StoryboardGenerator memotong di 12). */
+    /** Batas Bahan tambahan, satu per adegan: 6 sebelum storyboard ada, lalu sebanyak adegannya (StoryboardGenerator memotong di 12). */
     public function maxReferences(): int
     {
         $scenes = is_array($this->storyboard['scenes'] ?? null) ? count($this->storyboard['scenes']) : 0;
@@ -158,6 +159,28 @@ class MarketingDraft extends Model
     public function references(): HasMany
     {
         return $this->hasMany(MarketingDraftReference::class)->orderBy('id');
+    }
+
+    /**
+     * Bahan tambahan (tanpa adegan) dulu sesuai urutan unggah, lalu bahan per adegan. Nomor urut Bahan tambahan sama dengan
+     * "foto N" di storyboard; pekerja dan editor memakai urutan ini.
+     *
+     * @return Collection<int, MarketingDraftReference>
+     */
+    public function orderedReferences(): Collection
+    {
+        return $this->references->sortBy(fn (MarketingDraftReference $reference) => [$reference->scene !== null, $reference->scene ?? 0, $reference->id])->values();
+    }
+
+    /** Jumlah bahan yang disarankan storyboard untuk adegan (1 atau 2); null bila adegan tidak ada. */
+    public function sceneAssetLimit(int $scene): ?int
+    {
+        $scenes = $this->storyboard_status === self::STORYBOARD_READY ? ($this->storyboard['scenes'] ?? []) : [];
+        if (! is_array($scenes) || ! isset($scenes[$scene - 1])) {
+            return null;
+        }
+
+        return max(1, min(MarketingDraftReference::MAX_PER_SCENE, (int) ($scenes[$scene - 1]['assets'] ?? 1)));
     }
 
     /** @return HasMany<MarketingDraftNote, $this> */

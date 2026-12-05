@@ -7,7 +7,7 @@ import vue from '@vitejs/plugin-vue';
 export default defineConfig({
     plugins: [
         laravel({
-            input: ['resources/css/app.css', 'resources/css/admin.css', 'resources/js/app.js', 'resources/js/store.js'],
+            input: ['resources/css/app.css', 'resources/css/admin.css', 'resources/js/app.js', 'resources/js/store.js', 'resources/css/studio-preview.css', 'resources/js/studio-preview.js'],
             refresh: true,
             // preload dimatikan: Bunny mengirim woff2 dan woff, dan plugin menulis tiap berkas sebagai @font-face sendiri
             // dengan unicode-range yang sama. Browser memakai aturan terakhir (woff), jadi woff2 yang di-preload tidak

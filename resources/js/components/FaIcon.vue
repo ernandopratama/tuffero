@@ -15,6 +15,7 @@ import arrowDown from '@fortawesome/fontawesome-free/svgs/solid/arrow-down.svg?r
 import arrowRight from '@fortawesome/fontawesome-free/svgs/solid/arrow-right.svg?raw';
 import penToSquare from '@fortawesome/fontawesome-free/svgs/solid/pen-to-square.svg?raw';
 import fire from '@fortawesome/fontawesome-free/svgs/solid/fire.svg?raw';
+import circleQuestion from '@fortawesome/fontawesome-free/svgs/solid/circle-question.svg?raw';
 import circleInfo from '@fortawesome/fontawesome-free/svgs/solid/circle-info.svg?raw';
 import rotateRight from '@fortawesome/fontawesome-free/svgs/solid/rotate-right.svg?raw';
 import trophy from '@fortawesome/fontawesome-free/svgs/solid/trophy.svg?raw';
@@ -46,7 +47,7 @@ const parse = (raw) => ({ viewBox: raw.match(/viewBox="([^"]+)"/)[1], d: raw.mat
 const ICONS = Object.fromEntries(Object.entries({
     tiktok, instagram, eye, heart, 'layer-group': layerGroup, 'calendar-check': calendarCheck, clock, warning,
     'chart-line': chartLine, 'arrow-up': arrowUp, 'arrow-down': arrowDown, 'arrow-right': arrowRight,
-    'pen-to-square': penToSquare, fire, 'circle-info': circleInfo, 'rotate-right': rotateRight, trophy, share,
+    'pen-to-square': penToSquare, fire, 'circle-info': circleInfo, 'circle-question': circleQuestion, 'rotate-right': rotateRight, trophy, share,
     users, 'user-plus': userPlus, 'user-minus': userMinus, bullseye, link, plus, trash, flask, lightbulb, comment, stopwatch, xmark, check, 'chart-pie': chartPie, 'location-dot': locationDot, 'scale-balanced': scaleBalanced, 'hand-pointer': handPointer,
     microphone, 'microphone-slash': microphoneSlash, venus, mars,
 }).map(([name, raw]) => [name, parse(raw)]));

@@ -125,4 +125,19 @@ class AkcStudioVideoTest extends TestCase
         $this->actingAs($owner)->postJson(self::URL.'/shares', ['user' => $akc->public_id, 'can_edit' => true])->assertUnprocessable();
         $this->assertDatabaseCount('studio_video_shares', 0);
     }
+
+    public function test_worker_payload_marks_the_workspace(): void
+    {
+        config(['services.video_worker.token' => 'token-pekerja-video-uji-yang-panjangnya-lebih-dari-32']);
+        $worker = ['Authorization' => 'Bearer token-pekerja-video-uji-yang-panjangnya-lebih-dari-32', 'Accept' => 'application/json'];
+        $owner = $this->staff('owner');
+
+        // Pekerja laptop memisahkan aturan video AKC dari Tuffero lewat penanda ini, bukan dari isi prompt.
+        foreach (['akc' => StudioVideo::AKC, 'tuffero' => StudioVideo::TUFFERO] as $workspace => $expected) {
+            $id = $this->create($owner, ['workspace' => $workspace]);
+            $this->actingAs($owner)->postJson(self::URL."/{$id}/video/start")->assertCreated();
+            $this->postJson('/api/v1/integrations/video-worker/jobs/claim', [], $worker)->assertOk()
+                ->assertJsonPath('data.subject', 'studio')->assertJsonPath('data.workspace', $expected)->assertJsonPath('data.brand', false);
+        }
+    }
 }

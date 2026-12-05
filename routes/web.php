@@ -4,6 +4,7 @@ use App\Http\Controllers\PwaManifestController;
 use App\Http\Controllers\SiteLockController;
 use App\Http\Controllers\Store\GoogleAuthController;
 use App\Http\Controllers\Store\StorefrontController;
+use App\Http\Controllers\StudioPreviewController;
 use App\Http\Middleware\RecordVisit;
 use App\Http\Middleware\SetStoreContext;
 use Illuminate\Support\Facades\Route;
@@ -23,6 +24,14 @@ Route::middleware('admin.area')->group(function () {
 // Password situs (D-162). Didaftarkan sebelum fallback toko.
 Route::get('/akses', [SiteLockController::class, 'show']);
 Route::post('/akses', [SiteLockController::class, 'unlock'])->middleware('throttle:site-lock');
+
+// Link preview Studio Video (5 Des 2026): tanpa login, token rahasia 64 heksa di URL, berlaku 7 hari, bisa dicabut.
+Route::prefix('lihat/{token}')->where(['token' => '[a-f0-9]{64}'])->middleware('throttle:studio-preview')->controller(StudioPreviewController::class)->group(function () {
+    Route::get('/', 'show');
+    Route::get('/video', 'video');
+    Route::get('/komentar/{comment}/gambar', 'attachment')->whereUlid('comment');
+    Route::post('/komentar', 'comment')->middleware('throttle:studio-preview-comment');
+});
 
 Route::get('/sitemap.xml', [StorefrontController::class, 'sitemap']);
 

@@ -124,7 +124,7 @@ class VideoWorkerController extends Controller
         return $this->job($this->videos->final($this->find($job), $request->file('video'), $request->file('cover')), 'Final uploaded.');
     }
 
-    /** Foto acuan draf milik pekerjaan yang sedang berjalan. */
+    /** Bahan draf (foto atau video) milik pekerjaan yang sedang berjalan. */
     public function reference(string $job, string $reference): Response
     {
         $job = $this->find($job);
@@ -132,7 +132,7 @@ class VideoWorkerController extends Controller
         $file = $job->draft->references->firstWhere('public_id', $reference);
         abort_unless($file && Storage::disk('local')->exists($file->path), 404);
 
-        return Storage::disk('local')->response($file->path, null, ['Content-Type' => 'image/webp', 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+        return Storage::disk('local')->response($file->path, null, ['Content-Type' => $file->mime, 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
     }
 
     /** Bahan Studio Video (D-168) atau lampiran acuan revisi draf (D-182) milik pekerjaan yang sedang berjalan. */
@@ -180,6 +180,8 @@ class VideoWorkerController extends Controller
             'subject' => $draft instanceof StudioVideo ? 'studio' : 'draft',
             'folder' => $draft->videoFileName(),
             'brand' => ! $draft instanceof StudioVideo,
+            // Ruang kerja (D-188): pekerja memisahkan aturan dan gaya video AKC dari Tuffero. Draf Konten selalu Tuffero.
+            'workspace' => $draft instanceof StudioVideo ? $draft->workspace : StudioVideo::TUFFERO,
             'draft' => $draft instanceof StudioVideo ? self::studio($draft, $job) : [
                 'id' => $draft->public_id,
                 'number' => $draft->number,
@@ -195,8 +197,13 @@ class VideoWorkerController extends Controller
                 'voice' => $draft->narration ? ($draft->voice ?? config('marketing.voice_default')) : null,
                 'music_note' => $draft->music_note,
                 'storyboard' => $draft->storyboard,
-                'references' => $draft->references->values()->map(fn (MarketingDraftReference $reference, int $i) => [
+                // Bahan tambahan dulu (nomor = "foto N" di storyboard), lalu bahan per adegan (`scene`); foto WebP atau video MP4/MOV.
+                'references' => $draft->orderedReferences()->map(fn (MarketingDraftReference $reference, int $i) => [
                     'number' => $i + 1,
+                    'kind' => $reference->kind,
+                    'scene' => $reference->scene,
+                    'name' => $reference->original_name,
+                    'extension' => $reference->extension(),
                     'url' => "/api/v1/integrations/video-worker/jobs/{$job->public_id}/references/{$reference->public_id}",
                 ]),
                 // Lampiran acuan revisi (D-182), bentuknya sama dengan bahan Studio supaya pekerja satu jalur.

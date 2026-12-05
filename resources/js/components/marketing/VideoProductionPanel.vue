@@ -198,6 +198,21 @@ watch(() => working.value || captionPending.value, (on) => {
     if (on) timer = setInterval(() => emit('changed'), 5000);
 }, { immediate: true });
 onBeforeUnmount(() => clearInterval(timer));
+
+// "Jadikan revisi" dari komentar link preview: teks komentar ditambahkan ke kotak revisi, tim tetap meninjau sebelum mengirim.
+const promptBox = ref(null);
+function prefill(text) {
+    prompt.value = prompt.value.trim() ? `${prompt.value.trim()}
+
+${text}` : text;
+    prompt.value = prompt.value.slice(0, MAX_PROMPT);
+    requestAnimationFrame(() => {
+        promptBox.value?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        promptBox.value?.focus({ preventScroll: true });
+    });
+}
+const canRevise = computed(() => props.canManage && ['review', 'needs_input', 'failed'].includes(state.value));
+defineExpose({ prefill, canRevise });
 </script>
 
 <template>
@@ -262,7 +277,7 @@ onBeforeUnmount(() => clearInterval(timer));
       <form v-if="canManage && ['review', 'needs_input', 'failed'].includes(state)" class="mt-space-md" @submit.prevent="revise">
         <label class="block text-label-md">
           {{ state === 'needs_input' ? 'Jawaban untuk laptop editor' : 'Revisi lewat prompt' }}
-          <textarea v-model="prompt" rows="3" :maxlength="MAX_PROMPT" :disabled="busy" :placeholder="state === 'needs_input' ? 'Contoh: pakai musik versi 2.' : 'Contoh: caption kedua terlalu cepat, beri jeda; ganti foto pembuka dengan foto acuan 3.'" :class="`${field} min-h-24 max-h-[60dvh] resize-none [field-sizing:content]`" @input="fitPrompt" @paste="pasteAttachments"></textarea>
+          <textarea ref="promptBox" v-model="prompt" rows="3" :maxlength="MAX_PROMPT" :disabled="busy" :placeholder="state === 'needs_input' ? 'Contoh: pakai musik versi 2.' : 'Contoh: caption kedua terlalu cepat, beri jeda; ganti foto pembuka dengan bahan 3.'" :class="`${field} min-h-24 max-h-[60dvh] resize-none [field-sizing:content]`" @input="fitPrompt" @paste="pasteAttachments"></textarea>
         </label>
         <div class="mt-1 flex flex-wrap items-center justify-between gap-2">
           <span class="text-label-sm text-secondary">Dikerjakan sebagai versi baru{{ rolledBack ? ` dari versi ${reviewJob.version}` : '' }}. Hanya tentang video ini.</span>

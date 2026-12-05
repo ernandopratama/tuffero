@@ -8,7 +8,6 @@ use App\Http\Requests\Admin\MarketingGenerateRequest;
 use App\Models\MarketingDraft;
 use App\Models\MarketingDraftNote;
 use App\Models\MarketingDraftReference;
-use App\Services\ImageService;
 use App\Services\Marketing\MarketingModelException;
 use App\Services\MarketingDraftService;
 use App\Services\MarketingGenerator;
@@ -18,6 +17,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -126,22 +126,31 @@ class MarketingDraftController extends Controller
         return $request->validate(['body' => ['required', 'string', 'max:1000']], ['body.required' => 'Tulis catatannya.', 'body.max' => 'Catatan maksimal 1000 karakter.'])['body'];
     }
 
+    /** Bahan draf video: foto JPG/PNG maks. 10 MB atau video MP4/MOV; `scene` diisi untuk bahan per adegan. */
     public function storeReference(Request $request, MarketingDraft $draft): JsonResponse
     {
-        $request->validate(
-            ['image' => ['required', 'file', ImageService::MIMES, 'max:10240']],
-            ['image.required' => 'Pilih foto.', 'image.mimes' => ImageService::MIME_MESSAGE, 'image.max' => 'Foto maksimal 10 MB.'],
+        $videoMb = intdiv((int) config('marketing.reference_video_max_kb'), 1024);
+        $data = $request->validate(
+            [
+                'file' => ['required', 'file', 'mimetypes:'.implode(',', array_keys(MarketingDraftReference::TYPES)), 'max:'.config('marketing.reference_video_max_kb')],
+                'scene' => ['nullable', 'integer', 'min:1', 'max:'.MarketingDraft::MAX_REFERENCES],
+            ],
+            ['file.required' => 'Pilih foto atau video.', 'file.mimetypes' => 'Bahan harus foto JPG/PNG atau video MP4/MOV.', 'file.max' => "Bahan maksimal {$videoMb} MB."],
         );
+        // Foto tetap maksimal 10 MB; batas besar hanya untuk video.
+        if (str_starts_with((string) $request->file('file')->getMimeType(), 'image/') && $request->file('file')->getSize() > 10240 * 1024) {
+            throw ValidationException::withMessages(['file' => 'Foto maksimal 10 MB.']);
+        }
 
-        return $this->success('Reference added.', $this->present($this->drafts->addReference($draft, $request->file('image'), $request->user())), 201);
+        return $this->success('Reference added.', $this->present($this->drafts->addReference($draft, $request->file('file'), $request->user(), isset($data['scene']) ? (int) $data['scene'] : null)), 201);
     }
 
-    /** Foto acuan hanya terbuka bagi akun admin yang boleh melihat draf; foto dari draf lain menjawab 404. */
+    /** Bahan hanya terbuka bagi akun admin yang boleh melihat draf; bahan dari draf lain menjawab 404. */
     public function showReference(MarketingDraft $draft, MarketingDraftReference $reference): Response
     {
         abort_unless((int) $reference->marketing_draft_id === (int) $draft->id && Storage::disk('local')->exists($reference->path), 404);
 
-        return Storage::disk('local')->response($reference->path, null, ['Content-Type' => 'image/webp', 'Cache-Control' => 'private, max-age=600', 'X-Content-Type-Options' => 'nosniff']);
+        return Storage::disk('local')->response($reference->path, null, ['Content-Type' => $reference->mime, 'Cache-Control' => 'private, max-age=600', 'X-Content-Type-Options' => 'nosniff']);
     }
 
     public function destroyReference(Request $request, MarketingDraft $draft, MarketingDraftReference $reference): JsonResponse
@@ -163,7 +172,11 @@ class MarketingDraftController extends Controller
             'video' => $draft->type === 'video_script' ? VideoProductionController::present($draft) : null,
             'storyboard_at' => $draft->storyboard_at,
             'max_references' => $draft->maxReferences(),
-            'references' => $draft->references->map(fn (MarketingDraftReference $reference) => ['id' => $reference->public_id, 'url' => "/api/v1/admin/marketing-drafts/{$draft->public_id}/references/{$reference->public_id}"])->values(),
+            // Bahan tambahan (tanpa `scene`) dan bahan per adegan; urutan sama dengan nomor "foto N" di storyboard.
+            'references' => $draft->orderedReferences()->map(fn (MarketingDraftReference $reference) => [
+                'id' => $reference->public_id, 'kind' => $reference->kind, 'scene' => $reference->scene, 'name' => $reference->original_name,
+                'url' => "/api/v1/admin/marketing-drafts/{$draft->public_id}/references/{$reference->public_id}",
+            ])->values(),
             'notes' => $draft->notes->map(fn ($note) => ['id' => $note->public_id, 'body' => $note->body, 'author' => $note->user?->name, 'created_at' => $note->created_at])->values(),
             'scheduled_on' => $draft->scheduled_on?->toDateString(),
             'created_at' => $draft->created_at,

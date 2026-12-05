@@ -50,7 +50,10 @@ class SecurityHeadersMiddleware
 
         $response->headers->set('X-Frame-Options', 'SAMEORIGIN');
         $response->headers->set('X-Content-Type-Options', 'nosniff');
-        $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
+        // Halaman yang butuh kebijakan lebih ketat (link preview Studio Video: no-referrer) boleh menyetelnya sendiri.
+        if (! $response->headers->has('Referrer-Policy')) {
+            $response->headers->set('Referrer-Policy', 'strict-origin-when-cross-origin');
+        }
         // Lokasi dipakai pemilih alamat checkout; kamera, mikrofon, dan USB tidak dipakai di mana pun.
         $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self), usb=(), browsing-topics=()');
         $response->headers->set('Content-Security-Policy', self::CSP);
