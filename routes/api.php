@@ -600,6 +600,11 @@ Route::prefix('v1')->group(function () {
             Route::post('/{studio}/video/caption', [StudioVideoController::class, 'captionStudio'])->whereUlid('studio')->can('update', 'studio')->middleware('throttle:marketing-ai');
             Route::get('/{studio}/video/jobs/{job}/preview', [StudioVideoController::class, 'previewStudio'])->whereUlid(['studio', 'job'])->can('view', 'studio');
             Route::get('/{studio}/video/final/{kind}', [StudioVideoController::class, 'fileStudio'])->whereUlid('studio')->whereIn('kind', ['video', 'cover'])->can('view', 'studio');
+            // Link preview tanpa login (5 Des 2026): hanya yang boleh mengubah video membuat, mencabut, dan memakai komentarnya.
+            Route::post('/{studio}/links', [StudioVideoController::class, 'storeLink'])->whereUlid('studio')->can('update', 'studio');
+            Route::delete('/{studio}/links/{link}', [StudioVideoController::class, 'destroyLink'])->whereUlid(['studio', 'link'])->can('update', 'studio');
+            Route::get('/{studio}/link-comments/{comment}/attachment', [StudioVideoController::class, 'showLinkAttachment'])->whereUlid(['studio', 'comment'])->can('view', 'studio');
+            Route::post('/{studio}/link-comments/{comment}/use', [StudioVideoController::class, 'useLinkComment'])->whereUlid(['studio', 'comment'])->can('update', 'studio');
         });
         // Alur Kisah Cerita (D-188): Instagram @alurkisahcerita, terpisah dari data Tuffero.
         Route::middleware(['mfa.enrolled'])->prefix('akc')->group(function () {

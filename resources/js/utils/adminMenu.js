@@ -31,18 +31,33 @@ const MENU = [
         ],
     },
     {
-        label: 'Katalog dan Promo',
+        label: 'Katalog',
         items: [
             { label: 'Produk dan Harga', short: 'Produk', icon: 'tag', any: ['products.view'], to: { name: 'AdminProducts' } },
             { label: 'Kategori', icon: 'layers', any: ['products.view'], to: { name: 'AdminCategories' } },
             { label: 'Stok', icon: 'warehouse', any: ['stock.view'], to: { name: 'AdminStock' } },
+        ],
+    },
+    {
+        label: 'Promo',
+        items: [
             { label: 'Kampanye', icon: 'megaphone', any: ['products.view'], to: { name: 'AdminCampaigns' } },
             { label: 'Voucher', icon: 'ticket', any: ['vouchers.view'], to: { name: 'AdminVouchers' } },
+        ],
+    },
+    {
+        label: 'Website',
+        items: [
             { label: 'Konten Promo', short: 'Konten', icon: 'image', any: ['content.view'], to: { name: 'AdminContents' } },
             { label: 'Galeri Website', short: 'Galeri', icon: 'photos', any: ['content.view'], to: { name: 'AdminGallery' } },
             { label: 'Ulasan Toko', short: 'Ulasan', icon: 'store', any: ['reviews.manage'], to: { name: 'AdminReviews' } },
             { label: 'Ulasan Produk', short: 'Ulasan', icon: 'star', any: ['product_reviews.view'], to: { name: 'AdminProductReviews' } },
             { label: 'Berita Popup', short: 'Berita', icon: 'bell', any: ['news.view'], to: { name: 'AdminNews' } },
+        ],
+    },
+    {
+        label: 'Konten Marketing',
+        items: [
             { label: 'Draf Konten', short: 'Draf', icon: 'edit', any: ['marketing_drafts.view'], to: { name: 'AdminMarketingDrafts' } },
             { label: 'Performa Konten', short: 'Performa', icon: 'chart', any: ['marketing_drafts.manage', 'marketing_drafts.approve', 'content_metrics.manage'], to: { name: 'AdminContentMetrics' } },
             { label: 'Performa Akun', short: 'Akun', icon: 'users', any: ['marketing_drafts.manage', 'marketing_drafts.approve', 'content_metrics.manage', 'social_metrics.manage'], to: { name: 'AdminSocialMetrics' } },

@@ -22,9 +22,9 @@ const name = useId();
     <label
       v-for="option in options"
       :key="String(option.value)"
-      class="seg relative flex min-h-11 select-none items-center gap-3 border text-left"
+      class="seg relative flex min-h-11 select-none items-center border text-left"
       :class="[
-        variant === 'card' ? 'rounded-2xl px-4 py-3' : 'justify-center whitespace-nowrap rounded-full px-4 py-2 text-center text-label-md',
+        variant === 'card' ? 'gap-3 rounded-2xl px-4 py-3' : 'justify-center gap-2 whitespace-nowrap rounded-full px-3 py-2 text-center text-label-md',
         model === option.value ? 'seg-on border-primary bg-accent-tint-15' : 'border-border bg-surface',
         disabled || option.disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
       ]"

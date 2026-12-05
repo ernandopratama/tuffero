@@ -71,7 +71,8 @@ return [
         ],
         'veo' => [
             'label' => 'Veo',
-            'hint' => 'Klip AI dari Google Flow.',
+            // D-197: gambar Nano Banana 2.1 + klip Gemini Omni Flash lewat Gemini API dari laptop pekerja, batas Rp200rb/video, Rp1jt/bulan.
+            'hint' => 'Klip AI Google, otomatis. Kira-kira Rp65-140 ribu per Reels 30 detik.',
             'styles' => [],
         ],
         // Blender (3 Des 2026): disiapkan, belum dipasang di laptop pekerja. Tersembunyi sampai STUDIO_BLENDER_ENABLED=true,
@@ -113,6 +114,8 @@ return [
     'elevenlabs_low_credits' => (int) env('ELEVENLABS_LOW_CREDITS', 1000),
     // Unggahan pekerja: preview dan final MP4 (KB), cover gambar (KB).
     'video_max_kb' => 102400,
+    // Bahan video draf (foto acuan per adegan dan Bahan tambahan, 4 Des 2026): MP4 atau MOV, KB. Dipilih pemilik 100 MB.
+    'reference_video_max_kb' => 102400,
     'cover_max_kb' => 5120,
 
     // Prompt revisi Marketing ke pekerja (karakter).

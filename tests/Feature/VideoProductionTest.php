@@ -68,7 +68,7 @@ class VideoProductionTest extends TestCase
 
     private function claim(): string
     {
-        return $this->postJson(self::WORKER.'/claim', [], $this->worker())->assertOk()->json('data.id');
+        return $this->postJson(self::WORKER.'/claim', [], $this->worker())->assertOk()->assertJsonPath('data.workspace', 'tuffero')->json('data.id');
     }
 
     public function test_tool_and_style_are_validated_and_drive_visual_mode(): void

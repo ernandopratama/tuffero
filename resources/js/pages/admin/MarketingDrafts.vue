@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AdminIcon from '../../components/AdminIcon.vue';
+import FaIcon from '../../components/FaIcon.vue';
 import TidyText from '../../components/TidyText.vue';
 import MetricsPanel from '../../components/marketing/MetricsPanel.vue';
 import StoryboardPanel from '../../components/marketing/StoryboardPanel.vue';
@@ -128,7 +129,8 @@ const CARD_TONE = {
     default: { card: 'border-border border-l-secondary bg-surface', chip: 'bg-secondary' },
 };
 const TYPE_OPTIONS = Object.entries(TYPE_META).map(([value, meta]) => ({ value, label: meta.title, hint: meta.text, icon: meta.icon }));
-const PLATFORM_OPTIONS = [{ value: '', label: 'Belum ditentukan' }, ...Object.entries(PLATFORMS).map(([value, label]) => ({ value, label }))];
+// "Nanti" (dulu "Belum ditentukan") supaya tiga pil muat di kolom modal tanpa terpotong.
+const PLATFORM_OPTIONS = [{ value: '', label: 'Nanti', fa: 'circle-question' }, ...Object.entries(PLATFORMS).map(([value, label]) => ({ value, label, fa: value }))];
 const note = ref('');
 const saving = ref(false);
 const busy = ref(false);
@@ -156,7 +158,7 @@ const STORYBOARD = {
     pending: { label: 'Menyusun storyboard', cls: 'bg-accent-tint-12 text-primary' },
     ready: { label: 'Storyboard siap', cls: 'bg-success-surface text-success' },
     failed: { label: 'Storyboard gagal', cls: 'bg-error-surface text-on-error-surface' },
-    waiting: { label: 'Menunggu 2 foto acuan', cls: 'bg-warning-surface text-warning' },
+    waiting: { label: 'Menunggu 2 foto bahan', cls: 'bg-warning-surface text-warning' },
 };
 // Warna penuh untuk lencana storyboard di kartu daftar (latar kartu berwarna per jenis, jadi lencana pastel tidak terbaca).
 const STORYBOARD_SOLID = { pending: 'bg-[#B45309]', ready: 'bg-success', failed: 'bg-error', waiting: 'bg-[#0369A1]' };
@@ -638,17 +640,17 @@ onBeforeUnmount(() => {
                 <h4 id="sec-jadwal" :class="sectionTitle"><AdminIcon name="clock" :size="16" />Jadwal dan platform</h4>
                 <div class="space-y-space-md">
                   <div>
-                    <p class="mb-2 text-label-md">Platform <span class="font-normal text-secondary">(opsional)</span></p>
-                    <SegmentedControl v-model="form.platform" label="Platform" :options="PLATFORM_OPTIONS" :disabled="readOnly" />
+                    <p class="mb-2 flex items-center gap-1.5 text-label-md"><FaIcon name="share" :size="13" class="text-secondary" />Platform <span class="font-normal text-secondary">(opsional)</span></p>
+                    <SegmentedControl v-model="form.platform" label="Platform" :options="PLATFORM_OPTIONS" :disabled="readOnly" class="lg:max-xl:grid-flow-row lg:max-xl:grid-cols-2" />
                   </div>
                   <div class="grid gap-space-md">
                     <label class="block text-label-md">
-                      Jadwal posting <span class="font-normal text-secondary">(opsional)</span>
+                      <span class="flex items-center gap-1.5"><FaIcon name="calendar-check" :size="13" class="text-secondary" />Jadwal posting <span class="font-normal text-secondary">(opsional)</span></span>
                       <input v-model="form.scheduled_on" type="date" :class="field">
                     </label>
                     <div>
-                      <p class="mb-2 text-label-md">Durasi video <span class="font-normal text-secondary">(bawaan 30 detik)</span></p>
-                      <SegmentedControl v-model="form.duration_seconds" label="Durasi video" :options="DURATION_OPTIONS" :disabled="readOnly" />
+                      <p class="mb-2 flex items-center gap-1.5 text-label-md"><FaIcon name="stopwatch" :size="13" class="text-secondary" />Durasi video <span class="font-normal text-secondary">(bawaan 30 detik)</span></p>
+                      <SegmentedControl v-model="form.duration_seconds" label="Durasi video" :options="DURATION_OPTIONS" :disabled="readOnly" class="lg:max-xl:grid-flow-row lg:max-xl:grid-cols-2" />
                     </div>
                   </div>
                 </div>
@@ -660,7 +662,7 @@ onBeforeUnmount(() => {
                   <div>
                     <p class="mb-2 text-label-md">Alat video</p>
                     <SegmentedControl v-model="form.video_tool" variant="card" label="Alat video" :options="TOOL_OPTIONS" :disabled="readOnly" />
-                    <p v-if="form.video_tool === 'veo'" class="mt-2 text-body-sm text-secondary">Seluruh video dibuat AI dari foto produk asli. Wajib minimal 2 foto acuan; storyboard baru disusun setelah foto kedua diunggah.</p>
+                    <p v-if="form.video_tool === 'veo'" class="mt-2 text-body-sm text-secondary">Seluruh video dibuat AI dari foto produk asli. Wajib minimal 2 foto di Bahan tambahan; storyboard baru disusun setelah foto kedua diunggah.</p>
                     <span v-if="fieldErrors.video_tool" class="mt-1 block text-body-sm text-error">{{ fieldErrors.video_tool[0] }}</span>
                   </div>
                   <label v-if="hasStyles" class="block text-label-md">

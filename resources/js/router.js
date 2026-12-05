@@ -97,7 +97,7 @@ const routes = [
                 path: 'stok/riwayat',
                 name: 'AdminStockHistory',
                 component: () => import('./pages/admin/StockHistory.vue'),
-                meta: { permission: 'stock.view', menu: 'AdminStock', crumb: ['Katalog dan Promo', 'Riwayat Stok'] },
+                meta: { permission: 'stock.view', menu: 'AdminStock', crumb: ['Katalog', 'Riwayat Stok'] },
             },
             {
                 path: 'pelanggan-diblokir',

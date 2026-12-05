@@ -115,20 +115,41 @@ class MarketingDraftService
         });
     }
 
-    /** Foto acuan disimpan ulang sebagai WebP di disk privat (EXIF dan lokasi dibuang), lalu storyboard disusun ulang. */
-    public function addReference(MarketingDraft $draft, UploadedFile $file, User $actor): MarketingDraft
+    /**
+     * Bahan draf video: foto disimpan ulang sebagai WebP di disk privat (EXIF dan lokasi dibuang), video MP4/MOV apa adanya.
+     * Tanpa `$scene` = Bahan tambahan, storyboard disusun ulang. Dengan `$scene` = bahan untuk adegan itu, storyboard tidak
+     * disusun ulang supaya urutan adegan tidak bergeser (dipilih pemilik 4 Des 2026).
+     */
+    public function addReference(MarketingDraft $draft, UploadedFile $file, User $actor, ?int $scene = null): MarketingDraft
     {
-        return DB::transaction(function () use ($draft, $file, $actor) {
+        [$kind, $ext] = MarketingDraftReference::TYPES[$file->getMimeType()] ?? throw ValidationException::withMessages(['file' => 'Bahan harus foto JPG/PNG atau video MP4/MOV.']);
+
+        return DB::transaction(function () use ($draft, $file, $actor, $scene, $kind, $ext) {
             $draft = $this->lockVideoDraft($draft);
-            if ($draft->references()->count() >= $draft->maxReferences()) {
-                throw ValidationException::withMessages(['image' => 'Maksimal '.$draft->maxReferences().' foto acuan untuk draf ini (satu per adegan storyboard, paling banyak '.MarketingDraft::MAX_REFERENCES.').']);
+            if ($scene === null && $draft->references()->whereNull('scene')->count() >= $draft->maxReferences()) {
+                throw ValidationException::withMessages(['file' => 'Maksimal '.$draft->maxReferences().' bahan tambahan untuk draf ini (satu per adegan storyboard, paling banyak '.MarketingDraft::MAX_REFERENCES.').']);
+            }
+            if ($scene !== null) {
+                $limit = $draft->sceneAssetLimit($scene) ?? throw ValidationException::withMessages(['scene' => 'Adegan tidak ditemukan. Muat ulang halaman.']);
+                if ($draft->references()->where('scene', $scene)->count() >= $limit) {
+                    throw ValidationException::withMessages(['file' => "Adegan {$scene} cukup {$limit} bahan. Hapus bahan lama dulu untuk mengganti."]);
+                }
             }
 
-            $path = "marketing-references/{$draft->id}/".Str::random(32).'.webp';
-            Storage::disk('local')->put($path, $this->images->toWebp($file, 1568, 85));
-            $draft->references()->create(['path' => $path, 'uploaded_by_user_id' => $actor->id]);
-            AuditLog::record('marketing_draft.reference_added', $draft, [], $actor->id);
-            $this->queueStoryboard($draft);
+            $path = "marketing-references/{$draft->id}/".Str::random(32).'.'.$ext;
+            $kind === 'image'
+                ? Storage::disk('local')->put($path, $this->images->toWebp($file, 1568, 85))
+                : Storage::disk('local')->putFileAs(dirname($path), $file, basename($path));
+            // Nama asli hanya untuk tampilan dan petunjuk AI: tanpa folder dan karakter kendali.
+            $name = Str::limit(trim((string) preg_replace('#[\x00-\x1F\x7F/\\\\]#u', '', $file->getClientOriginalName())) ?: 'bahan', 150, '');
+            $draft->references()->create([
+                'path' => $path, 'kind' => $kind, 'mime' => $kind === 'image' ? 'image/webp' : $file->getMimeType(),
+                'original_name' => $name, 'size_bytes' => Storage::disk('local')->size($path), 'scene' => $scene, 'uploaded_by_user_id' => $actor->id,
+            ]);
+            AuditLog::record('marketing_draft.reference_added', $draft, ['kind' => $kind, 'scene' => $scene], $actor->id);
+            if ($scene === null) {
+                $this->queueStoryboard($draft);
+            }
 
             return $draft->refresh();
         });
@@ -140,8 +161,10 @@ class MarketingDraftService
             $draft = $this->lockVideoDraft($draft);
             Storage::disk('local')->delete($reference->path);
             $reference->delete();
-            AuditLog::record('marketing_draft.reference_deleted', $draft, [], $actor->id);
-            $this->queueStoryboard($draft);
+            AuditLog::record('marketing_draft.reference_deleted', $draft, ['kind' => $reference->kind, 'scene' => $reference->scene], $actor->id);
+            if ($reference->scene === null) {
+                $this->queueStoryboard($draft);
+            }
 
             return $draft->refresh();
         });
@@ -239,7 +262,7 @@ class MarketingDraftService
         }
 
         // Mode AI penuh: AI belum dipanggil sampai foto acuan produk asli cukup.
-        if ($draft->visual_mode === 'ai' && $draft->references()->count() < MarketingDraft::MIN_AI_REFERENCES) {
+        if ($draft->visual_mode === 'ai' && $draft->references()->whereNull('scene')->where('kind', 'image')->count() < MarketingDraft::MIN_AI_REFERENCES) {
             $draft->forceFill(['storyboard_status' => MarketingDraft::STORYBOARD_WAITING, 'storyboard_error' => null])->saveQuietly();
 
             return;
