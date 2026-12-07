@@ -1,5 +1,5 @@
 /*
- * Service worker Tuffero Admin (D-202), disajikan di /admin/sw.js dengan scope /admin/.
+ * Service worker Tuffero Admin (D-202), disajikan di /admin/sw dengan scope /admin/.
  * Hanya untuk Web Push: tidak ada cache dan tidak ada mode offline (semangat D-144).
  * Isi push dari server: { title, body, notification_id?, tag? }. Tidak memuat data pelanggan.
  */

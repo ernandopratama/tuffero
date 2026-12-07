@@ -1,7 +1,7 @@
-// Web Push aplikasi Tuffero Admin (D-202). Service worker /admin/sw.js hanya menangani push, tanpa cache.
+// Web Push aplikasi Tuffero Admin (D-202). Service worker /admin/sw hanya menangani push, tanpa cache.
 import api from './api';
 
-const SW_URL = '/admin/sw.js';
+const SW_URL = '/admin/sw';
 const SCOPE = '/admin/';
 
 const ios = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);

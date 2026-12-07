@@ -14,7 +14,8 @@ Route::get('/manifest.webmanifest', PwaManifestController::class)->defaults('app
 Route::get('/admin/manifest.webmanifest', PwaManifestController::class)->defaults('app', 'admin');
 // Service worker Web Push admin (D-202): file statis dari resources/js, tanpa cache supaya pembaruan cepat terpasang.
 // Bukan di public/admin/: folder itu akan membuat server web melayani /admin sebagai direktori.
-Route::get('/admin/sw.js', fn () => response()->file(resource_path('js/admin-sw.js'), ['Content-Type' => 'application/javascript; charset=utf-8', 'Cache-Control' => 'no-cache']));
+// Tanpa ekstensi .js: blok nginx CloudPanel melayani *.js sebagai berkas statis (404) sebelum sampai ke Laravel.
+Route::get('/admin/sw', fn () => response()->file(resource_path('js/admin-sw.js'), ['Content-Type' => 'application/javascript; charset=utf-8', 'Cache-Control' => 'no-cache']));
 
 // Area admin: Vue 3 SPA dengan Blade sendiri (D-053). CSS Bootstrap template toko menimpa token design system.
 // Pelanggan yang sudah masuk melihat 404 toko di sini (HideAdminFromCustomers), bukan kerangka admin.
