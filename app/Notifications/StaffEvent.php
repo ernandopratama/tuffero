@@ -2,11 +2,12 @@
 
 namespace App\Notifications;
 
+use App\Notifications\Channels\WebPushChannel;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Str;
 
 /**
- * Peristiwa operasional untuk staf, tampil di lonceng dashboard (kanal database saja).
+ * Peristiwa operasional untuk staf, tampil di lonceng dashboard dan, bila staf mengaktifkannya, sebagai Web Push (D-202).
  * `kind` menentukan halaman tujuan di frontend; `label` mengisi pencarian di halaman itu.
  */
 class StaffEvent extends Notification
@@ -28,7 +29,7 @@ class StaffEvent extends Notification
     /** @return list<string> */
     public function via(object $notifiable): array
     {
-        return ['database'];
+        return ['database', WebPushChannel::class];
     }
 
     /** @return array<string, string> */

@@ -59,6 +59,7 @@ const MENU = [
         label: 'Konten Marketing',
         items: [
             { label: 'Draf Konten', short: 'Draf', icon: 'edit', any: ['marketing_drafts.view'], to: { name: 'AdminMarketingDrafts' } },
+            { label: 'Riset Tren', short: 'Riset', icon: 'search', any: ['marketing_drafts.view'], to: { name: 'AdminTrendReports' } },
             { label: 'Performa Konten', short: 'Performa', icon: 'chart', any: ['marketing_drafts.manage', 'marketing_drafts.approve', 'content_metrics.manage'], to: { name: 'AdminContentMetrics' } },
             { label: 'Performa Akun', short: 'Akun', icon: 'users', any: ['marketing_drafts.manage', 'marketing_drafts.approve', 'content_metrics.manage', 'social_metrics.manage'], to: { name: 'AdminSocialMetrics' } },
             { label: 'Generator Caption', short: 'Caption', icon: 'sparkles', any: ['marketing_drafts.manage'], to: { name: 'AdminCaptionGenerator' } },

@@ -160,6 +160,7 @@ export const ACTIONS = {
     'marketing_draft.post': 'Draf ditandai sudah diposting',
     'marketing_draft.approved': 'Draf konten disetujui',
     'marketing_draft.rejected': 'Draf konten ditolak',
+    'marketing_draft.trend_approved': 'Riset tren disetujui',
     'marketing_draft.storyboard_generated': 'Storyboard dibuat',
     'marketing_draft.note_added': 'Catatan draf ditambah',
     'marketing_draft.note_updated': 'Catatan draf diubah',

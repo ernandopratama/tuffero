@@ -156,7 +156,8 @@ class HermesDraftTest extends TestCase
         $marketing->assignRole('marketing');
 
         $this->actingAs($marketing)->getJson('/api/v1/admin/marketing-drafts')->assertOk()->assertJsonPath('data.items.0.origin', 'hermes');
-        $this->actingAs($marketing)->postJson("/api/v1/admin/marketing-drafts/{$draft->public_id}/move", ['action' => 'submit'])->assertOk()->assertJsonPath('data.status', 'in_review');
+        // D-202: riset tren dari Hermes tidak diajukan ke Pemilik; Marketing langsung menyetujuinya.
+        $this->actingAs($marketing)->postJson("/api/v1/admin/marketing-drafts/{$draft->public_id}/approve-trend")->assertOk()->assertJsonPath('data.status', 'approved');
     }
 
     public function test_rate_limit_applies(): void

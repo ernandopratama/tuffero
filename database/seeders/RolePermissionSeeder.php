@@ -43,6 +43,10 @@ class RolePermissionSeeder extends Seeder
             // D-150 (revisi 23 Nov 2026): Admin Toko dan Marketing mengisi metrik performa konten; Pemilik hanya melihat.
             'content_metrics.manage', 'social_metrics.manage',
             'visitors.view',
+            // D-202: supervisor riset tren (buat, ubah, setujui, hapus; lihat yang belum disetujui).
+            'marketing_trends.manage',
+            // 7 Des 2026: Pencarian cepat juga untuk Admin Toko; hasilnya tetap dibatasi izin lihat (tanpa refund).
+            'search.quick',
         ],
         'customer-service' => [
             'products.view', 'stock.view', 'orders.view', 'orders.cancel_request', 'shipments.view',
@@ -56,6 +60,8 @@ class RolePermissionSeeder extends Seeder
         'marketing' => [
             'reports.view_summary', 'products.view', 'vouchers.view', 'vouchers.manage',
             'content.view', 'content.manage', 'comments.create', 'news.view', 'news.manage', 'marketing_drafts.manage', 'content_metrics.manage', 'social_metrics.manage',
+            // D-202: pemegang utama riset tren.
+            'marketing_trends.manage',
         ],
         // D-188: hanya modul Alur Kisah Cerita, tanpa izin Tuffero apa pun (juga tanpa izin lihat bersama di `defaults()`).
         'admin-akc' => ['akc.view', 'akc.manage', 'akc.metrics'],

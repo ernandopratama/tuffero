@@ -1,9 +1,9 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import api from '../utils/api';
-import { playChime, primeAudio } from '../utils/chime';
+import { chimeKindOf, playAlarm, playChime, primeAudio } from '../utils/chime';
 import { timeAgo } from '../utils/datetime';
 import AdminIcon from './AdminIcon.vue';
 
@@ -32,7 +32,23 @@ const KINDS = {
     customer_block: { label: 'blokir pelanggan', route: () => 'AdminCustomerBlocks' },
 };
 
+// Ikon petak di kiri tiap notifikasi, supaya jenisnya terbaca sekilas tanpa membaca judul.
+const ICONS = {
+    order: 'receipt', voucher: 'ticket', content: 'megaphone', video: 'video', cancellation: 'x', refund: 'wallet',
+    stock: 'box', security: 'shield', system: 'alert', access: 'users', audit: 'document', approval: 'check',
+    privacy: 'eye', draft: 'edit', studio: 'video', akc: 'sparkles', akc_research: 'search', customer_block: 'user',
+};
+// Warna petak per kelompok jenis (bukan per jenis), supaya mata cepat memilah: uang, toko, tim, kreatif, peringatan.
+const TONES_BY_KIND = {
+    order: 'shop', stock: 'shop', voucher: 'money', refund: 'money', cancellation: 'money',
+    security: 'alert', system: 'alert',
+    access: 'team', audit: 'team', approval: 'team', privacy: 'team', customer_block: 'team',
+    content: 'creative', video: 'creative', draft: 'creative', studio: 'creative', akc: 'creative', akc_research: 'creative',
+};
+const toneOf = (item) => TONES_BY_KIND[item.kind] || 'shop';
+
 const router = useRouter();
+const route = useRoute();
 const auth = useAuthStore();
 const items = ref([]);
 const meta = ref({ current_page: 1, last_page: 1, total: 0 });
@@ -41,12 +57,34 @@ const open = ref(false);
 const ringing = ref(false);
 const announce = ref('');
 const sound = ref(true);
+// Volume nada 0-100, disimpan per perangkat. Mute terpisah supaya volume terakhir tidak hilang.
+const volume = ref(60);
+const soundOpen = ref(false);
 const wrap = ref(null);
 const button = ref(null);
 
-try { sound.value = localStorage.getItem('tf_notif_sound') !== 'off'; } catch { /* penyimpanan tidak tersedia: tetap hidup */ }
+try {
+    sound.value = localStorage.getItem('tf_notif_sound') !== 'off';
+    const saved = Number.parseInt(localStorage.getItem('tf_notif_volume') ?? '', 10);
+    if (Number.isFinite(saved)) volume.value = Math.min(100, Math.max(0, saved));
+} catch { /* penyimpanan tidak tersedia: pakai bawaan */ }
 
 const badge = computed(() => (unread.value > 9 ? '9+' : String(unread.value)));
+
+// Daftar satu halaman dikelompokkan per hari (urutan server sudah terbaru dulu).
+const dayKey = (date) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+const groups = computed(() => {
+    const today = new Date();
+    const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+    const out = [];
+    for (const item of items.value) {
+        const key = dayKey(new Date(item.created_at));
+        const label = key === dayKey(today) ? 'Hari ini' : key === dayKey(yesterday) ? 'Kemarin' : 'Sebelumnya';
+        if (out.at(-1)?.label !== label) out.push({ label, items: [] });
+        out.at(-1).items.push(item);
+    }
+    return out;
+});
 const bellLabel = computed(() => (unread.value ? `Notifikasi, ${unread.value} belum dibaca` : 'Notifikasi'));
 
 let timer;
@@ -54,17 +92,55 @@ let ringTimer;
 let first = true;
 let latestUnread = null;
 
+// Alarm peringatan (7 Des 2026): selama ada notifikasi keamanan atau sistem bermasalah yang belum dibaca, nada
+// peringatan diputar penuh satu kali, lalu diulang tiap 4 menit. Berhenti saat semuanya dibaca atau suara disenyapkan.
+const ALARM_EVERY_MS = 4 * 60 * 1000;
+const unreadAlerts = ref(0);
+let alarmDueAt = 0;
+let stopAlarm = null;
+let alarmTimer;
+
+function silenceAlarm() {
+    stopAlarm?.();
+    stopAlarm = null;
+}
+
+function tryAlarm() {
+    if (!unreadAlerts.value || !sound.value || Date.now() < alarmDueAt) return;
+    const stop = playAlarm(volume.value);
+    // Audio belum siap (belum ada interaksi): coba lagi pada pemeriksaan berikutnya.
+    if (!stop) return;
+    silenceAlarm();
+    stopAlarm = stop;
+    alarmDueAt = Date.now() + ALARM_EVERY_MS;
+}
+
+function updateAlarm(count, newAlert) {
+    unreadAlerts.value = count;
+    if (!count) {
+        silenceAlarm();
+        alarmDueAt = 0;
+        return;
+    }
+    if (newAlert) alarmDueAt = 0;
+    tryAlarm();
+}
+
 // Judul dibuat server; notifikasi lama (sebelum ada judul) disusun dari field aslinya.
 const titleOf = (item) => item.title || `${item.by} menyebut Anda di ${KINDS[item.kind]?.label || 'catatan'} ${item.label}`;
 
 async function load(page = meta.value.current_page) {
     let latest = null;
+    let latestItem = null;
+    let alerts = 0;
     try {
         const { data } = await api.get('/admin/notifications', { params: { page } });
         items.value = data.data.items;
         meta.value = data.data.meta;
         unread.value = data.data.unread_count;
         latest = data.data.latest_unread_at;
+        latestItem = data.data.latest_unread;
+        alerts = data.data.unread_alerts ?? 0;
     } catch {
         return; // jaringan atau sesi bermasalah: pertahankan data terakhir, coba lagi pada polling berikutnya
     }
@@ -77,8 +153,10 @@ async function load(page = meta.value.current_page) {
         ringing.value = true;
         clearTimeout(ringTimer);
         ringTimer = setTimeout(() => { ringing.value = false; }, 800);
-        if (sound.value) playChime();
+        // Peringatan baru dibunyikan oleh alarm di bawah, bukan lewat nada biasa.
+        if (sound.value && chimeKindOf(latestItem) !== 'alert') playChime(volume.value, chimeKindOf(latestItem));
     }
+    updateAlarm(alerts, isNew && chimeKindOf(latestItem) === 'alert');
 }
 
 function toggle() {
@@ -88,6 +166,7 @@ function toggle() {
 
 function close(refocus = false) {
     open.value = false;
+    silencePreview();
     if (refocus) button.value?.focus();
 }
 
@@ -97,7 +176,8 @@ async function openItem(item) {
     if (!item.read_at) {
         item.read_at = new Date().toISOString();
         unread.value = Math.max(0, unread.value - 1);
-        api.post(`/admin/notifications/${item.id}/read`).catch(() => load());
+        // Peringatan yang dibaca: muat ulang supaya alarm berhenti bila tidak ada peringatan lain.
+        api.post(`/admin/notifications/${item.id}/read`).then(() => { if (chimeKindOf(item) === 'alert') load(); }).catch(() => load());
     }
     if (kind) router.push({ name: kind.route(auth), query: { cari: item.label } });
 }
@@ -109,33 +189,104 @@ async function readAll() {
     } catch { /* gagal: tombol bisa ditekan lagi */ }
 }
 
-function toggleSound() {
+const soundIcon = computed(() => (!sound.value || volume.value === 0 ? 'volume-off' : 'volume'));
+
+async function toggleSound() {
     sound.value = !sound.value;
-    try { localStorage.setItem('tf_notif_sound', sound.value ? 'on' : 'off'); } catch { /* abaikan */ }
-    if (sound.value) { primeAudio(); playChime(); }
+    // Menyalakan dari volume 0: kembalikan ke volume bawaan supaya nadanya terdengar.
+    if (sound.value && volume.value === 0) volume.value = 60;
+    try {
+        localStorage.setItem('tf_notif_sound', sound.value ? 'on' : 'off');
+        localStorage.setItem('tf_notif_volume', String(volume.value));
+    } catch { /* abaikan */ }
+    if (sound.value) { await primeAudio(); playChime(volume.value); } else { silenceAlarm(); silencePreview(); }
+}
+
+// Nada per jenis notifikasi (7 Des 2026). Peringatan untuk keamanan dan sistem bermasalah, tidak bisa diganti staf.
+const SHOW_TONE_PREVIEW = import.meta.env.DEV;
+const TONES = [
+    { kind: 'default', label: 'Bawaan' },
+    { kind: 'studio', label: 'Studio Video' },
+    { kind: 'alert', label: 'Peringatan' },
+];
+
+// Contoh peringatan panjang (20 detik): berhenti saat contoh lain diputar, panel ditutup, atau suara disenyapkan.
+let stopPreview = null;
+function silencePreview() {
+    stopPreview?.();
+    stopPreview = null;
+}
+
+async function previewTone(kind) {
+    await primeAudio();
+    silencePreview();
+    if (kind === 'alert') stopPreview = playAlarm(volume.value);
+    else playChime(volume.value, kind);
+}
+
+// Contoh nada diputar saat geseran dilepas (change), bukan tiap langkah (input), supaya tidak bertumpuk.
+async function previewVolume() {
+    sound.value = volume.value > 0;
+    try {
+        localStorage.setItem('tf_notif_volume', String(volume.value));
+        localStorage.setItem('tf_notif_sound', sound.value ? 'on' : 'off');
+    } catch { /* abaikan */ }
+    await primeAudio();
+    playChime(volume.value);
 }
 
 const onKeydown = (e) => { if (e.key === 'Escape' && open.value) { e.stopImmediatePropagation(); close(true); } };
 const onPointerDown = (e) => { if (open.value && wrap.value && !wrap.value.contains(e.target)) close(); };
 const onVisible = () => { if (document.visibilityState === 'visible') load(); };
 
-onMounted(() => {
+// Notifikasi HP diklik (D-202): service worker membuka /admin?notif=<id> atau mengirim pesan ke tab yang sudah terbuka.
+// Id dibaca lewat API milik akun ini, lalu dibawa ke halaman yang sama dengan klik di lonceng.
+const UUID = /^[0-9a-f-]{36}$/i;
+async function openFromPush(id) {
+    if (!UUID.test(id || '')) return;
+    try {
+        const { data } = await api.post(`/admin/notifications/${id}/read`);
+        const kind = KINDS[data.data?.kind];
+        if (kind) await router.replace({ name: kind.route(auth), query: { cari: data.data.label } });
+    } catch { /* notifikasi sudah dihapus atau bukan milik akun ini: tetap di halaman sekarang */ }
     load();
+}
+const onWorkerMessage = (event) => { if (event.data?.type === 'tf-open-notification') openFromPush(event.data.id); };
+
+onMounted(() => {
+    if (route.query.notif) openFromPush(String(route.query.notif));
+    else load();
+    navigator.serviceWorker?.addEventListener('message', onWorkerMessage);
     timer = setInterval(() => { if (document.visibilityState === 'visible') load(); }, POLL_MS);
+    // Saat tab di belakang, polling biasa berhenti; alarm tetap memeriksa server sebelum berbunyi lagi.
+    alarmTimer = setInterval(async () => {
+        if (!unreadAlerts.value || Date.now() < alarmDueAt) return;
+        if (document.visibilityState !== 'visible') await load();
+        tryAlarm();
+    }, 15000);
     document.addEventListener('visibilitychange', onVisible);
     document.addEventListener('keydown', onKeydown);
     document.addEventListener('pointerdown', onPointerDown);
     // Siapkan audio pada interaksi pertama mana pun (aturan autoplay browser).
-    document.addEventListener('pointerdown', primeAudio, { once: true });
-    document.addEventListener('keydown', primeAudio, { once: true });
+    document.addEventListener('pointerdown', primeThenAlarm, { once: true });
+    document.addEventListener('keydown', primeThenAlarm, { once: true });
 });
+
+// Peringatan yang sudah menunggu saat halaman dibuka berbunyi begitu audio diizinkan browser.
+const primeThenAlarm = () => primeAudio().then(tryAlarm);
 
 onBeforeUnmount(() => {
     clearInterval(timer);
+    clearInterval(alarmTimer);
+    silenceAlarm();
+    silencePreview();
+    document.removeEventListener('pointerdown', primeThenAlarm);
+    document.removeEventListener('keydown', primeThenAlarm);
     clearTimeout(ringTimer);
     document.removeEventListener('visibilitychange', onVisible);
     document.removeEventListener('keydown', onKeydown);
     document.removeEventListener('pointerdown', onPointerDown);
+    navigator.serviceWorker?.removeEventListener('message', onWorkerMessage);
 });
 </script>
 
@@ -155,49 +306,191 @@ onBeforeUnmount(() => {
     </button>
     <span class="sr-only" role="status" aria-live="polite">{{ announce }}</span>
 
-    <Transition enter-active-class="animate-pop" leave-active-class="transition-opacity duration-100 ease-out" leave-to-class="opacity-0">
-      <section v-if="open" id="notification-panel" aria-label="Notifikasi" class="absolute right-0 top-full z-50 mt-2 w-[min(24rem,calc(100vw-1.5rem))] origin-top-right max-sm:fixed max-sm:inset-x-3 max-sm:top-20 max-sm:mt-0 max-sm:w-auto max-sm:max-h-[calc(100dvh-11rem)] max-sm:overflow-y-auto max-sm:overscroll-contain rounded-3xl border border-border bg-surface shadow-float">
-        <header class="flex items-center gap-2 border-b border-border px-4 py-3">
-          <div class="min-w-0 flex-1">
-            <h2 class="font-heading text-headline-sm">Notifikasi</h2>
-            <p class="text-label-sm text-secondary">{{ meta.total }} notifikasi<template v-if="unread"> · {{ unread }} belum dibaca</template></p>
+    <!-- Panel muncul dari pojok lonceng (scale + fade 200 ms), tutup lebih cepat (120 ms). -->
+    <Transition
+      enter-active-class="transition-[opacity,transform] duration-200 ease-out-strong"
+      enter-from-class="opacity-0 motion-safe:scale-[0.96] motion-safe:-translate-y-1"
+      leave-active-class="transition-[opacity,transform] duration-[120ms] ease-out"
+      leave-to-class="opacity-0 motion-safe:scale-[0.98]"
+    >
+      <section
+        v-if="open"
+        id="notification-panel"
+        aria-label="Notifikasi"
+        class="absolute right-0 top-full z-50 mt-3 flex max-h-[min(42rem,calc(100dvh-6rem))] w-[min(26rem,calc(100vw-1.5rem))] origin-top-right flex-col overflow-hidden rounded-[1.75rem] border border-border bg-surface shadow-float max-sm:fixed max-sm:inset-x-3 max-sm:top-20 max-sm:mt-0 max-sm:w-auto max-sm:max-h-[calc(100dvh-11rem)]"
+      >
+        <header class="shrink-0 bg-background px-5 pb-3 pt-4">
+          <div class="flex items-center gap-3">
+            <span class="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary text-accent shadow-[inset_0_-2px_0_0_rgb(0_0_0/0.25)]" aria-hidden="true"><AdminIcon name="bell" :size="18" /></span>
+            <h2 class="min-w-0 flex-1 font-heading text-headline-sm">Notifikasi</h2>
+            <button
+              v-if="unread"
+              type="button"
+              class="inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-full px-3 text-label-md text-secondary transition-[transform,translate,scale,background-color,color] duration-[160ms] ease-out-strong pointer-coarse:h-11 pointer-coarse:min-w-11 hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary active:scale-[0.97] max-[380px]:px-2.5"
+              aria-label="Tandai semua dibaca"
+              @click="readAll"
+            >
+              <AdminIcon name="check" :size="16" />
+              <span class="max-[380px]:sr-only">Tandai dibaca</span>
+            </button>
+            <button
+              type="button"
+              class="flex size-9 shrink-0 items-center justify-center rounded-full text-secondary transition-[transform,translate,scale,background-color,color] duration-[160ms] ease-out-strong pointer-coarse:size-11 hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary active:scale-[0.97]"
+              :class="soundOpen ? 'bg-accent-tint-15 text-primary' : ''"
+              :aria-expanded="soundOpen"
+              aria-controls="notification-sound"
+              :aria-label="`Pengaturan suara notifikasi, ${sound && volume ? `volume ${volume} persen` : 'senyap'}`"
+              @click="soundOpen = !soundOpen"
+            >
+              <AdminIcon :name="soundIcon" :size="18" />
+            </button>
           </div>
-          <button v-if="unread" type="button" class="rounded-full px-3 py-1.5 pointer-coarse:min-h-11 text-label-md text-secondary transition-colors hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary" @click="readAll">Tandai semua dibaca</button>
-          <button
-            type="button"
-            class="flex size-9 pointer-coarse:size-11 items-center justify-center rounded-full text-secondary transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary active:scale-[0.97]"
-            :aria-pressed="sound"
-            :aria-label="sound ? 'Suara notifikasi menyala' : 'Suara notifikasi mati'"
-            @click="toggleSound"
+          <p class="mt-0.5 pl-[3.25rem] text-label-sm text-secondary">
+            <template v-if="unread"><span class="font-semibold text-primary">{{ unread }} belum dibaca</span> dari {{ meta.total }}</template>
+            <template v-else-if="meta.total">Semua sudah dibaca</template>
+            <template v-else>Kotak masuk kosong</template>
+          </p>
+
+          <Transition
+            enter-active-class="transition-[opacity,transform] duration-200 ease-out-strong"
+            enter-from-class="opacity-0 motion-safe:-translate-y-1"
+            leave-active-class="transition-opacity duration-100 ease-out"
+            leave-to-class="opacity-0"
           >
-            <AdminIcon :name="sound ? 'volume' : 'volume-off'" :size="18" />
-          </button>
+            <div v-if="soundOpen" id="notification-sound" class="mt-3 rounded-2xl border border-border bg-surface p-2">
+              <div class="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  class="flex size-9 shrink-0 items-center justify-center rounded-full bg-surface text-primary shadow-sm transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong pointer-coarse:size-11 hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary active:scale-[0.97]"
+                  :aria-pressed="!sound"
+                  :aria-label="sound ? 'Senyapkan nada notifikasi' : 'Nyalakan nada notifikasi'"
+                  @click="toggleSound"
+                >
+                  <AdminIcon :name="soundIcon" :size="18" />
+                </button>
+                <label for="notification-volume" class="sr-only">Volume nada notifikasi</label>
+                <input
+                  id="notification-volume"
+                  v-model.number="volume"
+                  type="range"
+                  min="0"
+                  max="100"
+                  step="5"
+                  class="h-9 min-w-0 flex-1 cursor-pointer accent-accent pointer-coarse:h-11 disabled:cursor-not-allowed disabled:opacity-40"
+                  :disabled="!sound"
+                  :aria-valuetext="`${volume} persen`"
+                  @change="previewVolume"
+                />
+                <span class="w-14 shrink-0 pr-1 text-right text-label-sm tabular-nums text-secondary" aria-hidden="true">{{ sound ? `${volume}%` : 'Senyap' }}</span>
+              </div>
+              <!-- Contoh nada hanya di lokal (Vite dev server); server dev dan production memakai hasil build, jadi tersembunyi. -->
+              <div v-if="SHOW_TONE_PREVIEW" class="mt-1.5 flex flex-wrap items-center gap-1.5" role="group" aria-label="Dengar contoh nada">
+                <button
+                  v-for="tone in TONES"
+                  :key="tone.kind"
+                  type="button"
+                  :disabled="!sound"
+                  class="inline-flex h-8 items-center gap-1.5 rounded-full bg-surface px-3 text-label-sm text-secondary transition-[transform,translate,scale,background-color,color] duration-[160ms] ease-out-strong pointer-coarse:h-11 hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-40 disabled:active:scale-100"
+                  :aria-label="`Dengar nada ${tone.label}`"
+                  @click="previewTone(tone.kind)"
+                >
+                  <AdminIcon name="play" :size="12" />{{ tone.label }}
+                </button>
+              </div>
+            </div>
+          </Transition>
         </header>
 
-        <p v-if="!items.length" class="px-4 py-10 text-center text-body-sm text-secondary">Belum ada notifikasi.</p>
-        <ul v-else class="divide-y divide-border p-1">
-          <li v-for="item in items" :key="item.id">
-            <button type="button" class="flex w-full items-start gap-3 rounded-2xl px-3 py-3 text-left transition-colors hover:bg-accent-tint-12 focus-visible:outline-2 focus-visible:outline-primary" @click="openItem(item)">
-              <span class="mt-1.5 size-2.5 shrink-0 rounded-full" :class="item.read_at ? 'bg-transparent' : 'bg-error'" :aria-label="item.read_at ? undefined : 'Belum dibaca'"></span>
-              <span class="min-w-0 flex-1 text-body-sm">
-                <span class="block text-label-md">{{ titleOf(item) }}</span>
-                <span class="mt-0.5 line-clamp-2 block break-words text-secondary">{{ item.excerpt }}</span>
-                <span class="mt-1 block text-label-sm text-secondary">{{ timeAgo(item.created_at) }}</span>
-              </span>
-            </button>
-          </li>
-        </ul>
+        <div v-if="!items.length" class="flex flex-col items-center px-6 pb-10 pt-6 text-center">
+          <span class="flex size-14 items-center justify-center rounded-2xl bg-primary text-accent" aria-hidden="true">
+            <AdminIcon name="bell" :size="24" />
+          </span>
+          <p class="mt-3 text-label-md">Belum ada notifikasi</p>
+          <p class="mt-1 max-w-[16rem] text-body-sm text-secondary">Kabar pesanan, stok, dan persetujuan akan muncul di sini.</p>
+        </div>
 
-        <footer v-if="meta.last_page > 1" class="flex items-center justify-between gap-2 border-t border-border px-3 py-2 text-label-sm text-secondary">
-          <button type="button" :disabled="meta.current_page <= 1" class="flex size-9 pointer-coarse:size-11 items-center justify-center rounded-full transition-colors hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40 disabled:hover:bg-transparent" aria-label="Halaman sebelumnya" @click="load(meta.current_page - 1)">
-            <AdminIcon name="chevron-down" :size="16" class="rotate-90" />
+        <div v-else class="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-width:thin] border-t border-border pb-1">
+          <section v-for="group in groups" :key="group.label" :aria-label="group.label">
+            <h3 class="sticky top-0 z-10 bg-[var(--color-surface)] px-5 pb-1.5 pt-3 text-label-sm text-secondary">{{ group.label }}</h3>
+            <ul class="divide-y divide-border/70">
+              <li v-for="item in group.items" :key="item.id">
+                <button
+                  type="button"
+                  class="nf-row relative flex w-full items-start gap-3.5 px-5 py-3.5 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                  :class="item.read_at ? '' : 'nf-unread'"
+                  @click="openItem(item)"
+                >
+                  <span class="nf-tile flex size-10 shrink-0 items-center justify-center rounded-xl" :data-tone="toneOf(item)" aria-hidden="true">
+                    <AdminIcon :name="ICONS[item.kind] || 'bell'" :size="18" />
+                  </span>
+                  <span class="min-w-0 flex-1">
+                    <span class="block break-words text-body-sm" :class="item.read_at ? 'text-secondary' : 'font-semibold text-primary'">{{ titleOf(item) }}</span>
+                    <span v-if="item.excerpt" class="mt-0.5 line-clamp-2 block break-words text-body-sm text-secondary">{{ item.excerpt }}</span>
+                    <time class="mt-1.5 block text-label-sm tabular-nums text-secondary" :datetime="item.created_at">{{ timeAgo(item.created_at) }}</time>
+                  </span>
+                  <span v-if="!item.read_at" class="sr-only">Belum dibaca</span>
+                </button>
+              </li>
+            </ul>
+          </section>
+        </div>
+
+        <footer v-if="meta.last_page > 1" class="flex shrink-0 items-center justify-between gap-2 border-t border-border bg-background px-3 py-2">
+          <button type="button" :disabled="meta.current_page <= 1" class="flex size-9 items-center justify-center rounded-full text-secondary transition-[transform,translate,scale,background-color,color] duration-[160ms] ease-out-strong pointer-coarse:size-11 hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-40 disabled:hover:bg-transparent disabled:active:scale-100" aria-label="Halaman sebelumnya" @click="load(meta.current_page - 1)">
+            <AdminIcon name="chevron-left" :size="16" />
           </button>
-          <span>Halaman {{ meta.current_page }} dari {{ meta.last_page }}</span>
-          <button type="button" :disabled="meta.current_page >= meta.last_page" class="flex size-9 pointer-coarse:size-11 items-center justify-center rounded-full transition-colors hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-40 disabled:hover:bg-transparent" aria-label="Halaman berikutnya" @click="load(meta.current_page + 1)">
-            <AdminIcon name="chevron-down" :size="16" class="-rotate-90" />
+          <span class="text-label-sm tabular-nums text-secondary">Halaman <span class="mx-0.5 inline-flex min-w-6 justify-center rounded-full bg-primary px-1.5 text-accent">{{ meta.current_page }}</span> dari {{ meta.last_page }}</span>
+          <button type="button" :disabled="meta.current_page >= meta.last_page" class="flex size-9 items-center justify-center rounded-full text-secondary transition-[transform,translate,scale,background-color,color] duration-[160ms] ease-out-strong pointer-coarse:size-11 hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-40 disabled:hover:bg-transparent disabled:active:scale-100" aria-label="Halaman berikutnya" @click="load(meta.current_page + 1)">
+            <AdminIcon name="chevron-right" :size="16" />
           </button>
         </footer>
       </section>
     </Transition>
   </div>
 </template>
+
+<style>
+/* Palet khusus panel notifikasi (7 Des 2026): turunan hangat dari palet Tuffero, tidak dipakai di tempat lain. */
+#notification-panel {
+    --nf-unread-bar: #A9843F;
+    --nf-unread-bg: #FCF8F1;
+    --nf-hover: #F7EFE2;
+    --nf-shop-bg: #F6E7C8;     --nf-shop-fg: #7A5200;
+    --nf-money-bg: #E3EDDC;    --nf-money-fg: #3D6B3A;
+    --nf-team-bg: #E2EAF0;     --nf-team-fg: #2F5573;
+    --nf-creative-bg: #F2E1E6; --nf-creative-fg: #7A3B52;
+    --nf-alert-bg: #FBE0DC;    --nf-alert-fg: #A1261C;
+    --nf-read-bg: #F4EEE6;     --nf-read-fg: #8A6E60;
+}
+html[data-theme='dark'] #notification-panel {
+    --nf-unread-bar: #C6A15B;
+    --nf-unread-bg: rgb(255 255 255 / 0.03);
+    --nf-hover: rgb(255 255 255 / 0.06);
+    --nf-shop-bg: #3D3020;     --nf-shop-fg: #E6C170;
+    --nf-money-bg: #22331F;    --nf-money-fg: #9CCB98;
+    --nf-team-bg: #1F2E3A;     --nf-team-fg: #9DBFDA;
+    --nf-creative-bg: #3E2430; --nf-creative-fg: #E2A7BB;
+    --nf-alert-bg: #46221F;    --nf-alert-fg: #F2A29B;
+    --nf-read-bg: #2E2E2E;     --nf-read-fg: #A8A8A8;
+}
+#notification-panel .nf-unread { background-color: var(--nf-unread-bg); }
+#notification-panel .nf-unread::before {
+    content: '';
+    position: absolute;
+    inset-block: 0.875rem;
+    left: 0;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: var(--nf-unread-bar);
+}
+@media (hover: hover) and (pointer: fine) {
+    #notification-panel .nf-row:hover { background-color: var(--nf-hover); }
+}
+#notification-panel .nf-row:active { background-color: var(--nf-hover); }
+#notification-panel .nf-tile { background: var(--nf-read-bg); color: var(--nf-read-fg); }
+#notification-panel .nf-tile[data-tone='shop'] { background: var(--nf-shop-bg); color: var(--nf-shop-fg); }
+#notification-panel .nf-tile[data-tone='money'] { background: var(--nf-money-bg); color: var(--nf-money-fg); }
+#notification-panel .nf-tile[data-tone='team'] { background: var(--nf-team-bg); color: var(--nf-team-fg); }
+#notification-panel .nf-tile[data-tone='creative'] { background: var(--nf-creative-bg); color: var(--nf-creative-fg); }
+#notification-panel .nf-tile[data-tone='alert'] { background: var(--nf-alert-bg); color: var(--nf-alert-fg); }
+</style>

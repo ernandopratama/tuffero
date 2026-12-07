@@ -62,6 +62,12 @@ class User extends Authenticatable
         return $this->hasMany(Order::class);
     }
 
+    /** @return HasMany<PushSubscription, $this> Perangkat staf yang mengaktifkan Web Push (D-202). */
+    public function pushSubscriptions(): HasMany
+    {
+        return $this->hasMany(PushSubscription::class);
+    }
+
     public function avatarUrl(): ?string
     {
         return $this->avatar_path ? '/storage/'.$this->avatar_path : null;

@@ -162,6 +162,14 @@ return [
         'redirect' => env('GOOGLE_REDIRECT_URI', '/auth/google/callback'),
     ],
 
+    // Web Push aplikasi admin (D-202). Kunci dibuat sekali per lingkungan dengan `php artisan webpush:vapid`.
+    // Kosong berarti kartu notifikasi di Profil menampilkan "belum disiapkan" dan tidak ada push yang dikirim.
+    'webpush' => [
+        'public_key' => env('WEBPUSH_VAPID_PUBLIC_KEY'),
+        'private_key' => env('WEBPUSH_VAPID_PRIVATE_KEY'),
+        'subject' => env('WEBPUSH_VAPID_SUBJECT', 'mailto:macaron.tuffero@gmail.com'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

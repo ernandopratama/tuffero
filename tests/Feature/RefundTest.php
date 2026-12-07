@@ -289,6 +289,9 @@ class RefundTest extends TestCase
 
         $this->assertSame([], $search('zzzzzz')->assertOk()->json('data.groups'));
         $search('ab')->assertUnprocessable();
+        // Admin Toko boleh mencari (7 Des 2026), tetapi tanpa `refunds.view` grup refund tidak ikut.
+        $groups = collect($this->actingAs($this->staff('store-admin'))->getJson('/api/v1/admin/quick-search?q='.urlencode($refund->refund_number))->assertOk()->json('data.groups'))->keyBy('key');
+        $this->assertFalse($groups->has('refunds'));
         $this->actingAs($this->staff('owner'))->getJson('/api/v1/admin/quick-search?q=budi')->assertForbidden();
         $this->actingAs($this->staff('warehouse'))->getJson('/api/v1/admin/quick-search?q=budi')->assertForbidden();
     }
@@ -460,7 +463,11 @@ class RefundTest extends TestCase
         $alone = collect($this->actingAs($cs)->getJson("/api/v1/admin/orders/{$second->public_ref}/customer-history")->json('data.groups'))->keyBy('key');
         $this->assertSame([], $alone['orders']['rows']);
 
-        foreach (['owner', 'store-admin', 'warehouse', 'marketing'] as $role) {
+        // D-204: Admin Toko ikut search.quick, jadi boleh melihat riwayat, tetapi tanpa grup refund.
+        $store = collect($this->actingAs($this->staff('store-admin'))->getJson("/api/v1/admin/orders/{$second->public_ref}/customer-history")->assertOk()->json('data.groups'))->keyBy('key');
+        $this->assertFalse($store->has('refunds'), 'Admin Toko tidak punya refunds.view');
+
+        foreach (['owner', 'warehouse', 'marketing'] as $role) {
             $this->actingAs($this->staff($role))->getJson("/api/v1/admin/orders/{$second->public_ref}/customer-history")->assertForbidden();
         }
     }

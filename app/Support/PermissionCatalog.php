@@ -86,6 +86,7 @@ class PermissionCatalog
         'marketing_drafts.view' => ['Konten dan marketing', 'Lihat draf konten'],
         'marketing_drafts.manage' => ['Konten dan marketing', 'Susun draf konten'],
         'marketing_drafts.approve' => ['Konten dan marketing', 'Putuskan draf konten'],
+        'marketing_trends.manage' => ['Konten dan marketing', 'Kelola dan setujui riset tren'],
         'studio.manage' => ['Konten dan marketing', 'Studio Video (buat video bebas)'],
         'content_metrics.manage' => ['Konten dan marketing', 'Catat performa konten'],
         'social_metrics.manage' => ['Konten dan marketing', 'Catat performa media sosial'],

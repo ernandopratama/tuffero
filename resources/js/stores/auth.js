@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia';
 import api from '../utils/api';
+import { disablePushOnLogout } from '../utils/webPush';
 
 // Header, guard rute, dan checkout bisa bertanya bersamaan; cukup satu request.
 let userRequest = null;
@@ -68,6 +69,8 @@ export const useAuthStore = defineStore('auth', {
         },
 
         async logout() {
+            // D-202: hentikan notifikasi HP akun ini di perangkat ini, selagi sesi masih ada.
+            await disablePushOnLogout();
             await api.post('/auth/logout');
             this.user = null;
             this.isAuthenticated = false;

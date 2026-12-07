@@ -2,11 +2,12 @@
 
 namespace App\Notifications;
 
+use App\Notifications\Channels\WebPushChannel;
 use Illuminate\Notifications\Notification;
 use Illuminate\Support\Str;
 
 /**
- * Staf ditandai dengan @ di catatan internal (D-045). Hanya lewat kanal database: tampil di lonceng dashboard.
+ * Staf ditandai dengan @ di catatan internal (D-045). Tampil di lonceng dashboard, dan sebagai Web Push bila diaktifkan (D-202).
  */
 class MentionedInComment extends Notification
 {
@@ -21,7 +22,7 @@ class MentionedInComment extends Notification
     /** @return list<string> */
     public function via(object $notifiable): array
     {
-        return ['database'];
+        return ['database', WebPushChannel::class];
     }
 
     /** @return array<string, string> */

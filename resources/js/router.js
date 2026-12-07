@@ -46,9 +46,10 @@ const routes = [
                 name: 'Dashboard',
                 component: () => import('./pages/Dashboard.vue'),
                 // D-188: akun yang hanya Admin AKC tidak melihat ringkasan Tuffero; langsung ke ringkasan Alur Kisah Cerita.
-                beforeEnter: () => {
+                // Query ikut dibawa supaya ?notif= dari notifikasi HP (D-202) tidak hilang.
+                beforeEnter: (to) => {
                     const roles = useAuthStore().user?.roles || [];
-                    return roles.length === 1 && roles[0] === 'admin-akc' ? { name: 'AdminAkc' } : true;
+                    return roles.length === 1 && roles[0] === 'admin-akc' ? { name: 'AdminAkc', query: to.query } : true;
                 },
             },
             {
@@ -230,6 +231,13 @@ const routes = [
                 path: 'draf-konten',
                 name: 'AdminMarketingDrafts',
                 component: () => import('./pages/admin/MarketingDrafts.vue'),
+                meta: { permission: 'marketing_drafts.view' },
+            },
+            {
+                // D-202: riset tren punya halaman sendiri, terpisah dari Draf Konten.
+                path: 'riset-tren',
+                name: 'AdminTrendReports',
+                component: () => import('./pages/admin/TrendReports.vue'),
                 meta: { permission: 'marketing_drafts.view' },
             },
             {

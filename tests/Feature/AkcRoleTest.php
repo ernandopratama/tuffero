@@ -19,7 +19,7 @@ class AkcRoleTest extends TestCase
      * Rute milik akun sendiri (approvals hanya pengajuan sendiri, D-186), dashboard (diuji terpisah), atau Studio Video yang
      * disaring per ruang kerja (hanya video AKC, diuji di AkcStudioVideoTest). Bukan data Tuffero.
      */
-    private const OWN_ACCOUNT = ['/api/v1/admin/dashboard', '/api/v1/admin/notifications', '/api/v1/admin/access', '/api/v1/admin/approvals', '/api/v1/admin/studio-videos'];
+    private const OWN_ACCOUNT = ['/api/v1/admin/dashboard', '/api/v1/admin/notifications', '/api/v1/admin/push', '/api/v1/admin/access', '/api/v1/admin/approvals', '/api/v1/admin/studio-videos'];
 
     protected function setUp(): void
     {
