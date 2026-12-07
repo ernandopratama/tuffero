@@ -56,6 +56,7 @@ class Setting extends Model
         'admin_access.days' => ['required', 'string', 'regex:/^[1-7](,[1-7]){0,6}$/'],
         'pwa.store_enabled' => ['required', 'integer', 'in:0,1'],
         'pwa.admin_enabled' => ['required', 'integer', 'in:0,1'],
+        'push.admin_enabled' => ['required', 'integer', 'in:0,1'],
         'registration.whatsapp_required' => ['required', 'integer', 'in:0,1'],
         // Master koneksi pelanggan (D-156): `auto` mengikuti APP_ENV, selain itu pilihan Super Admin.
         'connection.channels' => ['required', 'string', 'in:auto,both,whatsapp,email,off'],

@@ -16,7 +16,7 @@ import IconAction from '../../components/ui/IconAction.vue';
 import PageHeader from '../../components/ui/PageHeader.vue';
 import SegmentedControl from '../../components/ui/SegmentedControl.vue';
 import api from '../../utils/api';
-import { sourceLinks } from '../../utils/sourceLinks';
+import { researchBlocks as parseResearch, sourceLinks } from '../../utils/sourceLinks';
 import { apiError } from '../../utils/apiError';
 import { useAuthStore } from '../../stores/auth';
 
@@ -29,12 +29,14 @@ const canManage = computed(() => auth.can('marketing_drafts.manage'));
 // Catatan metrik konten punya izin sendiri (D-150): Marketing, Admin Toko, dan Super Admin mengisi; Pemilik hanya melihat.
 const canRecordMetrics = computed(() => auth.can('content_metrics.manage'));
 const canApprove = computed(() => auth.can('marketing_drafts.approve'));
+// Riset tren punya halaman sendiri (Riset Tren, D-202); halaman ini hanya rencana video.
+const canCreate = canManage;
 
 // Jadwal hanya tanggal (tanpa jam), jadi tidak memakai formatDate yang menampilkan jam.
 const day = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
 // Label semua jenis (data lama masih bisa tampil); hanya dua yang bisa dipilih saat membuat draf. Caption pindah ke Generator Caption.
 const TYPES = { video_script: 'Rencana video', caption: 'Caption (lama)', calendar_item: 'Kalender konten (lama)', trend_report: 'Riset tren' };
-const PICKABLE = { video_script: TYPES.video_script, trend_report: TYPES.trend_report };
+const PICKABLE = { video_script: TYPES.video_script };
 const PLATFORMS = { instagram: 'Instagram', tiktok: 'TikTok' };
 // Asal draf: manual tidak diberi lencana. Draf AI dan Hermes tetap perlu diperiksa manusia sebelum diajukan.
 const ORIGINS = { ai: 'Dibuat AI', hermes: 'Dari Hermes' };
@@ -128,7 +130,8 @@ const CARD_TONE = {
     trend_report: { card: 'border-info/40 border-l-info bg-info-surface/60', chip: 'bg-info' },
     default: { card: 'border-border border-l-secondary bg-surface', chip: 'bg-secondary' },
 };
-const TYPE_OPTIONS = Object.entries(TYPE_META).map(([value, meta]) => ({ value, label: meta.title, hint: meta.text, icon: meta.icon }));
+// Riset tren dibuat di halaman Riset Tren, jadi formulir di sini hanya rencana video.
+const TYPE_OPTIONS = computed(() => [TYPE_META.video_script].map((meta) => ({ value: 'video_script', label: meta.title, hint: meta.text, icon: meta.icon })));
 // "Nanti" (dulu "Belum ditentukan") supaya tiga pil muat di kolom modal tanpa terpotong.
 const PLATFORM_OPTIONS = [{ value: '', label: 'Nanti', fa: 'circle-question' }, ...Object.entries(PLATFORMS).map(([value, label]) => ({ value, label, fa: value }))];
 const note = ref('');
@@ -194,8 +197,10 @@ const SORTERS = { created_desc: (a, b) => byCreated(b, a), created_asc: byCreate
 const visible = computed(() => (filter.value ? items.value.filter((row) => row.status === filter.value) : [...items.value]).sort(SORTERS[sort.value]));
 const counts = computed(() => Object.fromEntries(Object.keys(STATUS).map((key) => [key, items.value.filter((row) => row.status === key).length])));
 const editable = (row) => ['draft', 'rejected'].includes(row.status);
-// Formulir terkunci bagi akun tanpa izin menyusun, dan bagi draf yang sedang ditinjau atau sudah disetujui.
-const readOnly = computed(() => !canManage.value || (editing.value && !editable(editing.value)));
+// Draf video terkunci saat ditinjau atau sudah disetujui.
+const canEdit = (row) => canManage.value && editable(row);
+// Formulir terkunci bagi akun tanpa izin menyusun jenis itu.
+const readOnly = computed(() => (editing.value ? !canEdit(editing.value) : !canCreate.value));
 const isTrend = computed(() => form.type === 'trend_report');
 const typeMeta = computed(() => TYPE_META[form.type] ?? TYPE_META.video_script);
 // Kartu bagian formulir: garis kiri berwarna menandai jenis draf (ungu = rencana video, biru = riset tren).
@@ -230,27 +235,7 @@ watch(() => form.video_tool, () => {
     if (!Object.hasOwn(toolStyles.value, form.video_style)) form.video_style = '';
 });
 
-// Hasil riset (misalnya dari Hermes) ditata: paragraf dipisah baris kosong, butir bernomor ("1. ...") menjadi kartu, dan tautan
-// menjadi lencana domain yang bisa diklik. Hanya tautan http(s) yang dijadikan tautan; semua teks tetap ditampilkan sebagai teks.
-const URL_RE = /(https?:\/\/[^\s<>"]+)/g;
-function linkify(text) {
-    return text.split(URL_RE).filter(Boolean).flatMap((part) => {
-        if (!/^https?:\/\//.test(part)) return [{ text: part.replace(/\*+/g, '') }];
-        const url = part.replace(/[)\].,;:*]+$/, '');
-        let host = url;
-        try {
-            host = new URL(url).hostname.replace(/^www\./, '');
-        } catch {
-            // URL tidak valid: ditampilkan utuh.
-        }
-        const tail = part.slice(url.length).replace(/\*+/g, '');
-        return tail ? [{ url, host }, { text: tail }] : [{ url, host }];
-    });
-}
-const researchBlocks = computed(() => form.body.split(/\n{2,}/).map((chunk) => chunk.trim()).filter(Boolean).map((chunk) => {
-    const item = chunk.match(/^(\d+)[.)]\s+([\s\S]*)$/);
-    return { number: item ? item[1] : null, parts: linkify(item ? item[2] : chunk) };
-}));
+const researchBlocks = computed(() => parseResearch(form.body));
 // Mode lihat: draf ditampilkan sebagai bacaan, bukan formulir terkunci.
 const viewing = computed(() => Boolean(editing.value) && readOnly.value);
 // Nomor draf = id database: tetap, unik, dan dipakai untuk menyebut draf di grup atau rapat. Draf yang dihapus meninggalkan celah nomor.
@@ -268,7 +253,13 @@ async function load(quiet = false) {
     try {
         const [{ data }, topResult] = await Promise.all([api.get('/admin/marketing-drafts'), api.get('/admin/marketing-metrics/top').catch(() => null)]);
         if (topResult) top.value = topResult.data.data.platforms;
-        items.value = data.data.items;
+        // Riset tren tampil di halaman Riset Tren; tautan lama ?draf=ID untuk riset diteruskan ke sana.
+        const trend = data.data.items.find((row) => row.type === 'trend_report' && String(row.id) === String(route.query.draf));
+        if (trend) {
+            router.replace({ name: 'AdminTrendReports', query: { riset: trend.id } });
+            return;
+        }
+        items.value = data.data.items.filter((row) => row.type !== 'trend_report');
         frequency.value = data.data.frequency;
         aiEnabled.value = data.data.ai_enabled;
         videoTools.value = data.data.video_tools ?? {};
@@ -411,9 +402,9 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="flex flex-wrap items-end justify-between gap-space-md">
-    <PageHeader title="Draf Konten" description="Rencana video (naskah, storyboard, dan tanggal posting) dan riset tren. Marketing menyusun dan mengajukan, Pemilik memutuskan. Memposting tetap dilakukan manual. Caption dibuat di Generator Caption." />
-    <div v-if="canManage" class="flex flex-wrap items-center gap-2">
-      <button type="button" :disabled="!aiEnabled" :title="aiEnabled ? '' : 'Pembuat draf AI belum aktif. Hubungi Super Admin.'" :class="btn" @click="openAi"><AdminIcon name="sparkles" :size="16" />Buat dengan AI</button>
+    <PageHeader title="Draf Konten" description="Rencana video: naskah, storyboard, dan tanggal posting. Marketing menyusun dan mengajukan, Pemilik memutuskan. Riset tren ada di menu Riset Tren. Memposting tetap dilakukan manual. Caption dibuat di Generator Caption." />
+    <div v-if="canCreate" class="flex flex-wrap items-center gap-2">
+      <button v-if="canManage" type="button" :disabled="!aiEnabled" :title="aiEnabled ? '' : 'Pembuat draf AI belum aktif. Hubungi Super Admin.'" :class="btn" @click="openAi"><AdminIcon name="sparkles" :size="16" />Buat dengan AI</button>
       <AddButton label="Tambah draf" @click="open()" />
     </div>
   </div>
@@ -477,8 +468,8 @@ onBeforeUnmount(() => {
     <div v-if="!visible.length" class="mt-space-lg flex flex-col items-center gap-3 rounded-3xl border border-dashed border-border bg-surface px-6 py-14 text-center">
       <span class="grid size-14 place-items-center rounded-2xl bg-accent-tint-15 text-primary" aria-hidden="true"><AdminIcon name="edit" :size="26" /></span>
       <p class="font-heading text-headline-sm">{{ filter ? 'Tidak ada draf dengan status ini' : 'Belum ada draf' }}</p>
-      <p class="max-w-md text-body-sm text-secondary">Susun skrip video, caption, atau kalender konten, lalu ajukan ke Pemilik untuk disetujui.</p>
-      <AddButton v-if="canManage && !filter" label="Tambah draf" expanded class="mt-1" @click="open()" />
+      <p class="max-w-md text-body-sm text-secondary">Susun rencana video, lalu ajukan ke Pemilik untuk disetujui.</p>
+      <AddButton v-if="canCreate && !filter" label="Tambah draf" expanded class="mt-1" @click="open()" />
     </div>
 
     <ul v-else class="mt-space-lg grid gap-space-md sm:grid-cols-2 xl:grid-cols-3">
@@ -509,8 +500,8 @@ onBeforeUnmount(() => {
             <button v-if="canManage && row.status === 'approved' && row.type !== 'trend_report'" type="button" :disabled="busy" :class="btnPrimary" @click="move(row, 'post')">Tandai sudah diposting</button>
           </div>
           <div class="flex items-center gap-1">
-            <IconAction v-if="canManage && editable(row)" icon="trash" tone="danger" label="Hapus" :subject="row.title" @click="askDelete(row)" />
-            <IconAction :icon="canManage && editable(row) ? 'edit' : 'eye'" :label="canManage && editable(row) ? 'Ubah' : 'Lihat'" :subject="row.title" @click="open(row)" />
+            <IconAction v-if="canEdit(row)" icon="trash" tone="danger" label="Hapus" :subject="row.title" @click="askDelete(row)" />
+            <IconAction :icon="canEdit(row) ? 'edit' : 'eye'" :label="canEdit(row) ? 'Ubah' : 'Lihat'" :subject="row.title" @click="open(row)" />
           </div>
         </div>
       </li>
@@ -604,7 +595,7 @@ onBeforeUnmount(() => {
       <p v-if="formError" role="alert" class="rounded-2xl bg-error-surface px-4 py-3 text-body-sm text-on-error-surface">{{ formError }}</p>
       <fieldset :disabled="readOnly" class="space-y-space-lg">
         <!-- Draf baru: pilih jenis. Draf yang diubah: hanya jenisnya sendiri yang tampil (jenis tidak bisa berganti). -->
-        <div v-if="!editing">
+        <div v-if="!editing && TYPE_OPTIONS.length > 1">
           <p class="mb-2 text-label-md">Jenis draf</p>
           <SegmentedControl v-model="form.type" variant="card" label="Jenis draf" :options="TYPE_OPTIONS" :disabled="readOnly" />
         </div>

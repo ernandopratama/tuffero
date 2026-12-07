@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\CartSnapshot;
 use App\Models\LoginFailure;
 use App\Models\PrivacyRequest;
+use App\Models\PushSubscription;
 use App\Models\SiteVisit;
 use App\Models\User;
 use App\Models\WebhookRejection;
@@ -33,6 +34,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
+use Minishlink\WebPush\VAPID;
 use Symfony\Component\Process\ExecutableFinder;
 use Symfony\Component\Process\Process;
 
@@ -145,6 +147,24 @@ Artisan::command('notifications:prune', function () {
 })->purpose('Delete old notifications (read after 30 days, unread after 90 days)');
 
 Schedule::command('notifications:prune')->daily();
+
+// Web Push admin (D-202): kunci VAPID dibuat sekali per lingkungan lalu disalin ke .env. Kunci privat hanya dicetak ke terminal.
+Artisan::command('webpush:vapid', function () {
+    if (filled(config('services.webpush.public_key'))) {
+        $this->warn('Kunci VAPID sudah ada di .env. Mengganti kunci membuat semua staf harus mengaktifkan notifikasi lagi.');
+        if (! $this->confirm('Tetap buat kunci baru?')) {
+            return;
+        }
+    }
+    $keys = VAPID::createVapidKeys();
+    $this->line('Salin ke .env server (jangan commit):');
+    $this->line('WEBPUSH_VAPID_PUBLIC_KEY='.$keys['publicKey']);
+    $this->line('WEBPUSH_VAPID_PRIVATE_KEY='.$keys['privateKey']);
+    $this->line('Lalu jalankan php artisan config:cache bila konfigurasi di-cache.');
+})->purpose('Generate VAPID keys for admin Web Push (D-202)');
+
+// Perangkat yang tidak menerima push 90 hari (HP hilang, browser dihapus) dibuang.
+Schedule::call(fn () => PushSubscription::where(fn ($q) => $q->where('last_used_at', '<', now()->subDays(90))->orWhere(fn ($q) => $q->whereNull('last_used_at')->where('updated_at', '<', now()->subDays(90))))->delete())->name('push-subscriptions:prune')->daily();
 
 Artisan::command('videos:prune', function (VideoRetentionService $retention) {
     $done = $retention->prune();

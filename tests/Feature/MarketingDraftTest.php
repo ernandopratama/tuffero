@@ -225,4 +225,87 @@ class MarketingDraftTest extends TestCase
         $this->assertSoftDeleted('marketing_drafts', ['id' => $draft->id]);
         $this->assertDatabaseHas('audit_logs', ['action' => 'marketing_draft.deleted']);
     }
+
+    private function trend(string $status = 'draft'): MarketingDraft
+    {
+        $draft = new MarketingDraft(['type' => 'trend_report', 'platform' => 'instagram', 'title' => 'Riset tren padel', 'body' => 'Temuan', 'sources' => 'TikTok', 'source_period' => '1-7 Des 2026']);
+        $draft->forceFill(['status' => $status, 'created_by_user_id' => $this->staff('marketing')->id])->save();
+
+        return $draft;
+    }
+
+    /** D-202: riset tren belum disetujui hanya terlihat oleh Marketing, Admin Toko, dan Super Admin. */
+    public function test_unapproved_trend_is_hidden_from_roles_without_trend_permission(): void
+    {
+        $pending = $this->trend();
+        $approved = $this->trend('approved');
+
+        foreach (['marketing', 'store-admin', 'super-admin'] as $role) {
+            $ids = array_column($this->actingAs($this->staff($role))->getJson(self::URL)->assertOk()->json('data.items'), 'id');
+            $this->assertContains($pending->public_id, $ids, $role);
+            $this->assertContains($approved->public_id, $ids, $role);
+        }
+
+        foreach (['owner', 'customer-service', 'warehouse'] as $role) {
+            $ids = array_column($this->actingAs($this->staff($role))->getJson(self::URL)->assertOk()->json('data.items'), 'id');
+            $this->assertNotContains($pending->public_id, $ids, $role);
+            $this->assertContains($approved->public_id, $ids, $role);
+        }
+    }
+
+    public function test_trend_is_approved_directly_by_trend_managers_only(): void
+    {
+        foreach (['owner', 'customer-service'] as $role) {
+            $this->actingAs($this->staff($role))->postJson(self::URL."/{$this->trend()->public_id}/approve-trend")->assertForbidden();
+        }
+
+        foreach (['marketing', 'store-admin', 'super-admin'] as $role) {
+            $actor = $this->staff($role);
+            $trend = $this->trend();
+            $this->actingAs($actor)->postJson(self::URL."/{$trend->public_id}/approve-trend")->assertOk()
+                ->assertJsonPath('data.status', 'approved')->assertJsonPath('data.reviewer', $actor->name);
+            $this->actingAs($actor)->postJson(self::URL."/{$trend->public_id}/approve-trend")->assertUnprocessable();
+        }
+
+        $this->assertSame(3, AuditLog::where('action', 'marketing_draft.trend_approved')->count());
+        // Draf video tidak bisa disetujui lewat jalur riset tren.
+        $this->actingAs($this->staff('marketing'))->postJson(self::URL."/{$this->draft()->public_id}/approve-trend")->assertUnprocessable();
+    }
+
+    public function test_trend_cannot_be_submitted_to_the_owner(): void
+    {
+        $trend = $this->trend();
+
+        $this->actingAs($this->staff('marketing'))->postJson(self::URL."/{$trend->public_id}/move", ['action' => 'submit'])->assertUnprocessable();
+        $this->assertSame('draft', $trend->fresh()->status);
+    }
+
+    public function test_store_admin_manages_trends_but_not_video_drafts(): void
+    {
+        $admin = $this->staff('store-admin');
+        $trendPayload = $this->payload(['type' => 'trend_report', 'sources' => 'TikTok', 'source_period' => 'Des 2026']);
+
+        $id = $this->actingAs($admin)->postJson(self::URL, $trendPayload)->assertCreated()->json('data.id');
+        $this->actingAs($admin)->patchJson(self::URL."/{$id}", [...$trendPayload, 'title' => 'Ubah'])->assertOk()->assertJsonPath('data.title', 'Ubah');
+        $this->actingAs($admin)->deleteJson(self::URL."/{$id}")->assertOk();
+
+        $video = $this->draft();
+        $this->actingAs($admin)->postJson(self::URL, $this->payload())->assertForbidden();
+        $this->actingAs($admin)->patchJson(self::URL."/{$video->public_id}", $this->payload(['title' => 'Ubah']))->assertForbidden();
+        // Tidak bisa mengubah draf video menjadi riset tren untuk melewati izin.
+        $this->actingAs($admin)->patchJson(self::URL."/{$video->public_id}", $trendPayload)->assertForbidden();
+        $this->actingAs($admin)->deleteJson(self::URL."/{$video->public_id}")->assertForbidden();
+        $this->assertSame('Nastar Lebaran', $video->fresh()->title);
+    }
+
+    public function test_approved_trend_can_still_be_edited_and_deleted(): void
+    {
+        $marketing = $this->staff('marketing');
+        $trend = $this->trend('approved');
+
+        $this->actingAs($marketing)->patchJson(self::URL."/{$trend->public_id}", ['type' => 'trend_report', 'platform' => 'instagram', 'title' => 'Diperbarui', 'body' => 'Temuan baru', 'sources' => 'TikTok', 'source_period' => 'Des 2026'])
+            ->assertOk()->assertJsonPath('data.title', 'Diperbarui');
+        $this->actingAs($marketing)->deleteJson(self::URL."/{$trend->public_id}")->assertOk();
+        $this->assertSoftDeleted($trend);
+    }
 }

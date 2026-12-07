@@ -20,15 +20,22 @@ class NotificationController extends Controller
     /** Lonceng menampilkan 5 per halaman. */
     private const PER_PAGE = 5;
 
+    /** Jenis peringatan: nada diulang di dashboard sampai notifikasinya dibaca (7 Des 2026). */
+    public const ALERT_KINDS = ['security', 'system'];
+
     public function index(Request $request): JsonResponse
     {
         $user = $this->staff($request);
         $page = $user->notifications()->paginate(self::PER_PAGE);
+        $latest = $user->unreadNotifications()->first();
 
         return $this->success('Notifications retrieved.', [
             'unread_count' => $user->unreadNotifications()->count(),
             // Waktu notifikasi belum dibaca terbaru: frontend membandingkannya untuk tahu ada yang baru, di halaman mana pun.
-            'latest_unread_at' => $user->unreadNotifications()->max('created_at'),
+            'latest_unread_at' => $latest?->created_at,
+            // Jenisnya menentukan nada lonceng: Studio Video, peringatan keamanan/sistem, atau nada bawaan.
+            'latest_unread' => $latest ? ['kind' => $latest->data['kind'] ?? null, 'event' => $latest->data['event'] ?? null] : null,
+            'unread_alerts' => $user->unreadNotifications()->whereIn('data->kind', self::ALERT_KINDS)->count(),
             'items' => collect($page->items())->map(fn (DatabaseNotification $n) => [
                 'id' => $n->id,
                 'read_at' => $n->read_at,
@@ -39,11 +46,13 @@ class NotificationController extends Controller
         ]);
     }
 
+    /** Mengembalikan jenis dan label, supaya notifikasi HP yang diklik (D-202) bisa membuka halaman tujuan. */
     public function read(Request $request, string $id): JsonResponse
     {
-        $this->staff($request)->notifications()->whereKey($id)->firstOrFail()->markAsRead();
+        $notification = $this->staff($request)->notifications()->whereKey($id)->firstOrFail();
+        $notification->markAsRead();
 
-        return $this->success('Notification read.');
+        return $this->success('Notification read.', ['kind' => $notification->data['kind'] ?? null, 'label' => $notification->data['label'] ?? null]);
     }
 
     public function readAll(Request $request): JsonResponse

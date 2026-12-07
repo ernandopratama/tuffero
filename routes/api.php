@@ -37,6 +37,7 @@ use App\Http\Controllers\Api\V1\Admin\ProductController;
 use App\Http\Controllers\Api\V1\Admin\ProductReviewController;
 use App\Http\Controllers\Api\V1\Admin\ProfileController;
 use App\Http\Controllers\Api\V1\Admin\PromoContentController;
+use App\Http\Controllers\Api\V1\Admin\PushSubscriptionController;
 use App\Http\Controllers\Api\V1\Admin\QuickSearchController;
 use App\Http\Controllers\Api\V1\Admin\RefundController as AdminRefundController;
 use App\Http\Controllers\Api\V1\Admin\ReplyTemplateController;
@@ -263,6 +264,11 @@ Route::prefix('v1')->group(function () {
         Route::get('/notifications', [AdminNotificationController::class, 'index'])->middleware('throttle:120,1');
         Route::post('/notifications/read', [AdminNotificationController::class, 'readAll']);
         Route::post('/notifications/{id}/read', [AdminNotificationController::class, 'read']);
+        // Web Push perangkat ini (D-202). Hapus langganan tanpa mfa.enrolled supaya selalu bisa saat keluar.
+        Route::get('/push', [PushSubscriptionController::class, 'show']);
+        Route::post('/push/subscriptions', [PushSubscriptionController::class, 'store'])->middleware(['throttle:20,1', 'mfa.enrolled']);
+        Route::delete('/push/subscriptions', [PushSubscriptionController::class, 'destroy'])->middleware('throttle:20,1');
+        Route::post('/push/test', [PushSubscriptionController::class, 'test'])->middleware(['throttle:profile', 'mfa.enrolled']);
 
         Route::get('/profile', [ProfileController::class, 'show']);
         Route::patch('/profile', [ProfileController::class, 'update'])->middleware(['throttle:profile', 'mfa.enrolled']);
@@ -554,8 +560,15 @@ Route::prefix('v1')->group(function () {
         Route::get('/marketing-drafts/{draft}/video/jobs/{job}/preview', [VideoProductionController::class, 'preview'])->whereUlid(['draft', 'job'])->middleware('permission:marketing_drafts.view');
         Route::get('/marketing-drafts/{draft}/video/final/{kind}', [VideoProductionController::class, 'file'])->whereUlid('draft')->whereIn('kind', ['video', 'cover'])->middleware('permission:marketing_drafts.view');
         Route::get('/marketing-drafts/{draft}/video/assets/{asset}', [VideoProductionController::class, 'showDraftAsset'])->whereUlid(['draft', 'asset'])->middleware('permission:marketing_drafts.view');
-        Route::middleware(['permission:marketing_drafts.manage', 'mfa.enrolled'])->group(function () {
+        // D-202: buat, ubah, pindah status, dan hapus menerima izin draf atau izin riset tren; controller memeriksa jenis drafnya.
+        Route::middleware(['permission:marketing_drafts.manage|marketing_trends.manage', 'mfa.enrolled'])->group(function () {
             Route::post('/marketing-drafts', [MarketingDraftController::class, 'store']);
+            Route::patch('/marketing-drafts/{draft}', [MarketingDraftController::class, 'update'])->whereUlid('draft');
+            Route::post('/marketing-drafts/{draft}/move', [MarketingDraftController::class, 'move'])->whereUlid('draft');
+            Route::delete('/marketing-drafts/{draft}', [MarketingDraftController::class, 'destroy'])->whereUlid('draft');
+            Route::post('/marketing-drafts/{draft}/approve-trend', [MarketingDraftController::class, 'approveTrend'])->whereUlid('draft');
+        });
+        Route::middleware(['permission:marketing_drafts.manage', 'mfa.enrolled'])->group(function () {
             // Foto acuan dan catatan untuk AI pada draf video; keduanya menyusun ulang storyboard di antrean.
             Route::post('/marketing-drafts/{draft}/references', [MarketingDraftController::class, 'storeReference'])->whereUlid('draft');
             Route::delete('/marketing-drafts/{draft}/references/{reference}', [MarketingDraftController::class, 'destroyReference'])->whereUlid(['draft', 'reference']);
@@ -563,9 +576,6 @@ Route::prefix('v1')->group(function () {
             Route::patch('/marketing-drafts/{draft}/notes/{note}', [MarketingDraftController::class, 'updateNote'])->whereUlid(['draft', 'note'])->middleware('throttle:marketing-ai');
             Route::delete('/marketing-drafts/{draft}/notes/{note}', [MarketingDraftController::class, 'destroyNote'])->whereUlid(['draft', 'note'])->middleware('throttle:marketing-ai');
             Route::post('/marketing-drafts/generate', [MarketingDraftController::class, 'generate'])->middleware('throttle:marketing-ai');
-            Route::patch('/marketing-drafts/{draft}', [MarketingDraftController::class, 'update'])->whereUlid('draft');
-            Route::post('/marketing-drafts/{draft}/move', [MarketingDraftController::class, 'move'])->whereUlid('draft');
-            Route::delete('/marketing-drafts/{draft}', [MarketingDraftController::class, 'destroy'])->whereUlid('draft');
             // Produksi video (D-166): mulai, revisi lewat prompt, setujui hasil (Marketing), batalkan, buat ulang caption.
             Route::post('/marketing-drafts/{draft}/video/start', [VideoProductionController::class, 'start'])->whereUlid('draft');
             Route::post('/marketing-drafts/{draft}/video/revise', [VideoProductionController::class, 'revise'])->whereUlid('draft')->middleware('throttle:marketing-ai');

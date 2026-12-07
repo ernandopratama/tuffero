@@ -23,6 +23,8 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * Draf konten AI Marketing (D-062, D-079). Lihat: semua role admin (`marketing_drafts.view`). Susun dan ajukan: Marketing dan
  * Super Admin (`marketing_drafts.manage`). Putuskan: Pemilik dan Super Admin (`marketing_drafts.approve`).
+ * Riset tren (D-202): buat, ubah, setujui, hapus, dan lihat yang belum disetujui hanya `marketing_trends.manage` (Marketing,
+ * Admin Toko, Super Admin); yang sudah disetujui terlihat oleh semua yang boleh melihat draf.
  */
 class MarketingDraftController extends Controller
 {
@@ -30,9 +32,11 @@ class MarketingDraftController extends Controller
 
     public function __construct(private MarketingDraftService $drafts) {}
 
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $items = MarketingDraft::with(['creator:id,name', 'reviewer:id,name', 'references', 'notes.user:id,name', 'videoJobs.requester:id,name', 'captionGeneration', 'videoApprover:id,name'])->orderByDesc('created_at')->orderByDesc('id')->limit(200)->get();
+        $items = MarketingDraft::with(['creator:id,name', 'reviewer:id,name', 'references', 'notes.user:id,name', 'videoJobs.requester:id,name', 'captionGeneration', 'videoApprover:id,name'])
+            ->when(! $request->user()->can('marketing_trends.manage'), fn ($q) => $q->where(fn ($w) => $w->where('type', '!=', 'trend_report')->orWhere('status', MarketingDraft::APPROVED)))
+            ->orderByDesc('created_at')->orderByDesc('id')->limit(200)->get();
 
         // Pencapaian minggu ini terhadap target: draf yang tidak ditolak dan jadwalnya jatuh di minggu berjalan.
         $week = $items->filter(fn (MarketingDraft $d) => $d->status !== MarketingDraft::REJECTED && $d->scheduled_on && $d->scheduled_on->isCurrentWeek());
@@ -54,6 +58,8 @@ class MarketingDraftController extends Controller
 
     public function store(MarketingDraftRequest $request): JsonResponse
     {
+        $this->authorizeTypes($request, $request->input('type'));
+
         return $this->success('Draft created.', $this->present($this->drafts->create($request->validated(), $request->user())), 201);
     }
 
@@ -74,12 +80,15 @@ class MarketingDraftController extends Controller
 
     public function update(MarketingDraftRequest $request, MarketingDraft $draft): JsonResponse
     {
+        $this->authorizeTypes($request, $draft->type, $request->input('type'));
+
         return $this->success('Draft updated.', $this->present($this->drafts->update($draft, $request->validated(), $request->user())));
     }
 
     public function move(Request $request, MarketingDraft $draft): JsonResponse
     {
         $action = $request->validate(['action' => ['required', Rule::in(['submit', 'withdraw', 'post'])]])['action'];
+        $this->authorizeTypes($request, $draft->type);
 
         return $this->success('Draft moved.', $this->present($this->drafts->move($draft, $action, $request->user())));
     }
@@ -94,8 +103,17 @@ class MarketingDraftController extends Controller
         return $this->success('Draft decided.', $this->present($this->drafts->decide($draft, $data['decision'] === 'approve', $data['note'] ?? null, $request->user())));
     }
 
+    /** D-202: riset tren disetujui langsung oleh Marketing (atau Admin Toko/Super Admin), tanpa diajukan ke Pemilik. */
+    public function approveTrend(Request $request, MarketingDraft $draft): JsonResponse
+    {
+        $this->authorizeTypes($request, 'trend_report');
+
+        return $this->success('Trend report approved.', $this->present($this->drafts->approveTrend($draft, $request->user())));
+    }
+
     public function destroy(Request $request, MarketingDraft $draft): JsonResponse
     {
+        $this->authorizeTypes($request, $draft->type);
         $this->drafts->delete($draft, $request->user());
 
         return $this->success('Draft deleted.');
@@ -158,6 +176,14 @@ class MarketingDraftController extends Controller
         abort_unless((int) $reference->marketing_draft_id === (int) $draft->id, 404);
 
         return $this->success('Reference deleted.', $this->present($this->drafts->deleteReference($draft, $reference, $request->user())));
+    }
+
+    /** Riset tren butuh `marketing_trends.manage`; jenis lain butuh `marketing_drafts.manage` (rute menerima salah satunya). */
+    private function authorizeTypes(Request $request, ?string ...$types): void
+    {
+        foreach (array_unique(array_filter($types)) as $type) {
+            abort_unless($request->user()->can($type === 'trend_report' ? 'marketing_trends.manage' : 'marketing_drafts.manage'), 403);
+        }
     }
 
     /** @return array<string, mixed> */

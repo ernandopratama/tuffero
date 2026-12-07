@@ -7,6 +7,7 @@ import MfaResetDialog from '../../components/MfaResetDialog.vue';
 import UsernameDialog from '../../components/UsernameDialog.vue';
 import NotificationPrefsCard from '../../components/NotificationPrefsCard.vue';
 import InstallAppCard from '../../components/InstallAppCard.vue';
+import PushNotificationCard from '../../components/PushNotificationCard.vue';
 import SessionsCard from '../../components/SessionsCard.vue';
 import { useAuthStore } from '../../stores/auth';
 import api from '../../utils/api';
@@ -297,6 +298,7 @@ onMounted(load);
 
       <SessionsCard class="mt-4" />
       <InstallAppCard class="mt-4" />
+      <PushNotificationCard class="mt-4" />
       <NotificationPrefsCard class="mt-4" />
       <ActivityCard class="mt-4" />
       <MfaResetDialog ref="mfaDialog" @replaced="onMfaReplaced" />

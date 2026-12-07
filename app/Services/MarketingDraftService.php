@@ -31,6 +31,12 @@ class MarketingDraftService
         'post' => [[MarketingDraft::APPROVED], MarketingDraft::POSTED],
     ];
 
+    /** Status yang boleh diubah atau dihapus. Riset tren (D-202) tetap bisa diubah dan dihapus setelah disetujui. @return list<string> */
+    public static function editableStatuses(MarketingDraft $draft): array
+    {
+        return $draft->type === 'trend_report' ? [...MarketingDraft::EDITABLE, MarketingDraft::IN_REVIEW, MarketingDraft::APPROVED] : MarketingDraft::EDITABLE;
+    }
+
     /**
      * @param  array<string, mixed>  $data
      * @param  string  $origin  `manual`, `ai`, atau `hermes`; tidak pernah dari input pengguna
@@ -58,7 +64,7 @@ class MarketingDraftService
     {
         return DB::transaction(function () use ($draft, $data, $actor) {
             $draft = MarketingDraft::lockForUpdate()->findOrFail($draft->id);
-            $this->guard($draft, MarketingDraft::EDITABLE, 'Draf yang sedang ditinjau atau sudah disetujui tidak bisa diubah. Tarik kembali dulu.');
+            $this->guard($draft, self::editableStatuses($draft), 'Draf yang sedang ditinjau atau sudah disetujui tidak bisa diubah. Tarik kembali dulu.');
             $this->reopenIfRejected($draft);
 
             $before = $draft->only(['type', 'duration_seconds', 'music_note', 'visual_mode']);
@@ -182,6 +188,10 @@ class MarketingDraftService
             if ($action === 'post' && $draft->type === 'trend_report') {
                 throw ValidationException::withMessages(['status' => 'Riset tren tidak diposting. Cukup disetujui.']);
             }
+            // D-202: riset tren tidak diajukan ke Pemilik; Marketing (atau supervisor) langsung menyetujuinya.
+            if ($action === 'submit' && $draft->type === 'trend_report') {
+                throw ValidationException::withMessages(['status' => 'Riset tren tidak diajukan. Tekan Setujui.']);
+            }
 
             $fields = ['status' => $to];
             if ($action === 'submit') {
@@ -198,6 +208,26 @@ class MarketingDraftService
             if ($action === 'submit') {
                 $this->notifier->toRoles(['owner'], new StaffEvent('draft_submitted', 'draft', $draft->title, 'Draf konten menunggu keputusan Anda', $draft->title), $actor);
             }
+
+            return $draft->refresh();
+        });
+    }
+
+    /**
+     * D-202: riset tren disetujui langsung oleh pemegang `marketing_trends.manage` (Marketing; Admin Toko dan Super Admin sebagai
+     * supervisor), tanpa diajukan ke Pemilik. Sesudah disetujui, riset terlihat oleh semua akun yang boleh melihat Draf Konten.
+     */
+    public function approveTrend(MarketingDraft $draft, User $actor): MarketingDraft
+    {
+        return DB::transaction(function () use ($draft, $actor) {
+            $draft = MarketingDraft::lockForUpdate()->findOrFail($draft->id);
+            if ($draft->type !== 'trend_report') {
+                throw ValidationException::withMessages(['status' => 'Hanya riset tren yang disetujui dengan cara ini.']);
+            }
+            $this->guard($draft, [MarketingDraft::DRAFT, MarketingDraft::IN_REVIEW, MarketingDraft::REJECTED], 'Riset ini sudah disetujui. Muat ulang halaman.');
+
+            $draft->forceFill(['status' => MarketingDraft::APPROVED, 'reviewed_by_user_id' => $actor->id, 'reviewed_at' => now(), 'review_note' => null])->save();
+            AuditLog::record('marketing_draft.trend_approved', $draft, ['title' => $draft->title], $actor->id);
 
             return $draft->refresh();
         });
@@ -225,7 +255,7 @@ class MarketingDraftService
     {
         DB::transaction(function () use ($draft, $actor) {
             $draft = MarketingDraft::lockForUpdate()->findOrFail($draft->id);
-            $this->guard($draft, MarketingDraft::EDITABLE, 'Hanya draf yang belum diajukan atau yang ditolak bisa dihapus.');
+            $this->guard($draft, self::editableStatuses($draft), 'Hanya draf yang belum diajukan atau yang ditolak bisa dihapus.');
 
             AuditLog::record('marketing_draft.deleted', $draft, ['title' => $draft->title], $actor->id);
             $draft->delete();

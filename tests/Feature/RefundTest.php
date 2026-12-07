@@ -289,6 +289,9 @@ class RefundTest extends TestCase
 
         $this->assertSame([], $search('zzzzzz')->assertOk()->json('data.groups'));
         $search('ab')->assertUnprocessable();
+        // Admin Toko boleh mencari (7 Des 2026), tetapi tanpa `refunds.view` grup refund tidak ikut.
+        $groups = collect($this->actingAs($this->staff('store-admin'))->getJson('/api/v1/admin/quick-search?q='.urlencode($refund->refund_number))->assertOk()->json('data.groups'))->keyBy('key');
+        $this->assertFalse($groups->has('refunds'));
         $this->actingAs($this->staff('owner'))->getJson('/api/v1/admin/quick-search?q=budi')->assertForbidden();
         $this->actingAs($this->staff('warehouse'))->getJson('/api/v1/admin/quick-search?q=budi')->assertForbidden();
     }
