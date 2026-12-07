@@ -193,7 +193,7 @@ onBeforeUnmount(() => {
 });
 
 const press = 'transition-[transform,translate,scale,background-color,color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]';
-const kbd = 'inline-flex h-6 min-w-6 items-center justify-center rounded-md border border-border bg-background px-1.5 font-sans text-label-sm text-secondary shadow-[0_1px_0_0_var(--color-border)]';
+const kbd = 'inline-flex h-6 min-w-6 items-center justify-center rounded-md border border-border bg-surface px-1.5 font-sans text-label-sm text-secondary shadow-[0_1px_0_0_var(--color-border)]';
 </script>
 
 <template>
@@ -219,10 +219,10 @@ const kbd = 'inline-flex h-6 min-w-6 items-center justify-center rounded-md bord
       <!-- Batas tinggi di bawah max-height bawaan dialog (100% - 2em), supaya kaki tidak terpotong di HP. -->
       <div class="flex max-h-[calc(100dvh-3rem)] flex-col sm:max-h-[76vh]">
         <!-- Kolom cari: elemen utama palette, besar dan tanpa label terpisah -->
-        <div class="flex shrink-0 items-center gap-3 border-b border-border px-4 sm:px-5">
-          <span class="grid size-6 shrink-0 place-items-center text-secondary" aria-hidden="true">
-            <span v-if="loading" class="size-4 animate-spin rounded-full border-2 border-secondary/30 border-t-primary"></span>
-            <AdminIcon v-else name="search" :size="20" />
+        <div class="flex shrink-0 items-center gap-3 border-b border-border bg-background px-3 sm:px-4">
+          <span class="grid size-10 shrink-0 place-items-center rounded-2xl bg-primary text-accent shadow-[inset_0_-2px_0_0_rgb(0_0_0/0.25)]" aria-hidden="true">
+            <span v-if="loading" class="size-4 animate-spin rounded-full border-2 border-accent/30 border-t-accent-hover"></span>
+            <AdminIcon v-else name="search" :size="18" />
           </span>
           <input
             ref="input"
@@ -239,7 +239,7 @@ const kbd = 'inline-flex h-6 min-w-6 items-center justify-center rounded-md bord
             aria-controls="qs-list"
             :aria-activedescendant="flat.length ? optionId(active) : undefined"
             placeholder="Cari nomor, nama, HP, atau resi"
-            class="h-16 min-w-0 flex-1 bg-transparent text-body-lg outline-none placeholder:text-secondary/80"
+            class="h-16 min-w-0 flex-1 bg-transparent text-body-lg outline-none placeholder:text-secondary/75"
             @keydown="onInputKeydown"
           >
           <button v-if="query" type="button" :class="`grid size-8 pointer-coarse:size-11 shrink-0 place-items-center rounded-full text-secondary hover:bg-accent-tint-15 hover:text-primary ${press}`" aria-label="Kosongkan pencarian" @click="query = ''; input.focus()">
@@ -257,7 +257,7 @@ const kbd = 'inline-flex h-6 min-w-6 items-center justify-center rounded-md bord
             type="button"
             role="radio"
             :aria-checked="scope === option.key"
-            :class="[`inline-flex min-h-8 pointer-coarse:min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3 text-label-md ${press}`, scope === option.key ? 'border-primary bg-primary text-surface' : 'border-border hover:border-primary']"
+            :class="[`inline-flex min-h-8 pointer-coarse:min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3 text-label-md ${press}`, scope === option.key ? 'border-accent bg-accent text-primary' : 'border-border text-secondary hover:border-accent hover:bg-accent-tint-12 hover:text-primary']"
             @click="scope = option.key; input.focus()"
           >
             {{ option.label }}<span class="tabular-nums opacity-70">{{ option.count }}</span>
@@ -276,7 +276,7 @@ const kbd = 'inline-flex h-6 min-w-6 items-center justify-center rounded-md bord
           <div v-else-if="flat.length" id="qs-list" role="listbox" aria-label="Hasil pencarian" :class="loading && 'opacity-60 transition-opacity duration-150'">
             <section v-for="group in shown" :key="group.key" role="group" :aria-labelledby="`qs-group-${group.key}`" class="mb-2 last:mb-0">
               <header class="flex items-center gap-2 px-3 pb-1 pt-2">
-                <h3 :id="`qs-group-${group.key}`" class="text-label-md text-secondary">{{ group.label }} <span class="tabular-nums">{{ group.rows.length }}</span></h3>
+                <h3 :id="`qs-group-${group.key}`" class="flex items-center gap-1.5 text-label-md text-secondary">{{ group.label }} <span class="rounded-full bg-accent-tint-15 px-1.5 text-label-sm tabular-nums">{{ group.rows.length }}</span></h3>
                 <button type="button" class="ml-auto inline-flex min-h-8 pointer-coarse:min-h-11 items-center gap-1 rounded-full px-2.5 text-label-sm text-secondary hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary" @click="seeAll(group)">
                   Lihat semua di {{ group.label }}<AdminIcon name="chevron-right" :size="14" />
                 </button>
@@ -288,26 +288,26 @@ const kbd = 'inline-flex h-6 min-w-6 items-center justify-center rounded-md bord
                 role="option"
                 :aria-selected="active === indexOf(group, row)"
                 class="flex cursor-pointer items-center gap-3 rounded-2xl px-3 py-2.5 pointer-coarse:py-3"
-                :class="active === indexOf(group, row) ? 'bg-accent-tint-15' : ''"
+                :class="active === indexOf(group, row) ? 'bg-accent-tint-15 shadow-[inset_3px_0_0_0_var(--color-accent)]' : ''"
                 @mousemove="active = indexOf(group, row)"
                 @click="go(group, row)"
               >
-                <span class="grid size-9 shrink-0 place-items-center rounded-xl border border-border bg-background text-secondary" :class="active === indexOf(group, row) && 'border-primary text-primary'" aria-hidden="true">
+                <span class="grid size-9 shrink-0 place-items-center rounded-xl" :class="active === indexOf(group, row) ? 'bg-primary text-accent' : 'bg-accent-tint-15 text-secondary'" aria-hidden="true">
                   <AdminIcon :name="KINDS[group.key]?.icon ?? 'document'" :size="16" />
                 </span>
                 <span class="min-w-0 flex-1">
-                  <span class="block truncate text-label-md tabular-nums"><template v-for="(part, i) in parts(row.title)" :key="i"><mark v-if="part.hit" class="rounded-sm bg-accent-tint-20 text-inherit">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span>
-                  <span class="block truncate text-body-sm text-secondary"><template v-for="(part, i) in parts(row.subtitle)" :key="i"><mark v-if="part.hit" class="rounded-sm bg-accent-tint-20 text-primary">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span>
+                  <span class="block truncate text-label-md tabular-nums"><template v-for="(part, i) in parts(row.title)" :key="i"><mark v-if="part.hit" class="rounded-sm bg-accent-tint-20 text-inherit shadow-[inset_0_-2px_0_0_var(--color-accent)]">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span>
+                  <span class="block truncate text-body-sm text-secondary"><template v-for="(part, i) in parts(row.subtitle)" :key="i"><mark v-if="part.hit" class="rounded-sm bg-accent-tint-20 text-primary shadow-[inset_0_-2px_0_0_var(--color-accent)]">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span>
                 </span>
                 <span class="shrink-0 rounded-full px-2.5 py-1 text-label-sm max-sm:max-w-[40%] max-sm:truncate" :class="statusTone(group, row.status)">{{ statusLabel(group, row.status) }}</span>
-                <AdminIcon name="arrow-right" :size="16" class="shrink-0 text-primary max-sm:hidden" :class="active === indexOf(group, row) ? 'opacity-100' : 'opacity-0'" aria-hidden="true" />
+                <AdminIcon name="arrow-right" :size="16" class="shrink-0 text-secondary max-sm:hidden" :class="active === indexOf(group, row) ? 'opacity-100' : 'opacity-0'" aria-hidden="true" />
               </div>
             </section>
           </div>
 
           <!-- Tidak ada hasil: arahkan ke cara lain -->
           <div v-else-if="searched && !loading" role="status" class="px-4 py-10 text-center">
-            <span class="mx-auto grid size-12 place-items-center rounded-full bg-secondary-tint-12 text-secondary" aria-hidden="true"><AdminIcon name="search" :size="20" /></span>
+            <span class="mx-auto grid size-12 place-items-center rounded-full bg-accent-tint-15 text-secondary" aria-hidden="true"><AdminIcon name="search" :size="20" /></span>
             <p class="mt-3 text-label-md">Tidak ada yang cocok dengan “{{ text }}”</p>
             <p class="mx-auto mt-1 max-w-sm text-body-sm text-secondary">Periksa ejaan, atau cari dengan nomor HP, email, atau nomor resi pelanggan.</p>
           </div>
@@ -323,7 +323,7 @@ const kbd = 'inline-flex h-6 min-w-6 items-center justify-center rounded-md bord
               <ul>
                 <li v-for="item in allowedRecent" :key="item.search">
                   <button type="button" class="flex w-full items-center gap-3 rounded-2xl px-3 py-2 text-left hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary pointer-coarse:py-3" @click="openRecent(item)">
-                    <AdminIcon name="clock" :size="16" class="shrink-0 text-secondary" />
+                    <span class="grid size-8 shrink-0 place-items-center rounded-xl bg-accent-tint-12 text-secondary" aria-hidden="true"><AdminIcon name="clock" :size="14" /></span>
                     <span class="min-w-0 flex-1 truncate text-label-md tabular-nums">{{ item.title }}</span>
                     <span class="shrink-0 text-body-sm text-secondary">{{ item.label }}</span>
                   </button>
@@ -332,9 +332,9 @@ const kbd = 'inline-flex h-6 min-w-6 items-center justify-center rounded-md bord
             </section>
             <section v-if="!tooShort" aria-labelledby="qs-hints">
               <h3 id="qs-hints" class="px-3 pb-1 pt-2 text-label-md text-secondary">Bisa dicari</h3>
-              <ul class="grid gap-1 sm:grid-cols-2">
-                <li v-for="hint in HINTS" :key="hint.text" class="flex items-center gap-3 rounded-2xl px-3 py-2 text-body-sm">
-                  <span class="grid size-8 shrink-0 place-items-center rounded-xl bg-secondary-tint-12 text-secondary" aria-hidden="true"><AdminIcon :name="hint.icon" :size="14" /></span>
+              <ul class="grid gap-2 px-1 sm:grid-cols-2">
+                <li v-for="hint in HINTS" :key="hint.text" class="flex items-center gap-3 rounded-2xl border border-border bg-background px-3 py-2 text-body-sm">
+                  <span class="grid size-8 shrink-0 place-items-center rounded-xl bg-primary text-accent" aria-hidden="true"><AdminIcon :name="hint.icon" :size="14" /></span>
                   {{ hint.text }}
                 </li>
               </ul>
@@ -343,11 +343,11 @@ const kbd = 'inline-flex h-6 min-w-6 items-center justify-center rounded-md bord
         </div>
 
         <!-- Kaki: pintasan papan ketik (desktop) dan catatan privasi -->
-        <footer class="flex shrink-0 items-center gap-4 border-t border-border bg-background/60 px-4 py-2.5 text-body-sm text-secondary max-sm:pb-[calc(0.625rem+env(safe-area-inset-bottom))] sm:px-5">
+        <footer class="flex shrink-0 items-center gap-4 border-t border-border bg-background px-4 py-2.5 text-body-sm text-secondary max-sm:pb-[calc(0.625rem+env(safe-area-inset-bottom))] sm:px-5">
           <span class="flex items-center gap-1.5 max-sm:hidden"><kbd :class="kbd">↑</kbd><kbd :class="kbd">↓</kbd>pilih</span>
           <span class="flex items-center gap-1.5 max-sm:hidden"><kbd :class="kbd">↵</kbd>buka</span>
           <span class="flex items-center gap-1.5 max-sm:hidden"><kbd :class="kbd">{{ modKey }}</kbd><kbd :class="kbd">K</kbd>buka/tutup</span>
-          <span class="ml-auto flex items-center gap-1.5 text-label-sm"><AdminIcon name="shield" :size="14" />Email dan HP tidak ditampilkan</span>
+          <span class="ml-auto flex items-center gap-1.5 text-label-sm"><AdminIcon name="shield" :size="14" class="text-accent" />Email dan HP tidak ditampilkan</span>
         </footer>
       </div>
     </dialog>

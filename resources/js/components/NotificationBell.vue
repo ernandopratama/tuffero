@@ -319,8 +319,9 @@ onBeforeUnmount(() => {
         aria-label="Notifikasi"
         class="absolute right-0 top-full z-50 mt-3 flex max-h-[min(42rem,calc(100dvh-6rem))] w-[min(26rem,calc(100vw-1.5rem))] origin-top-right flex-col overflow-hidden rounded-[1.75rem] border border-border bg-surface shadow-float max-sm:fixed max-sm:inset-x-3 max-sm:top-20 max-sm:mt-0 max-sm:w-auto max-sm:max-h-[calc(100dvh-11rem)]"
       >
-        <header class="shrink-0 px-5 pb-3 pt-4">
-          <div class="flex items-center gap-2">
+        <header class="shrink-0 bg-background px-5 pb-3 pt-4">
+          <div class="flex items-center gap-3">
+            <span class="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary text-accent shadow-[inset_0_-2px_0_0_rgb(0_0_0/0.25)]" aria-hidden="true"><AdminIcon name="bell" :size="18" /></span>
             <h2 class="min-w-0 flex-1 font-heading text-headline-sm">Notifikasi</h2>
             <button
               v-if="unread"
@@ -344,7 +345,7 @@ onBeforeUnmount(() => {
               <AdminIcon :name="soundIcon" :size="18" />
             </button>
           </div>
-          <p class="mt-0.5 text-label-sm text-secondary">
+          <p class="mt-0.5 pl-[3.25rem] text-label-sm text-secondary">
             <template v-if="unread"><span class="font-semibold text-primary">{{ unread }} belum dibaca</span> dari {{ meta.total }}</template>
             <template v-else-if="meta.total">Semua sudah dibaca</template>
             <template v-else>Kotak masuk kosong</template>
@@ -356,7 +357,7 @@ onBeforeUnmount(() => {
             leave-active-class="transition-opacity duration-100 ease-out"
             leave-to-class="opacity-0"
           >
-            <div v-if="soundOpen" id="notification-sound" class="mt-3 rounded-2xl bg-background p-2">
+            <div v-if="soundOpen" id="notification-sound" class="mt-3 rounded-2xl border border-border bg-surface p-2">
               <div class="flex items-center gap-1.5">
                 <button
                   type="button"
@@ -375,7 +376,7 @@ onBeforeUnmount(() => {
                   min="0"
                   max="100"
                   step="5"
-                  class="h-9 min-w-0 flex-1 cursor-pointer accent-primary pointer-coarse:h-11 disabled:cursor-not-allowed disabled:opacity-40"
+                  class="h-9 min-w-0 flex-1 cursor-pointer accent-accent pointer-coarse:h-11 disabled:cursor-not-allowed disabled:opacity-40"
                   :disabled="!sound"
                   :aria-valuetext="`${volume} persen`"
                   @change="previewVolume"
@@ -401,7 +402,7 @@ onBeforeUnmount(() => {
         </header>
 
         <div v-if="!items.length" class="flex flex-col items-center px-6 pb-10 pt-6 text-center">
-          <span class="flex size-14 items-center justify-center rounded-2xl bg-background text-secondary" aria-hidden="true">
+          <span class="flex size-14 items-center justify-center rounded-2xl bg-primary text-accent" aria-hidden="true">
             <AdminIcon name="bell" :size="24" />
           </span>
           <p class="mt-3 text-label-md">Belum ada notifikasi</p>
@@ -419,7 +420,7 @@ onBeforeUnmount(() => {
                   :class="item.read_at ? '' : 'nf-unread'"
                   @click="openItem(item)"
                 >
-                  <span class="nf-tile flex size-10 shrink-0 items-center justify-center rounded-xl" :data-tone="item.read_at ? 'read' : toneOf(item)" aria-hidden="true">
+                  <span class="nf-tile flex size-10 shrink-0 items-center justify-center rounded-xl" :data-tone="toneOf(item)" aria-hidden="true">
                     <AdminIcon :name="ICONS[item.kind] || 'bell'" :size="18" />
                   </span>
                   <span class="min-w-0 flex-1">
@@ -434,11 +435,11 @@ onBeforeUnmount(() => {
           </section>
         </div>
 
-        <footer v-if="meta.last_page > 1" class="flex shrink-0 items-center justify-between gap-2 border-t border-border px-3 py-2">
+        <footer v-if="meta.last_page > 1" class="flex shrink-0 items-center justify-between gap-2 border-t border-border bg-background px-3 py-2">
           <button type="button" :disabled="meta.current_page <= 1" class="flex size-9 items-center justify-center rounded-full text-secondary transition-[transform,translate,scale,background-color,color] duration-[160ms] ease-out-strong pointer-coarse:size-11 hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-40 disabled:hover:bg-transparent disabled:active:scale-100" aria-label="Halaman sebelumnya" @click="load(meta.current_page - 1)">
             <AdminIcon name="chevron-left" :size="16" />
           </button>
-          <span class="text-label-sm tabular-nums text-secondary">Halaman <span class="text-primary">{{ meta.current_page }}</span> dari {{ meta.last_page }}</span>
+          <span class="text-label-sm tabular-nums text-secondary">Halaman <span class="mx-0.5 inline-flex min-w-6 justify-center rounded-full bg-primary px-1.5 text-accent">{{ meta.current_page }}</span> dari {{ meta.last_page }}</span>
           <button type="button" :disabled="meta.current_page >= meta.last_page" class="flex size-9 items-center justify-center rounded-full text-secondary transition-[transform,translate,scale,background-color,color] duration-[160ms] ease-out-strong pointer-coarse:size-11 hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-40 disabled:hover:bg-transparent disabled:active:scale-100" aria-label="Halaman berikutnya" @click="load(meta.current_page + 1)">
             <AdminIcon name="chevron-right" :size="16" />
           </button>
