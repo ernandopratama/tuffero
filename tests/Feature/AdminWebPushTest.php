@@ -313,7 +313,7 @@ class AdminWebPushTest extends TestCase
 
     public function test_service_worker_is_served_from_admin_scope_without_cache(): void
     {
-        $this->get('/admin/sw.js')->assertOk()
+        $this->get('/admin/sw')->assertOk()
             ->assertHeader('Content-Type', 'application/javascript; charset=utf-8')
             ->assertHeader('Cache-Control', 'no-cache, public');
     }
