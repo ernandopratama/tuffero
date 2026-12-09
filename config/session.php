@@ -142,6 +142,17 @@ return [
         (env('APP_ENV') === 'production' ? '__Host-' : '').Str::slug((string) env('APP_NAME', 'laravel')).'-session'
     ),
 
+    // D-207: dashboard dan toko punya cookie sesi sendiri; UseAreaSession mengisi `cookie` per permintaan.
+    'store_cookie' => env(
+        'SESSION_COOKIE',
+        (env('APP_ENV') === 'production' ? '__Host-' : '').Str::slug((string) env('APP_NAME', 'laravel')).'-session'
+    ),
+
+    'admin_cookie' => env(
+        'SESSION_ADMIN_COOKIE',
+        (env('APP_ENV') === 'production' ? '__Host-' : '').Str::slug((string) env('APP_NAME', 'laravel')).'-admin-session'
+    ),
+
     /*
     |--------------------------------------------------------------------------
     | Session Cookie Path

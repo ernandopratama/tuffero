@@ -9,10 +9,13 @@ use App\Http\Middleware\EnsureStaff;
 use App\Http\Middleware\EnsureUserIsActive;
 use App\Http\Middleware\HermesToken;
 use App\Http\Middleware\HideAdminFromCustomers;
+use App\Http\Middleware\KeepStaffOutOfStoreSession;
+use App\Http\Middleware\PreventAreaRequestForgery;
 use App\Http\Middleware\RedirectForStoreAccount;
 use App\Http\Middleware\SecurityHeadersMiddleware;
 use App\Http\Middleware\SetStoreContext;
 use App\Http\Middleware\ThrottlePerRoute;
+use App\Http\Middleware\UseAreaSession;
 use App\Services\SiteLock;
 use App\Services\VisitorTracker;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -20,10 +23,12 @@ use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Session\Middleware\StartSession;
 use Spatie\Permission\Exceptions\UnauthorizedException;
 use Spatie\Permission\Middleware\PermissionMiddleware;
 use Spatie\Permission\Middleware\RoleMiddleware;
@@ -46,7 +51,15 @@ return Application::configure(basePath: dirname(__DIR__))
         // Gerbang staf harus mendahului binding model, supaya pelanggan tidak bisa membedakan data ada (403) dan tidak ada (404).
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: EnsureStaff::class);
         // D-205: batas login per role (tidak aktif dan maksimal sejak login); berjalan setelah sesi dan CSRF di grup web.
-        $middleware->web(append: EnforceSessionLimits::class);
+        // D-207: sesi admin dan toko terpisah. Nama cookie dipilih sebelum StartSession; staf tidak pernah aktif di sesi toko.
+        // Global, bukan di grup web: urutan prioritas Laravel bisa menarik StartSession ke depan middleware grup (rute /api).
+        $middleware->append(UseAreaSession::class);
+        // Sebelum auth: di rute /api urutan prioritas menarik auth ke depan middleware grup web.
+        $middleware->appendToPriorityList(StartSession::class, KeepStaffOutOfStoreSession::class);
+        $middleware->web(
+            append: [KeepStaffOutOfStoreSession::class, EnforceSessionLimits::class],
+            replace: [PreventRequestForgery::class => PreventAreaRequestForgery::class],
+        );
         $middleware->alias([
             'throttle' => ThrottlePerRoute::class,
             'role' => RoleMiddleware::class,

@@ -169,7 +169,8 @@ class StorefrontPagesTest extends TestCase
 
         foreach (['/akun', '/akun/pesanan', '/akun/alamat'] as $path) {
             $this->get($path)->assertRedirect('/masuk');
-            $this->actingAs($staff)->get($path)->assertRedirect('/admin');
+            // D-207: sesi toko tidak mengenal staf.
+            $this->actingAs($staff)->get($path)->assertRedirect('/masuk');
             $this->actingAs($customer)->get($path)->assertOk()->assertSee('noindex', false);
             auth()->logout();
         }
@@ -196,7 +197,8 @@ class StorefrontPagesTest extends TestCase
         $this->seed(RolePermissionSeeder::class);
         $staff = User::factory()->create();
         $staff->assignRole('marketing');
-        $this->actingAs($staff)->get('/masuk')->assertRedirect('/');
+        // D-207: staf di toko adalah tamu, jadi formulir masuk pelanggan tetap tampil.
+        $this->actingAs($staff)->get('/masuk')->assertOk();
     }
 
     public function test_verification_page_without_state_returns_to_register(): void
@@ -238,7 +240,7 @@ class StorefrontPagesTest extends TestCase
             ->assertDontSee('tf-bnav-out', false);
         $this->actingAs($customer)->get('/')->assertSee('<a href="/akun" class="tf-bnav-tab"', false)->assertSee('tf-bnav-out', false);
         auth()->logout();
-        $this->actingAs($staff)->get('/')->assertSee('<a href="/admin" class="tf-bnav-tab"', false);
+        $this->actingAs($staff)->get('/')->assertSee('<a href="/masuk" class="tf-bnav-tab"', false);
         auth()->logout();
 
         $this->get('/checkout')->assertOk()->assertDontSee('tf-bnav', false);

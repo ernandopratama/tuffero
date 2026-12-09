@@ -114,11 +114,11 @@ class AdminAccessTest extends TestCase
 
         preg_match('/`owner@tuffero\.test` \| `owner` \| `([^`]+)`/', $file, $match);
 
-        $this->postJson('/api/v1/auth/login', ['login' => 'owner@tuffero.test', 'password' => $match[1]])
+        $this->postJson('/api/v1/auth/login', ['login' => 'owner@tuffero.test', 'password' => $match[1]], ['X-Tuffero-Area' => 'admin'])
             ->assertOk()
             ->assertJsonPath('data.user.role', 'owner');
         $this->app['auth']->guard('web')->logout();
-        $this->postJson('/api/v1/auth/login', ['login' => 'OWNER', 'password' => $match[1]])
+        $this->postJson('/api/v1/auth/login', ['login' => 'OWNER', 'password' => $match[1]], ['X-Tuffero-Area' => 'admin'])
             ->assertOk()
             ->assertJsonPath('data.user.role', 'owner');
     }
@@ -128,13 +128,13 @@ class AdminAccessTest extends TestCase
         $user = $this->staff('marketing', ['username' => 'tim.marketing', 'mfa_required' => false]);
         $inactive = $this->staff('owner', ['username' => 'ex-owner', 'is_active' => false]);
 
-        $this->postJson('/api/v1/auth/login', ['login' => 'tim.marketing', 'password' => self::PASSWORD])
+        $this->postJson('/api/v1/auth/login', ['login' => 'tim.marketing', 'password' => self::PASSWORD], ['X-Tuffero-Area' => 'admin'])
             ->assertOk()->assertJsonPath('data.user.role', 'marketing');
         $this->app['auth']->guard('web')->logout();
 
-        $wrong = $this->postJson('/api/v1/auth/login', ['login' => 'tim.marketing', 'password' => 'salah']);
-        $unknown = $this->postJson('/api/v1/auth/login', ['login' => 'tidak-ada', 'password' => self::PASSWORD]);
-        $off = $this->postJson('/api/v1/auth/login', ['login' => 'ex-owner', 'password' => self::PASSWORD]);
+        $wrong = $this->postJson('/api/v1/auth/login', ['login' => 'tim.marketing', 'password' => 'salah'], ['X-Tuffero-Area' => 'admin']);
+        $unknown = $this->postJson('/api/v1/auth/login', ['login' => 'tidak-ada', 'password' => self::PASSWORD], ['X-Tuffero-Area' => 'admin']);
+        $off = $this->postJson('/api/v1/auth/login', ['login' => 'ex-owner', 'password' => self::PASSWORD], ['X-Tuffero-Area' => 'admin']);
 
         $wrong->assertUnauthorized();
         $this->assertSame($wrong->json(), $unknown->json());
@@ -146,7 +146,7 @@ class AdminAccessTest extends TestCase
     {
         $this->staff('owner', ['username' => 'sama']);
 
-        $this->postJson('/api/v1/auth/login', ['login' => 'sama@tuffero.test', 'password' => self::PASSWORD])->assertUnauthorized();
+        $this->postJson('/api/v1/auth/login', ['login' => 'sama@tuffero.test', 'password' => self::PASSWORD], ['X-Tuffero-Area' => 'admin'])->assertUnauthorized();
     }
 
     public function test_demo_customers_have_no_role_and_no_admin_access(): void
@@ -180,7 +180,7 @@ class AdminAccessTest extends TestCase
     {
         $user = $this->staff('marketing', ['mfa_required' => false]);
 
-        $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => self::PASSWORD])
+        $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => self::PASSWORD], ['X-Tuffero-Area' => 'admin'])
             ->assertOk()
             ->assertJsonPath('data.user.role', 'marketing')
             ->assertJsonFragment(['content.manage'])
@@ -191,8 +191,8 @@ class AdminAccessTest extends TestCase
     {
         $user = $this->staff('owner', ['is_active' => false]);
 
-        $inactive = $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => self::PASSWORD]);
-        $wrong = $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'salah']);
+        $inactive = $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => self::PASSWORD], ['X-Tuffero-Area' => 'admin']);
+        $wrong = $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'salah'], ['X-Tuffero-Area' => 'admin']);
 
         $inactive->assertUnauthorized();
         $this->assertSame($wrong->json(), $inactive->json());
@@ -204,16 +204,16 @@ class AdminAccessTest extends TestCase
         $user = $this->staff('owner');
 
         foreach (range(1, 5) as $attempt) {
-            $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'salah'])->assertUnauthorized();
+            $this->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => 'salah'], ['X-Tuffero-Area' => 'admin'])->assertUnauthorized();
         }
 
-        $this->postJson('/api/v1/auth/login', ['email' => strtoupper($user->email), 'password' => self::PASSWORD])
+        $this->postJson('/api/v1/auth/login', ['email' => strtoupper($user->email), 'password' => self::PASSWORD], ['X-Tuffero-Area' => 'admin'])
             ->assertTooManyRequests();
     }
 
     public function test_login_rejects_array_email_without_server_error(): void
     {
-        $this->postJson('/api/v1/auth/login', ['email' => ['a@example.com'], 'password' => 'x'])
+        $this->postJson('/api/v1/auth/login', ['email' => ['a@example.com'], 'password' => 'x'], ['X-Tuffero-Area' => 'admin'])
             ->assertUnprocessable();
     }
 
@@ -225,6 +225,7 @@ class AdminAccessTest extends TestCase
 
         $this->postJson('/api/v1/test-admin')->assertUnauthorized();
 
+        $this->withHeader('X-Tuffero-Area', 'admin');
         $this->actingAs($this->staff('owner'))->postJson('/api/v1/test-admin')->assertForbidden();
         $this->actingAs(User::factory()->create())->postJson('/api/v1/test-admin')->assertForbidden();
         $this->actingAs($this->staff('super-admin'))->postJson('/api/v1/test-admin')->assertOk();

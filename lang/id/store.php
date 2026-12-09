@@ -684,7 +684,6 @@ Anda coba*',
                 'submit' => 'Masuk',
                 'unavailable' => 'Masuk gagal. Silakan coba lagi.',
                 'invalid' => 'Email, nomor HP, atau kata sandi salah.',
-                'staff' => 'Akun staf dengan MFA masuk lewat /login.',
             ],
             'register' => [
                 'tab' => 'Daftar',

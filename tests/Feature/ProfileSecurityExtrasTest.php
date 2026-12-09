@@ -121,7 +121,7 @@ class ProfileSecurityExtrasTest extends TestCase
     {
         $this->flushSession();
         $this->withHeaders(['User-Agent' => $agent])->withServerVariables(['REMOTE_ADDR' => $ip])
-            ->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => self::PASSWORD])->assertOk();
+            ->postJson('/api/v1/auth/login', ['email' => $user->email, 'password' => self::PASSWORD], ['X-Tuffero-Area' => 'admin'])->assertOk();
     }
 
     public function test_first_login_is_silent_and_a_new_device_raises_one_alert(): void

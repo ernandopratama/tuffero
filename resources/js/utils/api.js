@@ -7,7 +7,10 @@ const api = axios.create({
     headers: {
         'X-Requested-With': 'XMLHttpRequest',
         'Accept': 'application/json',
+        // D-207: dashboard memakai sesi dan cookie CSRF sendiri, terpisah dari toko.
+        'X-Tuffero-Area': 'admin',
     },
+    xsrfCookieName: 'XSRF-TOKEN-ADMIN',
     withCredentials: true, // Required for Sanctum cookie-based auth
 });
 

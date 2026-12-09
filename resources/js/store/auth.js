@@ -169,7 +169,6 @@ export const authPage = () => ({
             await fetch('/sanctum/csrf-cookie', { credentials: 'same-origin' });
             const { data } = await api.post('/auth/login', { login: this.identity.trim(), password: this.password });
             this.password = '';
-            if (data.data.mfa) { this.notice = this.words.staff; return; }
             // Akun lengkap ke beranda; belum lengkap ke /akun dengan popup kekurangannya (server yang menentukan).
             window.location.assign(data.data.redirect === '/akun' ? '/akun' : '/');
         } catch (e) {

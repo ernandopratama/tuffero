@@ -127,6 +127,7 @@ class AccountCompletionTest extends TestCase
         $this->seed(RolePermissionSeeder::class);
         $staff = $this->member()->assignRole('store-admin');
 
+        $this->withHeader('X-Tuffero-Area', 'admin');
         $this->login($staff)->assertOk()->assertJsonPath('data.redirect', '/');
         $this->assertNull(session('store.complete_prompt'));
     }
@@ -198,7 +199,8 @@ class AccountCompletionTest extends TestCase
 
         $this->seed(RolePermissionSeeder::class);
         $staff = $this->member()->assignRole('store-admin');
-        $this->actingAs($staff)->postJson('/api/v1/account/phone/send', ['phone' => self::PHONE])->assertForbidden();
+        // D-207: sesi toko tidak mengenal staf, jadi bagi endpoint pelanggan staf adalah tamu.
+        $this->actingAs($staff)->postJson('/api/v1/account/phone/send', ['phone' => self::PHONE])->assertUnauthorized();
 
         $this->actingAs($this->member(['email' => 'salah@tuffero.test']))->postJson('/api/v1/account/phone/send', ['phone' => '12345'])
             ->assertUnprocessable()->assertJsonValidationErrors('phone');

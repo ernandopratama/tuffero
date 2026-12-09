@@ -47,7 +47,7 @@ class SecurityHealthTest extends TestCase
     {
         $this->staff('owner', ['email' => 'Pemilik@Tuffero.com']);
 
-        $this->postJson('/api/v1/auth/login', ['email' => 'Pemilik@Tuffero.com', 'password' => 'salah-sekali-123'])->assertUnauthorized();
+        $this->postJson('/api/v1/auth/login', ['email' => 'Pemilik@Tuffero.com', 'password' => 'salah-sekali-123'], ['X-Tuffero-Area' => 'admin'])->assertUnauthorized();
 
         $row = LoginFailure::firstOrFail();
         $this->assertSame(hash('sha256', 'pemilik@tuffero.com'), $row->email_hash);
@@ -59,7 +59,7 @@ class SecurityHealthTest extends TestCase
     {
         $this->staff('owner', ['email' => 'pemilik@tuffero.com', 'password' => 'Rahasia-Panjang-123']);
 
-        $this->postJson('/api/v1/auth/login', ['email' => 'pemilik@tuffero.com', 'password' => 'Rahasia-Panjang-123'])->assertOk();
+        $this->postJson('/api/v1/auth/login', ['email' => 'pemilik@tuffero.com', 'password' => 'Rahasia-Panjang-123'], ['X-Tuffero-Area' => 'admin'])->assertOk();
 
         $this->assertSame(0, LoginFailure::count());
     }

@@ -68,8 +68,8 @@ class AuditOversightTest extends TestCase
     {
         $staff = $this->user('store-admin', ['email' => 'staf@tuffero.test']);
 
-        $this->postJson('/api/v1/auth/login', ['login' => 'staf@tuffero.test', 'password' => self::PASSWORD])->assertOk();
-        $this->postJson('/api/v1/auth/logout')->assertOk();
+        $this->postJson('/api/v1/auth/login', ['login' => 'staf@tuffero.test', 'password' => self::PASSWORD], ['X-Tuffero-Area' => 'admin'])->assertOk();
+        $this->postJson('/api/v1/auth/logout', [], ['X-Tuffero-Area' => 'admin'])->assertOk();
         $this->nextRequest();
 
         $this->assertSame(['auth.login', 'auth.logout'], AuditLog::where('actor_user_id', $staff->id)->orderBy('id')->pluck('action')->all());
@@ -79,7 +79,7 @@ class AuditOversightTest extends TestCase
         $this->postJson('/api/v1/auth/login', ['login' => 'pelanggan@example.com', 'password' => self::PASSWORD])->assertOk();
         $this->postJson('/api/v1/auth/logout')->assertOk();
         $this->nextRequest();
-        $this->postJson('/api/v1/auth/login', ['login' => 'staf@tuffero.test', 'password' => 'salah'])->assertUnauthorized();
+        $this->postJson('/api/v1/auth/login', ['login' => 'staf@tuffero.test', 'password' => 'salah'], ['X-Tuffero-Area' => 'admin'])->assertUnauthorized();
 
         $this->assertSame(2, AuditLog::whereIn('action', AuditLog::LOGIN_ACTIONS)->count());
     }
