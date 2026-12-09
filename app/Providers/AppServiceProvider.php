@@ -8,6 +8,7 @@ use App\Models\Order;
 use App\Models\OrderCancellationRequest;
 use App\Models\PromoContent;
 use App\Models\Refund;
+use App\Models\User;
 use App\Models\Voucher;
 use App\Models\Warehouse;
 use App\Services\Chat\ChatModel;
@@ -25,6 +26,8 @@ use App\Services\Shipping\UnavailableShippingProvider;
 use App\Services\StudioAccess;
 use App\Services\Translation\ClaudeTranslator;
 use App\Services\Translation\Translator;
+use App\Support\SessionLimits;
+use Illuminate\Auth\Events\Login;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
@@ -75,6 +78,19 @@ class AppServiceProvider extends ServiceProvider
             if ($id = $event->data['notificationId'] ?? null) {
                 CustomerNotification::whereKey($id)->update(['status' => CustomerNotification::SENT, 'error' => null]);
             }
+        });
+
+        // D-205: batas login role dibekukan ke sesi saat masuk, jadi perubahan batas baru berlaku di login berikutnya.
+        Event::listen(Login::class, function (Login $event) {
+            if ($event->guard !== 'web' || ! $event->user instanceof User || ! request()->hasSession()) {
+                return;
+            }
+            $session = request()->session();
+            $session->put(SessionLimits::SEEN, now()->getTimestamp());
+            $limits = SessionLimits::forUser($event->user);
+            $session->put(SessionLimits::KEY, $limits
+                ? [...$limits, 'login_at' => now()->getTimestamp(), 'staff' => true]
+                : ['idle' => (int) config('session.customer_idle_minutes', 120), 'max' => null, 'login_at' => now()->getTimestamp(), 'staff' => false]);
         });
 
         // Proxy (mis. Cloudflare) yang boleh menentukan IP pengunjung lewat X-Forwarded-For. Kosong berarti tidak ada yang dipercaya,

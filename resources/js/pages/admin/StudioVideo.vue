@@ -52,7 +52,7 @@ const items = ref([]);
 const loading = ref(true);
 const loadError = ref('');
 
-const blank = () => ({ title: '', prompt: '', video_tool: 'lemo', video_style: '', narration: 'yes', narration_language: 'id', voice: '', platform: 'instagram', workspace: '' });
+const blank = () => ({ title: '', prompt: '', video_tool: 'lemo', video_style: '', narration: 'yes', narration_language: 'id', voice: '', platform: 'instagram', workspace: '', mlt_logo: true });
 const form = reactive(blank());
 const formEl = ref(null);
 const editingId = ref(null);
@@ -109,7 +109,7 @@ function reset() {
 function edit(item) {
     Object.assign(form, {
         title: item.title, prompt: item.prompt, video_tool: item.video_tool, video_style: item.video_style ?? '',
-        narration: item.narration ? 'yes' : 'no', narration_language: item.narration_language, voice: item.voice ?? voiceDefault.value, platform: item.platform, workspace: item.workspace,
+        narration: item.narration ? 'yes' : 'no', narration_language: item.narration_language, voice: item.voice ?? voiceDefault.value, platform: item.platform, workspace: item.workspace, mlt_logo: item.mlt_logo ?? true,
     });
     editingId.value = item.id;
     error.value = '';
@@ -256,6 +256,14 @@ onMounted(async () => {
           <legend class="text-label-md">Platform caption</legend>
           <SegmentedControl v-model="form.platform" label="Platform caption" :options="PLATFORM_OPTIONS" />
         </fieldset>
+
+        <!-- D-205: khusus Studio AKC. Logo MLT NEWS bicara ditempel pekerja di pojok kiri atas video. -->
+        <label v-if="isAkc" class="flex cursor-pointer items-start gap-3 rounded-2xl border p-3 transition-colors duration-150 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary" :class="form.mlt_logo ? 'border-primary bg-accent-tint-12' : 'border-border hover:border-secondary'">
+          <input v-model="form.mlt_logo" type="checkbox" class="mt-0.5 size-4 shrink-0 accent-primary">
+          <span><span class="block text-label-md">Tampilkan logo MLT NEWS</span>
+            <span class="block text-body-sm text-secondary">Logo ditempel di pojok kiri atas video dan bibirnya ikut narasi. Hilangkan centang bila video ini tanpa logo.</span>
+          </span>
+        </label>
       </div>
     </div>
 

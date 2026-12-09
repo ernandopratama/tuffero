@@ -140,4 +140,26 @@ class AkcStudioVideoTest extends TestCase
                 ->assertJsonPath('data.subject', 'studio')->assertJsonPath('data.workspace', $expected)->assertJsonPath('data.brand', false);
         }
     }
+
+    /** D-205: logo MLT NEWS bawaan menyala, bisa dimatikan, dan tidak pernah dikirim untuk video Tuffero. */
+    public function test_mlt_logo_only_reaches_the_worker_for_akc(): void
+    {
+        config(['services.video_worker.token' => 'token-pekerja-video-uji-yang-panjangnya-lebih-dari-32']);
+        $worker = ['Authorization' => 'Bearer token-pekerja-video-uji-yang-panjangnya-lebih-dari-32', 'Accept' => 'application/json'];
+        $owner = $this->staff('owner');
+
+        $cases = [
+            [['workspace' => 'akc'], true],
+            [['workspace' => 'akc', 'mlt_logo' => false], false],
+            [['workspace' => 'tuffero', 'mlt_logo' => true], false],
+        ];
+        foreach ($cases as [$extra, $expected]) {
+            $id = $this->create($owner, $extra);
+            $this->actingAs($owner)->getJson(self::URL."/{$id}")->assertOk()->assertJsonPath('data.item.mlt_logo', $extra['mlt_logo'] ?? true);
+            $this->actingAs($owner)->postJson(self::URL."/{$id}/video/start")->assertCreated();
+            $this->postJson('/api/v1/integrations/video-worker/jobs/claim', [], $worker)->assertOk()->assertJsonPath('data.draft.mlt_logo', $expected);
+        }
+
+        $this->actingAs($owner)->postJson(self::URL, [...self::FORM, 'workspace' => 'akc', 'mlt_logo' => 'ya'])->assertUnprocessable()->assertJsonValidationErrors('mlt_logo');
+    }
 }

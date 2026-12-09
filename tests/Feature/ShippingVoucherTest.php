@@ -144,6 +144,8 @@ class ShippingVoucherTest extends TestCase
         $this->checkout(['ONGKIR'])->assertUnprocessable()->assertJsonPath('errors.voucher_code.0', 'voucher_used');
 
         $this->travelTo(now()->setDate(2026, 12, 1)->setTime(0, 5));
+        // Sesi lama melewati batas tidak aktif (D-205); pengguna nyata masuk lagi, jadi mulai sesi baru.
+        $this->flushSession();
         $this->checkout(['ONGKIR'])->assertCreated();
     }
 
@@ -218,6 +220,8 @@ class ShippingVoucherTest extends TestCase
         $this->assertNotNull(VoucherClaim::where('voucher_id', $voucher->id)->where('user_id', $user->id)->value('expires_at'));
 
         $this->travel(31)->days();
+        // Sesi lama melewati batas tidak aktif (D-205); pengguna nyata masuk lagi, jadi mulai sesi baru.
+        $this->flushSession();
         $this->checkout(['ONGKIR'])->assertUnprocessable()->assertJsonPath('errors.voucher_code.0', 'voucher_invalid');
         $this->assertSame('expired', $this->getJson('/api/v1/account/vouchers')->json('data.items.0.status'));
     }

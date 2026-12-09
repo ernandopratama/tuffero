@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\User;
 use App\Notifications\StaffEvent;
 use App\Support\PermissionCatalog;
+use App\Support\SessionLimits;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -65,6 +66,7 @@ class RoleService
             'permissions' => $role->permissions->pluck('name')->sort()->values()->all(),
             // D-178: beda dari bawaan; null untuk Super Admin dan role kustom, yang tidak disentuh seeder.
             'drift' => isset($matrix[$role->name]) ? self::drift($matrix[$role->name], $role->permissions->pluck('name')->all()) : null,
+            'session' => SessionLimits::forRole($role),
         ])->values()->all();
 
         $permissions = Permission::orderBy('name')->get()->map(fn (Permission $permission) => [
@@ -157,6 +159,28 @@ class RoleService
             AuditLog::record('role.updated', $locked, $changes, $actor->id);
 
             return [$locked, 'Izin role '.self::roleLabel($locked).' diubah: +'.count($changes['added']).' / -'.count($changes['removed'])];
+        });
+    }
+
+    /**
+     * D-205: batas login role. Super Admin boleh diubah batas tidak aktifnya saja; batas maksimalnya tetap SessionLimits::SUPER_ADMIN_MAX.
+     * Max tidak boleh lebih pendek dari batas tidak aktif supaya pilihan tidak membingungkan.
+     */
+    public function updateSessionLimits(Role $role, int $idle, int $max, User $actor): Role
+    {
+        $superAdmin = $role->name === PermissionCatalog::SUPER_ADMIN;
+        $max = $superAdmin ? SessionLimits::SUPER_ADMIN_MAX : $max;
+        if ($max < $idle) {
+            throw ValidationException::withMessages(['max_minutes' => 'Batas maksimal sejak login tidak boleh lebih pendek dari batas tidak aktif.']);
+        }
+
+        return $this->changed($actor, 'role.session_limits', function () use ($role, $idle, $max, $superAdmin, $actor) {
+            $locked = Role::whereKey($role->id)->lockForUpdate()->firstOrFail();
+            $before = SessionLimits::forRole($locked);
+            $locked->forceFill(['session_idle_minutes' => $idle, 'session_max_minutes' => $superAdmin ? null : $max])->save();
+            AuditLog::record('role.session_limits', $locked, ['idle' => ['old' => $before['idle'], 'new' => $idle], 'max' => ['old' => $before['max'], 'new' => $max]], $actor->id);
+
+            return [$locked, 'Batas login role '.self::roleLabel($locked)." diubah: tidak aktif {$idle} menit, maksimal {$max} menit (berlaku saat login berikutnya)"];
         });
     }
 

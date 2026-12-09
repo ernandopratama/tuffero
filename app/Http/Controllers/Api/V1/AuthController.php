@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\AccountCompletion;
 use App\Services\AdminAccess;
 use App\Services\DeviceService;
+use App\Support\SessionLimits;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -86,6 +87,24 @@ class AuthController extends Controller
         $request->session()->regenerateToken();
 
         return $this->success('Logout successful.');
+    }
+
+    /**
+     * D-205: sisa waktu sesi untuk peringatan di dashboard. GET tidak dihitung sebagai aktivitas (SessionLimits::isBackground);
+     * POST ("Tetap masuk") dihitung, jadi memperpanjang batas tidak aktif. Batas maksimal sejak login tidak bisa diperpanjang.
+     */
+    public function session(Request $request): JsonResponse
+    {
+        $limits = $request->session()->get(SessionLimits::KEY);
+        $now = now()->getTimestamp();
+        $idleLeft = is_array($limits) ? $limits['idle'] * 60 - ($now - (int) $request->session()->get(SessionLimits::SEEN, $now)) : null;
+        $maxLeft = is_array($limits) && $limits['max'] !== null ? $limits['max'] * 60 - ($now - (int) $limits['login_at']) : null;
+
+        return $this->success('Session retrieved.', [
+            'idle_minutes' => is_array($limits) ? $limits['idle'] : null,
+            'idle_seconds_left' => $idleLeft === null ? null : max(0, $idleLeft),
+            'max_seconds_left' => $maxLeft === null ? null : max(0, $maxLeft),
+        ]);
     }
 
     public function user(Request $request): JsonResponse

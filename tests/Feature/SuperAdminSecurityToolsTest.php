@@ -147,12 +147,16 @@ class SuperAdminSecurityToolsTest extends TestCase
 
         // Senin 09:00 WIB, jam 08:00-17:00.
         $this->travelTo(CarbonImmutable::parse('2026-12-07 09:00', 'Asia/Jakarta'));
+        // Sesi lama melewati batas tidak aktif (D-205); pengguna nyata masuk lagi, jadi mulai sesi baru.
+        $this->flushSession();
         $this->actingAs($staff)->getJson('/api/v1/admin/dashboard')->assertOk();
 
         // Shift malam 22:00-06:00: Senin 23:30 boleh, Senin 12:00 tidak.
         $this->setting('admin_access.hours_start', '22:00');
         $this->setting('admin_access.hours_end', '06:00');
         $this->travelTo(CarbonImmutable::parse('2026-12-07 23:30', 'Asia/Jakarta'));
+        // Sesi lama melewati batas tidak aktif (D-205); pengguna nyata masuk lagi, jadi mulai sesi baru.
+        $this->flushSession();
         $this->actingAs($staff)->getJson('/api/v1/admin/dashboard')->assertOk();
         $this->travelTo(CarbonImmutable::parse('2026-12-07 12:00', 'Asia/Jakarta'));
         $this->actingAs($staff)->getJson('/api/v1/admin/dashboard')->assertForbidden();

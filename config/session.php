@@ -32,7 +32,14 @@ return [
     |
     */
 
-    'lifetime' => (int) env('SESSION_LIFETIME', 120),
+    // D-205: batas tidak aktif staf diatur per role (sampai 12 jam) oleh EnforceSessionLimits, jadi sesi tidak boleh habis lebih dulu.
+    // Pelanggan tetap memakai SESSION_LIFETIME sebagai batas tidak aktif (customer_idle_minutes).
+    'lifetime' => max((int) env('SESSION_LIFETIME', 120), 720),
+
+    'customer_idle_minutes' => (int) env('SESSION_LIFETIME', 120),
+
+    // D-205: hanya dimatikan di phpunit.xml (tes yang memajukan waktu). Jangan dimatikan di server.
+    'enforce_limits' => (bool) env('SESSION_ENFORCE_LIMITS', true),
 
     'expire_on_close' => env('SESSION_EXPIRE_ON_CLOSE', false),
 

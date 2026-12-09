@@ -29,11 +29,9 @@ function send() {
 </script>
 
 <template>
-  <div class="flex min-h-screen flex-col items-center justify-center bg-background p-4 font-sans">
-    <div class="relative z-10 -mb-px w-44 sm:w-52">
-      <LoginMascot :state="focused ? 'username' : 'idle'" />
-    </div>
-    <div class="w-full max-w-sm space-y-4 rounded-lg border border-border bg-surface p-6 pt-8 text-primary shadow-card sm:p-8 sm:pt-10">
+  <div class="flex min-h-screen flex-col items-center justify-center-safe bg-background p-4 font-sans">
+    <LoginMascot pose="forgot" :state="focused ? 'username' : 'idle'" />
+    <div class="relative z-10 w-full max-w-sm space-y-4 rounded-lg border border-border bg-surface p-6 pt-8 text-primary shadow-card sm:p-8 sm:pt-10">
       <div class="text-center">
         <h1 class="font-heading text-headline-md">Lupa Kata Sandi</h1>
         <p class="mt-1 text-body-sm text-secondary">Password diatur ulang oleh Super Admin. Isi data berikut, lalu kirim lewat WhatsApp ke Super Admin<template v-if="phoneText"> di {{ phoneText }}</template>.</p>

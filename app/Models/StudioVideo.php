@@ -19,9 +19,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property CarbonInterface|null $final_deleted_at
  * @property int|null $video_base_version
  * @property string|null $voice
+ * @property bool $mlt_logo
  */
 // Hasil, persetujuan, dan caption tidak fillable: hanya berubah lewat VideoProductionService.
-#[Fillable(['title', 'prompt', 'video_tool', 'video_style', 'voice', 'narration', 'narration_language', 'platform'])]
+#[Fillable(['title', 'prompt', 'video_tool', 'video_style', 'voice', 'narration', 'narration_language', 'mlt_logo', 'platform'])]
 class StudioVideo extends Model
 {
     use HasPublicId;
@@ -37,7 +38,7 @@ class StudioVideo extends Model
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['narration' => 'boolean', 'final_uploaded_at' => 'datetime', 'final_deleted_at' => 'datetime', 'assets_purge_notified_at' => 'datetime', 'video_approved_at' => 'datetime'];
+        return ['narration' => 'boolean', 'mlt_logo' => 'boolean', 'final_uploaded_at' => 'datetime', 'final_deleted_at' => 'datetime', 'assets_purge_notified_at' => 'datetime', 'video_approved_at' => 'datetime'];
     }
 
     /**

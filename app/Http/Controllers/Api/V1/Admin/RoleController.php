@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Services\RoleService;
+use App\Support\SessionLimits;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
@@ -63,6 +65,24 @@ class RoleController extends Controller
         $this->roles->updateRole($role, $label, $data['add'], $data['remove'], $request->user());
 
         return $this->success('Role updated.');
+    }
+
+    /** D-205: batas login role. Berlaku untuk login berikutnya; batas maksimal Super Admin tetap 5 hari. */
+    public function updateSessionLimits(Request $request, Role $role): JsonResponse
+    {
+        $data = $request->validate([
+            ...$this->confirm(),
+            'idle_minutes' => ['required', 'integer', Rule::in(SessionLimits::IDLE_OPTIONS)],
+            'max_minutes' => ['required', 'integer', Rule::in(SessionLimits::MAX_OPTIONS)],
+        ], [
+            ...self::MESSAGES,
+            'idle_minutes.in' => 'Pilih batas tidak aktif dari daftar.',
+            'max_minutes.in' => 'Pilih batas maksimal dari daftar.',
+        ]);
+
+        $this->roles->updateSessionLimits($role, (int) $data['idle_minutes'], (int) $data['max_minutes'], $request->user());
+
+        return $this->success('Session limits updated.');
     }
 
     public function destroyRole(Request $request, Role $role): JsonResponse

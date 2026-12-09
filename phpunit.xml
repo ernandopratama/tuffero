@@ -31,6 +31,8 @@
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
+        <!-- D-205: banyak tes memajukan waktu di tengah sesi admin; batas login diuji khusus di SessionLimitsTest. -->
+        <env name="SESSION_ENFORCE_LIMITS" value="false"/>
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>

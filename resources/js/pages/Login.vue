@@ -1,11 +1,17 @@
 <script setup>
 import { computed, nextTick, onUnmounted, reactive, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import LoginMascot from '../components/LoginMascot.vue';
 import OtpInput from '../components/OtpInput.vue';
 import { useAuthStore } from '../stores/auth';
 
 const router = useRouter();
+// D-205: dibawa interceptor API saat akun keluar otomatis karena batas login role.
+const SESSION_NOTICE = {
+    idle: 'Anda keluar otomatis karena lama tidak ada aktivitas. Silakan masuk lagi.',
+    max: 'Batas lama login untuk role Anda sudah habis. Silakan masuk lagi.',
+};
+const sessionNotice = SESSION_NOTICE[useRoute().query.sesi] || '';
 const auth = useAuthStore();
 const form = reactive({ login: '', password: '' });
 // credentials, setup, challenge, recovery-codes
@@ -26,11 +32,15 @@ const showPassword = ref(false);
 // Kolom yang sedang aktif menentukan pose maskot; berhasil menggantikan pose lain sampai ada input baru.
 const focusedField = ref('');
 const success = ref(false);
+// Galat: maskot bingung (tangan di dagu) sampai pengguna mengetik atau pindah kolom lagi.
+const confused = ref(false);
 const mascotState = computed(() => {
     if (success.value) return 'success';
+    if (confused.value) return 'error';
     return step.value === 'credentials' && focusedField.value ? focusedField.value : 'idle';
 });
-const focusField = (name) => { focusedField.value = name; success.value = false; };
+const focusField = (name) => { focusedField.value = name; success.value = false; confused.value = false; };
+watch(() => [form.login, form.password, code.value], () => { confused.value = false; });
 
 const challengeHint = computed(() => ({
     app: 'Buka aplikasi authenticator Anda dan ketik 6 digit kodenya.',
@@ -83,6 +93,8 @@ async function run(action) {
             step.value = 'credentials';
             form.password = '';
         }
+        // Setelah kolom dikosongkan di atas, supaya watch pengosongan tidak langsung membatalkan pose bingung.
+        nextTick(() => { confused.value = true; });
     } finally {
         loading.value = false;
     }
@@ -209,12 +221,10 @@ const ghostBtn = 'inline-flex h-10 items-center justify-center gap-2 rounded-ful
 </script>
 
 <template>
-  <div class="flex min-h-dvh flex-col items-center justify-center bg-background p-4 font-sans">
-    <!-- Maskot menumpang di tepi atas kartu; z-10 supaya tangannya terlihat di atas kartu. -->
-    <div class="relative z-10 -mb-px w-44 sm:w-52" :class="step === 'setup' ? 'lg:w-40' : ''">
-      <LoginMascot :state="mascotState" />
-    </div>
-    <div class="w-full space-y-4 rounded-lg border border-border bg-surface p-6 pt-8 text-primary shadow-card transition-[max-width] duration-300 ease-out-strong sm:p-8 sm:pt-10" :class="step === 'setup' ? 'max-w-md lg:max-w-3xl' : 'max-w-sm'">
+  <div class="flex min-h-dvh flex-col items-center justify-center-safe bg-background p-4 font-sans">
+    <!-- Maskot naik dari balik kartu lalu memegang tepinya; mata mengikuti username, menutup mata saat password (lihat LoginMascot). -->
+    <LoginMascot :state="mascotState" :peek="showPassword" :gaze="Math.min(form.login.length / 28, 1)" :compact="step === 'setup'" />
+    <div class="relative z-10 w-full space-y-4 rounded-lg border border-border bg-surface p-6 pt-8 text-primary shadow-card transition-[max-width] duration-300 ease-out-strong sm:p-8 sm:pt-10" :class="step === 'setup' ? 'max-w-md lg:max-w-3xl' : 'max-w-sm'">
       <div class="text-center">
         <h1 class="font-heading text-headline-md">{{ title }}</h1>
         <p v-if="step === 'credentials'" class="mt-1 text-body-sm text-secondary">Kelola pesanan, stok, dan operasional Tuffero Bakery.</p>
@@ -232,6 +242,7 @@ const ghostBtn = 'inline-flex h-10 items-center justify-center gap-2 rounded-ful
       <!-- Ruang pesan error selalu ada supaya form tidak bergeser saat pesan muncul. -->
       <div class="min-h-8" aria-live="polite">
         <p v-if="error" role="alert" class="rounded bg-error-surface px-3 py-1.5 text-body-sm text-on-error-surface">{{ error }}</p>
+        <p v-else-if="sessionNotice && step === 'credentials'" role="status" class="rounded bg-info-surface px-3 py-1.5 text-body-sm text-info">{{ sessionNotice }}</p>
       </div>
 
       <form v-if="step === 'credentials'" class="space-y-4" @submit.prevent="submitCredentials">

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\BlockIp;
+use App\Http\Middleware\EnforceSessionLimits;
 use App\Http\Middleware\EnsureAdminAccess;
 use App\Http\Middleware\EnsureMfaEnrolled;
 use App\Http\Middleware\EnsureSiteUnlocked;
@@ -44,6 +45,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prependToPriorityList(before: ThrottleRequests::class, prepend: HermesToken::class);
         // Gerbang staf harus mendahului binding model, supaya pelanggan tidak bisa membedakan data ada (403) dan tidak ada (404).
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: EnsureStaff::class);
+        // D-205: batas login per role (tidak aktif dan maksimal sejak login); berjalan setelah sesi dan CSRF di grup web.
+        $middleware->web(append: EnforceSessionLimits::class);
         $middleware->alias([
             'throttle' => ThrottlePerRoute::class,
             'role' => RoleMiddleware::class,

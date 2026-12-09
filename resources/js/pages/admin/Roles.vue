@@ -46,7 +46,20 @@ const selected = computed(() => roles.value.find((r) => r.id === selectedId.valu
 function select(role) {
     selectedId.value = role?.id ?? null;
     draft.value = new Set(role?.permissions || []);
+    resetSession(role);
 }
+
+// D-205: batas login per role. Pilihan sama dengan App\Support\SessionLimits; server tetap memeriksa ulang.
+const IDLE_OPTIONS = [15, 30, 60, 120, 240, 480, 720];
+const MAX_OPTIONS = [60, 240, 480, 720, 1440, 4320, 7200, 10080, 43200];
+const duration = (m) => (m === 43200 ? '1 bulan (30 hari)' : m % 1440 === 0 ? `${m / 1440} hari` : m % 60 === 0 ? `${m / 60} jam` : `${m} menit`);
+const sessionDraft = reactive({ idle: 120, max: 720 });
+function resetSession(role = selected.value) {
+    sessionDraft.idle = role?.session?.idle ?? 120;
+    sessionDraft.max = role?.session?.max ?? 720;
+}
+const sessionDirty = computed(() => !!selected.value?.session && (sessionDraft.idle !== selected.value.session.idle || sessionDraft.max !== selected.value.session.max));
+const sessionInvalid = computed(() => sessionDraft.max < sessionDraft.idle);
 
 const byName = computed(() => Object.fromEntries(permissions.value.map((p) => [p.name, p])));
 const catalogLabels = ref({});
@@ -124,7 +137,7 @@ async function confirm() {
             formDialog.value.showModal();
             return;
         }
-        confirmError.value = fields?.password?.[0] || fields?.permissions?.[0] || fields?.role?.[0] || fields?.permission?.[0] || message;
+        confirmError.value = fields?.password?.[0] || fields?.idle_minutes?.[0] || fields?.max_minutes?.[0] || fields?.permissions?.[0] || fields?.role?.[0] || fields?.permission?.[0] || message;
     } finally {
         busy.value = false;
     }
@@ -139,6 +152,18 @@ function saveRole() {
         note: role.users_count ? `Berlaku langsung untuk ${role.users_count} akun dengan role ini.` : 'Belum ada akun dengan role ini.',
         // Hanya selisihnya yang dikirim, supaya perubahan Super Admin lain di role yang sama tidak tertimpa.
         run: (pw) => api.patch(`/admin/roles/${role.id}`, { password: pw, add: added.value, remove: removed.value }, { toast: 'Izin role disimpan.' }),
+    });
+}
+
+function saveSession() {
+    const role = selected.value;
+    const { idle, max } = sessionDraft;
+    ask({
+        title: `Simpan batas login ${role.label}`,
+        variant: 'update',
+        lines: [],
+        note: `Keluar bila tidak aktif ${duration(idle)}, paling lama ${duration(max)} sejak login. Berlaku saat akun dengan role ini masuk lagi; sesi yang sedang berjalan tidak berubah.`,
+        run: (pw) => api.patch(`/admin/roles/${role.id}/session-limits`, { password: pw, idle_minutes: idle, max_minutes: max }, { toast: 'Batas login disimpan.' }),
     });
 }
 
@@ -272,8 +297,36 @@ onMounted(load);
         </template>
       </div>
 
-      <p v-if="selected.locked" class="mt-space-md flex items-start gap-2 rounded-2xl bg-secondary-tint-12 p-3 text-body-sm"><AdminIcon name="shield" :size="18" />Super Admin selalu memegang semua izin, termasuk izin kustom baru. Role ini tidak bisa diubah supaya akses pengelola tidak pernah terkunci.</p>
+      <p v-if="selected.locked" class="mt-space-md flex items-start gap-2 rounded-2xl bg-secondary-tint-12 p-3 text-body-sm"><AdminIcon name="shield" :size="18" />Super Admin selalu memegang semua izin, termasuk izin kustom baru. Izinnya tidak bisa diubah supaya akses pengelola tidak pernah terkunci.</p>
       <p v-else-if="selected.users_count === 0 && !selected.system" class="mt-space-md text-body-sm text-secondary">Belum ada akun dengan role ini. Tetapkan role lewat halaman Pengguna.</p>
+
+      <section v-if="selected.session" class="mt-space-md rounded-2xl border border-border bg-background p-4" aria-labelledby="session-title">
+        <div class="flex items-start gap-3">
+          <span class="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-primary text-accent shadow-[inset_0_-2px_0_0_rgb(0_0_0/0.25)]" aria-hidden="true"><AdminIcon name="clock" :size="18" /></span>
+          <div class="min-w-0">
+            <h3 id="session-title" class="text-label-md">Batas login</h3>
+            <p class="text-body-sm text-secondary">Akun dengan role ini keluar otomatis bila lama tidak aktif atau sudah lama masuk. Peringatan muncul 2 menit sebelumnya. Perubahan berlaku saat login berikutnya.</p>
+          </div>
+        </div>
+        <div class="mt-3 grid gap-3 sm:grid-cols-2">
+          <label class="block text-label-md">Keluar bila tidak aktif
+            <select v-model.number="sessionDraft.idle" :class="field">
+              <option v-for="m in IDLE_OPTIONS" :key="m" :value="m">{{ duration(m) }}</option>
+            </select>
+          </label>
+          <label class="block text-label-md">Paling lama sejak login
+            <select v-model.number="sessionDraft.max" :disabled="selected.locked" :aria-describedby="selected.locked ? 'session-max-note' : undefined" :class="[field, selected.locked && 'cursor-not-allowed opacity-70']">
+              <option v-for="m in MAX_OPTIONS" :key="m" :value="m">{{ duration(m) }}</option>
+            </select>
+            <span v-if="selected.locked" id="session-max-note" class="mt-1 block text-body-sm font-normal text-secondary">Ditetapkan 5 hari untuk Super Admin.</span>
+          </label>
+        </div>
+        <p v-if="sessionInvalid" role="alert" class="mt-2 text-body-sm text-error">Batas paling lama tidak boleh lebih pendek dari batas tidak aktif.</p>
+        <div v-if="sessionDirty" class="mt-3 flex flex-wrap justify-end gap-2">
+          <button type="button" :class="ghostBtn" @click="resetSession()">Batalkan</button>
+          <button type="button" :disabled="sessionInvalid" :class="primaryBtn" @click="saveSession"><AdminIcon name="check" :size="16" />Simpan batas login</button>
+        </div>
+      </section>
 
       <label class="mt-space-md block text-label-md">
         <span class="sr-only">Cari izin</span>

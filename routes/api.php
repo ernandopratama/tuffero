@@ -188,6 +188,9 @@ Route::prefix('v1')->group(function () {
         Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::post('/logout', [AuthController::class, 'logout']);
             Route::get('/user', [AuthController::class, 'user']);
+            // D-205: GET hanya membaca sisa waktu (bukan aktivitas); POST = "Tetap masuk".
+            Route::get('/session', [AuthController::class, 'session'])->middleware('throttle:60,1');
+            Route::post('/session', [AuthController::class, 'session'])->middleware('throttle:30,1');
         });
     });
 
@@ -308,6 +311,7 @@ Route::prefix('v1')->group(function () {
         Route::middleware(['permission:roles.manage', 'mfa.enrolled', 'throttle:20,1'])->group(function () {
             Route::post('/roles', [RoleController::class, 'storeRole']);
             Route::patch('/roles/{role}', [RoleController::class, 'updateRole'])->whereUlid('role');
+            Route::patch('/roles/{role}/session-limits', [RoleController::class, 'updateSessionLimits'])->whereUlid('role');
             Route::delete('/roles/{role}', [RoleController::class, 'destroyRole'])->whereUlid('role');
             Route::post('/permissions', [RoleController::class, 'storePermission']);
             Route::patch('/permissions/{permission}', [RoleController::class, 'updatePermission'])->whereUlid('permission');

@@ -230,6 +230,8 @@ class VideoWorkerController extends Controller
             'video_tool' => $studio->video_tool,
             'video_style' => $studio->video_style,
             'with_mascot' => false,
+            // D-205: pekerja menempel logo MLT NEWS bicara di pojok kiri atas; hanya ruang AKC.
+            'mlt_logo' => $studio->workspace === StudioVideo::AKC && $studio->mlt_logo,
             'music_note' => null,
             'storyboard' => null,
             'narration' => $studio->narration,

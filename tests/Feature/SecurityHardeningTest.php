@@ -48,6 +48,7 @@ class SecurityHardeningTest extends TestCase
             'session.cookie' => '__Host-tuffero-session',
             'session.domain' => null,
             'session.path' => '/',
+            'session.enforce_limits' => true,
             'security.hsts_max_age' => 31536000,
             'logging.channels.daily.level' => 'warning',
             'services.midtrans.server_key' => 'Mid-server-contoh',
@@ -232,6 +233,11 @@ class SecurityHardeningTest extends TestCase
             config($override);
             $this->assertSame('bad', $this->checks()[$key]['status'], $key);
         }
+
+        // D-205: batas login per role yang dimatikan juga kelemahan cookie sesi.
+        $this->hardenedConfig();
+        config(['session.enforce_limits' => false]);
+        $this->assertSame('bad', $this->checks()['session_cookie']['status']);
 
         $this->hardenedConfig();
         config(['session.domain' => '.tuffero.com']);
