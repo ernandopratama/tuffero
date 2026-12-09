@@ -13,7 +13,7 @@
 		<meta name="mobile-web-app-capable" content="yes">
 		<meta name="apple-mobile-web-app-title" content="Tuffero Admin">
 		<meta name="apple-mobile-web-app-status-bar-style" content="default">
-		<link rel="apple-touch-icon" href="{{ asset('images/pwa/admin-apple-180.png') }}">
+		<link rel="apple-touch-icon" href="{{ asset('images/pwa/admin-apple-180.png') }}?v=2">
 	@endif
 	{{-- Penanda untuk SPA: InstallAppCard hanya memeriksa manifest bila saklar menyala, dan stores/auth.js hanya bertanya /auth/user bila ada sesi. Keduanya mencegah 404/401 di konsol. --}}
 	@if (\App\Support\PwaApp::enabled(\App\Support\PwaApp::ADMIN))
