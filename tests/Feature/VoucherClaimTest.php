@@ -78,14 +78,15 @@ class VoucherClaimTest extends TestCase
 
     public function test_guest_cannot_claim_and_staff_is_not_a_customer(): void
     {
+        // D-207: sesi toko tidak mengenal staf, jadi bagi endpoint pelanggan staf adalah tamu.
         $this->voucher();
 
         $this->postJson('/api/v1/account/vouchers/KLAIM10/claim')->assertUnauthorized();
 
         $staff = User::factory()->create();
         $staff->assignRole('store-admin');
-        $this->actingAs($staff)->postJson('/api/v1/account/vouchers/KLAIM10/claim')->assertForbidden();
-        $this->getJson('/api/v1/account/vouchers')->assertForbidden();
+        $this->actingAs($staff)->postJson('/api/v1/account/vouchers/KLAIM10/claim')->assertUnauthorized();
+        $this->getJson('/api/v1/account/vouchers')->assertUnauthorized();
     }
 
     public function test_member_claims_once_and_the_voucher_moves_to_the_wallet(): void

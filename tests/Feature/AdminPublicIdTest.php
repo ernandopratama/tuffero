@@ -132,6 +132,7 @@ class AdminPublicIdTest extends TestCase
         $admin->assignRole('super-admin');
         $this->actingAs($admin);
 
+        $this->withHeader('X-Tuffero-Area', 'admin');
         $this->getJson('/api/v1/auth/user')->assertOk()->assertJsonPath('data.user.id', $admin->public_id);
         $ids = collect($this->getJson('/api/v1/admin/users')->assertOk()->json('data.items'))->pluck('id');
         $this->assertTrue($ids->contains($admin->public_id));

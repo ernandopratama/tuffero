@@ -2,13 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\PreventAreaRequestForgery;
 use App\Models\Setting;
 use App\Models\User;
 use App\Notifications\RegisterEmailCode;
 use App\Services\Otp\OtpSender;
 use App\Services\RegistrationService;
 use Database\Seeders\DatabaseSeeder;
-use Illuminate\Foundation\Http\Middleware\PreventRequestForgery;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
@@ -171,7 +171,7 @@ class RegisterWhatsappSwitchTest extends TestCase
 
         // Lingkungan production: tes lain memakai "testing", yang selalu dianggap siap. CSRF dimatikan karena hanya aktif di luar "testing".
         $this->app['env'] = 'production';
-        $this->withoutMiddleware(PreventRequestForgery::class);
+        $this->withoutMiddleware(PreventAreaRequestForgery::class);
         config(['services.whatsapp' => ['token' => null, 'phone_number_id' => null, 'otp_template' => null], 'services.turnstile' => ['secret' => null]]);
 
         $this->actingAs($super)->patchJson(self::KEY_URL, ['value' => 1])->assertUnprocessable()->assertJsonValidationErrors('value');

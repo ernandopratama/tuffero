@@ -45,6 +45,11 @@ class SessionLimitsTest extends TestCase
 
     private function login(User $user): void
     {
+        // Staf masuk dan memakai dashboard lewat sesi admin (D-207).
+        if ($user->roles()->exists()) {
+            $this->withHeader('X-Tuffero-Area', 'admin');
+        }
+
         $this->postJson('/api/v1/auth/login', ['login' => $user->email, 'password' => self::PASSWORD])->assertOk();
     }
 
@@ -134,7 +139,7 @@ class SessionLimitsTest extends TestCase
 
     public function test_session_from_before_this_feature_keeps_the_old_two_hour_idle(): void
     {
-        $this->actingAs($this->staff('store-admin'))->getJson('/api/v1/auth/user')->assertOk();
+        $this->withHeader('X-Tuffero-Area', 'admin')->actingAs($this->staff('store-admin'))->getJson('/api/v1/auth/user')->assertOk();
 
         $this->travel(121)->minutes();
         $this->getJson('/api/v1/auth/user')->assertUnauthorized();

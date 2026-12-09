@@ -134,7 +134,8 @@ class CustomerOrdersTest extends TestCase
         $this->getJson('/api/v1/account/orders')->assertUnauthorized();
 
         $staff = User::factory()->create()->assignRole('store-admin');
-        $this->actingAs($staff)->getJson('/api/v1/account/orders')->assertForbidden();
+        // D-207: sesi toko tidak mengenal staf, jadi bagi endpoint pelanggan staf adalah tamu.
+        $this->actingAs($staff)->getJson('/api/v1/account/orders')->assertUnauthorized();
     }
 
     public function test_owner_can_open_order_without_session_grant_or_token(): void

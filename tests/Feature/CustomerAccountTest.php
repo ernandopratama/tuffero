@@ -30,16 +30,17 @@ class CustomerAccountTest extends TestCase
 
     public function test_staff_is_rejected(): void
     {
+        // D-207: sesi toko tidak mengenal staf, jadi bagi endpoint pelanggan staf adalah tamu.
         $this->seed(RolePermissionSeeder::class);
         $staff = User::factory()->create(['password' => self::PASSWORD])->assignRole('store-admin');
 
-        $this->actingAs($staff)->getJson('/api/v1/account/profile')->assertForbidden();
-        $this->actingAs($staff)->patchJson('/api/v1/account/profile', ['name' => 'Baru'])->assertForbidden();
+        $this->actingAs($staff)->getJson('/api/v1/account/profile')->assertUnauthorized();
+        $this->actingAs($staff)->patchJson('/api/v1/account/profile', ['name' => 'Baru'])->assertUnauthorized();
         $this->actingAs($staff)->putJson('/api/v1/account/profile/password', [
             'current_password' => self::PASSWORD,
             'password' => 'sandi-baru-123',
             'password_confirmation' => 'sandi-baru-123',
-        ])->assertForbidden();
+        ])->assertUnauthorized();
         $this->assertTrue(Hash::check(self::PASSWORD, $staff->fresh()->password));
     }
 

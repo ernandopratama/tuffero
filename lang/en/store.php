@@ -684,7 +684,6 @@ trying*',
                 'submit' => 'Sign in',
                 'unavailable' => 'Sign-in failed. Please try again.',
                 'invalid' => 'Incorrect email, phone number, or password.',
-                'staff' => 'Staff accounts with MFA sign in at /login.',
             ],
             'register' => [
                 'tab' => 'Sign up',

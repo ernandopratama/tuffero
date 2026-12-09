@@ -159,8 +159,9 @@ class VisitorTracker
             return false;
         }
 
-        // Staf (akun ber-role) yang membuka toko tidak dihitung.
-        return ! $request->user()?->getRoleNames()->isNotEmpty();
+        // Staf yang membuka toko tidak dihitung. Sejak D-207 toko tidak melihat akun staf, jadi cookie dashboard yang menjadi penanda
+        // (perangkat yang pernah membuka /login juga tidak dihitung).
+        return ! $request->cookies->has((string) config('session.admin_cookie')) && ! $request->user()?->getRoleNames()->isNotEmpty();
     }
 
     /** @return array{visitor: string, user_id: int|null, type: string, created_at: Carbon} */

@@ -240,6 +240,7 @@ class AdminManagementTest extends TestCase
     {
         $user = $this->staff('owner', ['password' => Hash::make(self::STRONG_PASSWORD), 'mfa_required' => false]);
 
+        $this->withHeader('X-Tuffero-Area', 'admin');
         $this->actingAs($user)->getJson('/api/v1/auth/user')->assertOk();
 
         $user->forceFill(['is_active' => false])->save();

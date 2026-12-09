@@ -41,11 +41,12 @@ class CustomerAddressTest extends TestCase
 
     public function test_staff_is_rejected(): void
     {
+        // D-207: sesi toko tidak mengenal staf, jadi bagi endpoint pelanggan staf adalah tamu.
         $this->seed(RolePermissionSeeder::class);
         $staff = User::factory()->create()->assignRole('store-admin');
 
-        $this->actingAs($staff)->getJson('/api/v1/account/addresses')->assertForbidden();
-        $this->actingAs($staff)->postJson('/api/v1/account/addresses', $this->body())->assertForbidden();
+        $this->actingAs($staff)->getJson('/api/v1/account/addresses')->assertUnauthorized();
+        $this->actingAs($staff)->postJson('/api/v1/account/addresses', $this->body())->assertUnauthorized();
     }
 
     public function test_map_pin_is_saved_cleared_and_validated(): void

@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\AccountCompletion;
 use App\Services\AdminAccess;
 use App\Services\DeviceService;
+use App\Support\SessionArea;
 use App\Support\SessionLimits;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -40,7 +41,9 @@ class AuthController extends Controller
             default => User::where('username', mb_strtolower($login))->first(),
         };
 
-        if (! $user || ! Auth::validate(['email' => $user->email, 'password' => $credentials['password'], 'is_active' => true])) {
+        // D-207: /login hanya akun staf, /masuk hanya pelanggan. Jawabannya sama dengan kata sandi salah.
+        if (! $user || ! Auth::validate(['email' => $user->email, 'password' => $credentials['password'], 'is_active' => true])
+            || $user->roles()->exists() !== SessionArea::isAdmin($request)) {
             LoginFailure::record($login);
 
             return $this->error('The provided credentials do not match our records.', [], 401);

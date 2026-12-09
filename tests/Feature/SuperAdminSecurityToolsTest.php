@@ -131,7 +131,7 @@ class SuperAdminSecurityToolsTest extends TestCase
         $this->app['auth']->forgetGuards();
         $this->app['auth']->shouldUse('web');
 
-        $this->fromIp(self::OTHER_IP)->postJson('/api/v1/auth/login', ['login' => $staff->email, 'password' => self::PASSWORD])->assertForbidden();
+        $this->fromIp(self::OTHER_IP)->postJson('/api/v1/auth/login', ['login' => $staff->email, 'password' => self::PASSWORD], ['X-Tuffero-Area' => 'admin'])->assertForbidden();
         $customer = $this->user(null);
         $this->fromIp(self::OTHER_IP)->postJson('/api/v1/auth/login', ['login' => $customer->email, 'password' => self::PASSWORD])->assertOk();
     }
