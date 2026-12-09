@@ -17,9 +17,9 @@ self.addEventListener('push', (event) => {
 
     event.waitUntil(self.registration.showNotification(data.title || 'Tuffero Admin', {
         body: data.body || 'Ada notifikasi baru.',
-        icon: '/images/pwa/admin-192.png',
+        icon: '/images/pwa/admin-192.png?v=2',
         // Android memakai badge sebagai topeng putih di bilah status: ikon berwarna penuh jadi kotak putih.
-        badge: '/images/pwa/admin-badge-96.png',
+        badge: '/images/pwa/admin-badge-96.png?v=2',
         lang: 'id',
         tag: data.tag || undefined,
         renotify: Boolean(data.tag),

@@ -12,7 +12,7 @@
 		<meta name="mobile-web-app-capable" content="yes">
 		<meta name="apple-mobile-web-app-title" content="Tuffero">
 		<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-		<link rel="apple-touch-icon" href="{{ asset('images/pwa/store-apple-180.png') }}">
+		<link rel="apple-touch-icon" href="{{ asset('images/pwa/store-apple-180.png') }}?v=2">
 	@endif
 	<link rel="shortcut icon" type="image/x-icon" href="{{ asset('images/Logo/Tuffero Icon - NoBckgrnd.webp') }}">
 	{{-- Halaman bertanda 'legacy' => false (keranjang, checkout, akun, dll.) tidak memakai animasi templat: tanpa jQuery, GSAP, Swiper, dan CSS pendampingnya. Bootstrap dan custom.css tetap, karena tata letak masih bergantung pada keduanya. --}}

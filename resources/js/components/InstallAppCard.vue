@@ -32,7 +32,7 @@ onMounted(async () => {
         if (!res.ok) return;
         addHead('link', { rel: 'manifest', href: MANIFEST });
         addHead('meta', { name: 'theme-color', content: '#2B1B14' });
-        addHead('link', { rel: 'apple-touch-icon', href: '/images/pwa/admin-apple-180.png' });
+        addHead('link', { rel: 'apple-touch-icon', href: '/images/pwa/admin-apple-180.png?v=2' });
         available.value = true;
     } catch {
         // Gagal memeriksa: kartu tetap tersembunyi.

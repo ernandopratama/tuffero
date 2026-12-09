@@ -56,10 +56,11 @@ class PwaApp
             'display' => 'standalone',
             'background_color' => $store ? '#F6F0E5' : '#2B1B14',
             'theme_color' => '#2B1B14',
+            // ?v= dinaikkan tiap gambar ikon diganti: Cloudflare dan HP menyimpan cache gambar 10 tahun.
             'icons' => [
-                ['src' => "/images/pwa/{$prefix}-192.png", 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'],
-                ['src' => "/images/pwa/{$prefix}-512.png", 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'],
-                ['src' => "/images/pwa/{$prefix}-maskable-512.png", 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
+                ['src' => "/images/pwa/{$prefix}-192.png?v=2", 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any'],
+                ['src' => "/images/pwa/{$prefix}-512.png?v=2", 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any'],
+                ['src' => "/images/pwa/{$prefix}-maskable-512.png?v=2", 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'maskable'],
             ],
         ];
     }
