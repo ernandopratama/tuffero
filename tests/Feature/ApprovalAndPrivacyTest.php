@@ -115,6 +115,8 @@ class ApprovalAndPrivacyTest extends TestCase
 
         $this->actingAs($super)->postJson('/api/v1/admin/vouchers', [...$voucher, 'code' => 'LAMA70', 'value' => 70])->assertStatus(202);
         $this->travel(73)->hours();
+        // Sesi lama melewati batas tidak aktif (D-205); pengguna nyata masuk lagi, jadi mulai sesi baru.
+        $this->flushSession();
         $this->decide($this->staff('owner'), ApprovalRequest::where('summary', 'like', '%LAMA70%')->value('public_id'), true)->assertJsonValidationErrors('approval');
         $this->assertFalse(Voucher::where('code', 'LAMA70')->exists());
     }

@@ -171,6 +171,7 @@ async function confirmDelete() {
             <dt class="text-secondary">Narasi</dt><dd>{{ item.narration ? languages[item.narration_language] ?? item.narration_language : 'Tanpa narasi' }}</dd>
             <template v-if="item.narration"><dt class="text-secondary">Suara</dt><dd>{{ voices[item.voice ?? voiceDefault]?.label }}, {{ voices[item.voice ?? voiceDefault]?.gender.toLowerCase() }} ({{ voices[item.voice ?? voiceDefault]?.provider }})</dd></template>
             <dt class="text-secondary">Caption</dt><dd>{{ platforms[item.platform] ?? item.platform }}</dd>
+            <template v-if="item.workspace === 'akc'"><dt class="text-secondary">Logo MLT</dt><dd>{{ item.mlt_logo ? 'Tampil di pojok kiri atas' : 'Tidak ditampilkan' }}</dd></template>
           </dl>
         </section>
 

@@ -28,6 +28,8 @@ class StudioVideoRequest extends FormRequest
             'narration' => ['required', 'boolean'],
             'voice' => ['nullable', Rule::in(array_keys(config('marketing.voices')))],
             'narration_language' => ['required_if:narration,true', 'nullable', Rule::in(array_keys(config('marketing.studio_languages')))],
+            // D-205: logo MLT NEWS di pojok kiri atas; hanya dipakai video ruang AKC, bawaan menyala.
+            'mlt_logo' => ['sometimes', 'boolean'],
             'platform' => ['required', Rule::in(array_keys(MarketingDraft::PLATFORMS))],
             // D-188: ruang kerja saat membuat video; izinnya diperiksa controller. Diabaikan saat mengubah isian.
             'workspace' => ['nullable', Rule::in(array_keys(StudioVideo::WORKSPACES))],

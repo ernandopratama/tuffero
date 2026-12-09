@@ -287,6 +287,9 @@ class SystemHealthService
         if (! config('session.http_only')) {
             $bad[] = 'cookie sesi tanpa HttpOnly';
         }
+        if (! config('session.enforce_limits')) {
+            $bad[] = 'batas login per role dimatikan (SESSION_ENFORCE_LIMITS=false, D-205)';
+        }
         if (! in_array(strtolower((string) config('session.same_site')), ['lax', 'strict'], true)) {
             $warn[] = 'SameSite bukan lax atau strict';
         }

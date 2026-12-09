@@ -338,6 +338,8 @@ class RefundTest extends TestCase
         $cs = $this->staff('customer-service');
         $text = function (string $at) use ($cs) {
             $this->travelTo(Carbon::parse($at, 'Asia/Jakarta'));
+            // Sesi lama melewati batas tidak aktif (D-205); pengguna nyata masuk lagi, jadi mulai sesi baru.
+            $this->flushSession();
 
             return $this->actingAs($cs)->getJson('/api/v1/admin/dashboard')->assertOk()->json('data.store_hours');
         };

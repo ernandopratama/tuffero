@@ -65,6 +65,9 @@ class AdminDashboardTest extends TestCase
     /** @return array<string, mixed> */
     private function dashboard(string $role): array
     {
+        // Sesi lama melewati batas tidak aktif (D-205); pengguna nyata masuk lagi, jadi mulai sesi baru.
+        $this->flushSession();
+
         return $this->actingAs($this->staff($role))->getJson('/api/v1/admin/dashboard')->assertOk()->json('data');
     }
 

@@ -9,6 +9,7 @@ import FlipClock from '../components/ui/FlipClock.vue';
 import ThemeSwitch from '../components/ui/ThemeSwitch.vue';
 import NotificationBell from '../components/NotificationBell.vue';
 import QuickSearch from '../components/QuickSearch.vue';
+import SessionTimeout from '../components/SessionTimeout.vue';
 import { useAuthStore } from '../stores/auth';
 import { menuFor, overviewFor, roleLabel as labelOf } from '../utils/adminMenu';
 
@@ -279,6 +280,7 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
       <div class="ml-auto flex items-center gap-1 md:ml-0">
       <QuickSearch />
       <NotificationBell />
+      <SessionTimeout />
       <div ref="profileWrap" class="relative">
         <button
           ref="profileButton"

@@ -410,6 +410,7 @@ class StudioVideoController extends VideoProductionController
             'voice' => $studio->voice,
             'narration' => $studio->narration,
             'narration_language' => $studio->narration_language,
+            'mlt_logo' => $studio->mlt_logo,
             'platform' => $studio->platform,
             'creator' => $studio->creator?->name,
             'creator_id' => $studio->creator?->public_id,
