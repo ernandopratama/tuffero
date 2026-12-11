@@ -14,6 +14,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonInterface|null $heartbeat_at
  * @property CarbonInterface|null $finished_at
  * @property array<string, mixed>|null $ai_usage
+ * @property array<string, mixed>|null $storyboard
+ * @property CarbonInterface|null $storyboard_approved_at
  */
 class MarketingVideoJob extends Model
 {
@@ -35,6 +37,9 @@ class MarketingVideoJob extends Model
     /** Pekerja berhenti dan menunggu jawaban Marketing (keputusan atau biaya). */
     public const NEEDS_INPUT = 'needs_input';
 
+    /** D-211: storyboard Rekaman staf menunggu persetujuan pembuat video; pekerja sudah berhenti, belum ada render. */
+    public const STORYBOARD = 'storyboard';
+
     public const FAILED = 'failed';
 
     public const DONE = 'done';
@@ -52,7 +57,7 @@ class MarketingVideoJob extends Model
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['claimed_at' => 'datetime', 'heartbeat_at' => 'datetime', 'finished_at' => 'datetime', 'progress' => 'integer', 'version' => 'integer', 'ai_cost_usd' => 'decimal:4', 'ai_usage' => 'array'];
+        return ['claimed_at' => 'datetime', 'heartbeat_at' => 'datetime', 'finished_at' => 'datetime', 'progress' => 'integer', 'version' => 'integer', 'ai_cost_usd' => 'decimal:4', 'ai_usage' => 'array', 'storyboard' => 'array', 'storyboard_approved_at' => 'datetime'];
     }
 
     /** @return BelongsTo<MarketingDraft, $this> */

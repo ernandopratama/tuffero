@@ -65,10 +65,14 @@ class StudioVideoTest extends TestCase
 
     public function test_only_owner_and_super_admin_use_the_studio(): void
     {
-        foreach (['marketing', 'store-admin', 'customer-service'] as $role) {
+        foreach (['customer-service', 'warehouse'] as $role) {
             $this->actingAs($this->staff($role))->getJson(self::URL)->assertForbidden();
             $this->actingAs($this->staff($role))->postJson(self::URL, self::FORM)->assertForbidden();
         }
+        // D-210: Admin Toko membuka Studio untuk menyetujui video brand, tetapi tidak membuat video; Marketing wajib memilih brand.
+        $this->actingAs($this->staff('store-admin'))->getJson(self::URL)->assertOk()->assertJsonPath('data.can_create', false);
+        $this->actingAs($this->staff('store-admin'))->postJson(self::URL, self::FORM)->assertForbidden();
+        $this->actingAs($this->staff('marketing'))->postJson(self::URL, self::FORM)->assertUnprocessable()->assertJsonValidationErrors('brand');
         foreach (['owner', 'super-admin'] as $role) {
             $this->actingAs($this->staff($role))->getJson(self::URL)->assertOk()->assertJsonPath('data.tools.lemo.styles.caption-news', 'Caption News')
                 ->assertJsonPath('data.languages.en', 'Inggris');
@@ -92,11 +96,16 @@ class StudioVideoTest extends TestCase
         $this->actingAs($owner)->postJson(self::URL, [...self::FORM, 'video_style' => null])->assertUnprocessable()->assertJsonValidationErrors('video_style');
         $this->actingAs($owner)->postJson(self::URL, [...self::FORM, 'video_tool' => 'veo', 'video_style' => 'A'])->assertUnprocessable()->assertJsonValidationErrors('video_style');
         // Blender disiapkan tapi tersembunyi sampai dinyalakan (STUDIO_BLENDER_ENABLED).
+        config(['marketing.studio_tools.blender.enabled' => false]);
         $this->actingAs($owner)->postJson(self::URL, [...self::FORM, 'video_tool' => 'blender', 'video_style' => null])->assertUnprocessable()->assertJsonValidationErrors('video_tool');
         $this->assertArrayNotHasKey('blender', $this->actingAs($owner)->getJson(self::URL)->json('data.tools'));
         config(['marketing.studio_tools.blender.enabled' => true]);
         $this->assertArrayHasKey('blender', $this->actingAs($owner)->getJson(self::URL)->json('data.tools'));
-        $this->actingAs($owner)->postJson(self::URL, [...self::FORM, 'video_tool' => 'blender', 'video_style' => null])->assertCreated()->assertJsonPath('data.item.video_tool', 'blender');
+        // D-209: Blender punya enam gaya, jadi gaya wajib dipilih.
+        $this->actingAs($owner)->postJson(self::URL, [...self::FORM, 'video_tool' => 'blender', 'video_style' => null])->assertUnprocessable()->assertJsonValidationErrors('video_style');
+        $this->actingAs($owner)->postJson(self::URL, [...self::FORM, 'video_tool' => 'blender', 'video_style' => 'A'])->assertUnprocessable()->assertJsonValidationErrors('video_style');
+        $this->actingAs($owner)->postJson(self::URL, [...self::FORM, 'video_tool' => 'blender', 'video_style' => 'toon'])->assertCreated()
+            ->assertJsonPath('data.item.video_tool', 'blender')->assertJsonPath('data.item.video_style', 'toon');
         config(['marketing.studio_tools.blender.enabled' => false]);
         // Gaya D (clay) hanya ada di Studio Video, tidak di draf Marketing.
         $this->actingAs($owner)->postJson(self::URL, [...self::FORM, 'video_tool' => 'kit3d', 'video_style' => 'D'])->assertCreated()->assertJsonPath('data.item.video_style', 'D');

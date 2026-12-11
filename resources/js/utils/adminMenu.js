@@ -63,7 +63,8 @@ const MENU = [
             { label: 'Performa Konten', short: 'Performa', icon: 'chart', any: ['marketing_drafts.manage', 'marketing_drafts.approve', 'content_metrics.manage'], to: { name: 'AdminContentMetrics' } },
             { label: 'Performa Akun', short: 'Akun', icon: 'users', any: ['marketing_drafts.manage', 'marketing_drafts.approve', 'content_metrics.manage', 'social_metrics.manage'], to: { name: 'AdminSocialMetrics' } },
             { label: 'Generator Caption', short: 'Caption', icon: 'sparkles', any: ['marketing_drafts.manage'], to: { name: 'AdminCaptionGenerator' } },
-            { label: 'Studio Video', short: 'Studio', icon: 'video', any: ['studio.manage', 'studio.shared'], to: { name: 'AdminStudioVideo' } },
+            { label: 'Generator Skrip VO', short: 'Skrip VO', icon: 'edit', any: ['marketing_drafts.manage'], to: { name: 'AdminVoScript' } },
+            { label: 'Studio Video', short: 'Studio', icon: 'video', any: ['studio.manage', 'studio.brand', 'studio.approve', 'studio.shared'], to: { name: 'AdminStudioVideo' } },
         ],
     },
     {
@@ -106,6 +107,7 @@ const MENU = [
             { label: 'Role dan Izin', short: 'Role', icon: 'shield', any: ['roles.manage'], to: { name: 'AdminRoles' } },
             { label: 'Syarat dan Ketentuan', short: 'S&K', icon: 'document', any: ['terms.manage'], to: { name: 'AdminTerms' } },
             { label: 'Kebijakan Privasi', short: 'Privasi', icon: 'shield', any: ['terms.manage'], to: { name: 'AdminPrivacy' } },
+            { label: 'Sistem dan Server', short: 'Server', icon: 'chart', any: ['settings.manage'], to: { name: 'AdminSystem' } },
             { label: 'Pengaturan', icon: 'sliders', any: ['settings.manage', 'settings.manage_contact'], to: { name: 'AdminSettings' } },
         ],
     },

@@ -39,6 +39,14 @@
 
 			<div class="tf-pd-grid">
 				<div class="tf-pd-gallery wow fadeInUp" data-wow-delay="0.05s">
+					{{-- Smartphone: tombol bulat di atas foto (kembali ke katalog, bagikan lewat WhatsApp, salin tautan); breadcrumb dan baris Bagikan disembunyikan (CSS). --}}
+					<div class="tf-pd-float">
+						<a href="{{ $site->route('products') }}" data-tf-back aria-label="{{ $p['back'] }}">{{ $site->lineIcon('arrowLeft', 22) }}</a>
+						<span>
+							<a href="{{ $waHref }}" target="_blank" rel="noopener noreferrer" aria-label="{{ $p['shareWa'] }} ({{ $newTab }})">{{ $site->lineIcon('whatsapp', 22) }}</a>
+							<button type="button" aria-label="{{ $p['copyLink'] }}" @click="copyLink">{{ $site->lineIcon('link', 22) }}</button>
+						</span>
+					</div>
 					<figure class="tf-pd-main">
 						@if ($photos)
 							<img src="{{ $photos[0]['src'] }}" :src="photoSrc" alt="{{ $photos[0]['alt'] }}" :alt="photoAlt" width="900" height="900" fetchpriority="high" decoding="async">
@@ -126,7 +134,7 @@
 					<p class="tf-pd-text">{{ $description }}</p>
 				</article>
 
-				<article id="ulasan" class="tf-pd-card">
+				<article id="ulasan" class="tf-pd-card" :class="allReviews ? 'is-all' : ''">
 					<h2>{{ $p['reviewsTitle'] }}</h2>
 					<div class="tf-pd-score">
 						<div class="tf-pd-score-num"><strong>{{ $decimal }}</strong><span>{{ $p['reviewsOutOf'] }}</span></div>
@@ -144,6 +152,10 @@
 							</li>
 						@endforeach
 					</ul>
+					{{-- Smartphone: hanya 2 ulasan pertama sampai tombol ini ditekan (CSS). --}}
+					@if (count($reviews['reviews']) > 2)
+						<button type="button" class="tf-pd-reviews-more" x-show="!allReviews" @click="allReviews = true">{{ $p['reviewsMore'] }}</button>
+					@endif
 					<a href="{{ $site::MAPS_URL }}" target="_blank" rel="noopener noreferrer" class="tf-more" aria-label="{{ $p['reviewsOpen'] }} ({{ $newTab }})">{{ $p['reviewsOpen'] }} {{ $site->icon('north_east', 12) }}</a>
 				</article>
 
@@ -213,8 +225,10 @@
 		@include('store.partials.trust')
 	</main>
 
+	{{-- Bilah beli smartphone. Tombol beli di halaman disembunyikan di HP, jadi bilah ini selalu tampil (stickyOn). --}}
 	<div class="tf-pd-sticky" :class="stickyOn ? 'is-on' : ''" inert :inert="!stickyOn">
 		<div><span>{{ $p['stickyPrice'] }}</span><strong>{{ $site->rupiah($x['price']) }}</strong></div>
-		<button type="button" class="tf-btn" @click="addCurrent">{{ $p['addShort'] }}</button>
+		<button type="button" class="tf-pd-sticky-add" aria-label="{{ $p['add'] }}" @click="addCurrent">{{ $site->icon('shopping_bag', 22) }}</button>
+		<button type="button" class="tf-btn" @click="buyNow">{{ $p['buyShort'] }}</button>
 	</div>
 @endsection

@@ -18,11 +18,20 @@ const emit = defineEmits(['changed']);
 // Dua elemen akar (bagian + dialog): class dari halaman diteruskan ke bagian, bukan ke dialog.
 defineOptions({ inheritAttrs: false });
 
-const KIND = { image: ['image', 'Foto'], video: ['video', 'Video'], document: ['document', 'PDF'], text: ['document', 'Teks'] };
+const KIND = { image: ['image', 'Foto'], video: ['video', 'Video'], document: ['document', 'PDF'], text: ['document', 'Teks'], audio: ['video', 'Suara VO'] };
 // Dua tombol: daftar jenis campuran (foto + video + PDF + teks) membuat pemilih file Chrome di sebagian HP Android (mis. Samsung)
 // tidak terbuka sama sekali. Jenis yang diterima tetap diperiksa server dari isi berkas.
 const ACCEPT_MEDIA = 'image/*,video/*';
 const ACCEPT_DOC = 'application/pdf,text/plain,.pdf,.txt,.md';
+// D-210: suara VO (satu per video) hanya untuk alat Rekaman staf.
+const ACCEPT_AUDIO = 'audio/mpeg,audio/wav,audio/x-wav,audio/mp4,audio/x-m4a,.mp3,.wav,.m4a';
+const isStaff = computed(() => props.item.video_tool === 'staff');
+const hasAudio = computed(() => props.item.assets.some((asset) => asset.kind === 'audio'));
+const BUTTONS = computed(() => [
+    { accept: ACCEPT_MEDIA, icon: 'photos', text: 'Foto/Video' },
+    { accept: ACCEPT_DOC, icon: 'document', text: 'Dokumen' },
+    ...(isStaff.value && !hasAudio.value ? [{ accept: ACCEPT_AUDIO, icon: 'video', text: 'Suara VO' }] : []),
+]);
 
 const progress = ref(null);
 const busyId = ref(null);
@@ -104,7 +113,7 @@ async function remove() {
       <h4 :id="`bahan-${item.id}`" class="flex items-center gap-2 text-label-md"><AdminIcon name="photos" :size="18" />Bahan <span class="text-body-sm text-secondary">({{ item.assets.length }}/{{ item.max_assets }})</span></h4>
       <div v-if="!locked && !readOnly && !full" class="flex flex-wrap gap-2">
         <label
-          v-for="btn in [{ accept: ACCEPT_MEDIA, icon: 'photos', text: 'Foto/Video' }, { accept: ACCEPT_DOC, icon: 'document', text: 'Dokumen' }]"
+          v-for="btn in BUTTONS"
           :key="btn.text"
           class="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-secondary bg-surface px-4 text-label-md hover:bg-accent-tint-15 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary"
           :class="{ 'pointer-events-none opacity-60': progress !== null }"
@@ -116,19 +125,21 @@ async function remove() {
     </div>
     <p class="mt-1 text-body-sm text-secondary">
       Foto JPG/PNG (maks 10 MB), video MP4/MOV/WebM (maks 50 MB), PDF (maks 20 MB), atau catatan TXT. Tangkapan layar bisa ditempel langsung: klik bagian ini lalu tekan Ctrl+V. Laptop editor memakainya sebagai visual atau sumber fakta.
+      <template v-if="isStaff"> Rekaman staf: unggah klip dan foto tim (minimal satu) dan satu suara VO MP3/WAV/M4A (maks 20 MB). Tanpa suara VO, narasi dibacakan suara AI.</template>
       <template v-if="locked && !readOnly"> Bahan terkunci selama video dibuat.</template>
     </p>
     <p v-if="readOnly" class="mt-2 rounded-2xl bg-info-surface px-4 py-3 text-body-sm text-info">Anda hanya bisa melihat video ini, jadi tidak bisa menambah atau menghapus bahan. Minta pembuat video atau Super Admin memberi akses ubah.</p>
     <p v-if="item.assets_delete_at" class="mt-2 rounded-2xl bg-warning-surface px-4 py-3 text-body-sm text-warning">Video final sudah jadi. Bahan dihapus otomatis dari server pada {{ deleteDate }} (7 hari setelah final). Unduh dulu bila masih perlu.</p>
     <p v-if="error" role="alert" class="mt-2 rounded-2xl bg-error-surface px-4 py-3 text-body-sm text-on-error-surface">{{ error }}</p>
     <ul v-if="item.assets.length" class="mt-3 space-y-2">
-      <li v-for="asset in item.assets" :key="asset.id" class="flex min-w-0 items-center gap-3 rounded-2xl bg-surface p-2 pr-3">
+      <li v-for="asset in item.assets" :key="asset.id" class="flex min-w-0 flex-wrap items-center gap-3 rounded-2xl bg-surface p-2 pr-3">
         <span class="grid size-11 shrink-0 place-items-center rounded-xl bg-accent-tint-15" aria-hidden="true"><AdminIcon :name="KIND[asset.kind]?.[0] ?? 'document'" :size="20" /></span>
         <a :href="asset.url" target="_blank" rel="noopener" class="flex min-h-11 min-w-0 flex-1 flex-col justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-primary">
           <span class="block truncate text-label-md underline-offset-2 hover:underline">{{ asset.name }}</span>
           <span class="block text-body-sm text-secondary">{{ KIND[asset.kind]?.[1] ?? asset.kind }} · {{ size(asset.size) }}</span>
         </a>
         <TrashButton v-if="!locked && !readOnly" icon-only :subject="`bahan ${asset.name}`" :class="{ 'pointer-events-none opacity-60': busyId === asset.id }" @click="askRemove(asset)" />
+        <audio v-if="asset.kind === 'audio'" :src="asset.url" controls preload="none" class="h-10 w-full basis-full" :aria-label="`Putar suara VO ${asset.name}`"></audio>
       </li>
     </ul>
     <p v-else class="mt-3 text-body-sm text-secondary">Belum ada bahan. Tanpa bahan, laptop editor menyusun visual dan fakta dari prompt.</p>

@@ -1,6 +1,6 @@
 import api from './api';
 
-// Turnstile dimuat hanya saat langkah OTP tampil, bukan di setiap halaman.
+// Turnstile dimuat hanya saat langkah yang memakainya tampil, bukan di setiap halaman.
 let turnstileLoading = null;
 export const loadTurnstile = () => {
     if (window.turnstile) return Promise.resolve();
@@ -14,6 +14,49 @@ export const loadTurnstile = () => {
         document.head.appendChild(script);
     });
     return turnstileLoading;
+};
+
+/**
+ * Turnstile checkout tamu tanpa OTP (D-208). Token hanya berlaku sekali: widget direset setelah pesanan ditolak.
+ * Butuh `words.captchaSiteKey` dari halaman; kosong (member, OTP menyala, atau lokal tanpa kunci) berarti tidak dipakai.
+ */
+export const guestCaptcha = () => {
+    // Di luar data Alpine, sama seperti widget OTP di bawah.
+    let widget = null;
+    let token = '';
+
+    return {
+        async renderGuestCaptcha(el) {
+            const sitekey = this.words.captchaSiteKey;
+            if (!sitekey) return;
+            // Elemen lama sudah dilepas Alpine saat alamat diubah.
+            if (widget !== null) window.turnstile?.remove(widget);
+            widget = null;
+            token = '';
+            try {
+                await loadTurnstile();
+            } catch {
+                return; // Server menolak tanpa token dan pesan galatnya tampil; pelanggan bisa mencoba lagi.
+            }
+            if (!el.isConnected) return;
+            widget = window.turnstile.render(el, {
+                sitekey,
+                appearance: 'interaction-only',
+                callback: (value) => { token = value; },
+                'expired-callback': () => { token = ''; },
+            });
+        },
+        // Token baru siap beberapa detik setelah widget tampil: tunggu sampai 5 detik.
+        async takeGuestCaptcha() {
+            if (!this.words.captchaSiteKey) return null;
+            for (let i = 0; i < 50 && !token; i++) await new Promise((r) => setTimeout(r, 100));
+            return token || null;
+        },
+        resetGuestCaptcha() {
+            token = '';
+            if (widget !== null) window.turnstile?.reset(widget);
+        },
+    };
 };
 
 /**

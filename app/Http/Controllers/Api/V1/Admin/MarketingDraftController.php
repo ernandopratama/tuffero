@@ -189,13 +189,15 @@ class MarketingDraftController extends Controller
     /** @return array<string, mixed> */
     private function present(MarketingDraft $draft): array
     {
-        $draft->loadMissing(['creator:id,name', 'reviewer:id,name', 'references', 'notes.user:id,name']);
+        $draft->loadMissing(['creator:id,name', 'reviewer:id,name', 'references', 'notes.user:id,name', 'studioVideo:id,public_id,marketing_draft_id']);
 
         return [
             'id' => $draft->public_id,
             'number' => $draft->number,
             ...$draft->only(['type', 'platform', 'title', 'body', 'sources', 'source_period', 'status', 'origin', 'review_note', 'duration_seconds', 'music_note', 'visual_mode', 'video_tool', 'video_style', 'voice', 'narration', 'with_mascot', 'storyboard', 'storyboard_status', 'storyboard_error']),
             'video' => $draft->type === 'video_script' ? VideoProductionController::present($draft) : null,
+            // D-210: video draf ini dibuat di Studio Video (pintu dari Draf Konten).
+            'studio_video_id' => $draft->type === 'video_script' ? $draft->studioVideo?->public_id : null,
             'storyboard_at' => $draft->storyboard_at,
             'max_references' => $draft->maxReferences(),
             // Bahan tambahan (tanpa `scene`) dan bahan per adegan; urutan sama dengan nomor "foto N" di storyboard.

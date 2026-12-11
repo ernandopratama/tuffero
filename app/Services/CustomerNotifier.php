@@ -25,10 +25,10 @@ use Throwable;
  * - Galat pengiriman ditangkap dan dicatat tanpa data pribadi; pembatalan, refund, atau pengiriman tetap berhasil.
  * - Satu pesan per kejadian: kunci unik `customer_notifications (event_key, channel)`, dan kejadian yang sudah tercatat di
  *   saluran mana pun tidak dikirim lagi.
- * - Saluran (lihat viaWhatsApp()): member lewat email untuk semua pesan; tamu lewat WhatsApp saja (D-160), hanya untuk empat pesan
- *   di GUEST_WHATSAPP, hanya bila nomornya lolos OTP (orders.customer_phone_verified_at) dan WhatsApp siap. Bila tidak, tamu tidak
- *   dikirimi apa pun: tidak ada email pengganti. Pesan tamu lainnya (hasil pembatalan, dana kembali, keputusan refund) dikabarkan
- *   CS secara manual lewat templat balasan, dan CS menandainya (audit `customer.informed_manually`).
+ * - Saluran (lihat viaWhatsApp()): member lewat email untuk semua pesan; tamu hanya empat pesan di GUEST_MESSAGES. Tamu yang
+ *   nomornya lolos OTP (orders.customer_phone_verified_at) lewat WhatsApp saja (D-160), tanpa email pengganti bila WhatsApp
+ *   belum siap. Tamu tanpa OTP (D-208) lewat email isian checkout; tamu tanpa email (email opsional) lewat WhatsApp ke nomor isian. Pesan tamu lainnya (hasil pembatalan, dana kembali,
+ *   keputusan refund) dikabarkan CS secara manual lewat templat balasan, dan CS menandainya (audit `customer.informed_manually`).
  * - Email lewat antrean; statusnya mengikuti hasil sebenarnya (`sent` saat server email menerima, `failed` setelah semua percobaan).
  * - CS yang memegang izin `emails.send` bisa mengirim ulang email lewat `resend` (tercatat di audit log).
  */
@@ -119,12 +119,12 @@ class CustomerNotifier
         AuditLog::record('customer_notification.resent', $order, ['event' => $notification->event_key, 'message' => $notification->message], $actor->id);
     }
 
-    /** Satu-satunya pesan otomatis ke tamu, lewat WhatsApp (D-160). Selain ini hanya member (email); tamu dikabari CS secara manual. */
-    private const GUEST_WHATSAPP = ['order_approved', 'order_shipped', 'cancellation_submitted', 'refund_submitted'];
+    /** Satu-satunya pesan otomatis ke tamu (D-160, D-208). Selain ini hanya member; tamu dikabari CS secara manual. */
+    private const GUEST_MESSAGES = ['order_approved', 'order_shipped', 'cancellation_submitted', 'refund_submitted'];
 
     private function send(Order $order, string $key, string $message, ?string $reference = null): void
     {
-        if ($order->user_id === null && ! in_array($message, self::GUEST_WHATSAPP, true)) {
+        if ($order->user_id === null && ! in_array($message, self::GUEST_MESSAGES, true)) {
             return;
         }
 
@@ -136,20 +136,23 @@ class CustomerNotifier
 
             if (rescue(fn () => $this->viaWhatsApp($order, $message), false, report: false)) {
                 $this->deliver('whatsapp', $order, $key, $message, $reference, fn (CustomerNotification $n) => $this->whatsapp->send($n));
-            } elseif ($order->user_id !== null && rescue(fn () => ConnectionChannels::email(), true, report: false)) {
-                // Hanya member yang menerima email. Tamu WhatsApp saja (D-160): bila WhatsApp belum siap, tidak ada pesan.
+            } elseif (($order->user_id !== null || $order->customer_phone_verified_at === null) && rescue(fn () => ConnectionChannels::email(), true, report: false)) {
+                // Member, atau tamu tanpa OTP (D-208). Tamu terverifikasi WhatsApp saja (D-160): bila WhatsApp belum siap, tidak ada pesan.
                 $this->deliver('mail', $order, $key, $message, $reference, fn (CustomerNotification $n) => $this->mail($n, $order));
             }
         });
     }
 
     /**
-     * Aturan saluran (D-160): tamu hanya lewat WhatsApp, dan hanya bila nomornya lolos OTP (customer_phone_verified_at) serta
-     * WhatsApp siap (master koneksi, template pesan ini, kunci Meta). Member selalu email (email akun terverifikasi).
+     * Aturan saluran (D-160): WhatsApp hanya untuk tamu yang nomornya lolos OTP (customer_phone_verified_at) dan bila WhatsApp
+     * siap (master koneksi, template pesan ini, kunci Meta). Member selalu email (email akun terverifikasi).
      */
     private function viaWhatsApp(Order $order, string $message): bool
     {
-        return $order->user_id === null && $order->customer_phone_verified_at !== null && $this->whatsapp->ready($message);
+        // Tamu tanpa email sah (email checkout opsional) juga lewat WhatsApp ke nomor isian, walau nomor belum lolos OTP.
+        $guestWa = $order->customer_phone_verified_at !== null || filter_var((string) $order->customer_email, FILTER_VALIDATE_EMAIL) === false;
+
+        return $order->user_id === null && $guestWa && $this->whatsapp->ready($message);
     }
 
     /** @param  callable(CustomerNotification): string  $send  mengembalikan `queued` atau `skipped` */

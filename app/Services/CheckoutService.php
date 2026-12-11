@@ -75,8 +75,11 @@ class CheckoutService
 
                 return DB::transaction(fn () => $this->createOrder($data, $summary, $rate, $idempotencyKey, $token), 3);
             });
-            // Member dikunci juga per akun (selalu sebelum kunci nomor, urutan tetap): dua nomor alamat berbeda tetap satu antrean.
-            $order = isset($data['user_id']) ? Cache::lock('checkout-user:'.$data['user_id'], 30)->block(10, $run) : $run();
+            // Member dikunci juga per akun, tamu per IP (D-208), selalu sebelum kunci nomor (urutan tetap): dua nomor berbeda
+            // tetap satu antrean.
+            $outer = isset($data['user_id']) ? 'checkout-user:'.$data['user_id']
+                : (isset($data['ip_address']) ? 'checkout-ip:'.sha1($data['ip_address']) : null);
+            $order = $outer ? Cache::lock($outer, 30)->block(10, $run) : $run();
 
             if (! $order->wasRecentlyCreated) {
                 return ['order' => $order, 'token' => null];
@@ -131,7 +134,7 @@ class CheckoutService
     private function createOrder(array $data, array $summary, array $rate, string $idempotencyKey, string $token): Order
     {
         // D-161: diperiksa pertama di dalam transaksi dan kunci, sebelum gudang, voucher, dan stok disentuh; ditolak = tidak ada yang tertahan.
-        $this->guardUnpaidCount($data['user_id'] ?? null, $data['customer_phone']);
+        $this->guardUnpaidCount($data['user_id'] ?? null, $data['customer_phone'], $data['ip_address'] ?? null);
 
         $warehouse = $this->allocateWarehouse($summary['items']);
 
@@ -163,7 +166,8 @@ class CheckoutService
             'idempotency_key' => $idempotencyKey,
             'warehouse_id' => $warehouse->id,
             'customer_name' => $data['customer_name'],
-            'customer_email' => $data['customer_email'],
+            // shortcut: tanpa email disimpan '' (kolom NOT NULL), bukan NULL; ubah kolom jadi nullable bila perlu membedakan.
+            'customer_email' => (string) ($data['customer_email'] ?? ''),
             'customer_phone' => $data['customer_phone'],
             'customer_phone_verified_at' => $data['customer_phone_verified_at'] ?? null,
             'customer_verification' => $data['customer_verification'] ?? null,
@@ -223,19 +227,25 @@ class CheckoutService
 
     /**
      * D-161: paling banyak `checkout.max_unpaid_orders` (bawaan 3) pesanan belum dibayar sekaligus. Member dihitung per akun
-     * (user_id), tamu per nomor WhatsApp terverifikasi di antara pesanan tamu; keduanya tidak saling menghitung. Yang dihitung:
-     * menunggu bayar yang belum lewat batas, ditambah menunggu persetujuan (D-132).
+     * (user_id), tamu per nomor HP di antara pesanan tamu; keduanya tidak saling menghitung. Yang dihitung: menunggu bayar
+     * yang belum lewat batas, ditambah menunggu persetujuan (D-132). Nomor tamu tidak selalu terverifikasi (D-208), jadi tamu
+     * juga dibatasi per IP supaya mengganti nomor saja tidak cukup untuk menahan stok.
      */
-    private function guardUnpaidCount(?int $userId, string $phone): void
+    private function guardUnpaidCount(?int $userId, string $phone, ?string $ip): void
     {
-        $unpaid = Order::query()
+        $open = fn () => Order::query()->where(fn ($q) => $q->where('status', Order::AWAITING_APPROVAL)
+            ->orWhere(fn ($q) => $q->where('status', Order::PENDING_PAYMENT)->where('expires_at', '>', now())));
+
+        $unpaid = $open()
             ->when($userId, fn ($q) => $q->where('user_id', $userId), fn ($q) => $q->whereNull('user_id')->where('customer_phone', $phone))
-            ->where(fn ($q) => $q->where('status', Order::AWAITING_APPROVAL)
-                ->orWhere(fn ($q) => $q->where('status', Order::PENDING_PAYMENT)->where('expires_at', '>', now())))
             ->count();
 
         if ($unpaid >= self::maxUnpaidOrders()) {
             throw ValidationException::withMessages(['orders' => 'unpaid_limit_reached']);
+        }
+
+        if (! $userId && $ip && $open()->whereNull('user_id')->where('ip_address', $ip)->count() >= (int) config('security.guest_max_unpaid_per_ip')) {
+            throw ValidationException::withMessages(['orders' => 'unpaid_limit_network']);
         }
     }
 

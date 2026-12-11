@@ -285,11 +285,8 @@ class IntegrationHealthService
                 $warn[] = 'Belum dikonfigurasi: pengiriman OTP WhatsApp di luar lokal ditolak';
             }
         } elseif (! $required) {
-            $note = 'Terkonfigurasi; OTP checkout belum diwajibkan (WHATSAPP_OTP_REQUIRED=false)';
-        }
-        // D-124: di production tamu wajib lolos OTP WhatsApp. Saklar mati berarti tamu checkout tanpa verifikasi apa pun.
-        if (! $required && app()->isProduction()) {
-            $bad[] = 'WHATSAPP_OTP_REQUIRED=false di production: tamu checkout tanpa verifikasi. Setel true di .env lalu php artisan config:cache';
+            // D-208: mati adalah pilihan sah; pesanan tamu dijaga Turnstile dan batas per IP.
+            $note = 'Terkonfigurasi; checkout tamu tanpa OTP (D-208)';
         }
         $whatsapp = $this->service('whatsapp', 'OTP WhatsApp', $bad, $warn, $note);
 

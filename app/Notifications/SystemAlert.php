@@ -33,7 +33,7 @@ class SystemAlert extends Notification
             $mail->line('- '.$check['label'].': '.$check['detail']);
         }
 
-        return $mail->action('Buka Kesehatan sistem', url('/admin/pengaturan'))
+        return $mail->action('Buka Kesehatan sistem', url('/admin/sistem-server'))
             ->line('Email ini dikirim sekali per masalah; berikutnya hanya bila masalah lain muncul atau masalah ini kembali setelah pulih.');
     }
 

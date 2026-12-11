@@ -56,13 +56,14 @@ class CustomerNotificationTest extends TestCase
         InventoryStock::create(['warehouse_id' => Warehouse::where('code', 'MLG')->value('id'), 'product_variant_id' => $variant->id, 'quantity' => 20]);
     }
 
-    /** @param  bool  $verifiedPhone  tamu lolos OTP WhatsApp (penanda customer_phone_verified_at terisi) */
+    /** @param  bool  $verifiedPhone  tamu lolos OTP WhatsApp (penanda customer_phone_verified_at terisi); false = checkout tanpa OTP (D-208) */
     private function order(?string $locale = null, bool $verifiedPhone = false): Order
     {
         $this->postJson('/api/v1/cart/items', ['sku' => 'NAS-01', 'quantity' => 2])->assertOk();
 
+        config(['services.whatsapp.otp_required' => $verifiedPhone]);
+
         if ($verifiedPhone) {
-            config(['services.whatsapp.otp_required' => true]);
             $this->withCredentials()->withCookie(PhoneOtpService::DEVICE_COOKIE, app(PhoneOtpService::class)->deviceCookie('+6281234567890')->getValue());
         }
 
@@ -80,10 +81,19 @@ class CustomerNotificationTest extends TestCase
         return Order::where('public_ref', $ref)->firstOrFail();
     }
 
-    /** Member (email) bila $verifiedPhone false; tamu lolos OTP WhatsApp bila true. Tamu tanpa OTP tidak dikirimi pesan (D-160). */
+    /** Member (email) bila $verifiedPhone false; tamu lolos OTP WhatsApp bila true. Tamu tanpa OTP: paidGuestOrder(). */
     private function paidOrder(bool $verifiedPhone = false): Order
     {
         $order = $verifiedPhone ? $this->order(verifiedPhone: true) : $this->memberOrder();
+        app(OrderStatusService::class)->markPaid($order);
+
+        return $order->fresh();
+    }
+
+    /** Tamu tanpa OTP (D-208): kabar lewat email isian checkout. */
+    private function paidGuestOrder(): Order
+    {
+        $order = $this->order();
         app(OrderStatusService::class)->markPaid($order);
 
         return $order->fresh();
@@ -357,6 +367,23 @@ class CustomerNotificationTest extends TestCase
             && $sent['template']['components'][0]['parameters'][0]['text'] === $order->order_number);
     }
 
+    public function test_guest_without_email_gets_whatsapp_even_without_otp(): void
+    {
+        Mail::fake();
+        Http::fake(['graph.facebook.com/*' => Http::response(['messages' => [['id' => 'wamid.1']]])]);
+        config(['services.whatsapp.token' => 'token', 'services.whatsapp.phone_number_id' => '123']);
+        Setting::where('key', 'connection.channels')->update(['value' => 'both']);
+        Setting::where('key', 'notifications.customer_whatsapp_template')->update(['value' => 'order_update']);
+        $order = $this->paidGuestOrder();
+        $order->forceFill(['customer_email' => ''])->save();
+
+        $this->submitAnyStatus($order->fresh());
+
+        Mail::assertNothingQueued();
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($sent) => $sent['to'] === '6281234567890');
+    }
+
     public function test_every_message_renders_in_both_languages_with_the_check_link(): void
     {
         $keys = array_keys((require base_path('lang/id/customer_mail.php'))['messages']);
@@ -529,20 +556,42 @@ class CustomerNotificationTest extends TestCase
         $this->assertSame(['mail'], DB::table('customer_notifications')->pluck('channel')->all());
     }
 
-    public function test_guest_without_a_verified_number_gets_no_message_at_all(): void
+    public function test_guest_without_a_verified_number_gets_the_message_by_email(): void
     {
         Mail::fake();
         Http::fake();
         $this->whatsappReady();
-        // Penanda nomor kosong (OTP mati): nomornya belum terbukti, dan tamu tidak dikirimi email.
-        $order = $this->order();
-        app(OrderStatusService::class)->markPaid($order);
 
-        $this->submitAnyStatus($order->fresh());
+        $this->submitAnyStatus($this->paidGuestOrder());
 
         Http::assertNothingSent();
-        Mail::assertNothingQueued();
-        $this->assertSame(0, DB::table('customer_notifications')->count());
+        Mail::assertQueued(CustomerOrderUpdate::class, fn (CustomerOrderUpdate $mail) => $mail->hasTo('budi@example.com') && $mail->messageKey === 'cancellation_submitted');
+        $this->assertSame(['mail'], DB::table('customer_notifications')->pluck('channel')->all());
+    }
+
+    public function test_guest_without_otp_gets_only_the_four_messages_by_email(): void
+    {
+        Mail::fake();
+        $service = app(CancellationService::class);
+        $admin = $this->staff('store-admin');
+
+        $service->cancelUnpaid($this->order());
+        $approved = $service->approveByStore($this->validatedRequest($this->paidGuestOrder()), $admin);
+        $service->markRefunded($approved, $admin);
+
+        // Batal belum dibayar, persetujuan, dan dana kembali dikabari CS manual, sama seperti tamu WhatsApp (D-160).
+        $this->assertSame(['cancellation_submitted'], $this->queuedKeys());
+    }
+
+    public function test_guest_without_otp_gets_the_waybill_by_email(): void
+    {
+        Mail::fake();
+        $order = $this->paidGuestOrder();
+
+        app(OrderStatusService::class)->arrange($order, $this->staff('store-admin'), 'manual', 'MAN-011');
+
+        $this->assertSame(['order_shipped'], $this->queuedKeys());
+        Mail::assertQueued(CustomerOrderUpdate::class, fn (CustomerOrderUpdate $mail) => $mail->hasTo('budi@example.com') && $mail->reference === 'MAN-011');
     }
 
     public function test_refund_messages_follow_the_same_channel_rule(): void
@@ -684,8 +733,10 @@ class CustomerNotificationTest extends TestCase
             'whatsapp, member' => ['whatsapp', 'member', true, null],
             'email, member' => ['email', 'member', true, 'mail'],
             'off, member' => ['off', 'member', true, null],
-            'both, tamu tanpa penanda' => ['both', 'unverified_guest', true, null],
+            'both, tamu tanpa penanda' => ['both', 'unverified_guest', true, 'mail'],
+            'email, tamu tanpa penanda' => ['email', 'unverified_guest', true, 'mail'],
             'whatsapp, tamu tanpa penanda' => ['whatsapp', 'unverified_guest', true, null],
+            'off, tamu tanpa penanda' => ['off', 'unverified_guest', true, null],
         ];
     }
 
@@ -871,7 +922,7 @@ b'])->assertStatus(422);
         $this->assertSame(['whatsapp'], DB::table('customer_notifications')->pluck('channel')->all());
     }
 
-    public function test_guest_without_a_verified_number_gets_no_approval_message(): void
+    public function test_guest_without_a_verified_number_gets_the_approval_by_email(): void
     {
         Mail::fake();
         Http::fake();
@@ -881,8 +932,8 @@ b'])->assertStatus(422);
         app(OrderReviewService::class)->approve($order, $this->staff('store-admin'), null);
 
         Http::assertNothingSent();
-        Mail::assertNothingQueued();
-        $this->assertSame(0, DB::table('customer_notifications')->count());
+        $this->assertSame(['order_approved'], $this->queuedKeys());
+        Mail::assertQueued(CustomerOrderUpdate::class, fn (CustomerOrderUpdate $mail) => $mail->hasTo('budi@example.com'));
     }
 
     public function test_rejection_of_an_awaiting_order_sends_nothing(): void

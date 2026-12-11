@@ -17,6 +17,9 @@ use Illuminate\Support\Collection;
  *
  * D-188: ruang kerja `akc` (Instagram @alurkisahcerita) tidak memakai bagikan. Pembuat atau Super Admin = `owner`, pemegang `akc.manage`
  * = `edit`, pemegang `akc.view` (Pemilik) = `view`. Akun yang hanya Admin AKC tidak pernah melihat video ruang `tuffero`, walau dibagikan.
+ *
+ * D-210: video brand (ruang `tuffero` dengan `brand`) adalah video tim. Pemegang `studio.brand` (Marketing) dan `studio.approve`
+ * (Pemilik, Admin Toko) mendapat `edit`; render final hanya oleh `studio.approve` (canApprove). Marketing tidak melihat video bebas.
  */
 class StudioAccess
 {
@@ -54,6 +57,9 @@ class StudioAccess
         if ((int) $studio->created_by_user_id === (int) $user->id) {
             return 'owner';
         }
+        if ($studio->needsApproval() && $this->seesBrandVideos($user)) {
+            return 'edit';
+        }
         $shares = $this->received($user)->filter(fn (StudioVideoShare $s) => (int) $s->owner_user_id === (int) $studio->created_by_user_id
             && ($s->studio_video_id === null || (int) $s->studio_video_id === (int) $studio->id));
 
@@ -65,6 +71,28 @@ class StudioAccess
         $rank = ['view' => 1, 'edit' => 2, 'owner' => 3];
 
         return ($rank[$this->level($user, $studio)] ?? 0) >= $rank[$need];
+    }
+
+    /** Pemegang `studio.brand` atau `studio.approve` melihat semua video brand (D-210). */
+    public function seesBrandVideos(User $user): bool
+    {
+        return $this->seesTuffero($user) && ($user->can('studio.brand') || $user->can('studio.approve'));
+    }
+
+    /** Render final video brand hanya oleh penyetuju; video bebas oleh siapa pun yang punya hak edit. */
+    public function canApprove(User $user, StudioVideo $studio): bool
+    {
+        if (! $this->can($user, $studio, 'edit')) {
+            return false;
+        }
+
+        return ! $studio->needsApproval() || $this->isSuperAdmin($user) || $user->can('studio.approve');
+    }
+
+    /** Akun yang hanya boleh membuat video brand (Marketing tanpa `studio.manage`): brand wajib dipilih. */
+    public function mustUseBrand(User $user): bool
+    {
+        return ! $user->can('studio.manage') && $user->can('studio.brand');
     }
 
     /**
@@ -81,13 +109,17 @@ class StudioAccess
         $shares = $this->received($user);
         $tuffero = $this->seesTuffero($user);
         $akc = $user->can('akc.view');
+        $brand = $this->seesBrandVideos($user);
 
-        return $query->where(function (Builder $q) use ($user, $shares, $tuffero, $akc) {
+        return $query->where(function (Builder $q) use ($user, $shares, $tuffero, $akc, $brand) {
             $q->whereRaw('1 = 0');
             if ($tuffero) {
                 $q->orWhere(fn (Builder $t) => $t->where('workspace', StudioVideo::TUFFERO)->where(fn (Builder $own) => $own->where('created_by_user_id', $user->id)
                     ->orWhereIn('id', $shares->whereNotNull('studio_video_id')->pluck('studio_video_id'))
                     ->orWhereIn('created_by_user_id', $shares->whereNull('studio_video_id')->pluck('owner_user_id'))));
+            }
+            if ($brand) {
+                $q->orWhere(fn (Builder $b) => $b->where('workspace', StudioVideo::TUFFERO)->whereNotNull('brand'));
             }
             if ($akc) {
                 $q->orWhere('workspace', StudioVideo::AKC);
@@ -98,18 +130,18 @@ class StudioAccess
     /** Boleh membuka halaman Studio Video: bisa membuat video, tim AKC, atau pernah menerima bagikan video Tuffero. */
     public function canOpen(User $user): bool
     {
-        return $user->can('studio.manage') || $user->can('akc.view') || ($this->seesTuffero($user) && $this->received($user)->isNotEmpty());
+        return $user->can('studio.manage') || $user->can('akc.view') || $this->seesBrandVideos($user) || ($this->seesTuffero($user) && $this->received($user)->isNotEmpty());
     }
 
     /**
-     * Ruang kerja tempat akun ini boleh membuat video: Tuffero (`studio.manage`) dan/atau AKC (`akc.manage`).
+     * Ruang kerja tempat akun ini boleh membuat video: Tuffero (`studio.manage`, atau `studio.brand` untuk video brand) dan/atau AKC (`akc.manage`).
      *
      * @return list<string>
      */
     public function creatableWorkspaces(User $user): array
     {
         return array_values(array_filter([
-            $user->can('studio.manage') && $this->seesTuffero($user) ? StudioVideo::TUFFERO : null,
+            ($user->can('studio.manage') || $user->can('studio.brand')) && $this->seesTuffero($user) ? StudioVideo::TUFFERO : null,
             $user->can('akc.manage') ? StudioVideo::AKC : null,
         ]));
     }

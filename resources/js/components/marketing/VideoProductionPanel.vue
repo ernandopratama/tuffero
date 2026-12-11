@@ -15,6 +15,11 @@ const props = defineProps({
     draft: { type: Object, required: true },
     tools: { type: Object, default: () => ({}) },
     canManage: { type: Boolean, default: false },
+    // D-210: video brand Studio disetujui Pemilik, Admin Toko, atau Super Admin; null = sama dengan canManage.
+    canApprove: { type: Boolean, default: null },
+    // D-211: storyboard Rekaman staf hanya disetujui pembuat video.
+    canApproveStoryboard: { type: Boolean, default: false },
+    creator: { type: String, default: null },
     apiBase: { type: String, default: null },
     fileName: { type: String, default: null },
     ready: { type: Boolean, default: null },
@@ -55,6 +60,7 @@ const STATE = {
     idle: { label: 'Belum dibuat', cls: 'bg-accent-tint-12 text-primary' },
     queued: { label: 'Antre', cls: 'bg-warning-surface text-warning' },
     working: { label: 'Sedang dibuat', cls: 'bg-accent-tint-12 text-primary' },
+    storyboard: { label: 'Storyboard siap ditinjau', cls: 'bg-info-surface text-info' },
     review: { label: 'Preview siap ditinjau', cls: 'bg-info-surface text-info' },
     needs_input: { label: 'Butuh jawaban', cls: 'bg-warning-surface text-warning' },
     failed: { label: 'Gagal', cls: 'bg-error-surface text-on-error-surface' },
@@ -63,12 +69,22 @@ const STATE = {
     final_deleted: { label: 'Final dihapus otomatis', cls: 'bg-accent-tint-12 text-secondary' },
 };
 const KIND = { generate: 'Versi awal', revise: 'Revisi', final: 'Final' };
-const JOB_STATUS = { queued: 'Antre', running: 'Berjalan', review: 'Preview', needs_input: 'Bertanya', failed: 'Gagal', done: 'Selesai', cancelled: 'Dibatalkan' };
+const JOB_STATUS = { queued: 'Antre', running: 'Berjalan', storyboard: 'Storyboard', review: 'Preview', needs_input: 'Bertanya', failed: 'Gagal', done: 'Selesai', cancelled: 'Dibatalkan' };
 const time = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const when = (value) => (value ? time.format(new Date(value)) : '');
 const day = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
 const date = (value) => (value ? day.format(new Date(value)) : '');
 const MAX_PROMPT = 1000;
+// Storyboard Rekaman staf (D-211): bingkai klip asli per adegan; pembuat menyetujui atau menulis catatan per adegan.
+const storyboardJob = computed(() => (state.value === 'storyboard' ? latest.value : null));
+const scenes = computed(() => storyboardJob.value?.storyboard?.adegan ?? []);
+const GERAK = { diam: 'Diam', 'punch-in': 'Punch-in', 'zoom-in': 'Zoom masuk', 'zoom-out': 'Zoom keluar' };
+const TRANSISI = { potong: 'Potong langsung', crossfade: 'Crossfade' };
+const soundName = (key) => (key ? key.split('/').pop().replaceAll('-', ' ') : null);
+const clipTime = (s) => (s == null ? '' : ` dari detik ${Number(s).toLocaleString('id-ID', { maximumFractionDigits: 1 })}`);
+const sceneNotes = ref({});
+const notedScenes = computed(() => Object.entries(sceneNotes.value).filter(([, v]) => v.trim()).map(([i, v]) => `Adegan ${Number(i) + 1}: ${v.trim()}`));
+watch(() => storyboardJob.value?.id, () => (sceneNotes.value = {}));
 // Pemakaian AI Claude Code per versi (D-169): perkiraan setara harga API dalam USD, bukan tagihan bila memakai langganan.
 const usd = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const compact = new Intl.NumberFormat('id-ID', { notation: 'compact', maximumFractionDigits: 1 });
@@ -104,6 +120,7 @@ const base = computed(() => props.apiBase ?? `/admin/marketing-drafts/${props.dr
 const canStart = computed(() => props.ready ?? props.draft.storyboard_status === 'ready');
 const start = () => run(() => api.post(`${base.value}/start`, {}, { toast: 'Video masuk antrean. Laptop editor akan mengambilnya.' }));
 const approve = () => run(() => api.post(`${base.value}/approve`, {}, { toast: 'Hasil disetujui. Render final masuk antrean.' }));
+const approveStoryboard = () => run(() => api.post(`${base.value}/storyboard/approve`, {}, { toast: 'Storyboard disetujui. Laptop editor akan merender video.' }));
 const selectVersion = (version) => run(() => api.post(`${base.value}/base`, { version }, { toast: version ? `Kembali ke versi ${version}.` : 'Kembali ke versi terakhir.' }));
 const cancel = (job) => run(() => api.post(`${base.value}/jobs/${job.id}/cancel`, {}, { toast: 'Pekerjaan dibatalkan.' }));
 const regenerateCaption = () => run(() => api.post(`${base.value}/caption`, {}, { toast: 'Caption dibuat ulang.' }));
@@ -143,7 +160,8 @@ const fileSize = (bytes) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1).
 // Nama lampiran yang sudah masuk Bahan disimpan, supaya bila unggahan berikutnya gagal, kirim ulang tidak mengunggah dobel.
 const sentNames = ref([]);
 function revise() {
-    if (prompt.value.trim().length < 3) {
+    const typed = [...notedScenes.value, prompt.value.trim()].filter(Boolean).join('\n');
+    if (typed.length < 3) {
         error.value = 'Tulis revisi atau jawabannya.';
         return;
     }
@@ -166,11 +184,12 @@ function revise() {
             uploading.value = null;
         }
         const names = sentNames.value;
-        const text = names.length ? `${prompt.value.trim()}
+        const text = names.length ? `${typed}
 
-Lampiran revisi (lihat bahan): ${names.join(', ')}` : prompt.value.trim();
+Lampiran revisi (lihat bahan): ${names.join(', ')}` : typed;
         await api.post(`${base.value}/revise`, { prompt: text.slice(0, 2000) }, { toast: names.length ? `Revisi dan ${names.length} lampiran terkirim ke laptop editor.` : 'Revisi terkirim ke laptop editor.' });
         prompt.value = '';
+        sceneNotes.value = {};
         sentNames.value = [];
     });
 }
@@ -211,7 +230,8 @@ ${text}` : text;
         promptBox.value?.focus({ preventScroll: true });
     });
 }
-const canRevise = computed(() => props.canManage && ['review', 'needs_input', 'failed'].includes(state.value));
+const mayApprove = computed(() => props.canApprove ?? props.canManage);
+const canRevise = computed(() => props.canManage && ['review', 'storyboard', 'needs_input', 'failed'].includes(state.value));
 defineExpose({ prefill, canRevise });
 </script>
 
@@ -266,17 +286,58 @@ defineExpose({ prefill, canRevise });
           <p class="text-body-sm text-secondary">Setengah resolusi untuk ditinjau. Setelah disetujui, laptop merender final penuh (1080×1920) lalu caption dibuat otomatis.</p>
           <p v-if="rolledBack" class="text-body-sm">Revisi berikutnya dan persetujuan memakai versi {{ reviewJob.version }}. Versi {{ latest.version }} tetap tersimpan.</p>
           <div class="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-            <button v-if="canManage" type="button" :disabled="busy" :class="btnPrimary" @click="approve"><AdminIcon name="check" :size="16" />{{ busy ? 'Menyimpan...' : `Setujui versi ${reviewJob.version}` }}</button>
+            <p v-if="canManage && !mayApprove" class="basis-full text-body-sm text-secondary">Menunggu persetujuan Pemilik, Admin Toko, atau Super Admin sebelum render final.</p>
+            <button v-if="mayApprove" type="button" :disabled="busy" :class="btnPrimary" @click="approve"><AdminIcon name="check" :size="16" />{{ busy ? 'Menyimpan...' : `Setujui versi ${reviewJob.version}` }}</button>
             <button v-if="canManage && rolledBack" type="button" :disabled="busy" :class="btn" @click="selectVersion(null)"><AdminIcon name="redo" :size="16" />Kembali ke versi terakhir (v{{ latest.version }})</button>
             <button v-else-if="canManage && previousJob" type="button" :disabled="busy" :class="btn" @click="selectVersion(previousJob.version)"><AdminIcon name="undo" :size="16" />Pakai versi sebelumnya (v{{ previousJob.version }})</button>
           </div>
         </div>
       </div>
 
+      <!-- Storyboard Rekaman staf (D-211): disetujui pembuat sebelum render -->
+      <div v-if="storyboardJob" class="mt-space-md space-y-space-sm">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="min-w-0">
+            <p class="text-label-md">Storyboard versi {{ storyboardJob.version }} · {{ scenes.length }} adegan</p>
+            <p class="mt-0.5 text-body-sm text-secondary">Belum ada video yang dirender. Periksa urutan klip per kalimat, lalu setujui atau tulis catatan di adegan yang perlu diubah.</p>
+          </div>
+          <button v-if="canApproveStoryboard" type="button" :disabled="busy" :class="btnPrimary" @click="approveStoryboard"><AdminIcon name="check" :size="16" />{{ busy ? 'Menyimpan...' : 'Setujui storyboard' }}</button>
+        </div>
+        <p v-if="!canApproveStoryboard" class="rounded-2xl bg-info-surface px-4 py-3 text-body-sm text-info">Storyboard disetujui oleh pembuat video{{ creator ? ` (${creator})` : '' }}.{{ canManage ? ' Anda tetap bisa menulis catatan revisi.' : '' }}</p>
+        <dl v-if="storyboardJob.storyboard.musik || storyboardJob.storyboard.catatan" class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-2xl bg-surface p-3 text-body-sm">
+          <template v-if="storyboardJob.storyboard.musik"><dt class="text-secondary">Musik</dt><dd class="break-words capitalize">{{ soundName(storyboardJob.storyboard.musik) }}</dd></template>
+          <template v-if="storyboardJob.storyboard.catatan"><dt class="text-secondary">Catatan</dt><dd class="whitespace-pre-line break-words">{{ storyboardJob.storyboard.catatan }}</dd></template>
+        </dl>
+        <ol class="grid gap-3 sm:grid-cols-2">
+          <li v-for="(scene, i) in scenes" :key="i" class="flex min-w-0 gap-3 rounded-2xl border border-border bg-surface p-3">
+            <div class="w-20 shrink-0 sm:w-24">
+              <img v-if="scene.frame_url" :src="scene.frame_url" :alt="`Bingkai adegan ${i + 1}`" loading="lazy" class="aspect-[9/16] w-full rounded-xl bg-accent-tint-12 object-cover" />
+              <div v-else class="grid aspect-[9/16] w-full place-items-center rounded-xl bg-accent-tint-12 text-label-sm text-secondary">Tanpa bingkai</div>
+            </div>
+            <div class="min-w-0 flex-1 space-y-1.5">
+              <p class="text-label-sm text-secondary">Adegan {{ i + 1 }}<template v-if="scene.detik"> · {{ scene.detik }} dtk</template></p>
+              <p class="break-words text-body-sm">“{{ scene.teks }}”</p>
+              <p class="break-words text-label-sm text-secondary">{{ scene.bahan }}{{ clipTime(scene.mulai_klip) }}</p>
+              <ul class="flex flex-wrap gap-1 text-label-sm">
+                <li v-if="scene.teks_layar" class="rounded-full bg-accent px-2 py-0.5 text-primary">{{ scene.teks_layar }}</li>
+                <li v-if="scene.gerak && scene.gerak !== 'diam'" class="rounded-full bg-accent-tint-12 px-2 py-0.5">{{ GERAK[scene.gerak] ?? scene.gerak }}</li>
+                <li v-if="scene.transisi" class="rounded-full bg-accent-tint-12 px-2 py-0.5">{{ TRANSISI[scene.transisi] ?? scene.transisi }}</li>
+                <li v-if="scene.efek" class="rounded-full bg-accent-tint-12 px-2 py-0.5 capitalize">{{ soundName(scene.efek) }}</li>
+              </ul>
+              <p v-if="scene.alasan" class="break-words text-label-sm text-secondary">{{ scene.alasan }}</p>
+              <label v-if="canManage" class="block">
+                <span class="sr-only">Catatan revisi adegan {{ i + 1 }}</span>
+                <input v-model="sceneNotes[i]" type="text" maxlength="200" :disabled="busy" placeholder="Catatan (opsional)" :class="`${field} min-h-11 py-1.5 text-body-sm`" />
+              </label>
+            </div>
+          </li>
+        </ol>
+      </div>
+
       <!-- Prompt revisi / jawaban -->
-      <form v-if="canManage && ['review', 'needs_input', 'failed'].includes(state)" class="mt-space-md" @submit.prevent="revise">
+      <form v-if="canManage && ['review', 'storyboard', 'needs_input', 'failed'].includes(state)" class="mt-space-md" @submit.prevent="revise">
         <label class="block text-label-md">
-          {{ state === 'needs_input' ? 'Jawaban untuk laptop editor' : 'Revisi lewat prompt' }}
+          {{ state === 'needs_input' ? 'Jawaban untuk laptop editor' : state === 'storyboard' ? 'Revisi storyboard' : 'Revisi lewat prompt' }}
           <textarea ref="promptBox" v-model="prompt" rows="3" :maxlength="MAX_PROMPT" :disabled="busy" :placeholder="state === 'needs_input' ? 'Contoh: pakai musik versi 2.' : 'Contoh: caption kedua terlalu cepat, beri jeda; ganti foto pembuka dengan bahan 3.'" :class="`${field} min-h-24 max-h-[60dvh] resize-none [field-sizing:content]`" @input="fitPrompt" @paste="pasteAttachments"></textarea>
         </label>
         <div class="mt-1 flex flex-wrap items-center justify-between gap-2">
@@ -308,7 +369,8 @@ defineExpose({ prefill, canRevise });
           <p v-if="attachSlots - attachments.length <= 0" class="mt-2 text-body-sm text-secondary">{{ savedAssets.length ? 'Lampiran penuh (maks 10). Hapus lampiran lama di daftar Lampiran revisi untuk melampirkan lagi.' : 'Bahan penuh (maks 10). Hapus bahan lama di bagian Bahan untuk melampirkan lagi.' }}</p>
         </div>
 
-        <button type="submit" :disabled="busy || prompt.trim().length < 3" :aria-busy="busy" :class="`${btn} mt-space-sm`"><AdminIcon name="undo" :size="16" />{{ uploading ? `Mengunggah lampiran ${uploading.index}/${uploading.total}...` : busy ? 'Mengirim...' : (state === 'needs_input' ? 'Kirim jawaban' : 'Kirim revisi') }}</button>
+        <p v-if="notedScenes.length" class="mt-space-sm text-body-sm text-secondary">{{ notedScenes.length }} catatan adegan ikut terkirim bersama revisi.</p>
+        <button type="submit" :disabled="busy || (prompt.trim().length < 3 && !notedScenes.length)" :aria-busy="busy" :class="`${btn} mt-space-sm`"><AdminIcon name="undo" :size="16" />{{ uploading ? `Mengunggah lampiran ${uploading.index}/${uploading.total}...` : busy ? 'Mengirim...' : (state === 'needs_input' ? 'Kirim jawaban' : 'Kirim revisi') }}</button>
       </form>
 
       <!-- Final dihapus otomatis setelah masa simpan (D-170); caption tetap -->
@@ -382,9 +444,10 @@ defineExpose({ prefill, canRevise });
           <p v-if="job.prompt" class="mt-1 break-words text-body-sm"><span class="text-secondary">Prompt:</span> {{ job.prompt }}</p>
           <div v-if="job.question" class="mt-1 text-body-sm"><span class="text-secondary">Pertanyaan:</span><TidyText :text="job.question" class="mt-0.5" /></div>
           <p v-if="job.error" class="mt-1 break-words text-body-sm text-error">{{ job.error }}</p>
+          <p v-if="job.storyboard_approved_at" class="mt-1 text-body-sm text-secondary">Dirender dari storyboard yang disetujui {{ when(job.storyboard_approved_at) }}</p>
           <p v-if="job.base_version && job.kind !== 'generate'" class="mt-1 text-body-sm text-secondary">Dari versi {{ job.base_version }}</p>
           <a v-if="job.preview_url" :href="job.preview_url" target="_blank" rel="noopener" class="mt-1 inline-flex min-h-11 items-center gap-1 text-body-sm text-primary underline-offset-2 hover:underline">Buka preview v{{ job.version }}</a>
-          <p v-else-if="job.kind !== 'final' && job.status === 'done'" class="mt-1 text-body-sm text-secondary">Preview dihapus otomatis (server menyimpan 2 versi terakhir).</p>
+          <p v-else-if="job.kind !== 'final' && job.status === 'done' && !job.storyboard" class="mt-1 text-body-sm text-secondary">Preview dihapus otomatis (server menyimpan 2 versi terakhir).</p>
         </li>
       </ol>
     </details>

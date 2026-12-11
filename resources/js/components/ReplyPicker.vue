@@ -22,7 +22,7 @@ const loading = ref(false);
 const error = ref('');
 const copied = ref(false);
 
-// Tamu hanya menerima empat pesan WhatsApp otomatis (D-160); kabar lain dikirim CS lewat templat, lalu CS menandainya di sini.
+// Tamu hanya menerima empat pesan otomatis, WhatsApp atau email (D-160, D-208); kabar lain dikirim CS lewat templat, lalu CS menandainya di sini.
 // Penanda hanya dicatat (audit log), tidak mengirim pesan.
 const informed = ref([]);
 const marking = ref(false);

@@ -57,6 +57,7 @@ use App\Http\Controllers\Api\V1\Admin\TermsController;
 use App\Http\Controllers\Api\V1\Admin\UserController;
 use App\Http\Controllers\Api\V1\Admin\VideoProductionController;
 use App\Http\Controllers\Api\V1\Admin\VisitorController;
+use App\Http\Controllers\Api\V1\Admin\VoScriptController;
 use App\Http\Controllers\Api\V1\Admin\VoucherController;
 use App\Http\Controllers\Api\V1\Admin\WarehouseController;
 use App\Http\Controllers\Api\V1\AuthController;
@@ -118,6 +119,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/jobs/{job}/fail', [VideoWorkerController::class, 'fail'])->whereUlid('job');
         Route::post('/jobs/{job}/usage', [VideoWorkerController::class, 'usage'])->whereUlid('job');
         Route::post('/jobs/{job}/preview', [VideoWorkerController::class, 'preview'])->whereUlid('job');
+        Route::post('/jobs/{job}/storyboard', [VideoWorkerController::class, 'storyboard'])->whereUlid('job');
         Route::post('/jobs/{job}/final', [VideoWorkerController::class, 'final'])->whereUlid('job');
         Route::get('/jobs/{job}/references/{reference}', [VideoWorkerController::class, 'reference'])->whereUlid(['job', 'reference']);
         Route::get('/jobs/{job}/assets/{asset}', [VideoWorkerController::class, 'asset'])->whereUlid(['job', 'asset']);
@@ -251,6 +253,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/privacy-requests/{privacyRequest}/reject', [PrivacyRequestController::class, 'reject'])->whereUlid('privacyRequest')->middleware(['permission:privacy.manage', 'mfa.enrolled', 'throttle:30,1']);
         Route::delete('/staff-sessions/{token}', [StaffSessionController::class, 'destroy'])->where('token', '[a-f0-9]{32}')->middleware(['permission:users.manage', 'mfa.enrolled', 'throttle:30,1']);
         Route::get('/system-health', [SystemHealthController::class, 'index'])->middleware(['permission:settings.manage', 'throttle:30,1']);
+        Route::get('/server-metrics', [SystemHealthController::class, 'server'])->middleware(['permission:settings.manage', 'throttle:60,1']);
         Route::post('/system-health/log-ack', [SystemHealthController::class, 'acknowledgeLog'])->middleware(['permission:settings.manage', 'mfa.enrolled', 'throttle:6,1,log-ack']);
         Route::get('/integrations', [IntegrationController::class, 'index'])->middleware('permission:settings.manage');
         Route::post('/integrations/check', [IntegrationController::class, 'check'])->middleware(['permission:settings.manage', 'mfa.enrolled', 'throttle:6,1,integration-check']);
@@ -582,6 +585,8 @@ Route::prefix('v1')->group(function () {
             Route::post('/marketing-drafts/generate', [MarketingDraftController::class, 'generate'])->middleware('throttle:marketing-ai');
             // Produksi video (D-166): mulai, revisi lewat prompt, setujui hasil (Marketing), batalkan, buat ulang caption.
             Route::post('/marketing-drafts/{draft}/video/start', [VideoProductionController::class, 'start'])->whereUlid('draft');
+            // D-210: video draf dibuat di Studio Video; izin Studio (studio.brand/studio.manage) dicek controller.
+            Route::post('/marketing-drafts/{draft}/studio', [StudioVideoController::class, 'fromDraft'])->whereUlid('draft');
             Route::post('/marketing-drafts/{draft}/video/revise', [VideoProductionController::class, 'revise'])->whereUlid('draft')->middleware('throttle:marketing-ai');
             Route::post('/marketing-drafts/{draft}/video/approve', [VideoProductionController::class, 'approve'])->whereUlid('draft');
             Route::post('/marketing-drafts/{draft}/video/base', [VideoProductionController::class, 'base'])->whereUlid('draft');
@@ -609,6 +614,8 @@ Route::prefix('v1')->group(function () {
             Route::post('/{studio}/video/start', [StudioVideoController::class, 'startStudio'])->whereUlid('studio')->can('update', 'studio');
             Route::post('/{studio}/video/revise', [StudioVideoController::class, 'reviseStudio'])->whereUlid('studio')->can('update', 'studio')->middleware('throttle:marketing-ai');
             Route::post('/{studio}/video/approve', [StudioVideoController::class, 'approveStudio'])->whereUlid('studio')->can('update', 'studio');
+            Route::post('/{studio}/video/storyboard/approve', [StudioVideoController::class, 'approveStoryboard'])->whereUlid('studio')->can('update', 'studio');
+            Route::get('/{studio}/video/jobs/{job}/storyboard/{scene}', [StudioVideoController::class, 'storyboardFrame'])->whereUlid(['studio', 'job'])->whereNumber('scene')->can('view', 'studio');
             Route::post('/{studio}/video/base', [StudioVideoController::class, 'baseStudio'])->whereUlid('studio')->can('update', 'studio');
             Route::post('/{studio}/video/jobs/{job}/cancel', [StudioVideoController::class, 'cancelStudio'])->whereUlid(['studio', 'job'])->can('update', 'studio');
             Route::post('/{studio}/video/caption', [StudioVideoController::class, 'captionStudio'])->whereUlid('studio')->can('update', 'studio')->middleware('throttle:marketing-ai');
@@ -655,6 +662,14 @@ Route::prefix('v1')->group(function () {
             Route::post('/caption-generations', [CaptionGeneratorController::class, 'store'])->middleware('throttle:marketing-ai');
             Route::delete('/caption-generations/{generation}', [CaptionGeneratorController::class, 'destroy'])->whereUlid('generation');
         });
+        // Generator Skrip VO (Tuffero dan King Abdi): hook, context, solusi, CTA untuk disalin; tanpa persetujuan.
+        Route::get('/vo-scripts', [VoScriptController::class, 'index'])->middleware('permission:marketing_drafts.manage');
+        Route::middleware(['permission:marketing_drafts.manage', 'mfa.enrolled'])->group(function () {
+            Route::post('/vo-scripts', [VoScriptController::class, 'store'])->middleware('throttle:marketing-ai');
+            Route::patch('/vo-scripts/{generation}', [VoScriptController::class, 'update'])->whereUlid('generation');
+            Route::delete('/vo-scripts/{generation}', [VoScriptController::class, 'destroy'])->whereUlid('generation');
+        });
+
         // Analisis konten pribadi (rapat 14 Nov 2026 poin 28): metrik harian konten tayang, diisi manual. Lihat seperti draf, kelola seperti draf.
         Route::get('/marketing-metrics/overview', [MarketingDraftMetricController::class, 'overview'])->middleware('permission:marketing_drafts.view');
         Route::get('/marketing-metrics/top', [MarketingDraftMetricController::class, 'top'])->middleware('permission:marketing_drafts.view');

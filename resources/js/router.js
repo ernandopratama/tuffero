@@ -222,6 +222,12 @@ const routes = [
                 meta: { permission: 'roles.manage' },
             },
             {
+                path: 'sistem-server',
+                name: 'AdminSystem',
+                component: () => import('./pages/admin/SystemServer.vue'),
+                meta: { permission: 'settings.manage' },
+            },
+            {
                 path: 'pengaturan',
                 name: 'AdminSettings',
                 component: () => import('./pages/admin/Settings.vue'),
@@ -259,6 +265,12 @@ const routes = [
                 meta: { permission: 'marketing_drafts.manage' },
             },
             {
+                path: 'generator-skrip-vo',
+                name: 'AdminVoScript',
+                component: () => import('./pages/admin/VoScript.vue'),
+                meta: { permission: 'marketing_drafts.manage' },
+            },
+            {
                 path: 'studio-video',
                 name: 'AdminStudioVideo',
                 component: () => import('./pages/admin/StudioVideo.vue'),
@@ -266,10 +278,10 @@ const routes = [
                 // Ruang Tuffero saja; ruang AKC punya halaman sendiri supaya hanya satu menu yang aktif. Tautan lama ?ruang=akc
                 // dan akun yang hanya tim AKC dialihkan ke sana.
                 props: { ruang: 'tuffero' },
-                meta: { anyPermission: ['studio.manage', 'studio.shared', 'akc.view'] },
+                meta: { anyPermission: ['studio.manage', 'studio.brand', 'studio.approve', 'studio.shared', 'akc.view'] },
                 beforeEnter: (to) => {
                     const auth = useAuthStore();
-                    const akcOnly = !auth.can('studio.manage') && !auth.can('studio.shared');
+                    const akcOnly = !['studio.manage', 'studio.brand', 'studio.approve', 'studio.shared'].some((p) => auth.can(p));
                     if (to.query.ruang !== 'akc' && !akcOnly) return true;
                     const { ruang, ...query } = to.query;
                     return { name: 'AdminStudioVideoAkc', query };
@@ -287,7 +299,7 @@ const routes = [
                 name: 'AdminStudioVideoDetail',
                 component: () => import('./pages/admin/StudioVideoDetail.vue'),
                 // Video AKC yang dibuka lewat rute ini dipindah ke AdminStudioVideoAkcDetail oleh halamannya.
-                meta: { anyPermission: ['studio.manage', 'studio.shared', 'akc.view'], menu: 'AdminStudioVideo' },
+                meta: { anyPermission: ['studio.manage', 'studio.brand', 'studio.approve', 'studio.shared', 'akc.view'], menu: 'AdminStudioVideo' },
             },
             {
                 path: 'studio-video-akc/:id',

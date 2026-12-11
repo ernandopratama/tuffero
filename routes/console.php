@@ -21,6 +21,7 @@ use App\Services\IntegrationHealthService;
 use App\Services\MarketingReminderService;
 use App\Services\MfaService;
 use App\Services\OrderExpiryService;
+use App\Services\ServerMetrics;
 use App\Services\SystemHealthService;
 use App\Services\VideoRetentionService;
 use App\Services\VisitorReport;
@@ -276,6 +277,22 @@ Artisan::command('system:alert', function (SystemHealthService $health) {
 })->purpose('Email Super Admins when a system health check turns bad (backup, disk, scheduler, queue, errors)');
 
 Schedule::command('system:alert')->everyTenMinutes()->withoutOverlapping();
+
+// D-213: pemakaian server dari /proc (CPU, memori, swap, disk, load) untuk halaman Sistem dan Server. Berjalan ~55 detik:
+// sampel tiap 5 detik ke cache (tampilan langsung), rata-ratanya satu baris `server_metrics` per menit, disimpan 7 hari.
+// Tanpa /proc (staging shared hosting, Windows lokal) langsung selesai tanpa mencatat.
+Artisan::command('server:metrics {--samples=11} {--interval=5}', function (ServerMetrics $metrics) {
+    if (! $metrics->collect((int) $this->option('samples'), (int) $this->option('interval'))) {
+        $this->warn('/proc tidak terbaca di server ini; pemakaian server tidak dicatat.');
+
+        return 0;
+    }
+    $this->info('Pemakaian server tercatat.');
+
+    return 0;
+})->purpose('Record server CPU, memory, disk and load from /proc for the System and Server page (7 days)');
+
+Schedule::command('server:metrics')->everyMinute()->withoutOverlapping(2)->runInBackground();
 
 Artisan::command('admin:create-super-admin {email} {name} {--role=super-admin : super-admin atau owner}', function (string $email, string $name) {
     $role = (string) $this->option('role');

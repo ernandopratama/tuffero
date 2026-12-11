@@ -23,6 +23,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Collection;
 
 /**
  * Halaman toko Blade (D-053). Pengendali tipis: harga, stok, dan aturan bisnis tetap di service dan API yang ada.
@@ -49,7 +50,7 @@ class StorefrontController extends Controller
             'google' => ['rating' => number_format($google['rating'], 1, ',', ''), 'count' => $google['count']],
             // Popup berita (D-085): data saja; JS membangun popup setelah halaman siap.
             'newsPopup' => $this->news->popup(app()->getLocale()),
-            'featured' => $pick($t['products']['items'], ['Nastar Sultan', 'Macaron isi 30', 'Dubai', 'Nastar Apel']),
+            'featured' => $this->featured($items, $pick($t['products']['items'], ['Nastar Sultan', 'Macaron isi 30', 'Dubai', 'Nastar Apel'])),
             'offerColumns' => [$offers->slice(0, 3)->values(), $offers->slice(3)->values()],
             // shortcut: bila katalog kosong, jumlah memakai data SKU lokal; ganti bila ada sumber jumlah resmi.
             'productTotal' => $items->count() ?: count(config('store_catalog.meta')),
@@ -64,6 +65,27 @@ class StorefrontController extends Controller
      * @param  array<string, string>  $greet
      * @return array{greeting: string, phase: string, name: string, order: ?Order}|null
      */
+    /**
+     * Bagian produk beranda: 4 produk terlaris dari pesanan dibayar 90 hari terakhir (disetujui 11 Des 2026).
+     * Produk terlaris yang tidak tayang atau belum punya foto dilewati; kekurangannya diisi pilihan tetap lama.
+     *
+     * @param  Collection<string, array<string, mixed>>  $items
+     * @param  Collection<int, array{label: string, item: array<string, mixed>, photo: string}>  $fallback
+     * @return Collection<int, array{label: string, item: array<string, mixed>, src: string}>
+     */
+    private function featured(Collection $items, Collection $fallback): Collection
+    {
+        $bySku = $items->keyBy(fn (array $item) => strtolower($item['sku']));
+        $locale = app()->getLocale();
+        $best = collect($this->catalog->bestSellerSkus(90, 20))
+            ->map(fn (string $sku) => $bySku->get($sku))
+            ->filter(fn (?array $item) => $item !== null && ! empty($item['photos']))
+            ->map(fn (array $item) => ['label' => $item['cat_name'][$locale] ?? '', 'item' => $item, 'src' => $item['photos'][0]['src']]);
+        $fixed = $fallback->map(fn (array $row) => ['label' => $row['label'], 'item' => $row['item'], 'src' => "/images/Produk/thumb/{$row['photo']} 1.webp"]);
+
+        return $best->concat($fixed)->unique(fn (array $row) => strtolower($row['item']['sku']))->take(4)->values();
+    }
+
     private function welcome(Request $request, array $greet): ?array
     {
         $user = $request->user();

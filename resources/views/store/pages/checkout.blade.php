@@ -6,7 +6,7 @@
 
 {{-- Tata letak FigCraft "04 Checkout" dan "04b Checkout / Modal Pengiriman". Pembayaran tetap lewat Snap (D-096): metode dipilih di jendela Midtrans setelah pesanan dibuat. --}}
 @section('content')
-	<script type="application/json" id="tf-checkout-data">{{ $site->json([...\Illuminate\Support\Arr::only($c, ['errors', 'tooMany', 'failed', 'lead', 'leadSignedIn', 'submit', 'submitting', 'shippingPending', 'saveLabelDefault', 'savedCount', 'voucher', 'search', 'map', 'etd', 'hint', 'barNoShipping', 'grandTotal', 'submitShort', 'addressSaved', 'variant', 'qty', 'each', 'itemsTitle', 'productsTotal', 'shippingTotal']), 'customer' => $storeUser && ! $storeRole, 'otp' => config('services.whatsapp.otp_required') && ! ($storeUser && ! $storeRole) ? [...$c['otp'], 'siteKey' => config('services.turnstile.site_key')] : null]) }}</script>
+	<script type="application/json" id="tf-checkout-data">{{ $site->json([...\Illuminate\Support\Arr::only($c, ['errors', 'tooMany', 'failed', 'lead', 'leadSignedIn', 'submit', 'submitting', 'shippingPending', 'saveLabelDefault', 'savedCount', 'voucher', 'search', 'map', 'etd', 'hint', 'barNoShipping', 'grandTotal', 'submitShort', 'addressSaved', 'variant', 'qty', 'each', 'itemsTitle', 'productsTotal', 'shippingTotal']), 'customer' => $storeUser && ! $storeRole, 'otp' => config('services.whatsapp.otp_required') && ! ($storeUser && ! $storeRole) ? [...$c['otp'], 'siteKey' => config('services.turnstile.site_key')] : null, 'captchaSiteKey' => config('services.whatsapp.otp_required') || ($storeUser && ! $storeRole) ? null : config('services.turnstile.site_key')]) }}</script>
 	<main class="tf-co" x-data="checkoutPage">
 		@include('store.partials.flow-steps', ['steps' => $c['flow'], 'label' => $c['flowLabel'], 'current' => 1, 'variant' => 'stack'])
 
@@ -54,7 +54,7 @@
 											<p class="tf-confirm-name" x-text="form.customer_name"></p>
 											<p x-text="phoneText"></p>
 											<template x-for="line in addressSummary" :key="line"><p x-text="line"></p></template>
-											<p x-text="form.customer_email"></p>
+											<p x-show="form.customer_email" x-text="form.customer_email"></p>
 										</div>
 										{{-- Titik rumah ikut dipastikan pembeli sebelum ongkir: titik yang meleset membuat kurir salah tujuan. --}}
 										<div class="tf-confirm-pin">
@@ -85,15 +85,16 @@
 									{{-- Member: email pemesan selalu email akun yang terverifikasi (server mengabaikan isian browser), jadi kolomnya tidak tampil. --}}
 									<template x-if="!isCustomer">
 									<div class="tf-auth-field" :class="fieldClass('customer_email')">
-										<label for="co-email">{{ $c['email'] }}<span class="tf-req" aria-hidden="true">*</span></label>
-										<div class="tf-auth-input"><input id="co-email" aria-required="true" x-model="form.customer_email" type="email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" maxlength="190" :aria-invalid="invalid('customer_email')" @input="clearError('customer_email')"></div>
+										<label for="co-email">{{ $c['email'] }} <span class="tf-opt">({{ $c['optional'] }})</span></label>
+										<div class="tf-auth-input"><input id="co-email" x-model="form.customer_email" type="email" autocomplete="email" inputmode="email" autocapitalize="off" spellcheck="false" maxlength="190" :aria-invalid="invalid('customer_email')" @input="clearError('customer_email')"></div>
 										<template x-if="invalid('customer_email')"><p role="alert" x-text="errorFor('customer_email')"></p></template>
 									</div>
 									</template>
 									<div class="tf-auth-field" :class="fieldClass('customer_phone')">
 										<label for="co-phone">{{ $c['phone'] }}<span class="tf-req" aria-hidden="true">*</span></label>
-										<div class="tf-auth-input"><input id="co-phone" aria-required="true" x-model="form.customer_phone" type="tel" autocomplete="tel-national" inputmode="tel" maxlength="20" placeholder="0812-3456-7890" aria-describedby="co-phone-hint" :aria-invalid="invalid('customer_phone')" @input="clearError('customer_phone')" @blur="tidyPhone"></div>
+										<div class="tf-auth-input"><input id="co-phone" aria-required="true" x-model="form.customer_phone" type="tel" autocomplete="tel-national" inputmode="tel" maxlength="20" placeholder="0812-3456-7890" aria-describedby="co-phone-hint co-phone-note" :aria-invalid="invalid('customer_phone')" @input="clearError('customer_phone')" @blur="tidyPhone"></div>
 										<p id="co-phone-hint" class="tf-field-hint">{{ $c['phoneHint'] }}</p>
+										<p id="co-phone-note" class="tf-field-hint">{{ $c['phoneActiveNote'] }}</p>
 										<template x-if="invalid('customer_phone')"><p role="alert" x-text="errorFor('customer_phone')"></p></template>
 									</div>
 								</div>
@@ -197,7 +198,7 @@
 										</div>
 										<p class="tf-co-tile-name" x-text="form.customer_name"></p>
 										<template x-for="line in addressSummary" :key="line"><p class="tf-co-tile-text" x-text="line"></p></template>
-										<p class="tf-co-tile-text" x-text="form.customer_email"></p>
+										<p class="tf-co-tile-text" x-show="form.customer_email" x-text="form.customer_email"></p>
 										<template x-if="hasSaved"><button type="button" class="tf-co-tile-change" @click="openAddresses" aria-haspopup="dialog">{{ $c['changeAddress'] }} {{ $site->lineIcon('chevronRight', 14) }}</button></template>
 									</div>
 
@@ -224,6 +225,8 @@
 											</span>
 										</template>
 									</button>
+									{{-- Turnstile tamu tanpa OTP (D-208): biasanya tidak terlihat, tampil hanya bila Cloudflare meminta interaksi. --}}
+									<template x-if="!isCustomer && words.captchaSiteKey"><div id="co-captcha" x-init="renderGuestCaptcha($el)"></div></template>
 								</div>
 							</template>
 							<template x-if="invalid('courier')"><p class="tf-shop-issue" role="alert" x-text="errorFor('courier')"></p></template>
@@ -323,7 +326,7 @@
 							</button>
 							<div class="tf-co-links">
 								<button type="button" class="tf-co-back" @click="backToEdit">{{ $site->lineIcon('arrowLeft', 14) }} {{ $c['backToEdit'] }}</button>
-								<a href="{{ $site->route('cart') }}" class="tf-co-back">{{ $c['backToCart'] }}</a>
+								<a href="{{ $site->route('cart') }}" class="tf-co-back" data-tf-back>{{ $c['backToCart'] }}</a>
 							</div>
 							<p class="tf-co-note">{{ $c['serverNote'] }}</p>
 						</div>

@@ -16,6 +16,7 @@ use App\Services\Shipping\ShippingProvider;
 use App\Services\Shipping\UnavailableShippingProvider;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -108,6 +109,115 @@ class CheckoutTest extends TestCase
         $this->addToCart();
 
         $this->checkout()->assertCreated();
+    }
+
+    public function test_guest_checks_out_without_otp_when_the_switch_is_off(): void
+    {
+        config(['services.whatsapp.otp_required' => false]);
+        $this->variant();
+        $this->addToCart();
+
+        $this->checkout()->assertCreated();
+
+        $order = Order::sole();
+        $this->assertNull($order->user_id);
+        $this->assertNull($order->customer_verification);
+        $this->assertNull($order->customer_phone_verified_at);
+    }
+
+    public function test_guest_email_is_optional(): void
+    {
+        config(['services.whatsapp.otp_required' => false]);
+        $this->variant();
+        $this->addToCart();
+
+        $this->checkout(['customer_email' => ''])->assertCreated();
+
+        $this->assertSame('', Order::sole()->customer_email);
+    }
+
+    public function test_guest_cannot_use_a_member_number_without_otp(): void
+    {
+        config(['services.whatsapp.otp_required' => false]);
+        $this->verifiedMember('+6281234567890');
+        $variant = $this->variant();
+        $this->addToCart();
+
+        $this->checkout()->assertStatus(422)->assertJsonPath('errors.customer_phone.0', 'phone_requires_login');
+
+        $this->assertSame(0, Order::count());
+        $this->assertSame(0, $this->stock($variant)->reserved);
+    }
+
+    public function test_guest_checkout_without_otp_must_pass_turnstile(): void
+    {
+        config(['services.whatsapp.otp_required' => false, 'services.turnstile.secret' => 'rahasia-uji']);
+        Http::fake(['challenges.cloudflare.com/*' => fn ($request) => Http::response(['success' => $request['response'] === 'baik'])]);
+        // Nomor member: bot tanpa token yang sah tidak boleh bisa menebak bahwa nomor ini terdaftar.
+        $this->verifiedMember('+6281299990000');
+        $variant = $this->variant();
+        $this->addToCart();
+
+        $this->checkout()->assertStatus(422)->assertJsonPath('errors.captcha.0', 'captcha_failed');
+        $this->checkout(['captcha_token' => 'palsu'])->assertStatus(422)->assertJsonPath('errors.captcha.0', 'captcha_failed');
+        $this->checkout(['customer_phone' => '0812-9999-0000'])->assertStatus(422)
+            ->assertJsonPath('errors.captcha.0', 'captcha_failed')->assertJsonMissingPath('errors.customer_phone');
+        $this->assertSame(0, Order::count());
+        $this->assertSame(0, $this->stock($variant)->reserved);
+
+        $this->checkout(['captcha_token' => 'baik'])->assertCreated();
+        // Kiriman ulang pesanan yang sama: token sekali pakai tidak diperiksa lagi.
+        $this->checkout()->assertOk();
+        $this->assertSame(1, Order::count());
+    }
+
+    public function test_signed_in_customer_needs_no_turnstile(): void
+    {
+        config(['services.whatsapp.otp_required' => false, 'services.turnstile.secret' => 'rahasia-uji']);
+        Http::fake();
+        $this->actingAs($this->verifiedMember());
+        $this->variant();
+        $this->addToCart();
+
+        $this->checkout()->assertCreated();
+        Http::assertNothingSent();
+    }
+
+    public function test_unpaid_guest_orders_are_limited_per_ip_even_with_different_numbers(): void
+    {
+        config(['security.guest_max_unpaid_per_ip' => 2]);
+        $variant = $this->variant(stock: 20);
+        $place = function (int $n) {
+            $this->addToCart();
+
+            return $this->checkout(['customer_phone' => "0812-0000-000{$n}"], "key-000000000000010{$n}");
+        };
+
+        $place(1)->assertCreated();
+        $place(2)->assertCreated();
+        $place(3)->assertStatus(422)->assertJsonPath('errors.orders.0', 'unpaid_limit_network');
+        $this->assertSame(4, $this->stock($variant)->reserved);
+
+        // IP lain tidak ikut terkena.
+        $this->withServerVariables(['REMOTE_ADDR' => '203.0.113.9']);
+        $place(4)->assertCreated();
+
+        // Pesanan yang lewat batas bayar tidak dihitung lagi.
+        $this->withServerVariables(['REMOTE_ADDR' => '127.0.0.1']);
+        Order::query()->update(['expires_at' => now()->subMinute()]);
+        $place(5)->assertCreated();
+    }
+
+    public function test_the_ip_limit_does_not_apply_to_members(): void
+    {
+        config(['security.guest_max_unpaid_per_ip' => 1]);
+        $this->variant(stock: 20);
+        $this->addToCart();
+        $this->checkout()->assertCreated();
+
+        $this->actingAs($this->verifiedMember());
+        $this->addToCart();
+        $this->checkout([], 'key-0000000000000002')->assertCreated();
     }
 
     private function verifiedMember(string $phone = '+6281277776666', array $attributes = []): User

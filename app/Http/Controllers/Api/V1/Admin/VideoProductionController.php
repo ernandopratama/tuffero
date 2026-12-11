@@ -173,6 +173,16 @@ class VideoProductionController extends Controller
                 'error' => $job->error,
                 'requester' => $job->requester?->name,
                 'preview_url' => $job->preview_path ? "{$base}/jobs/{$job->public_id}/preview" : null,
+                // Storyboard Rekaman staf (D-211): bingkai lewat URL, path server tidak dikirim.
+                'storyboard' => $job->storyboard ? [
+                    'musik' => $job->storyboard['musik'] ?? null,
+                    'catatan' => $job->storyboard['catatan'] ?? null,
+                    'adegan' => array_map(fn (array $scene, int $i) => [
+                        ...array_diff_key($scene, ['bingkai' => true]),
+                        'frame_url' => ! empty($scene['bingkai']) ? "{$base}/jobs/{$job->public_id}/storyboard/".($i + 1) : null,
+                    ], $job->storyboard['adegan'] ?? [], array_keys($job->storyboard['adegan'] ?? [])),
+                ] : null,
+                'storyboard_approved_at' => $job->storyboard_approved_at,
                 // Pemakaian AI Claude Code (D-169): perkiraan setara harga API, bukan tagihan bila memakai langganan.
                 'ai' => $job->ai_cost_usd === null ? null : [
                     'cost_usd' => (float) $job->ai_cost_usd,

@@ -105,6 +105,28 @@ class StoreCatalogService
     }
 
     /**
+     * SKU (huruf kecil) yang paling banyak terjual dari pesanan yang sudah dibayar dalam $days hari terakhir, terbanyak dulu.
+     * Dipakai bagian produk di beranda; jumlah terjual tidak ditampilkan ke pelanggan.
+     *
+     * @return list<string>
+     */
+    public function bestSellerSkus(int $days, int $limit): array
+    {
+        return OrderItem::query()
+            ->join('orders', 'orders.id', '=', 'order_items.order_id')
+            ->join('product_variants', 'product_variants.id', '=', 'order_items.product_variant_id')
+            ->where('orders.payment_status', 'paid')
+            ->where('orders.paid_at', '>=', now()->subDays($days))
+            ->groupBy('product_variants.sku')
+            ->selectRaw('product_variants.sku as sku, sum(order_items.quantity) as sold')
+            ->orderByDesc('sold')->orderBy('product_variants.sku')
+            ->limit($limit)
+            ->pluck('sku')
+            ->map(fn (string $sku) => strtolower($sku))
+            ->all();
+    }
+
+    /**
      * Kategori aktif yang punya produk tayang, beserta jenis yang punya produk tayang, untuk filter katalog.
      * Kategori dan jenis dikelola dari dashboard (Super Admin dan Admin Toko).
      *

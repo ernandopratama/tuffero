@@ -41,7 +41,7 @@
     background: radial-gradient(ellipse at 50% 45%, #1a1008 0%, #0b0705 55%, #050302 100%);
     opacity: 1;
     visibility: visible;
-    transition: opacity 1.2s ease, visibility 1.2s ease;
+    transition: opacity 0.9s ease, visibility 0.9s ease;
     will-change: opacity;
 }
 

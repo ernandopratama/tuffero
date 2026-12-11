@@ -27,7 +27,15 @@
 	@if ($mainbar)
 	<div x-ref="mainBar" class="tf-mainbar">
 		<div class="tf-bar">
-			<a class="tf-logo" href="/"><img src="/images/Logo/Tuffero Script Logo White - NoBckgrnd.webp" alt="Tuffero" width="135" height="45"></a>
+			{{-- Smartphone (di bawah 768px): logo bulat kecil, lalu kolom cari dan keranjang. Tablet dan desktop tetap logo tulisan. --}}
+			{{-- Katalog: header HP tanpa kolom cari (katalog punya kolom cari sendiri), jadi tetap logo tulisan. --}}
+			@php($scriptLogo = $current === parse_url($site->route('products'), PHP_URL_PATH))
+			<a @class(['tf-logo', 'is-script' => $scriptLogo]) href="/"><picture>@unless ($scriptLogo)<source media="(max-width: 767px)" srcset="/images/Logo/tuffero-bakery-bulat-128.webp" width="40" height="40">@endunless<img src="/images/Logo/Tuffero Script Logo White - NoBckgrnd-405.webp" alt="Tuffero" width="135" height="45"></picture></a>
+			<form class="tf-msearch" role="search" action="{{ $site->route('products') }}" @submit.prevent="submitSearch">
+				{{ $site->lineIcon('search', 18) }}
+				<input x-model="searchQuery" type="search" name="q" autocomplete="off" enterkeyhint="search" placeholder="{{ $t['search']['placeholder'] }}" aria-label="{{ $t['aria']['search'] }}">
+			</form>
+			<a href="{{ $site->route('cart') }}" class="tf-action tf-mcart" aria-label="{{ $t['aria']['cart'] }}">{{ $site->icon('shopping_bag', 22) }}<span class="tf-count" x-show="$store.cart.count" x-text="$store.cart.count" @if (! $cartCount) style="display: none" @endif>{{ $cartCount ?: '' }}</span></a>
 			<nav class="tf-nav" aria-label="{{ $t['aria']['main'] }}">
 				<ul id="menu">
 					@foreach ($navItems as $item)

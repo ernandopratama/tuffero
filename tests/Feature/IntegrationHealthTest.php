@@ -359,7 +359,14 @@ class IntegrationHealthTest extends TestCase
         $this->configureServices(['services.whatsapp.token' => 'wa-token', 'services.whatsapp.phone_number_id' => '123', 'services.whatsapp.otp_template' => 'otp', 'services.whatsapp.otp_required' => false]);
         $whatsapp = $this->services()['whatsapp'];
         $this->assertSame('ok', $whatsapp['status']);
-        $this->assertStringContainsString('belum diwajibkan', $whatsapp['note']);
+        $this->assertStringContainsString('tanpa OTP', $whatsapp['note']);
+
+        // D-208: OTP mati bukan lagi galat di production.
+        $this->app->detectEnvironment(fn () => 'production');
+        $this->configureServices(['services.whatsapp.token' => 'wa-token', 'services.whatsapp.phone_number_id' => '123', 'services.whatsapp.otp_template' => 'otp']);
+        // Langsung ke service: endpoint HTTP di production dialihkan ke https.
+        $services = collect(app(IntegrationHealthService::class)->services())->keyBy('key');
+        $this->assertSame([], $services['whatsapp']['issues']);
 
         $this->app->detectEnvironment(fn () => 'local');
         $this->configureServices();

@@ -3,6 +3,7 @@ export const STUDIO_STATE = {
     idle: ['Belum dibuat', 'bg-accent-tint-12 text-primary'],
     queued: ['Antre', 'bg-warning-surface text-warning'],
     working: ['Sedang dibuat', 'bg-accent-tint-12 text-primary'],
+    storyboard: ['Storyboard siap', 'bg-info-surface text-info'],
     review: ['Preview siap', 'bg-info-surface text-info'],
     needs_input: ['Butuh jawaban', 'bg-warning-surface text-warning'],
     failed: ['Gagal', 'bg-error-surface text-on-error-surface'],

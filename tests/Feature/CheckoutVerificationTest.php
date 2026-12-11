@@ -179,7 +179,7 @@ class CheckoutVerificationTest extends TestCase
         $this->assertSame(1, Order::count());
     }
 
-    public function test_guest_checkout_without_the_otp_switch_keeps_working_without_markers(): void
+    public function test_guest_checkout_without_the_otp_switch_has_no_markers(): void
     {
         config(['services.whatsapp.otp_required' => false]);
         $this->addToCart();

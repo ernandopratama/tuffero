@@ -65,6 +65,10 @@ export const cartButton = () => ({
     inc() { return this.$store.cart.set(this.sku, this.qty + 1); },
     dec() { return this.$store.cart.set(this.sku, this.qty - 1); },
     remove() { return this.$store.cart.remove(this.sku); },
+    // Beli Sekarang (kartu katalog): sama dengan halaman produk, tambah 1 lalu ke checkout; bila sudah di keranjang langsung ke checkout.
+    async buyNow() {
+        if (this.inCart || await this.$store.cart.add(this.sku)) window.location.href = '/checkout';
+    },
 });
 
 // Tombol "tambah ke keranjang" yang dirender server: <button data-add-cart="SKU">.

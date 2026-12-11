@@ -1,6 +1,6 @@
 import api from './api';
 import { addressPicker, mix } from './addressPicker';
-import { phoneOtp } from './phoneOtp';
+import { guestCaptcha, phoneOtp } from './phoneOtp';
 import { pageData } from './site';
 import { clearStoredVouchers, voucherPicker } from './voucherPicker';
 
@@ -169,7 +169,7 @@ const CARRIER_ROUTE = { confirmed: 0.08, allocated: 0.18, picking_up: 0.3, picke
 const FAILED_CARRIER = ['cancelled', 'return_in_transit', 'returned', 'rejected', 'disposed'];
 const PROBLEM_CARRIER = ['on_hold', 'courier_not_found', 'cancelled', 'return_in_transit', 'returned', 'rejected', 'disposed'];
 
-export const checkoutPage = () => mix(addressPicker('co'), voucherPicker(), phoneOtp(), {
+export const checkoutPage = () => mix(addressPicker('co'), voucherPicker(), phoneOtp(), guestCaptcha(), {
         cart: null,
         loading: true,
         loadFailed: false,
@@ -252,7 +252,7 @@ export const checkoutPage = () => mix(addressPicker('co'), voucherPicker(), phon
             if (!this.selected) return this.words.hint.courier;
             return '';
         },
-        // Tamu: setelah alamat dibenarkan, tombol bayar tidak bisa dipakai sebelum verifikasi WhatsApp dan kurir selesai. Ditekan saat belum siap, tombol berubah abu-abu bergaris merah 2 detik (submitFlash). Server tetap memeriksa semuanya.
+        // Tamu: setelah alamat dibenarkan, tombol bayar tidak bisa dipakai sebelum kurir (dan verifikasi WhatsApp bila OTP menyala) selesai. Ditekan saat belum siap, tombol berubah abu-abu bergaris merah 2 detik (submitFlash). Server tetap memeriksa semuanya.
         // Sebelum alamat dibenarkan, tombol bayar justru langkahnya: memeriksa isian lalu membuka konfirmasi alamat dan ongkir.
         submitFlash: false,
         get submitBlocked() { return !this.isCustomer && this.addressConfirmed && (!this.phoneOk || !this.selected); },
@@ -334,7 +334,8 @@ export const checkoutPage = () => mix(addressPicker('co'), voucherPicker(), phon
             const errors = {};
             // Semua isian wajib diperiksa sebelum ongkir. Titik peta wajib selama peta bisa dimuat; bila peta gagal, pesanan tetap boleh lanjut tanpa titik.
             if (!f.customer_name.trim()) errors.customer_name = 'name_required';
-            if (!this.isCustomer && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.customer_email.trim())) errors.customer_email = 'email_invalid';
+            // Email tamu opsional; bila diisi harus berformat email.
+            if (!this.isCustomer && f.customer_email.trim() !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.customer_email.trim())) errors.customer_email = 'email_invalid';
             if (!/^8\d{8,11}$/.test(phoneDigits(f.customer_phone))) errors.customer_phone = 'phone_invalid';
             if (!f.street.trim()) errors.street = 'street_required';
             if (!f.province.trim()) errors.province = 'province_required';
@@ -479,6 +480,7 @@ export const checkoutPage = () => mix(addressPicker('co'), voucherPicker(), phon
                 // Member: kontak pemesan diambil server dari akun; nama dan nomor di formulir hanya untuk label pengiriman.
                 const contact = this.isCustomer ? {} : { customer_name: form.customer_name, customer_email: form.customer_email, customer_phone: form.customer_phone };
                 const recipient = this.isCustomer ? { recipient_name: form.customer_name, phone: form.customer_phone } : {};
+                const captcha = await this.takeGuestCaptcha();
                 const { data } = await api.post('/checkout', {
                     ...contact,
                     address: {
@@ -489,6 +491,7 @@ export const checkoutPage = () => mix(addressPicker('co'), voucherPicker(), phon
                     courier: this.selected?.courier ?? '',
                     service: this.selected?.service ?? '',
                     voucher_codes: this.appliedCodes,
+                    ...(captcha ? { captcha_token: captcha } : {}),
                 }, { 'Idempotency-Key': this.idempotencyKey });
                 const { public_ref: ref, token } = data.data;
                 clearStoredVouchers();
@@ -496,6 +499,7 @@ export const checkoutPage = () => mix(addressPicker('co'), voucherPicker(), phon
                 window.location.href = `/pesanan/${ref}${token ? `#t=${token}` : ''}`;
             } catch (e) {
                 this.submitting = false;
+                this.resetGuestCaptcha();
                 const status = e.response?.status;
                 if (status === 422) {
                     const fields = e.response.data.errors || {};
@@ -514,7 +518,7 @@ export const checkoutPage = () => mix(addressPicker('co'), voucherPicker(), phon
                     // Penerima member (address.recipient_name, address.phone) memakai kolom nama dan nomor di formulir.
                     if (this.errors.recipient_name) this.errors.customer_name = this.errors.recipient_name;
                     if (this.errors.phone) this.errors.customer_phone = this.errors.phone;
-                    this.formError = this.errors.cart || this.errors.shipping || this.errors.courier || this.errors.voucher_code || '';
+                    this.formError = this.errors.cart || this.errors.shipping || this.errors.courier || this.errors.voucher_code || this.errors.orders || this.errors.captcha || '';
                     // Alamat atau data pemesan ditolak server: buka lagi isiannya supaya pesan galat terlihat.
                     if ([...ADDRESS_FIELDS, ...CONTACT_FIELDS].some((key) => this.errors[key])) this.addressConfirmed = false;
                     // Voucher ditolak server: lepas supaya pelanggan bisa memilih ulang tanpa terjebak.

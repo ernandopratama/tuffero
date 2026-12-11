@@ -128,6 +128,9 @@ export const ACTIONS = {
     'report.cancellations_export': 'Rekap pembatalan diunduh',
     'report.revenue_export': 'Rekap pendapatan diunduh',
     'caption.generated': 'Caption dibuat AI',
+    'vo_script.generated': 'Skrip VO dibuat AI',
+    'vo_script.updated': 'Skrip VO disunting',
+    'vo_script.deleted': 'Riwayat skrip VO dihapus',
     'caption.deleted': 'Caption dihapus',
     'social_audience.saved': 'Data audiens disimpan',
     'social_audience.deleted': 'Data audiens dihapus',
@@ -200,6 +203,7 @@ export const ACTIONS = {
     'studio_video.video_started': 'Video Studio: produksi dimulai',
     'studio_video.video_revised': 'Video Studio: revisi diminta',
     'studio_video.video_approved': 'Video Studio: preview disetujui',
+    'studio_video.storyboard_approved': 'Video Studio: storyboard disetujui',
     'studio_video.video_cancelled': 'Video Studio: produksi dibatalkan',
     'studio_video.video_base_selected': 'Video Studio: versi dasar dipilih',
     'studio_video.video_final_uploaded': 'Video Studio: hasil final diunggah',
@@ -217,7 +221,7 @@ export const TARGET_TYPES = {
     Shipment: 'Pengiriman', PromoContent: 'Konten promo', GalleryPhoto: 'Foto galeri', NewsItem: 'Berita popup',
     ChatFaq: 'FAQ chat', ReplyTemplate: 'Template balasan', TermsSection: 'S&K dan Privasi', CustomerBlock: 'Blokir pelanggan',
     ReturnBlockRequest: 'Pengajuan blokir', FollowUp: 'Tindak lanjut', MarketingDraft: 'Draf konten',
-    MarketingVideoJob: 'Pekerjaan video', StudioVideo: 'Studio Video', CaptionGeneration: 'Caption', IpBlock: 'Blokir IP', ApprovalRequest: 'Persetujuan', PrivacyRequest: 'Permintaan data',
+    MarketingVideoJob: 'Pekerjaan video', StudioVideo: 'Studio Video', CaptionGeneration: 'Caption', VoScriptGeneration: 'Skrip VO', IpBlock: 'Blokir IP', ApprovalRequest: 'Persetujuan', PrivacyRequest: 'Permintaan data',
 };
 
 export const actionLabel = (action) => ACTIONS[action] || action;

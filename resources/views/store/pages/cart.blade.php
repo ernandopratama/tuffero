@@ -9,6 +9,8 @@
 			<span aria-current="page">{{ $c['crumb'] }}</span>
 		</nav>
 		<div class="tf-cartp-title">
+			{{-- Tombol kembali ke beranda, hanya di smartphone (CSS, gaya sama dengan katalog). --}}
+			<a href="/" class="tf-cat-back" data-tf-back aria-label="{{ trans('store.pages.auth.backHome') }}">{{ $site->lineIcon('arrowLeft', 24) }}</a>
 			<h1 class="tf-shop-title">{{ $c['title'] }}</h1>
 			<template x-if="filled"><span class="tf-cartp-count" x-text="countText"></span></template>
 		</div>

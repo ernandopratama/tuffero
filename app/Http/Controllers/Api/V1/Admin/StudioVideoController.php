@@ -22,6 +22,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -59,6 +60,10 @@ class StudioVideoController extends VideoProductionController
             'voice_default' => config('marketing.voice_default'),
             'elevenlabs' => app(VideoProductionService::class)->elevenLabs(),
             'platforms' => MarketingDraft::PLATFORMS,
+            'brands' => StudioVideo::BRANDS,
+            'aspect_ratios' => StudioVideo::ASPECT_RATIOS,
+            // D-210: Marketing hanya membuat video brand; formulir tidak menawarkan "tanpa brand".
+            'brand_required' => $access->mustUseBrand($user),
             'prompt_max' => (int) config('marketing.studio_prompt_max'),
             'can_create' => $access->creatableWorkspaces($user) !== [],
             // D-188: ruang kerja yang boleh dipilih saat membuat video, dan labelnya.
@@ -81,6 +86,8 @@ class StudioVideoController extends VideoProductionController
             'voice_default' => config('marketing.voice_default'),
             'elevenlabs' => app(VideoProductionService::class)->elevenLabs(),
             'platforms' => MarketingDraft::PLATFORMS,
+            'brands' => StudioVideo::BRANDS,
+            'aspect_ratios' => StudioVideo::ASPECT_RATIOS,
             'item' => self::presentStudio($studio),
             // Video AKC tidak dibagikan: seluruh tim AKC, Pemilik, dan Super Admin sudah melihatnya (D-188).
             'shares' => $studio->workspace === StudioVideo::TUFFERO && app(StudioAccess::class)->can(request()->user(), $studio, 'owner') ? self::sharesFor($studio) : null,
@@ -303,23 +310,89 @@ class StudioVideoController extends VideoProductionController
         $workspace = $request->validated('workspace') ?? ($allowed[0] ?? null);
         abort_unless($workspace !== null && in_array($workspace, $allowed, true), 403);
 
-        $studio = new StudioVideo($request->studio());
+        $data = $request->studio();
+        self::checkBrand($data['brand'], $workspace, $request->user(), $access);
+
+        $studio = new StudioVideo($data);
         $studio->forceFill(['created_by_user_id' => $request->user()->id, 'workspace' => $workspace])->save();
-        AuditLog::record('studio_video.created', $studio, ['tool' => $studio->video_tool, 'style' => $studio->video_style, 'workspace' => $workspace], $request->user()->id);
+        AuditLog::record('studio_video.created', $studio, ['tool' => $studio->video_tool, 'style' => $studio->video_style, 'workspace' => $workspace, 'brand' => $studio->brand], $request->user()->id);
 
         return $this->success('Studio video created.', ['item' => self::presentStudio($studio)], 201);
     }
 
+    /**
+     * Pintu dari Draf Konten (D-210): draf skrip video yang sudah disetujui dibuka sebagai video brand Tuffero di Studio Video. Storyboard
+     * dan bahan per adegan draf ikut dikirim ke pekerja lewat `marketing_draft_id`. Satu video per draf; klik ulang membuka yang sudah ada.
+     */
+    public function fromDraft(Request $request, MarketingDraft $draft, StudioAccess $access): JsonResponse
+    {
+        $user = $request->user();
+        abort_unless(in_array(StudioVideo::TUFFERO, $access->creatableWorkspaces($user), true), 403, 'Akun ini tidak bisa membuat video di Studio Video.');
+        if ($draft->type !== 'video_script' || ! in_array($draft->status, [MarketingDraft::APPROVED, MarketingDraft::POSTED], true)) {
+            throw ValidationException::withMessages(['studio' => 'Hanya draf skrip video yang sudah disetujui yang bisa dibuat videonya.']);
+        }
+
+        [$studio, $created] = DB::transaction(function () use ($draft, $user) {
+            $draft = MarketingDraft::lockForUpdate()->findOrFail($draft->id);
+            if ($existing = StudioVideo::where('marketing_draft_id', $draft->id)->first()) {
+                return [$existing, false];
+            }
+            $tools = StudioVideo::tools();
+            $tool = array_key_exists((string) $draft->video_tool, $tools) ? $draft->video_tool : array_key_first($tools);
+            $styles = $tools[$tool]['styles'];
+            $style = array_key_exists((string) $draft->video_style, $styles) ? $draft->video_style : (array_key_first($styles) ?? null);
+            $narration = (bool) ($draft->narration ?? true);
+
+            $studio = new StudioVideo([
+                'title' => Str::limit($draft->title, 150, ''),
+                'prompt' => Str::limit(trim($draft->title."\n\n".$draft->body), (int) config('marketing.studio_prompt_max'), ''),
+                'video_tool' => $tool,
+                'video_style' => $style,
+                'narration' => $narration,
+                'narration_language' => 'id',
+                'voice' => $narration ? $draft->voice : null,
+                'platform' => array_key_exists((string) $draft->platform, MarketingDraft::PLATFORMS) ? $draft->platform : 'instagram',
+                'brand' => 'tuffero',
+                'aspect_ratio' => '9:16',
+            ]);
+            $studio->forceFill(['created_by_user_id' => $user->id, 'workspace' => StudioVideo::TUFFERO, 'marketing_draft_id' => $draft->id])->save();
+            AuditLog::record('studio_video.created', $studio, ['tool' => $tool, 'style' => $style, 'workspace' => StudioVideo::TUFFERO, 'brand' => 'tuffero', 'draft' => $draft->public_id], $user->id);
+
+            return [$studio, true];
+        });
+
+        return $this->success($created ? 'Studio video created from draft.' : 'Studio video already exists.', ['item' => self::presentStudio($studio)], $created ? 201 : 200);
+    }
+
     /** Isian hanya bisa diubah sebelum produksi dimulai atau setelah gagal; selebihnya lewat revisi prompt. */
-    public function update(StudioVideoRequest $request, StudioVideo $studio): JsonResponse
+    public function update(StudioVideoRequest $request, StudioVideo $studio, StudioAccess $access): JsonResponse
     {
         if (! in_array($studio->videoState(), ['idle', 'failed'], true)) {
             throw ValidationException::withMessages(['video' => 'Video sedang atau sudah diproduksi. Ubah lewat revisi prompt.']);
         }
-        $studio->update($request->studio());
+        $data = $request->studio();
+        self::checkBrand($data['brand'], $studio->workspace, $request->user(), $access);
+        $studio->update($data);
         AuditLog::record('studio_video.updated', $studio, ['tool' => $studio->video_tool, 'style' => $studio->video_style], $request->user()->id);
 
         return $this->success('Studio video updated.', ['item' => self::presentStudio($studio->refresh())]);
+    }
+
+    /**
+     * D-210: brand hanya di ruang Tuffero. Akun Marketing (tanpa `studio.manage`) wajib memilih brand, jadi videonya selalu melewati
+     * persetujuan; video bebas tanpa brand hanya untuk pemegang `studio.manage`.
+     */
+    private static function checkBrand(?string $brand, string $workspace, User $user, StudioAccess $access): void
+    {
+        if ($brand !== null && $workspace !== StudioVideo::TUFFERO) {
+            throw ValidationException::withMessages(['brand' => 'Brand hanya untuk video ruang Tuffero.']);
+        }
+        if ($brand === null && $workspace === StudioVideo::TUFFERO && $access->mustUseBrand($user)) {
+            throw ValidationException::withMessages(['brand' => 'Pilih brand videonya.']);
+        }
+        if ($brand !== null && ! $user->can('studio.brand') && ! $user->can('studio.manage')) {
+            throw ValidationException::withMessages(['brand' => 'Akun ini tidak bisa membuat video brand.']);
+        }
     }
 
     public function destroy(Request $request, StudioVideo $studio): JsonResponse
@@ -334,7 +407,7 @@ class StudioVideoController extends VideoProductionController
     {
         $request->validate(
             ['file' => ['required', 'file', 'max:'.(int) config('marketing.video_max_kb'), 'mimetypes:'.implode(',', array_keys(VideoProductionService::STUDIO_ASSET_TYPES))]],
-            ['file.required' => 'Pilih berkas.', 'file.mimetypes' => 'Berkas harus foto JPG/PNG, video MP4/MOV/WebM, PDF, atau teks TXT.', 'file.max' => 'Berkas terlalu besar.'],
+            ['file.required' => 'Pilih berkas.', 'file.mimetypes' => 'Berkas harus foto JPG/PNG, video MP4/MOV/WebM, suara MP3/WAV/M4A, PDF, atau teks TXT.', 'file.max' => 'Berkas terlalu besar.'],
         );
 
         return $this->success('Asset added.', ['item' => self::presentStudio($this->videos->addStudioAsset($studio, $request->file('file'), $request->user()))], 201);
@@ -344,8 +417,8 @@ class StudioVideoController extends VideoProductionController
     {
         abort_unless((int) $asset->studio_video_id === (int) $studio->id && Storage::disk('local')->exists($asset->path), 404);
 
-        // Hanya foto dan video yang ditampilkan langsung; PDF dan teks selalu diunduh.
-        return $asset->kind === 'image' || $asset->kind === 'video'
+        // Hanya foto, video, dan suara yang ditampilkan langsung; PDF dan teks selalu diunduh.
+        return in_array($asset->kind, ['image', 'video', 'audio'], true)
             ? Storage::disk('local')->response($asset->path, $asset->original_name, ['Content-Type' => $asset->mime, 'Cache-Control' => 'private, max-age=600', 'X-Content-Type-Options' => 'nosniff'])
             : Storage::disk('local')->download($asset->path, $asset->original_name, ['Content-Type' => $asset->mime, 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
     }
@@ -365,9 +438,29 @@ class StudioVideoController extends VideoProductionController
         return $this->reviseFor($request, $studio);
     }
 
-    public function approveStudio(Request $request, StudioVideo $studio): JsonResponse
+    public function approveStudio(Request $request, StudioVideo $studio, StudioAccess $access): JsonResponse
     {
+        // D-210: video brand disetujui Pemilik, Admin Toko, atau Super Admin; tim Marketing hanya merevisi.
+        abort_unless($access->canApprove($request->user(), $studio), 403, 'Video brand disetujui Pemilik, Admin Toko, atau Super Admin.');
+
         return $this->done('Video approved.', $this->videos->approve($studio, $request->user()));
+    }
+
+    /** D-211: storyboard Rekaman staf disetujui pembuat video saja (keputusan pemilik 11 Des 2026). */
+    public function approveStoryboard(Request $request, StudioVideo $studio): JsonResponse
+    {
+        abort_unless((int) $studio->created_by_user_id === (int) $request->user()->id, 403, 'Storyboard disetujui oleh pembuat video.');
+
+        return $this->done('Storyboard approved.', $this->videos->approveStoryboard($studio, $request->user()));
+    }
+
+    /** Bingkai storyboard adegan ke-`scene` (mulai 1), WebP di disk privat. */
+    public function storyboardFrame(StudioVideo $studio, MarketingVideoJob $job, int $scene): Response
+    {
+        $path = $job->storyboard['adegan'][$scene - 1]['bingkai'] ?? null;
+        abort_unless((int) $job->studio_video_id === (int) $studio->id && is_string($path) && Storage::disk('local')->exists($path), 404);
+
+        return Storage::disk('local')->response($path, null, ['Content-Type' => 'image/webp', 'Cache-Control' => 'private, max-age=600', 'X-Content-Type-Options' => 'nosniff']);
     }
 
     public function baseStudio(Request $request, StudioVideo $studio): JsonResponse
@@ -412,6 +505,14 @@ class StudioVideoController extends VideoProductionController
             'narration_language' => $studio->narration_language,
             'mlt_logo' => $studio->mlt_logo,
             'platform' => $studio->platform,
+            'brand' => $studio->brand,
+            'aspect_ratio' => $studio->aspect_ratio,
+            'narration_text' => $studio->narration_text,
+            'needs_approval' => $studio->needsApproval(),
+            'can_approve' => ($user = auth()->user()) ? app(StudioAccess::class)->canApprove($user, $studio) : false,
+            // D-211: hanya pembuat video yang menyetujui storyboard Rekaman staf.
+            'can_approve_storyboard' => ($user = auth()->user()) && (int) $studio->created_by_user_id === (int) $user->id,
+            'source_draft' => $studio->marketing_draft_id ? ['id' => $studio->sourceDraft?->public_id, 'number' => $studio->sourceDraft?->number] : null,
             'creator' => $studio->creator?->name,
             'creator_id' => $studio->creator?->public_id,
             // Level akun yang sedang login: owner, edit, atau view (D-183).

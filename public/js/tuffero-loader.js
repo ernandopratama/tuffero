@@ -9,7 +9,7 @@
  * - membuat loader dari <template id="tuffero-loader-tpl"> (foto logo tidak diunduh bila tidak dipakai),
  * - menambah percikan cahaya,
  * - menunggu event "tuffero:app-ready" (skrip template sudah dimuat) dan foto hero,
- * - menahan loader 4 detik, lalu mencatat hari ini sebagai sudah tampil,
+ * - menahan loader 3,4 detik, lalu mencatat hari ini sebagai sudah tampil,
  * - memicu event "tuffero:loaded" dan menyelesaikan window.tufferoLoaded agar legacy.js memulai
  *   function.js (animasi halaman) dan video hero baru diputar sesudahnya.
  */
@@ -35,8 +35,8 @@
 
     const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    // Animasi logo di CSS selesai sekitar 3,4 detik; total 4 detik. Reduced motion: logo langsung, 1,2 detik.
-    const MIN_VISIBLE_MS = reduceMotion ? 1200 : 4000;
+    // Animasi logo di CSS selesai sekitar 3,4 detik (kilau terakhir terpotong pudar keluar); total 3,4 detik. Reduced motion: logo langsung, 1,2 detik.
+    const MIN_VISIBLE_MS = reduceMotion ? 1200 : 3400;
     const MAX_WAIT_MS = 15000;
     const SPARK_COUNT = 12;
     // Animasi CSS mulai di frame pertama, bukan saat script ini jalan.
@@ -102,7 +102,7 @@
         window.setTimeout(function () {
             loader.style.display = "none";
             html.classList.remove("tf-first");
-        }, 1400);
+        }, 1100);
     }
 
     function hideAfterAnimation() {

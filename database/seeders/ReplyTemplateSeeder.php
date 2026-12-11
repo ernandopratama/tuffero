@@ -40,7 +40,7 @@ class ReplyTemplateSeeder extends Seeder
     }
 
     /**
-     * Tamu hanya menerima WhatsApp otomatis untuk pengajuan, persetujuan pesanan, dan resi (D-160). Kabar lainnya dikirim CS
+     * Tamu hanya menerima pesan otomatis (WhatsApp atau email, D-208) untuk pengajuan, persetujuan pesanan, dan resi (D-160). Kabar lainnya dikirim CS
      * lewat templat ini. Tanpa nominal atau kode; bagian dalam tanda kurung dilengkapi CS sebelum mengirim.
      *
      * @return list<array{title: string, scope: string, body: string}>

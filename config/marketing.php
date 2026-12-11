@@ -42,9 +42,17 @@ return [
         ],
     ],
 
-    // Studio Video (D-167): alat untuk video bebas Pemilik/Super Admin. Rekaman staf tidak ada (khusus draf Marketing). Gaya Lemo
+    // Studio Video (D-167, D-210): satu tempat produksi video, untuk video bebas Pemilik/Super Admin dan video brand tim Marketing. Gaya Lemo
     // dipakai sebagai teknik animasi; warna, font, dan isi mengikuti prompt, bukan brand Tuffero.
     'studio_tools' => [
+        // D-210: video dari bahan tim (klip, foto, suara VO unggahan atau suara AI), disusun AI jadi satu video. Tersembunyi sampai
+        // STUDIO_STAFF_ENABLED=true, yang dinyalakan setelah pekerja laptop membaca bahan dari dashboard (Fase 2).
+        'staff' => [
+            'label' => 'Rekaman staf',
+            'hint' => 'Klip, foto, dan suara VO tim, disusun AI jadi satu video.',
+            'styles' => [],
+            'enabled' => (bool) env('STUDIO_STAFF_ENABLED', false),
+        ],
         'lemo' => [
             'label' => 'Lemo',
             'hint' => 'Animasi kode.',
@@ -75,12 +83,19 @@ return [
             'hint' => 'Klip AI Google, otomatis. Kira-kira Rp65-140 ribu per Reels 30 detik.',
             'styles' => [],
         ],
-        // Blender (3 Des 2026): disiapkan, belum dipasang di laptop pekerja. Tersembunyi sampai STUDIO_BLENDER_ENABLED=true,
-        // supaya tidak ada pekerjaan yang gagal karena Blender belum ada. Render Eevee saja (laptop tanpa GPU khusus).
+        // Blender (D-195, D-209): terpasang di PC pekerja (5.3.1, RTX 3050), render Cycles GPU. Tersembunyi sampai
+        // STUDIO_BLENDER_ENABLED=true, yang dinyalakan setelah uji render. Kunci gaya dipakai templat pekerja blender.md.
         'blender' => [
             'label' => 'Blender',
-            'hint' => 'Adegan 3D Blender (Eevee). Render lama.',
-            'styles' => [],
+            'hint' => 'Film 3D penuh di Blender, mutu tertinggi. Render bisa berjam-jam.',
+            'styles' => [
+                'produk-studio' => 'Produk Studio',
+                'realistis-sinematik' => 'Realistis Sinematik',
+                'toon' => 'Toon / Kartun',
+                'clay' => 'Clay',
+                'miniatur' => 'Miniatur / Diorama',
+                'suasana-waktu' => 'Suasana Waktu',
+            ],
             'enabled' => (bool) env('STUDIO_BLENDER_ENABLED', false),
         ],
     ],
@@ -98,7 +113,7 @@ return [
     ],
 
     // Prompt Studio Video (karakter).
-    'studio_prompt_max' => 3000,
+    'studio_prompt_max' => 15000,
 
     // Suara narasi yang bisa dipilih di Studio Video dan Draf Konten (D-177). Kunci sama dengan brand.json suara.pilihan di
     // laptop editor (tuffero-video). Memilih suara Google di formulir = izin pemilik; cadangan otomatis tetap bertanya dulu.
