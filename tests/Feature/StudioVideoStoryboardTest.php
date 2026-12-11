@@ -9,6 +9,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /**
@@ -72,7 +73,7 @@ class StudioVideoStoryboardTest extends TestCase
         return [$id, $job->json('data.id')];
     }
 
-    private function sendStoryboard(string $job): \Illuminate\Testing\TestResponse
+    private function sendStoryboard(string $job): TestResponse
     {
         return $this->post(self::WORKER."/{$job}/storyboard", [
             'storyboard' => json_encode(self::STORYBOARD),

@@ -38,7 +38,7 @@ class StorefrontController extends Controller
         $t = trans('store.landing');
         $items = $this->catalog->items()->keyBy('sku');
         $pick = fn (array $rows, array $photos) => collect($rows)
-            ->map(fn (array $row, int $i) => ['label' => $row[0], 'item' => $items->get($row[1]), 'photo' => $photos[$i]])
+            ->map(fn (array $row, int $i) => ['label' => (string) $row[0], 'item' => $items->get($row[1]), 'photo' => (string) $photos[$i]])
             ->filter(fn (array $row) => $row['item'] !== null)
             ->values();
         $offers = $pick($t['offers']['items'], ['Pia premium', 'Cookies', 'Meringue', 'Selai', 'Dubai', 'macaron regular']);
@@ -59,13 +59,6 @@ class StorefrontController extends Controller
     }
 
     /**
-     * Sapaan hero untuk pelanggan yang sudah masuk: salam sesuai jam WIB (gudang Malang), nama depan, dan pesanan aktif terakhir.
-     * Staf dan tamu mendapat null sehingga hero tampil seperti biasa; mesin pencari selalu melihat versi tamu.
-     *
-     * @param  array<string, string>  $greet
-     * @return array{greeting: string, phase: string, name: string, order: ?Order}|null
-     */
-    /**
      * Bagian produk beranda: 4 produk terlaris dari pesanan dibayar 90 hari terakhir (disetujui 11 Des 2026).
      * Produk terlaris yang tidak tayang atau belum punya foto dilewati; kekurangannya diisi pilihan tetap lama.
      *
@@ -80,12 +73,19 @@ class StorefrontController extends Controller
         $best = collect($this->catalog->bestSellerSkus(90, 20))
             ->map(fn (string $sku) => $bySku->get($sku))
             ->filter(fn (?array $item) => $item !== null && ! empty($item['photos']))
-            ->map(fn (array $item) => ['label' => $item['cat_name'][$locale] ?? '', 'item' => $item, 'src' => $item['photos'][0]['src']]);
+            ->map(fn (array $item) => ['label' => (string) ($item['cat_name'][$locale] ?? ''), 'item' => $item, 'src' => (string) $item['photos'][0]['src']]);
         $fixed = $fallback->map(fn (array $row) => ['label' => $row['label'], 'item' => $row['item'], 'src' => "/images/Produk/thumb/{$row['photo']} 1.webp"]);
 
         return $best->concat($fixed)->unique(fn (array $row) => strtolower($row['item']['sku']))->take(4)->values();
     }
 
+    /**
+     * Sapaan hero untuk pelanggan yang sudah masuk: salam sesuai jam WIB (gudang Malang), nama depan, dan pesanan aktif terakhir.
+     * Staf dan tamu mendapat null sehingga hero tampil seperti biasa; mesin pencari selalu melihat versi tamu.
+     *
+     * @param  array<string, string>  $greet
+     * @return array{greeting: string, phase: string, name: string, order: ?Order}|null
+     */
     private function welcome(Request $request, array $greet): ?array
     {
         $user = $request->user();
