@@ -49,7 +49,11 @@ api.interceptors.response.use(
         if (error.response && error.response.status === 401 && error.config?.url !== '/auth/user' && router.currentRoute.value.meta.requiresAuth) {
             // D-205: keluar otomatis karena batas login role; halaman masuk menjelaskan alasannya.
             const session = error.response.data?.errors?.session?.[0];
-            router.push({ name: 'Login', query: session ? { sesi: session } : {} });
+            // Kosongkan akun dulu: bila masih terisi, penjaga rute guestOnly membelokkan halaman masuk ke Ringkasan.
+            import('../stores/auth').then(({ useAuthStore }) => {
+                useAuthStore().setUser(null);
+                router.push({ name: 'Login', query: session ? { sesi: session } : {} });
+            });
         }
         // 403 di admin bisa berarti izin baru saja diubah Super Admin (D-129): muat ulang izin supaya menu ikut menyesuaikan. Paling sering tiap 30 detik.
         if (error.response?.status === 403 && error.config?.url?.startsWith('/admin/') && Date.now() - lastPermissionSync > 30000) {
