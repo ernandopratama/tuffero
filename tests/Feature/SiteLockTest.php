@@ -91,6 +91,8 @@ class SiteLockTest extends TestCase
         $this->getJson('/api/v1/health')->assertOk();
         $this->assertNotSame('site_locked', $this->postJson('/api/v1/webhooks/midtrans', [])->json('message'));
         $this->assertNotSame('site_locked', $this->postJson('/api/v1/auth/login', [])->json('message'));
+        // Peringatan sesi dashboard (D-205): bila terkunci, tab admin terlempar ke Ringkasan setiap kembali aktif.
+        $this->getJson('/api/v1/auth/session')->assertUnauthorized()->assertJsonPath('message', 'Unauthenticated.');
     }
 
     public function test_correct_password_unlocks_for_seven_days_and_changing_it_revokes_access(): void

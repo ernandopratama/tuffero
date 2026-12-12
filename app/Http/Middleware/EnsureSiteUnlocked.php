@@ -15,7 +15,7 @@ class EnsureSiteUnlocked
     private const OPEN = [
         'up', 'akses',
         'login', 'lupa-kata-sandi', 'admin', 'admin/*',
-        'sanctum/csrf-cookie', 'api/v1/admin/*', 'api/v1/auth/login', 'api/v1/auth/logout', 'api/v1/auth/user', 'api/v1/auth/mfa/*', 'api/v1/settings/public',
+        'sanctum/csrf-cookie', 'api/v1/admin/*', 'api/v1/auth/login', 'api/v1/auth/logout', 'api/v1/auth/user', 'api/v1/auth/session', 'api/v1/auth/mfa/*', 'api/v1/settings/public',
         'api/v1/health', 'api/v1/webhooks/*', 'api/v1/integrations/*',
         // Link preview Studio Video: dijaga token rahasia 64 heksa, berlaku 7 hari, bisa dicabut.
         'lihat/*',
