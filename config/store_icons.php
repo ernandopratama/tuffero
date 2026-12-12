@@ -197,5 +197,10 @@ return [
             'line' => true,
             'inner' => '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4"></path>',
         ],
+        // Tab "Menu cepat" navbar bawah smartphone.
+        'grid' => [
+            'line' => true,
+            'inner' => '<rect x="3.5" y="3.5" width="7" height="7" rx="2"></rect><rect x="13.5" y="3.5" width="7" height="7" rx="2"></rect><rect x="3.5" y="13.5" width="7" height="7" rx="2"></rect><rect x="13.5" y="13.5" width="7" height="7" rx="2"></rect>',
+        ],
     ],
 ];

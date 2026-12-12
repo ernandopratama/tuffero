@@ -17,7 +17,7 @@ import { apiError } from '../../utils/apiError';
 // Studio Video (D-167): Pemilik dan Super Admin membuat video bebas dari prompt, tidak harus tentang Tuffero. Halaman ini: formulir
 // "Video baru" di atas, daftar video di bawah. Produksi (preview, revisi, bahan, final, caption) ada di halaman detail tiap video.
 // Izin (`studio.manage` + MFA) dijaga server; halaman ini hanya tampilan.
-const TOOL_ICONS = { lemo: 'layers', kit3d: 'box', veo: 'sparkles' };
+const TOOL_ICONS = { staff: 'video', lemo: 'layers', kit3d: 'box', veo: 'sparkles', blender: 'blender' };
 const NARRATION_OPTIONS = [{ value: 'yes', label: 'Dengan narasi', fa: 'microphone' }, { value: 'no', label: 'Tanpa narasi', fa: 'microphone-slash' }];
 const dateTime = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -48,11 +48,15 @@ const voiceDefault = ref('velora');
 const elevenlabs = ref(null);
 const platforms = ref({ instagram: 'Instagram', tiktok: 'TikTok' });
 const promptMax = ref(3000);
+// D-210: video brand tim Marketing (disetujui Pemilik, Admin Toko, atau Super Admin) dan format 9:16 atau 1:1.
+const brands = ref({});
+const aspectRatios = ref({ '9:16': '9:16 Reels/TikTok', '1:1': '1:1 Feed' });
+const brandRequired = ref(false);
 const items = ref([]);
 const loading = ref(true);
 const loadError = ref('');
 
-const blank = () => ({ title: '', prompt: '', video_tool: 'lemo', video_style: '', narration: 'yes', narration_language: 'id', voice: '', platform: 'instagram', workspace: '', mlt_logo: true });
+const blank = () => ({ title: '', prompt: '', video_tool: 'lemo', video_style: '', narration: 'yes', narration_language: 'id', narration_text: '', voice: '', platform: 'instagram', workspace: '', mlt_logo: true, brand: brandRequired.value ? 'tuffero' : '', aspect_ratio: '9:16' });
 const form = reactive(blank());
 const formEl = ref(null);
 const editingId = ref(null);
@@ -64,6 +68,8 @@ const TOOL_OPTIONS = computed(() => Object.entries(tools.value).map(([value, too
 // Suara narasi (D-177): ElevenLabs dan Google, cewek dan cowok. Memilih Google di sini = izin memakainya.
 const VOICE_OPTIONS = computed(() => voiceOptions(voices.value, elevenlabs.value));
 const PLATFORM_OPTIONS = computed(() => Object.entries(platforms.value).map(([value, label]) => ({ value, label })));
+const RATIO_OPTIONS = computed(() => Object.entries(aspectRatios.value).map(([value, label]) => ({ value, label })));
+const isStaff = computed(() => form.video_tool === 'staff');
 const styles = computed(() => tools.value[form.video_tool]?.styles ?? {});
 const hasStyles = computed(() => Object.keys(styles.value).length > 0);
 const promptLeft = computed(() => promptMax.value - form.prompt.length);
@@ -86,6 +92,10 @@ async function load() {
         if (!form.voice) form.voice = firstOpenVoice(voices.value, elevenlabs.value, voiceDefault.value);
         platforms.value = data.data.platforms;
         promptMax.value = data.data.prompt_max;
+        brands.value = data.data.brands ?? {};
+        aspectRatios.value = data.data.aspect_ratios ?? aspectRatios.value;
+        brandRequired.value = !!data.data.brand_required;
+        if (brandRequired.value && !form.brand) form.brand = 'tuffero';
         items.value = data.data.items;
         createWorkspaces.value = data.data.create_workspaces ?? [];
         if (!editingId.value) form.workspace = props.ruang;
@@ -110,6 +120,7 @@ function edit(item) {
     Object.assign(form, {
         title: item.title, prompt: item.prompt, video_tool: item.video_tool, video_style: item.video_style ?? '',
         narration: item.narration ? 'yes' : 'no', narration_language: item.narration_language, voice: item.voice ?? voiceDefault.value, platform: item.platform, workspace: item.workspace, mlt_logo: item.mlt_logo ?? true,
+        brand: item.brand ?? '', aspect_ratio: item.aspect_ratio ?? '9:16', narration_text: item.narration_text ?? '',
     });
     editingId.value = item.id;
     error.value = '';
@@ -126,7 +137,7 @@ async function save() {
     error.value = '';
     fieldErrors.value = {};
     const narration = form.narration === 'yes';
-    const body = { ...form, workspace: form.workspace || null, narration, narration_language: narration ? form.narration_language : null, voice: narration ? form.voice || null : null, video_style: hasStyles.value ? form.video_style || null : null };
+    const body = { ...form, workspace: form.workspace || null, narration, narration_language: narration ? form.narration_language : null, voice: narration ? form.voice || null : null, video_style: hasStyles.value ? form.video_style || null : null, brand: isAkc.value ? null : form.brand || null, narration_text: narration ? form.narration_text || null : null };
     try {
         const { data } = editingId.value
             ? await api.patch(`/admin/studio-videos/${editingId.value}`, body, { toast: 'Isian video disimpan.' })
@@ -184,6 +195,7 @@ onMounted(async () => {
 
 <template>
   <PageHeader v-if="isAkc" title="Studio Video AKC" description="Video untuk Alur Kisah Cerita. Terlihat oleh tim AKC, Pemilik, dan Super Admin, dan tidak dibagikan. Laptop editor membuatnya; Anda meninjau preview, merevisi lewat prompt, lalu menyetujui. Posting tetap manual." />
+  <PageHeader v-else-if="brandRequired" title="Studio Video" description="Buat video brand Tuffero atau King Abdi dari prompt atau dari rekaman tim. Laptop editor membuatnya; Anda meninjau preview dan merevisi lewat prompt. Render final setelah disetujui Pemilik, Admin Toko, atau Super Admin. Posting tetap manual." />
   <PageHeader v-else title="Studio Video" description="Buat video apa saja dari prompt, tidak harus tentang Tuffero. Laptop editor membuatnya; Anda meninjau preview, merevisi lewat prompt, lalu menyetujui. Hasil final dan caption bisa diunduh; posting tetap manual." />
 
   <form v-if="canCreateHere || editingId" ref="formEl" class="mt-space-lg scroll-mt-28 rounded-3xl border bg-surface p-space-md shadow-card" :class="editingId ? 'border-primary' : 'border-border'" @submit.prevent="save">
@@ -217,6 +229,21 @@ onMounted(async () => {
       </div>
 
       <div class="min-w-0 space-y-space-md">
+        <!-- D-210: brand = video tim, wajib disetujui sebelum render final. Tanpa brand = video bebas, hanya pemegang Studio. -->
+        <label v-if="!isAkc && Object.keys(brands).length" class="block text-label-md">
+          Brand
+          <select v-model="form.brand" :class="field">
+            <option v-if="!brandRequired" value="">Bebas (tanpa brand)</option>
+            <option v-for="(label, key) in brands" :key="key" :value="key">{{ label }}</option>
+          </select>
+          <span v-if="form.brand" class="mt-1 block text-body-sm font-normal text-secondary">Terlihat tim Marketing. Render final setelah disetujui Pemilik, Admin Toko, atau Super Admin.</span>
+          <span v-if="fieldErrors.brand" class="mt-1 block text-body-sm font-normal text-error">{{ fieldErrors.brand[0] }}</span>
+        </label>
+        <fieldset class="space-y-2">
+          <legend class="text-label-md">Format</legend>
+          <SegmentedControl v-model="form.aspect_ratio" label="Format video" :options="RATIO_OPTIONS" />
+          <span v-if="fieldErrors.aspect_ratio" class="block text-body-sm text-error">{{ fieldErrors.aspect_ratio[0] }}</span>
+        </fieldset>
         <fieldset class="space-y-2">
           <legend class="text-label-md">Alat video</legend>
           <SegmentedControl v-model="form.video_tool" variant="card" label="Alat video" :options="TOOL_OPTIONS" />
@@ -231,6 +258,7 @@ onMounted(async () => {
           <span class="mt-1 block text-body-sm font-normal text-secondary">Gaya hanya menentukan teknik animasi. Warna, font, dan isi mengikuti prompt.</span>
           <span v-if="fieldErrors.video_style" class="block text-body-sm font-normal text-error">{{ fieldErrors.video_style[0] }}</span>
         </label>
+        <p v-if="isStaff" class="flex items-start gap-2 rounded-2xl bg-background/70 p-3 text-body-sm text-secondary"><AdminIcon name="info" :size="16" class="mt-0.5 shrink-0" />Setelah disimpan, unggah klip dan foto tim di Bahan (minimal satu), plus satu suara VO (MP3, WAV, atau M4A) bila ada. Tanpa suara VO, narasi dibacakan suara AI. AI menyusun klip mengikuti kalimat narasi.</p>
         <p v-if="form.video_tool === 'veo'" class="flex items-start gap-2 rounded-2xl bg-background/70 p-3 text-body-sm text-secondary"><AdminIcon name="info" :size="16" class="mt-0.5 shrink-0" />Gambar dan klip dibuat otomatis oleh AI Google (Nano Banana 2.1 dan Gemini Omni Flash). Perkiraan biaya Rp65-140 ribu per Reels 30 detik, batas Rp200 ribu per video dan Rp1 juta per bulan; laptop editor bertanya di sini bila perkiraan melewati batas.</p>
 
         <div class="grid gap-space-md sm:grid-cols-2 lg:grid-cols-1">
@@ -244,6 +272,13 @@ onMounted(async () => {
             <span v-if="fieldErrors.narration_language" class="mt-1 block text-body-sm font-normal text-error">{{ fieldErrors.narration_language[0] }}</span>
           </label>
         </div>
+
+        <label v-if="form.narration === 'yes'" class="block text-label-md">
+          Teks narasi <span class="font-normal text-secondary">(opsional)</span>
+          <textarea v-model="form.narration_text" rows="5" maxlength="5000" placeholder="Tempel narasi dari Generator Skrip VO. Kosongkan bila narasi dibuat AI dari prompt." :class="`${field} resize-y`"></textarea>
+          <span class="mt-1 block text-body-sm font-normal text-secondary">{{ isStaff ? 'Dipakai untuk subtitle suara VO unggahan, atau dibacakan suara AI bila tidak ada.' : 'Bila diisi, narasi dibacakan persis seperti ini.' }}</span>
+          <span v-if="fieldErrors.narration_text" class="block text-body-sm font-normal text-error">{{ fieldErrors.narration_text[0] }}</span>
+        </label>
 
         <fieldset v-if="form.narration === 'yes' && VOICE_OPTIONS.length" class="space-y-2">
           <legend class="text-label-md">Suara narasi</legend>
@@ -321,7 +356,8 @@ onMounted(async () => {
         <div class="flex min-w-0 flex-1 flex-col">
           <span class="flex flex-wrap gap-1.5">
             <span class="w-fit rounded-full px-2.5 py-0.5 text-label-sm" :class="STUDIO_STATE[item.video.state]?.[1]">{{ STUDIO_STATE[item.video.state]?.[0] ?? item.video.state }}</span>
-            <span v-if="item.workspace !== 'akc' && item.access && item.access !== 'owner'" class="w-fit rounded-full bg-info-surface px-2.5 py-0.5 text-label-sm text-info">Dibagikan · {{ ACCESS[item.access] }}</span>
+            <span v-if="item.brand" class="w-fit rounded-full bg-accent-tint-12 px-2.5 py-0.5 text-label-sm text-primary">{{ brands[item.brand] ?? item.brand }} · {{ item.aspect_ratio }}</span>
+            <span v-if="item.workspace !== 'akc' && item.access && item.access !== 'owner' && !item.brand" class="w-fit rounded-full bg-info-surface px-2.5 py-0.5 text-label-sm text-info">Dibagikan · {{ ACCESS[item.access] }}</span>
           </span>
           <h3 class="mt-1.5 break-words font-heading text-headline-sm leading-tight">
             <!-- Seluruh kartu bisa diklik lewat tautan judul; tombol hapus berada di atas lapisan tautan. -->

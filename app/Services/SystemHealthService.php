@@ -36,6 +36,7 @@ class SystemHealthService
             $this->cache(),
             $this->storage(),
             $this->disk(),
+            ...$this->serverLoad(),
             // Dari konsol (`system:alert`) tidak ada permintaan HTTP, jadi skema permintaan tidak dinilai (null).
             ...(app()->isProduction() ? $this->securityChecks(app()->runningInConsole() ? null : request()->isSecure()) : [$this->config()]),
             $this->scheduler(),
@@ -434,6 +435,21 @@ class SystemHealthService
     private function missing(string $key, string $label, string $detail): array
     {
         return $this->check($key, $label, app()->environment('local') ? 'warn' : 'bad', $detail);
+    }
+
+    /**
+     * CPU dan memori rata-rata 10 menit dari `server_metrics` (D-213). Kosong bila belum ada data; database mati sudah
+     * dilaporkan pemeriksaan Database.
+     *
+     * @return list<array{key: string, label: string, status: string, detail: string}>
+     */
+    private function serverLoad(): array
+    {
+        try {
+            return app(ServerMetrics::class)->checks();
+        } catch (Throwable) {
+            return [];
+        }
     }
 
     private function ago(int $timestamp): string

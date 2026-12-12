@@ -23,7 +23,9 @@
 		<filter id="handDrawnNoiset2"><feTurbulence result="noise" numOctaves="2" baseFrequency="0.1" seed="1010" type="fractalNoise"></feTurbulence><feDisplacementMap yChannelSelector="G" xChannelSelector="R" scale="6" in2="noise" in="SourceGraphic"></feDisplacementMap></filter>
 	</svg>
 
-	<main>
+	{{-- Di smartphone (di bawah 768px) hero diringkas, ikon pintasan tampil, dan bagian produk naik ke bawah ikon pintasan lewat CSS order;
+	     bagian lain tetap seperti tampilan lama. Urutan HTML dan tampilan tablet/desktop tidak berubah. --}}
+	<main class="tf-home">
 		<!-- Hero Section Start -->
 		<section class="tf-hero tf-wrap">
 			<div class="tf-hero-box">
@@ -128,6 +130,15 @@
 			</div>
 		</section>
 		<!-- Hero Section End -->
+
+		{{-- Ikon pintasan, hanya di smartphone. Semua menuju halaman yang sudah ada. --}}
+		<nav class="tf-mshort" aria-label="{{ $t['bnav']['panel'] }}">
+			<ul>
+				@foreach ([['products', 'basket', $t['nav'][3]], ['promos', 'gift', $t['nav'][4]], ['vouchers', 'ticket', $t['bnav']['vouchers']], ['track', 'truck', $t['top']['track']], ['contact', 'chat', $t['top']['help']]] as [$route, $icon, $label])
+					<li><a href="{{ $site->route($route) }}"><span>{{ $site->lineIcon($icon, 22) }}</span>{{ $label }}</a></li>
+				@endforeach
+			</ul>
+		</nav>
 
 		<!-- About Us Section Start -->
 		<section id="about" class="tf-about tf-line">
@@ -254,12 +265,14 @@
 					<div class="tf-product-grid">
 						@foreach ($featured as $i => $row)
 							<article class="tf-product wow fadeInUp" data-wow-delay="{{ $delay($i) }}">
-								<figure class="image-anime"><img loading="lazy" decoding="async" src="{{ $thumb($row['photo']) }}" {{ $site->imageSize($thumb($row['photo'])) }} alt="{{ $row['item']['name'][$locale] }}"><span class="tf-tag">{{ $row['label'] }}</span></figure>
+								<figure class="image-anime"><a href="{{ $row['item']['path'] }}" aria-hidden="true" tabindex="-1"><img loading="lazy" decoding="async" src="{{ $row['src'] }}" {{ $site->imageSize($row['src']) }} alt="{{ $row['item']['name'][$locale] }}"></a>@if ($row['label'])<span class="tf-tag">{{ $row['label'] }}</span>@endif</figure>
 								<span class="tf-product-num">0{{ $i + 1 }}.</span>
-								<h3>{{ $row['item']['name'][$locale] }}</h3>
+								<h3><a href="{{ $row['item']['path'] }}">{{ $row['item']['name'][$locale] }}</a></h3>
 								<p class="tf-rate">{{ collect([$site->weightText($row['item']), $site->shelfText($row['item'])])->filter()->implode(' · ') }}</p>
 								<p class="tf-price">{{ $site->rupiah($row['item']['price']) }}@if ($row['item']['normal'] > $row['item']['price']) <s>{{ $site->rupiah($row['item']['normal']) }}</s> <em class="tf-off">-{{ $site->offPercent($row['item']) }}%</em>@endif</p>
 								<button type="button" class="tf-cart" data-add-cart="{{ $row['item']['sku'] }}"><span>+</span> {{ $t['products']['cart'] }}</button>
+								{{-- Smartphone: tombol Keranjang + Beli Sekarang seperti kartu katalog; tombol .tf-cart di atas untuk tablet dan desktop (CSS). --}}
+								@include('store.partials.cart-button', ['sku' => $row['item']['sku'], 'name' => $row['item']['name'][$locale], 'buy' => true])
 							</article>
 						@endforeach
 					</div>

@@ -58,7 +58,8 @@ class CheckoutRequest extends FormRequest
     {
         return [
             'customer_name' => ['required', 'string', 'max:120'],
-            'customer_email' => ['required', 'email', 'max:190'],
+            // Email tamu opsional (diminta pengguna 11 Des 2026): nomor WhatsApp yang wajib. Kosong disimpan sebagai string kosong.
+            'customer_email' => ['nullable', 'email', 'max:190'],
             'customer_phone' => ['required', 'string', 'regex:/^\+628\d{8,11}$/'],
             'address' => ['required', 'array'],
             'address.street' => ['required', 'string', 'max:255'],
@@ -78,6 +79,8 @@ class CheckoutRequest extends FormRequest
             // Maksimal 2 voucher per pesanan (D-078); server yang memutuskan boleh tidaknya digabung.
             'voucher_codes' => ['nullable', 'array', 'max:2'],
             'voucher_codes.*' => ['string', 'max:40'],
+            // D-208: token Turnstile checkout tamu; diperiksa di CheckoutController.
+            'captcha_token' => ['nullable', 'string', 'max:2048'],
         ];
     }
 
@@ -90,7 +93,6 @@ class CheckoutRequest extends FormRequest
     /** @var array<string, string> */
     public const MESSAGES = [
         'customer_name.required' => 'name_required',
-        'customer_email.required' => 'email_invalid',
         'customer_email.email' => 'email_invalid',
         'customer_phone.required' => 'phone_invalid',
         'customer_phone.regex' => 'phone_invalid',

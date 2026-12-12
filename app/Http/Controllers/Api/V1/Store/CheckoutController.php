@@ -5,10 +5,12 @@ namespace App\Http\Controllers\Api\V1\Store;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\SetStoreContext;
 use App\Http\Requests\Store\CheckoutRequest;
+use App\Models\Order;
 use App\Services\CartService;
 use App\Services\CheckoutService;
 use App\Services\PhoneOtpService;
 use App\Services\Shipping\ShippingProvider;
+use App\Services\TurnstileService;
 use App\Services\VisitorTracker;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -35,7 +37,7 @@ class CheckoutController extends Controller
         return $this->success('Rates retrieved.', ['rates' => $shipping->rates($address, $weight)]);
     }
 
-    public function store(CheckoutRequest $request, CheckoutService $checkout, PhoneOtpService $otp, VisitorTracker $tracker, CartService $cart): JsonResponse
+    public function store(CheckoutRequest $request, CheckoutService $checkout, PhoneOtpService $otp, TurnstileService $turnstile, VisitorTracker $tracker, CartService $cart): JsonResponse
     {
         $key = (string) $request->header('Idempotency-Key');
 
@@ -44,6 +46,7 @@ class CheckoutController extends Controller
         }
 
         $data = $request->validated();
+        unset($data['captcha_token']);
         $member = $request->member();
         // Hanya dari session, tidak pernah dari body. Pesanan staf bukan pesanan pelanggan.
         $data['user_id'] = $member?->id;
@@ -53,19 +56,33 @@ class CheckoutController extends Controller
         $data['locale'] = in_array($request->cookie(SetStoreContext::COOKIE), ['id', 'en'], true) ? $request->cookie(SetStoreContext::COOKIE) : 'id';
 
         // Penanda verifikasi untuk pesan otomatis. Member: kontak dari akun yang email dan nomornya terverifikasi (CheckoutRequest).
-        // Tamu: OTP WhatsApp wajib (D-160, tanpa cadangan email). Saklar OTP mati (lokal/tes): tanpa penanda.
+        // Tamu: bila saklar OTP menyala, wajib OTP WhatsApp (D-160). Bila mati (D-208): Turnstile, nomor member tetap wajib masuk
+        // akun, dan tanpa penanda, sehingga kabar pesanan lewat email.
         $data['customer_verification'] = null;
         $data['customer_phone_verified_at'] = null;
 
         if ($member) {
             $data['customer_verification'] = PhoneOtpService::VIA_ACCOUNT;
             $data['customer_phone_verified_at'] = now();
-        } elseif (config('services.whatsapp.otp_required')) {
-            $data['customer_verification'] = $otp->guestVerification(
-                $request->cookie(PhoneOtpService::DEVICE_COOKIE),
-                $data['customer_phone'],
-            );
-            $data['customer_phone_verified_at'] = now();
+        } elseif (! Order::where('idempotency_key', $key)->exists()) {
+            // Kiriman ulang pesanan yang sudah tersimpan tidak diperiksa lagi (token Turnstile sekali pakai): tidak ada
+            // pesanan baru, dan hak aksesnya diperiksa di bawah.
+            if (config('services.whatsapp.otp_required')) {
+                $data['customer_verification'] = $otp->guestVerification(
+                    $request->cookie(PhoneOtpService::DEVICE_COOKIE),
+                    $data['customer_phone'],
+                );
+                $data['customer_phone_verified_at'] = now();
+            } else {
+                // Turnstile lebih dulu, supaya nomor member tidak bisa ditebak massal oleh bot.
+                if (! $turnstile->passes($request->validated('captcha_token'), (string) $request->ip())) {
+                    throw ValidationException::withMessages(['captcha' => 'captcha_failed']);
+                }
+
+                if ($otp->isMemberPhone($data['customer_phone'])) {
+                    throw ValidationException::withMessages(['customer_phone' => 'phone_requires_login']);
+                }
+            }
         }
 
         // Label kurir: member boleh mengirim ke penerima lain (alamat tersimpan); tamu selalu dirinya sendiri.

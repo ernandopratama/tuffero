@@ -128,6 +128,7 @@ export const product = () => ({
     active: 0,
     qtyText: '1',
     stickyOn: false,
+    allReviews: false,
 
     init() {
         const data = pageData('tf-product-data');

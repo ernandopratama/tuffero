@@ -48,6 +48,8 @@ const PATHS = {
     volume: 'M4 9v6h4l5 4V5L8 9H4zM16.5 9a4 4 0 010 6M19 6.5a8 8 0 010 11',
     'volume-off': 'M4 9v6h4l5 4V5L8 9H4zM17 9l5 6M22 9l-5 6',
     play: 'M8 5v14l11-7L8 5z',
+    // Tanda Blender garis: cincin, mata, dan tiga lengan ke kiri atas.
+    blender: 'M8 14a6 6 0 1012 0 6 6 0 10-12 0zM12 14a2 2 0 104 0 2 2 0 10-4 0zM9.6 10L3 14.5M11 8.5H5M10.5 4.5l4 3.6',
     video: 'M3 7a2 2 0 012-2h9a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V7zM16 10l5-3v10l-5-3',
     instagram: 'M4 8a4 4 0 014-4h8a4 4 0 014 4v8a4 4 0 01-4 4H8a4 4 0 01-4-4zM8.5 12a3.5 3.5 0 107 0 3.5 3.5 0 10-7 0M17 7h.01',
     layers:'M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5M3 17.5l9 5 9-5',

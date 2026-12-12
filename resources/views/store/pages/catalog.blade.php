@@ -29,6 +29,8 @@
 		{{-- Pencarian dan keranjang menempel di bawah navbar saat digulir. --}}
 		<div class="tf-cat-sticky">
 			<div class="tf-wrap tf-cat-find">
+				{{-- Tombol kembali ke beranda, hanya di smartphone (CSS). --}}
+				<a href="/" class="tf-cat-back" data-tf-back aria-label="{{ trans('store.pages.auth.backHome') }}">{{ $site->lineIcon('arrowLeft', 24) }}</a>
 				<form class="tf-cat-search" role="search" action="{{ $site->route('products') }}" @submit.prevent>
 					<label>{{ $site->icon('search', 20) }}<input x-model="query" type="search" name="q" autocomplete="off" enterkeyhint="search" placeholder="{{ $c['searchPlaceholder'] }}" aria-label="{{ $c['searchLabel'] }}"></label>
 					<button type="submit" aria-label="{{ $c['searchLabel'] }}">{{ $site->icon('search', 20) }}</button>
@@ -100,7 +102,7 @@
 								<h3><a href="{{ $x['path'] }}">{{ $x['name'][$locale] }}</a></h3>
 								<p>{{ $meta($x) }}</p>
 								<div class="tf-cat-price"><strong>{{ $site->rupiah($x['price']) }}</strong>@if ($x['normal'] > $x['price'])<s>{{ $site->rupiah($x['normal']) }}</s><em class="tf-off">-{{ $site->offPercent($x) }}%</em>@endif</div>
-								@include('store.partials.cart-button', ['sku' => $x['sku'], 'name' => $x['name'][$locale]])
+								@include('store.partials.cart-button', ['sku' => $x['sku'], 'name' => $x['name'][$locale], 'buy' => true])
 							</div>
 						</article>
 					@endforeach

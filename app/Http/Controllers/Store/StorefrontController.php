@@ -23,6 +23,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Collection;
 
 /**
  * Halaman toko Blade (D-053). Pengendali tipis: harga, stok, dan aturan bisnis tetap di service dan API yang ada.
@@ -37,7 +38,7 @@ class StorefrontController extends Controller
         $t = trans('store.landing');
         $items = $this->catalog->items()->keyBy('sku');
         $pick = fn (array $rows, array $photos) => collect($rows)
-            ->map(fn (array $row, int $i) => ['label' => $row[0], 'item' => $items->get($row[1]), 'photo' => $photos[$i]])
+            ->map(fn (array $row, int $i) => ['label' => (string) $row[0], 'item' => $items->get($row[1]), 'photo' => (string) $photos[$i]])
             ->filter(fn (array $row) => $row['item'] !== null)
             ->values();
         $offers = $pick($t['offers']['items'], ['Pia premium', 'Cookies', 'Meringue', 'Selai', 'Dubai', 'macaron regular']);
@@ -49,12 +50,33 @@ class StorefrontController extends Controller
             'google' => ['rating' => number_format($google['rating'], 1, ',', ''), 'count' => $google['count']],
             // Popup berita (D-085): data saja; JS membangun popup setelah halaman siap.
             'newsPopup' => $this->news->popup(app()->getLocale()),
-            'featured' => $pick($t['products']['items'], ['Nastar Sultan', 'Macaron isi 30', 'Dubai', 'Nastar Apel']),
+            'featured' => $this->featured($items, $pick($t['products']['items'], ['Nastar Sultan', 'Macaron isi 30', 'Dubai', 'Nastar Apel'])),
             'offerColumns' => [$offers->slice(0, 3)->values(), $offers->slice(3)->values()],
             // shortcut: bila katalog kosong, jumlah memakai data SKU lokal; ganti bila ada sumber jumlah resmi.
             'productTotal' => $items->count() ?: count(config('store_catalog.meta')),
             'welcome' => $this->welcome($request, $t['hero']['welcome']['greet']),
         ]);
+    }
+
+    /**
+     * Bagian produk beranda: 4 produk terlaris dari pesanan dibayar 90 hari terakhir (disetujui 11 Des 2026).
+     * Produk terlaris yang tidak tayang atau belum punya foto dilewati; kekurangannya diisi pilihan tetap lama.
+     *
+     * @param  Collection<string, array<string, mixed>>  $items
+     * @param  Collection<int, array{label: string, item: array<string, mixed>, photo: string}>  $fallback
+     * @return Collection<int, array{label: string, item: array<string, mixed>, src: string}>
+     */
+    private function featured(Collection $items, Collection $fallback): Collection
+    {
+        $bySku = $items->keyBy(fn (array $item) => strtolower($item['sku']));
+        $locale = app()->getLocale();
+        $best = collect($this->catalog->bestSellerSkus(90, 20))
+            ->map(fn (string $sku) => $bySku->get($sku))
+            ->filter(fn (?array $item) => $item !== null && ! empty($item['photos']))
+            ->map(fn (array $item) => ['label' => (string) ($item['cat_name'][$locale] ?? ''), 'item' => $item, 'src' => (string) $item['photos'][0]['src']]);
+        $fixed = $fallback->map(fn (array $row) => ['label' => $row['label'], 'item' => $row['item'], 'src' => "/images/Produk/thumb/{$row['photo']} 1.webp"]);
+
+        return $best->concat($fixed)->unique(fn (array $row) => strtolower($row['item']['sku']))->take(4)->values();
     }
 
     /**

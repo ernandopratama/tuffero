@@ -12,7 +12,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * Studio Video (D-167): video bebas Pemilik dan Super Admin, tidak harus tentang Tuffero. Produksi lewat VideoProductionService dan
- * antrean pekerja yang sama dengan draf Marketing; tidak tampil di menu Konten Marketing.
+ * antrean pekerja yang sama dengan draf Marketing. D-210: juga satu-satunya tempat produksi video tim Marketing; video dengan `brand`
+ * (Tuffero/King Abdi) terlihat oleh tim Marketing dan penyetuju, dan render final hanya setelah disetujui (`studio.approve`).
  *
  * @property CarbonInterface|null $final_uploaded_at
  * @property CarbonInterface|null $video_approved_at
@@ -20,9 +21,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $video_base_version
  * @property string|null $voice
  * @property bool $mlt_logo
+ * @property string|null $brand
+ * @property string $aspect_ratio
+ * @property string|null $narration_text
+ * @property int|null $marketing_draft_id
  */
 // Hasil, persetujuan, dan caption tidak fillable: hanya berubah lewat VideoProductionService.
-#[Fillable(['title', 'prompt', 'video_tool', 'video_style', 'voice', 'narration', 'narration_language', 'mlt_logo', 'platform'])]
+#[Fillable(['title', 'prompt', 'video_tool', 'video_style', 'voice', 'narration', 'narration_language', 'narration_text', 'mlt_logo', 'platform', 'brand', 'aspect_ratio'])]
 class StudioVideo extends Model
 {
     use HasPublicId;
@@ -34,6 +39,14 @@ class StudioVideo extends Model
 
     /** Ruang kerja (D-188): `workspace` tidak fillable, ditentukan controller dari izin pembuat. */
     public const WORKSPACES = [self::TUFFERO => 'Tuffero', self::AKC => 'Alur Kisah Cerita'];
+
+    /** Brand video tim Marketing (D-210), sama dengan Generator Skrip VO. Hanya di ruang Tuffero. */
+    public const BRANDS = VoScriptGeneration::BRANDS;
+
+    /** Format video (D-210). Pekerja menyesuaikan ukuran render: 1080x1920 atau 1080x1080. */
+    public const ASPECT_RATIOS = ['9:16' => '9:16 Reels/TikTok', '1:1' => '1:1 Feed'];
+
+    public const NARRATION_TEXT_MAX = 5000;
 
     /** @return array<string, string> */
     protected function casts(): array
@@ -58,6 +71,22 @@ class StudioVideo extends Model
     public function assets(): HasMany
     {
         return $this->hasMany(StudioVideoAsset::class)->orderBy('id');
+    }
+
+    /**
+     * Draf skrip video asal (pintu dari Draf Konten, D-210); storyboard dan bahan per adegannya ikut dikirim ke pekerja.
+     *
+     * @return BelongsTo<MarketingDraft, $this>
+     */
+    public function sourceDraft(): BelongsTo
+    {
+        return $this->belongsTo(MarketingDraft::class, 'marketing_draft_id');
+    }
+
+    /** Video brand buatan tim Marketing: harus disetujui `studio.approve` sebelum render final. */
+    public function needsApproval(): bool
+    {
+        return $this->workspace === self::TUFFERO && $this->brand !== null;
     }
 
     /** @return BelongsTo<User, $this> */
@@ -94,6 +123,11 @@ class StudioVideo extends Model
     public function videoNotifyRoles(): array
     {
         // D-188: video AKC juga dikabarkan ke tim AKC; video Tuffero tidak pernah ke akun AKC.
-        return $this->workspace === self::AKC ? ['admin-akc', 'owner', 'super-admin'] : ['owner', 'super-admin'];
+        if ($this->workspace === self::AKC) {
+            return ['admin-akc', 'owner', 'super-admin'];
+        }
+
+        // D-210: video brand juga dikabarkan ke tim Marketing dan Admin Toko (penyetuju).
+        return $this->needsApproval() ? ['marketing', 'store-admin', 'owner', 'super-admin'] : ['owner', 'super-admin'];
     }
 }

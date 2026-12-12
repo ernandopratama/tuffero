@@ -321,7 +321,7 @@
 							<div class="tf-od-stack">
 								<a href="{{ $site->route('contact') }}" class="tf-od-ghost is-block">{{ $site->lineIcon('headset', 18) }} {{ $c['contactUs'] }}</a>
 								@include('store.partials.slide-button', ['label' => $c['copy'], 'block' => true])
-								<a href="/" class="tf-od-link">{{ $site->lineIcon('arrowLeft', 14) }} {{ $c['home'] }}</a>
+								<a href="/" class="tf-od-link" data-tf-back>{{ $site->lineIcon('arrowLeft', 14) }} {{ $c['home'] }}</a>
 							</div>
 						</aside>
 					</div>

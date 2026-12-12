@@ -50,7 +50,7 @@ trait HasVideoProduction
     }
 
     /**
-     * Keadaan produksi video untuk dashboard: `idle` (belum dibuat), `queued`, `working`, `review`, `needs_input`, `failed`,
+     * Keadaan produksi video untuk dashboard: `idle` (belum dibuat), `queued`, `working`, `storyboard` (D-211, menunggu pembuat), `review`, `needs_input`, `failed`,
      * `finalizing` (hasil disetujui, render final berjalan), `final_ready`, atau `final_deleted` (final dihapus otomatis setelah
      * masa simpan, D-170). Pekerjaan yang dibatalkan dilewati.
      */
@@ -73,6 +73,7 @@ trait HasVideoProduction
         return match ($job->status) {
             MarketingVideoJob::QUEUED => 'queued',
             MarketingVideoJob::RUNNING => 'working',
+            MarketingVideoJob::STORYBOARD => 'storyboard',
             MarketingVideoJob::REVIEW => 'review',
             MarketingVideoJob::NEEDS_INPUT => 'needs_input',
             MarketingVideoJob::FAILED => 'failed',

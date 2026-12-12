@@ -7,7 +7,7 @@ use App\Models\StudioVideo;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
-/** Isian Studio Video (D-167). Izin dijaga di rute (`studio.manage` + MFA). */
+/** Isian Studio Video (D-167, D-210). Izin dan aturan brand per akun dijaga controller dan StudioVideoPolicy. */
 class StudioVideoRequest extends FormRequest
 {
     public function authorize(): bool
@@ -31,6 +31,10 @@ class StudioVideoRequest extends FormRequest
             // D-205: logo MLT NEWS di pojok kiri atas; hanya dipakai video ruang AKC, bawaan menyala.
             'mlt_logo' => ['sometimes', 'boolean'],
             'platform' => ['required', Rule::in(array_keys(MarketingDraft::PLATFORMS))],
+            // D-210: brand video tim (wajib untuk Marketing, diperiksa controller), format, dan teks narasi persis dari tim.
+            'brand' => ['nullable', Rule::in(array_keys(StudioVideo::BRANDS))],
+            'aspect_ratio' => ['sometimes', Rule::in(array_keys(StudioVideo::ASPECT_RATIOS))],
+            'narration_text' => ['nullable', 'string', 'max:'.StudioVideo::NARRATION_TEXT_MAX],
             // D-188: ruang kerja saat membuat video; izinnya diperiksa controller. Diabaikan saat mengubah isian.
             'workspace' => ['nullable', Rule::in(array_keys(StudioVideo::WORKSPACES))],
         ];
@@ -61,6 +65,8 @@ class StudioVideoRequest extends FormRequest
         $data['video_style'] = ($data['video_style'] ?? '') === '' ? null : $data['video_style'];
         $data['narration_language'] = $data['narration_language'] ?? 'id';
         $data['voice'] = $data['narration'] ? ($data['voice'] ?? null) : null;
+        $data['narration_text'] = $data['narration'] && trim((string) ($data['narration_text'] ?? '')) !== '' ? trim($data['narration_text']) : null;
+        $data['brand'] ??= null;
         unset($data['workspace']);
 
         return $data;
@@ -83,6 +89,9 @@ class StudioVideoRequest extends FormRequest
             'narration_language.in' => 'Bahasa narasi tidak dikenal.',
             'voice.in' => 'Suara narasi tidak dikenal.',
             'platform.in' => 'Platform tidak dikenal.',
+            'brand.in' => 'Brand tidak dikenal.',
+            'aspect_ratio.in' => 'Format video tidak dikenal.',
+            'narration_text.max' => 'Teks narasi maksimal '.StudioVideo::NARRATION_TEXT_MAX.' karakter.',
         ];
     }
 }

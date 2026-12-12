@@ -54,47 +54,15 @@ const securityChecks = ref([]);
 const stuckOrders = ref([]);
 const services = ref([]);
 const servicesCheckedAt = ref(null);
-const systemChecks = ref([]);
-const systemCheckedAt = ref('');
-const systemError = ref('');
-const systemBusy = ref(false);
-
-// `manual`: dipicu tombol "Periksa ulang", jadi hasilnya diumumkan lewat toast. Muat awal halaman tetap diam.
-// Menandai galat log yang ada sekarang sebagai sudah ditangani. Berkas log tidak diubah; hanya galat baru yang dihitung lagi.
-async function acknowledgeLog() {
-    systemBusy.value = true;
-    try {
-        await api.post('/admin/system-health/log-ack', null, { toast: 'Galat log ditandai sudah ditangani.' });
-    } catch (e) {
-        systemError.value = apiError(e).message;
-        toast.error(systemError.value);
-    }
-    await loadSystemHealth();
-}
-
-async function loadSystemHealth(manual = false) {
+// Kesehatan sistem pindah ke halaman Sistem dan Server (D-213); di sini tinggal keamanan akun dan pesanan macet.
+async function loadSystemHealth() {
     if (!auth.can('settings.manage')) return;
-    systemBusy.value = true;
-    systemError.value = '';
     try {
         const { data } = await api.get('/admin/system-health');
-        systemChecks.value = data.data.checks;
         stuckOrders.value = data.data.stuck_orders;
         securityChecks.value = data.data.security;
-        systemCheckedAt.value = data.data.generated_at;
-
-        if (manual === true) {
-            const bad = systemChecks.value.filter((check) => check.status === 'bad').length;
-            const warn = systemChecks.value.filter((check) => check.status === 'warn').length;
-            if (bad) toast.error(`Pemeriksaan selesai: ${bad} bermasalah${warn ? `, ${warn} perlu dicek` : ''}.`);
-            else if (warn) toast.info(`Pemeriksaan selesai: ${warn} perlu dicek.`);
-            else toast.success('Pemeriksaan selesai. Semua siap.');
-        }
-    } catch (e) {
-        systemError.value = apiError(e).message;
-        if (manual === true) toast.error(systemError.value);
-    } finally {
-        systemBusy.value = false;
+    } catch {
+        // Panel keamanan dan pesanan macet hanya tampil bila datanya ada; galat lengkap terlihat di Sistem dan Server.
     }
 }
 
@@ -197,7 +165,7 @@ const GROUPS = {
     marketing: { label: 'Konten marketing', icon: 'megaphone', text: 'Target frekuensi konten per minggu (D-062). Hanya Super Admin yang bisa mengubahnya.' },
     registration: { label: 'Pendaftaran pelanggan', icon: 'shield', text: 'Aturan verifikasi akun baru (D-146). Hanya Super Admin yang bisa mengubahnya.' },
     connection: { label: 'Master koneksi pelanggan', icon: 'chat', text: 'Saluran yang dipakai untuk tombol Hubungi CS dan pesan otomatis ke pelanggan. Pengaturan ini tersimpan per lingkungan (lokal, dev, production). Hanya Super Admin yang bisa mengubahnya.' },
-    notifications: { label: 'Pesan otomatis pelanggan', icon: 'megaphone', text: 'Kabar pembatalan, refund, dan nomor resi. Saluran yang boleh dipakai diatur di Master koneksi pelanggan. Member lewat email; tamu dengan nomor terverifikasi lewat WhatsApp (email bila WhatsApp belum siap); tamu cadangan email lewat email. Hanya Super Admin yang bisa mengubahnya.' },
+    notifications: { label: 'Pesan otomatis pelanggan', icon: 'megaphone', text: 'Kabar pembatalan, refund, dan nomor resi. Saluran yang boleh dipakai diatur di Master koneksi pelanggan. Member lewat email. Tamu hanya empat kabar: lewat email isian checkout, atau lewat WhatsApp bila nomornya lolos OTP. Hanya Super Admin yang bisa mengubahnya.' },
     pwa: { label: 'Aplikasi terpasang (PWA)', icon: 'sparkles', text: 'Pasang Tuffero di layar utama HP seperti aplikasi (D-144). Hanya Super Admin yang bisa mengubahnya.' },
 };
 const CHANNEL_LABEL = { both: 'WhatsApp dan email', whatsapp: 'WhatsApp saja', email: 'Email saja', off: 'Mati' };
@@ -241,7 +209,7 @@ const FIELDS = {
     'discount.max_percent': { label: 'Batas total diskon produk (% dari harga jual)', hint: 'Diskon produk yang berlaku bersamaan ditumpuk, tetapi totalnya tidak boleh melebihi batas ini. Contoh 50: harga Rp100.000 paling murah Rp50.000.', input: 'number' },
     'inventory.low_stock_threshold': { label: 'Batas peringatan stok menipis', hint: 'Admin Toko dan Gudang diberi tahu sekali saat stok tersedia sebuah varian turun ke di bawah angka ini. Bawaan 30 (D-120), sama dengan label menipis di Ringkasan dan daftar Stok. Varian bisa punya batas sendiri di halaman produk, dan batas itu yang dipakai.', input: 'number' },
     'checkout.reservation_minutes': { label: 'Batas bayar dan tahan stok (menit)', hint: 'Berlaku untuk pesanan baru. 60 menit = 1 jam.', input: 'number' },
-    'checkout.max_unpaid_orders': { label: 'Maksimal pesanan belum dibayar sekaligus', hint: 'Bawaan 3 (D-161), 1 sampai 10. Per tamu (nomor WhatsApp terverifikasi) dan per member (akun). Dihitung: menunggu bayar yang belum lewat batas dan menunggu persetujuan. Pesanan berikutnya ditolak sampai salah satu dibayar, dibatalkan, atau kedaluwarsa.', input: 'number' },
+    'checkout.max_unpaid_orders': { label: 'Maksimal pesanan belum dibayar sekaligus', hint: 'Bawaan 3 (D-161), 1 sampai 10. Per tamu (nomor HP) dan per member (akun). Tamu juga dibatasi per alamat IP di server. Dihitung: menunggu bayar yang belum lewat batas dan menunggu persetujuan. Pesanan berikutnya ditolak sampai salah satu dibayar, dibatalkan, atau kedaluwarsa.', input: 'number' },
     'refund.claim_window_hours': { label: 'Batas klaim refund (jam)', hint: 'Dihitung sejak barang diterima. 168 jam = 7 hari.', input: 'number' },
     'refund.return_window_days': { label: 'Batas retur produk utuh (hari kalender)', hint: 'Dihitung sejak paket diterima (D-097). Bawaan 3. Klaim barang rusak atau salah kirim memakai batas klaim di atas.', input: 'number' },
     'refund.review_sla_hours': { label: 'Batas tinjauan refund (jam)', hint: 'Boleh kosong sampai kebijakan refund disetujui.', input: 'number' },
@@ -416,33 +384,14 @@ onMounted(() => {
     </div>
 
     <div class="space-y-space-lg">
-      <details v-show="!words.length" v-if="auth.can('settings.manage')" id="sistem" open class="group rounded-3xl border border-border bg-surface p-space-lg shadow-card" aria-labelledby="title-system">
-        <summary class="flex cursor-pointer list-none [&::-webkit-details-marker]:hidden flex-wrap items-center justify-between gap-3">
-          <div class="flex items-start gap-3">
-            <span class="grid size-10 shrink-0 place-items-center rounded-2xl bg-accent-tint-15" aria-hidden="true"><AdminIcon name="warehouse" :size="18" /></span>
-            <div>
-              <h2 id="title-system" class="font-heading text-headline-sm">Kesehatan sistem</h2>
-              <p class="text-body-sm text-secondary">Database, cache, penyimpanan, disk, konfigurasi, penjadwal, dan antrean. Semua dicek di server ini.</p>
-            </div>
-          </div>
-          <button type="button" :disabled="systemBusy" :class="`ml-auto inline-flex min-h-11 items-center gap-1.5 rounded-full bg-accent px-4 text-label-md hover:bg-accent-hover ${press}`" @click.prevent="loadSystemHealth(true)">
-            <AdminIcon name="check" :size="16" />{{ systemBusy ? 'Memeriksa...' : 'Periksa ulang' }}
-          </button>
-          <AdminIcon name="chevron-down" :size="20" class="shrink-0 transition-transform duration-200 group-open:rotate-180" aria-hidden="true" />
-        </summary>
-
-        <p v-if="systemError" role="alert" class="mt-space-sm flex items-center gap-1 text-body-sm text-error"><AdminIcon name="alert" :size="14" />{{ systemError }}</p>
-
-        <ul class="mt-space-md divide-y divide-border border-t border-border">
-          <li v-for="check in systemChecks" :key="check.key" class="flex flex-wrap items-start gap-x-3 gap-y-1 py-space-sm">
-            <span class="w-28 shrink-0 text-label-md">{{ check.label }}</span>
-            <span class="shrink-0 rounded-full px-2.5 py-1 text-label-md" :class="STATUS[check.status].chip">{{ STATUS[check.status].text }}</span>
-            <span class="min-w-0 flex-1 basis-60 text-body-sm text-secondary">{{ check.detail }}</span>
-            <button v-if="check.key === 'log_errors' && check.status !== 'ok'" type="button" :disabled="systemBusy" :class="`shrink-0 rounded-full border border-border px-3 py-1 pointer-coarse:min-h-11 text-label-md hover:bg-accent-tint-15 ${press}`" @click="acknowledgeLog">Tandai sudah ditangani</button>
-          </li>
-        </ul>
-        <p v-if="systemCheckedAt" class="mt-space-sm text-label-sm text-secondary">Diperiksa {{ formatDate(systemCheckedAt) }}</p>
-      </details>
+      <router-link v-show="!words.length" v-if="auth.can('settings.manage')" id="sistem" :to="{ name: 'AdminSystem' }" :class="`flex items-center gap-3 rounded-3xl border border-border bg-surface p-space-lg shadow-card hover:bg-accent-tint-15 ${press}`">
+        <span class="grid size-10 shrink-0 place-items-center rounded-2xl bg-accent-tint-15" aria-hidden="true"><AdminIcon name="chart" :size="18" /></span>
+        <span class="min-w-0 flex-1">
+          <span class="block font-heading text-headline-sm">Kesehatan sistem</span>
+          <span class="block text-body-sm text-secondary">Sudah pindah ke halaman Sistem dan Server, bersama CPU, memori, disk, dan load server.</span>
+        </span>
+        <AdminIcon name="chevron-right" :size="20" class="shrink-0" />
+      </router-link>
 
       <details v-show="!words.length" v-if="auth.can('settings.manage') && securityChecks.length" id="keamanan" class="group rounded-3xl border border-border bg-surface p-space-lg shadow-card" aria-labelledby="title-security">
         <summary class="flex cursor-pointer list-none [&::-webkit-details-marker]:hidden items-start gap-3">

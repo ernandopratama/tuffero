@@ -46,6 +46,8 @@ const initHero = async () => {
     if (reducedMotion() || (conn && (conn.saveData || /(^|-)(2g|3g)$/.test(conn.effectiveType || ''))) || !slots.length) return;
     // Video baru dimuat setelah preloader logo selesai.
     await (window.tufferoLoaded || Promise.resolve());
+    // Pustaka YouTube (besar) baru diambil setelah semua aset halaman selesai, supaya tidak berebut jaringan.
+    if (document.readyState !== 'complete') await new Promise((resolve) => addEventListener('load', resolve, { once: true }));
     // Jeda singkat: pemuatan pemutar tidak bersaing dengan pudar keluar loader dan animasi hero.
     await new Promise((resolve) => setTimeout(resolve, 600));
     let YT;

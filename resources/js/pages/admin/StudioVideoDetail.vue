@@ -30,6 +30,7 @@ const panel = ref(null);
 const tools = ref({});
 const languages = ref({});
 const platforms = ref({});
+const brands = ref({});
 const voices = ref({});
 const voiceDefault = ref('velora');
 const loading = ref(true);
@@ -54,6 +55,7 @@ async function load() {
         tools.value = data.data.tools;
         languages.value = data.data.languages;
         platforms.value = data.data.platforms;
+        brands.value = data.data.brands ?? {};
         voices.value = data.data.voices ?? {};
         voiceDefault.value = data.data.voice_default ?? 'velora';
         loadError.value = '';
@@ -138,7 +140,9 @@ async function confirmDelete() {
       </div>
     </div>
 
-    <p v-if="access !== 'owner'" class="mt-space-md flex items-start gap-2 rounded-2xl bg-info-surface px-4 py-3 text-body-sm text-info"><AdminIcon name="info" :size="16" class="mt-0.5 shrink-0" />{{ item.workspace === 'akc' ? `Video Alur Kisah Cerita dari ${item.creator || 'akun lain'}. Hak` : `Dibagikan oleh ${item.creator || 'akun lain'} dengan hak` }} {{ access === 'edit' ? 'Edit: Anda bisa merevisi, menambah bahan, dan menyetujui, tapi tidak menghapus atau membagikan.' : 'Lihat: Anda bisa menonton preview, mengunduh hasil, dan menyalin caption.' }}</p>
+    <!-- D-210: video brand adalah video tim; render final menunggu Pemilik, Admin Toko, atau Super Admin. -->
+    <p v-if="item.needs_approval && access !== 'owner'" class="mt-space-md flex items-start gap-2 rounded-2xl bg-info-surface px-4 py-3 text-body-sm text-info"><AdminIcon name="info" :size="16" class="mt-0.5 shrink-0" />Video brand {{ brands[item.brand] ?? item.brand }} dari {{ item.creator || 'akun lain' }}. Anda bisa merevisi dan menambah bahan{{ item.can_approve ? ', serta menyetujui render final' : '; render final disetujui Pemilik, Admin Toko, atau Super Admin' }}.</p>
+    <p v-else-if="access !== 'owner'" class="mt-space-md flex items-start gap-2 rounded-2xl bg-info-surface px-4 py-3 text-body-sm text-info"><AdminIcon name="info" :size="16" class="mt-0.5 shrink-0" />{{ item.workspace === 'akc' ? `Video Alur Kisah Cerita dari ${item.creator || 'akun lain'}. Hak` : `Dibagikan oleh ${item.creator || 'akun lain'} dengan hak` }} {{ access === 'edit' ? 'Edit: Anda bisa merevisi, menambah bahan, dan menyetujui, tapi tidak menghapus atau membagikan.' : 'Lihat: Anda bisa menonton preview, mengunduh hasil, dan menyalin caption.' }}</p>
 
     <div class="mt-space-lg grid items-start gap-space-lg lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
       <!-- Produksi: preview, revisi + lampiran acuan, setujui, final, caption -->
@@ -148,6 +152,9 @@ async function confirmDelete() {
           :draft="item"
           :tools="tools"
           :can-manage="canEdit"
+          :can-approve="item.can_approve"
+          :can-approve-storyboard="item.can_approve_storyboard"
+          :creator="item.creator"
           :ready="true"
           :api-base="`/admin/studio-videos/${item.id}/video`"
           :file-name="`studio-${item.id}`"
@@ -171,8 +178,15 @@ async function confirmDelete() {
             <dt class="text-secondary">Narasi</dt><dd>{{ item.narration ? languages[item.narration_language] ?? item.narration_language : 'Tanpa narasi' }}</dd>
             <template v-if="item.narration"><dt class="text-secondary">Suara</dt><dd>{{ voices[item.voice ?? voiceDefault]?.label }}, {{ voices[item.voice ?? voiceDefault]?.gender.toLowerCase() }} ({{ voices[item.voice ?? voiceDefault]?.provider }})</dd></template>
             <dt class="text-secondary">Caption</dt><dd>{{ platforms[item.platform] ?? item.platform }}</dd>
+            <template v-if="item.brand"><dt class="text-secondary">Brand</dt><dd>{{ brands[item.brand] ?? item.brand }}</dd></template>
+            <dt class="text-secondary">Format</dt><dd>{{ item.aspect_ratio }}</dd>
+            <template v-if="item.source_draft?.id"><dt class="text-secondary">Dari draf</dt><dd><RouterLink :to="{ name: 'AdminMarketingDrafts', query: { draf: item.source_draft.id } }" class="underline underline-offset-2">#{{ item.source_draft.number }}</RouterLink></dd></template>
             <template v-if="item.workspace === 'akc'"><dt class="text-secondary">Logo MLT</dt><dd>{{ item.mlt_logo ? 'Tampil di pojok kiri atas' : 'Tidak ditampilkan' }}</dd></template>
           </dl>
+          <details v-if="item.narration && item.narration_text" class="mt-space-sm border-t border-border pt-space-sm text-body-sm">
+            <summary class="cursor-pointer text-label-md">Teks narasi</summary>
+            <p class="mt-2 whitespace-pre-line break-words">{{ item.narration_text }}</p>
+          </details>
         </section>
 
         <StudioPreviewLinks v-if="links" v-model:links="links" :studio-id="item.id" :can-revise="!!panel?.canRevise" @use="useComment" />

@@ -179,6 +179,18 @@ html:has(.tf){ scroll-padding-top: 88px; }
 @media (min-width: 1101px) and (max-width: 1279px){ .tf-nav a{ padding-inline: 12px; } }
 @media (min-width: 992px) and (max-width: 1100px){ .tf-nav a{ padding-inline: 9px; } }
 @media (min-width: 992px) and (max-width: 1030px){ .tf-nav a{ padding-inline: 7px; font-size: 13px; letter-spacing: 0.2px; } }
+/* Audit responsif 2026-12-11: logo menyusut sampai 63px (EN 1024px) karena header kurang ruang. Logo dikunci; di 992-1279px tombol
+   Belanja jadi ikon 44px (label tetap dibaca pembaca layar) dan jarak dirapatkan; label EN di 1280px ke atas memakai padding 12px. */
+.tf-logo{ flex: none; }
+@media (min-width: 992px) and (max-width: 1279px){
+	.tf-actions{ gap: 6px; }
+	.tf-nav ul{ gap: 2px; }
+	.tf-btn-shop, html[lang="en"] .tf-btn-shop{ width: 44px; --cart-shift: 0; }
+	.tf-btn-shop .tf-btn-label{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+@media (min-width: 992px) and (max-width: 1100px){ html[lang="en"] .tf-nav a{ padding-inline: 6px; } }
+@media (min-width: 1101px) and (max-width: 1279px){ html[lang="en"] .tf-nav a{ padding-inline: 10px; } }
+@media (min-width: 1280px){ html[lang="en"] .tf-nav a{ padding-inline: 12px; } }
 .tf-action{ position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 8px; color: var(--tf-ivory) !important; transition: background 150ms ease; }
 button.tf-action{ border: 0; background: transparent; padding: 0; cursor: pointer; }
 .tf-account{ position: relative; }
@@ -660,21 +672,43 @@ html[lang="id"] .tf-hero-content{ padding-top: 68px; }
 	.tf-footer-mark{ margin-top: 40px; }
 }
 
-/* Loader perpindahan halaman: hanya opacity dan transform yang dianimasikan. Saat tersembunyi animasinya dijeda agar tidak memakai CPU. */
-.tf-page-loader{ position: fixed; inset: 0; z-index: 9000; display: flex; align-items: center; justify-content: center; background: var(--tf-ink); color: var(--tf-gold); opacity: 0; visibility: hidden; transition: opacity 300ms ease, visibility 0s linear 300ms; }
-html.tf-page-nav .tf-page-loader{ opacity: 1; visibility: visible; transition: opacity 200ms ease, visibility 0s; }
+/* Loader perpindahan halaman: hanya opacity dan transform yang dianimasikan. Saat tersembunyi animasinya dijeda agar tidak memakai CPU. Tempo cepat (400 ms, jeda 30 ms per huruf) mengikuti loader minimal 150 ms. */
+.tf-page-loader{ position: fixed; inset: 0; z-index: 9000; display: flex; align-items: center; justify-content: center; background: var(--tf-ink); color: var(--tf-gold); opacity: 0; visibility: hidden; transition: opacity 200ms ease, visibility 0s linear 200ms; }
+html.tf-page-nav .tf-page-loader{ opacity: 1; visibility: visible; transition: opacity 120ms ease, visibility 0s; }
 .tf-page-loader-word{ display: flex; overflow: hidden; }
-.tf-page-loader span{ display: block; transform: translateY(64px); animation: tfHideAndSeek 1s cubic-bezier(0.86, 0, 0.07, 1) infinite alternate paused; }
+.tf-page-loader span{ display: block; transform: translateY(64px); animation: tfHideAndSeek 400ms cubic-bezier(0.86, 0, 0.07, 1) infinite alternate paused; }
 html.tf-page-nav .tf-page-loader span{ animation-play-state: running; }
-.tf-page-loader span:nth-child(2){ animation-delay: 70ms; }
-.tf-page-loader span:nth-child(3){ animation-delay: 140ms; }
-.tf-page-loader span:nth-child(4){ animation-delay: 210ms; }
-.tf-page-loader span:nth-child(5){ animation-delay: 280ms; }
-.tf-page-loader span:nth-child(6){ animation-delay: 350ms; }
-.tf-page-loader span:nth-child(7){ animation-delay: 420ms; }
+.tf-page-loader span:nth-child(2){ animation-delay: 30ms; }
+.tf-page-loader span:nth-child(3){ animation-delay: 60ms; }
+.tf-page-loader span:nth-child(4){ animation-delay: 90ms; }
+.tf-page-loader span:nth-child(5){ animation-delay: 120ms; }
+.tf-page-loader span:nth-child(6){ animation-delay: 150ms; }
+.tf-page-loader span:nth-child(7){ animation-delay: 180ms; }
+/* SEMENTARA: animasi huruf dimatikan, "LOADING" langsung tampil penuh tanpa pudar masuk. Hapus dua baris di bawah untuk menyalakan lagi. */
+.tf-page-loader span{ animation: none; transform: none; }
+html.tf-page-nav .tf-page-loader{ transition: visibility 0s; }
 .tf-page-loader svg{ display: block; width: auto; height: 40px; }
 .tf-page-loader-i{ margin-inline: 5px; }
 @keyframes tfHideAndSeek{ from{ transform: translateY(64px); } to{ transform: translateY(0); } }
+
+/* Pindah halaman toko di HP dan tablet (di bawah 1024px): halaman baru bergeser masuk dari kanan; kembali lewat tombol Back (html.tf-nav-back, dipasang skrip di layouts/app.blade.php) dari kiri. Desktop tetap memakai loader LOADING. */
+@media (max-width: 1023px) and (prefers-reduced-motion: no-preference){
+	@view-transition{ navigation: auto; }
+	::view-transition-old(root), ::view-transition-new(root){ animation-duration: 320ms; animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1); animation-fill-mode: both; mix-blend-mode: normal; }
+	::view-transition-old(root){ animation-name: tfPageOutLeft; }
+	::view-transition-new(root){ animation-name: tfPageInRight; }
+	html.tf-nav-back::view-transition-old(root){ animation-name: tfPageOutRight; }
+	html.tf-nav-back::view-transition-new(root){ animation-name: tfPageInLeft; }
+	/* Header dan navbar bawah tidak ikut bergeser: diam di tempat, gambar lama disembunyikan dan yang baru langsung tampil. */
+	.tf-mainbar{ view-transition-name: tf-mainbar; }
+	.tf-bnav{ view-transition-name: tf-bnav; }
+	::view-transition-group(tf-mainbar), ::view-transition-group(tf-bnav), ::view-transition-new(tf-mainbar), ::view-transition-new(tf-bnav){ animation: none; }
+	::view-transition-old(tf-mainbar), ::view-transition-old(tf-bnav){ animation: none; opacity: 0; }
+}
+@keyframes tfPageInLeft{ from{ transform: translateX(-100%); } }
+@keyframes tfPageOutRight{ to{ transform: translateX(100%); } }
+@keyframes tfPageInRight{ from{ transform: translateX(100%); } }
+@keyframes tfPageOutLeft{ to{ transform: translateX(-100%); } }
 @media (prefers-reduced-motion: reduce){
 	.tf-page-loader span{ animation: none !important; transform: none; }
 }
@@ -3293,42 +3327,29 @@ html .tf-hero-content.is-welcome{ padding-top: 44px; }
 	.tf-hero-list.is-links a{ padding: 0 12px; font-size: 12px; }
 }
 
-/* Navbar bawah smartphone (di bawah 768px): kapsul 4 tab + tombol bulat emas. Menu cepat tumbuh dari kapsul lewat clip-path,
-   jadi yang dianimasikan hanya clip-path, transform, opacity, dan filter. Tablet dan desktop tidak berubah. */
+/* Navbar bawah smartphone (di bawah 768px, revisi tampilan HP 11 Des 2026): bilah tab putih selebar layar menempel di bawah,
+   5 tab ikon di atas label (Beranda, Produk, Keranjang, Akun, Menu cepat). Tab aktif: ikon di atas pil emas tipis, label tebal.
+   Menu cepat terbuka sebagai bottom sheet gelap di atas bilah; yang dianimasikan hanya transform dan opacity. Tablet dan desktop tidak berubah. */
 .tf-bnav, .tf-bnav-scrim{ display: none; }
 @media (max-width: 767px){
 	/* Burger dan keranjang di header pindah ke navbar bawah. */
 	.tf-mobile-actions, .tf-mobile{ display: none; }
 
-	.tf-bnav{ --bn-h: 64px; --bn-ease: cubic-bezier(0.32, 0.72, 0, 1); position: fixed; left: 16px; right: 16px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 140; display: flex; align-items: flex-end; gap: 10px; transition: transform 280ms var(--bn-ease), opacity 200ms ease, visibility 0s; }
-	/* drop-shadow mengikuti bentuk hasil clip-path, jadi garis tipis tetap terlihat di atas footer yang sama gelapnya. */
-	.tf-bnav-box{ position: relative; flex: 1; min-width: 0; height: var(--bn-h); filter: drop-shadow(0 0 0.5px #F6F0E573) drop-shadow(0 10px 20px #2B1B1440); }
-	.tf-bnav-panel{ position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 16px; padding: 14px 12px 12px; background: var(--tf-ink); color: var(--tf-ivory); outline: none; clip-path: inset(calc(100% - var(--bn-h)) 0 0 0 round 32px); transition: clip-path 260ms var(--bn-ease); }
-	.tf-bnav.is-open .tf-bnav-panel{ clip-path: inset(0 0 0 0 round 24px); transition-duration: 380ms; }
-	.tf-bnav-panel > *{ opacity: 0; filter: blur(4px); transform: translateY(8px); transition: opacity 120ms ease, filter 120ms ease, transform 120ms ease; }
-	.tf-bnav.is-open .tf-bnav-panel > *{ opacity: 1; filter: none; transform: none; transition-duration: 280ms; transition-timing-function: var(--tf-ease-out); transition-delay: calc(80ms + 40ms * var(--i, 0)); }
-	.tf-bnav-panel > :nth-child(2){ --i: 1; }
-	.tf-bnav-panel > :nth-child(3){ --i: 2; }
+	.tf-bnav{ --bn-h: 56px; --bn-ease: cubic-bezier(0.32, 0.72, 0, 1); position: fixed; left: 0; right: 0; bottom: 0; z-index: 140; display: block; transition: transform 240ms var(--bn-ease), visibility 0s; }
+	.tf .tf-bnav-tabs{ --tf-focus: var(--tf-ink); position: relative; z-index: 1; display: flex; height: calc(var(--bn-h) + env(safe-area-inset-bottom)); margin: 0; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); border-top: 1px solid var(--tf-line); background: #fff; box-shadow: 0 -4px 16px #2B1B140F; }
+	.tf .tf-bnav-tab{ position: relative; flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; padding: 0 2px; border: 0; background: none; color: var(--tf-brown); font: 500 11px/14px var(--tf-sans); text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: color 150ms ease; }
+	.tf .tf-bnav-ico{ position: relative; display: grid; place-items: center; width: 52px; height: 28px; border-radius: 14px; transition: background-color 180ms ease, transform 160ms var(--tf-ease-out); }
+	.tf .tf-bnav-tab:active .tf-bnav-ico{ transform: scale(0.92); }
+	.tf .tf-bnav-label{ max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.tf .tf-bnav-tab[aria-current], .tf .tf-bnav-tab.is-on{ color: var(--tf-ink); font-weight: 700; }
+	.tf .tf-bnav-tab[aria-current] .tf-bnav-ico, .tf .tf-bnav-tab.is-on .tf-bnav-ico{ background: #C6A15B33; }
+	.tf .tf-bnav-tab:focus-visible{ outline: 2px solid var(--tf-ink); outline-offset: -4px; border-radius: 8px; }
+	.tf-bnav-count{ position: absolute; top: -4px; left: 30px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #BA1A1A; color: #fff; font: 700 10px/18px var(--tf-sans); text-align: center; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px #fff; }
 
-	.tf .tf-bnav-tabs{ position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; display: flex; gap: 2px; height: var(--bn-h); padding: 6px; transition: opacity 220ms ease, filter 220ms ease, transform 260ms var(--tf-ease-out); }
-	.tf .tf-bnav.is-open .tf-bnav-tabs{ opacity: 0; filter: blur(6px); transform: scale(0.96); pointer-events: none; transition-duration: 140ms; }
-	.tf .tf-bnav-tab{ position: relative; flex: 1 1 0; display: flex; align-items: center; justify-content: center; min-width: 0; overflow: hidden; border-radius: 26px; color: #F6F0E5B3; font: 600 12px/16px var(--tf-sans); letter-spacing: 0.1px; text-decoration: none; -webkit-tap-highlight-color: transparent; transition: flex-grow 320ms var(--bn-ease), transform 160ms var(--tf-ease-out), color 150ms ease, background-color 150ms ease; }
-	.tf .tf-bnav-ico{ position: relative; display: grid; flex: none; place-items: center; width: 22px; height: 22px; }
-	.tf-bnav-tab:active{ transform: scale(0.94); }
-	.tf .tf-bnav-tab[aria-current]{ background: #F6F0E51A; color: var(--tf-gold); }
-	/* Tab aktif melebar (2,4 : 1) dan menampilkan ikon + nama berdampingan; tab lain mengecil jadi ikon saja.
-	   Nama tetap ada di DOM (max-width 0) sehingga pembaca layar masih membacanya. */
-	.tf .tf-bnav-tab[aria-current]{ flex-grow: 2.4; }
-	.tf .tf-bnav-label{ flex: none; max-width: 0; margin-left: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0; transition: max-width 320ms var(--bn-ease), margin-left 320ms var(--bn-ease), opacity 160ms ease; }
-	.tf .tf-bnav-tab[aria-current] .tf-bnav-label{ max-width: 88px; margin-left: 6px; opacity: 1; transition-delay: 0s, 0s, 90ms; }
-	.tf-bnav-count{ position: absolute; top: -7px; left: 12px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--tf-gold); color: var(--tf-ink); font: 700 10px/18px var(--tf-sans); text-align: center; font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--tf-ink); }
-
-	.tf-bnav-fab{ flex: none; display: grid; place-items: center; width: 56px; height: 56px; margin-bottom: 4px; padding: 0; border: 0; border-radius: 50%; background: var(--tf-gold); color: var(--tf-ink); cursor: pointer; box-shadow: 0 10px 20px #2B1B1440, 0 0 0 1px #2B1B141F; -webkit-tap-highlight-color: transparent; touch-action: manipulation; transition: transform 160ms var(--tf-ease-out); }
-	.tf-bnav-fab:active{ transform: scale(0.94); }
-	.tf-bnav-fab svg{ transition: transform 300ms var(--bn-ease); }
-	.tf-bnav.is-open .tf-bnav-fab svg{ transform: rotate(45deg); }
-	.tf-bnav-fab:focus-visible{ outline: 2px solid var(--tf-ink); outline-offset: 3px; }
-	.tf-bnav-box a:focus-visible, .tf-bnav-box button:focus-visible{ outline: 2px solid var(--tf-gold); outline-offset: 2px; }
+	/* Menu cepat: bottom sheet gelap tepat di atas bilah tab. */
+	.tf-bnav-panel{ position: absolute; left: 0; right: 0; bottom: 100%; display: flex; flex-direction: column; gap: 16px; max-height: calc(100dvh - var(--bn-h) - env(safe-area-inset-bottom) - 72px); overflow-y: auto; overscroll-behavior: contain; padding: 20px max(16px, env(safe-area-inset-right)) 16px max(16px, env(safe-area-inset-left)); border-radius: 20px 20px 0 0; background: var(--tf-ink); color: var(--tf-ivory); outline: none; opacity: 0; visibility: hidden; transform: translateY(24px); transition: transform 220ms var(--bn-ease), opacity 160ms ease, visibility 0s linear 220ms; }
+	.tf-bnav.is-open .tf-bnav-panel{ opacity: 1; visibility: visible; transform: none; transition: transform 320ms var(--bn-ease), opacity 200ms ease, visibility 0s; }
+	.tf-bnav-panel a:focus-visible, .tf-bnav-panel button:focus-visible{ outline: 2px solid var(--tf-gold); outline-offset: 2px; }
 
 	.tf .tf-bnav-search{ display: flex; align-items: center; gap: 8px; height: 44px; margin: 0; padding: 0 4px 0 14px; border: 1px solid #F6F0E52E; border-radius: 22px; background: #F6F0E50F; }
 	.tf-bnav-search > svg{ flex: none; color: #F6F0E599; }
@@ -3339,7 +3360,7 @@ html .tf-hero-content.is-welcome{ padding-top: 44px; }
 	.tf-bnav-search button{ flex: none; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: var(--tf-gold); color: var(--tf-ink); cursor: pointer; transition: transform 160ms var(--tf-ease-out); }
 	.tf-bnav-search button:active{ transform: scale(0.92); }
 
-	.tf .tf-bnav-grid{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 4px; list-style: none; }
+	.tf .tf-bnav-grid{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 4px; margin: 0; padding: 0; list-style: none; }
 	.tf .tf-bnav-tile{ display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; padding: 0; border: 0; background: none; color: #F6F0E5D9; font: 500 11px/14px var(--tf-sans); text-align: center; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 	.tf-bnav-tile > span{ display: grid; place-items: center; width: min(48px, 100%); aspect-ratio: 1; border-radius: 16px; background: #F6F0E514; color: var(--tf-ivory); transition: transform 160ms var(--tf-ease-out), background-color 150ms ease; }
 	.tf-bnav-tile:active > span{ transform: scale(0.92); background: #F6F0E524; }
@@ -3355,24 +3376,15 @@ html .tf-hero-content.is-welcome{ padding-top: 44px; }
 	.tf-bnav-scrim{ position: fixed; inset: 0; z-index: 139; display: block; background: #2B1B1466; -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); opacity: 0; visibility: hidden; transition: opacity 240ms ease, visibility 0s linear 240ms; }
 	.tf-bnav-scrim.is-on{ opacity: 1; visibility: visible; transition-delay: 0s; }
 
-	/* Turun saat bar beli produk muncul atau saat keyboard terbuka untuk kolom di halaman. */
-	.tf:has(.tf-pd-sticky.is-on) .tf-bnav, .tf:has(.tf-cartp-bar) .tf-bnav:not(.is-open), body:has(input:focus, textarea:focus, select:focus) .tf-bnav:not(.is-open){ opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(calc(100% + 16px + env(safe-area-inset-bottom))); transition: transform 220ms var(--tf-ease-out), opacity 160ms ease, visibility 0s linear 220ms; }
+	/* Turun saat bar beli produk muncul, di halaman keranjang (bilah checkout), atau saat keyboard terbuka untuk kolom di halaman. */
+	.tf:has(.tf-pd-sticky.is-on) .tf-bnav, .tf:has(.tf-cartp-bar) .tf-bnav:not(.is-open), body:has(input:focus, textarea:focus, select:focus) .tf-bnav:not(.is-open){ visibility: hidden; pointer-events: none; transform: translateY(100%); transition: transform 200ms var(--tf-ease-out), visibility 0s linear 200ms; }
 	.tf:has(.tf-bnav.is-open) .tf-top, .tf:has(.tf-bnav.is-open) .cs-launcher{ visibility: hidden; }
 	/* Ruang di bawah footer agar isi terakhirnya tidak tertutup navbar. */
-	.tf:has(.tf-bnav) .tf-footer{ padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
+	.tf:has(.tf-bnav) .tf-footer{ padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
 }
 @media (max-width: 767px) and (prefers-reduced-motion: reduce){
-	.tf-bnav, .tf-bnav-panel, .tf .tf-bnav-tabs, .tf-bnav-fab svg, .tf .tf-bnav-tab, .tf .tf-bnav-label, .tf-bnav-fab, .tf-bnav-tile > span{ transition-property: opacity, visibility; }
-	.tf-bnav-panel > *, .tf .tf-bnav.is-open .tf-bnav-tabs{ filter: none; transform: none; }
-}
-
-/* HP sangat sempit (<= 359px): tombol bulat dan jarak diperkecil agar tab yang tidak aktif tetap selebar 44px (batas sentuh). */
-@media (max-width: 359px){
-	.tf-bnav{ left: 12px; right: 12px; gap: 8px; }
-	.tf-bnav-fab{ width: 52px; height: 52px; }
-	.tf .tf-bnav-tabs{ padding: 4px; }
-	.tf .tf-bnav-tab{ font-size: 11px; }
-	.tf .tf-bnav-tab[aria-current]{ flex-grow: 2; }
+	.tf-bnav, .tf-bnav-panel, .tf-bnav-scrim, .tf .tf-bnav-ico, .tf-bnav-tile > span{ transition-property: opacity, visibility; }
+	.tf-bnav-panel, .tf-bnav.is-open .tf-bnav-panel{ transform: none; }
 }
 
 /* Ulasan produk di halaman pesanan selesai */
@@ -3644,4 +3656,180 @@ body{ padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inse
 .tf-cat-card h2 a{ color: inherit; }
 @media (max-width: 767px){
 	.tf-cat-card h2{ font-size: 20px; line-height: 24px; }
+}
+
+/* Revisi tampilan smartphone (11 Des 2026, tahap 1): header logo bulat + kolom cari + keranjang, hero ringkas dan produk di atas, katalog padat, footer ringkas.
+   Semua aturan di bawah 768px; elemen baru (.tf-msearch, .tf-mcart, .tf-mshort, .tf-card-buy, .tf-cat-back) disembunyikan di tablet dan desktop. */
+.tf-msearch, .tf-mshort, .tf-mcart, .tf-card-buy, .tf-cat-back, .tf-pd-sticky-add, .tf-pd-reviews-more, .tf-pd-float{ display: none; }
+/* Kartu produk beranda: gambar dan nama menjadi tautan ke detail tanpa mengubah tampilan; tombol Keranjang + Beli Sekarang hanya di smartphone. */
+.tf-product figure > a{ display: block; width: 100%; height: 100%; }
+.tf-product h3 a{ color: inherit; text-decoration: none; }
+.tf-product .tf-card-cart{ display: none; }
+@media (max-width: 767px){
+	/* Header: logo kecil + kolom cari. Di katalog kolom cari header disembunyikan karena katalog punya kolom cari sendiri. */
+	.tf-mainbar .tf-bar{ gap: 12px; }
+	/* Urutan header: logo bulat 40px, kolom cari, keranjang. */
+	.tf-logo img{ width: 40px; height: 40px; border-radius: 50%; }
+	.tf-mcart{ display: grid; flex: none; }
+	/* Katalog (tahap 2): header tanpa kolom cari, jadi logo tulisan. */
+	.tf-logo.is-script img{ width: 96px; height: 32px; border-radius: 0; }
+	.tf-msearch{ display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; height: 44px; padding: 0 14px; border: 1px solid #F6F0E52E; border-radius: 22px; background: #F6F0E514; color: #F6F0E599; transition: border-color 160ms ease, color 160ms ease; }
+	.tf-msearch > svg{ flex: none; }
+	.tf-msearch:focus-within{ border-color: var(--tf-gold); color: var(--tf-gold); }
+	.tf .tf-msearch input{ flex: 1; min-width: 0; height: 100%; margin: 0; padding: 0; border: 0; background: transparent; color: var(--tf-ivory); font: 400 16px/20px var(--tf-sans); outline: none; }
+	.tf-msearch input::placeholder{ color: #F6F0E580; }
+	.tf-msearch input::-webkit-search-cancel-button{ -webkit-appearance: none; }
+	.tf:has(.tf-cat-sticky) .tf-msearch{ display: none; }
+
+	/* Beranda: produk naik tepat di bawah ikon pintasan lewat order (HTML tetap); bagian lain tetap urutan dan tampilan lama. */
+	.tf-home{ display: flex; flex-direction: column; }
+	.tf-home > *{ order: 20; }
+	.tf-home > .tf-hero{ order: 1; }
+	.tf-home > .tf-mshort{ order: 2; }
+	.tf-home > #products{ order: 3; }
+
+	/* Hero ringkas: judul dan satu tombol. Sapaan, pesanan aktif, dan pintasan akun pelanggan yang masuk tetap tampil. */
+	.tf-home .tf-hero{ padding: 12px 0 0; }
+	.tf-home .tf-hero-box{ padding-bottom: 24px; }
+	.tf-home .tf-hero-content{ padding: 28px 20px 0; }
+	.tf-home .tf-h1{ font-size: 30px; line-height: 34px; letter-spacing: -0.5px; }
+	html[lang="id"] .tf-home .tf-h1{ line-height: 36px; }
+	.tf-home .tf-hero-text, .tf-home .tf-tiktok, .tf-home .tf-hero-list:not(.is-links), .tf-home .tf-hero-cards{ display: none; }
+
+	/* Ikon pintasan: satu baris lima ikon. */
+	.tf-mshort{ display: block; width: calc(100% - 40px); margin: 12px auto 24px; padding: 12px 4px 16px; border: 1px solid var(--tf-line); border-radius: 8px; background: #fff; }
+	.tf .tf-mshort ul{ display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin: 0; padding: 0; list-style: none; }
+	.tf-mshort a{ display: flex; flex-direction: column; align-items: center; gap: 6px; color: var(--tf-ink); font: 500 11px/14px var(--tf-sans); text-align: center; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+	.tf-mshort a > span{ display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: #C6A15B26; transition: transform 160ms var(--tf-ease-out); }
+	.tf-mshort a:active > span{ transform: scale(0.92); }
+	.tf-mshort a:focus-visible{ outline: 2px solid var(--tf-ink); outline-offset: 2px; border-radius: 8px; }
+
+	/* Judul bagian produk beranda: rata kiri dan kecil, tanpa label kecil di atasnya. */
+	.tf-home #products .tf-head{ text-align: left; }
+	.tf-home #products .tf-eyebrow{ display: none; }
+	.tf-home #products .tf-h2{ font-size: 24px; line-height: 30px; letter-spacing: 0; }
+
+	/* Produk pilihan: grid 2 kolom, kartu padat. */
+	.tf-home .tf-products{ padding: 28px 0 8px; }
+	.tf-home .tf-product-grid{ gap: 8px; margin-top: 12px; }
+	.tf-home .tf-product{ align-items: stretch; padding: 0 0 10px; overflow: hidden; text-align: left; }
+	.tf-home .tf-product figure{ border-radius: 0; }
+	.tf-home .tf-product-num{ display: none; }
+	.tf-home .tf-product :is(h3, .tf-rate, .tf-price){ padding-inline: 10px; }
+	.tf-home .tf-product h3{ display: -webkit-box; min-height: 36px; margin-top: 8px !important; overflow: hidden; font-size: 13px; line-height: 18px; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+	.tf-home .tf-product .tf-rate{ justify-content: flex-start; }
+	.tf-home .tf-product .tf-price{ margin-top: auto !important; padding-top: 4px; font-size: 14px; line-height: 20px; }
+	.tf-home .tf-product .tf-cart{ display: none; }
+	.tf-home .tf-product .tf-card-cart{ display: flex; margin: 8px 10px 0; }
+	.tf-home .tf-trail{ margin-top: 16px !important; }
+
+	/* Footer ringkas: tanpa kolom Tautan Cepat, ikon media sosial, dan logo besar. Bantuan di atas Ikuti Kami (kolom kiri), Kontak di kanan. */
+	.tf-footer-cols{ grid-template-areas: "help contact" "follow contact"; }
+	.tf-footer-col:nth-child(1){ display: none; }
+	.tf-footer-col:nth-child(2){ grid-area: help; }
+	.tf-footer-col:nth-child(3){ grid-area: contact; }
+	.tf-footer-col:nth-child(4){ grid-area: follow; }
+	.tf-footer-col li > a svg, .tf .tf-footer-mark{ display: none; }
+
+	/* Kartu katalog (tahap 2): Keranjang jadi ikon berbingkai, Beli Sekarang di sampingnya. Bila sudah di keranjang,
+	   stepper mengisi satu baris, lalu tombol hapus di samping Beli Sekarang. */
+	.tf-card-cart.has-buy{ display: flex; flex-wrap: wrap; gap: 6px; }
+	.tf-card-cart.has-buy > [data-add-cart]{ flex: none; width: 44px; height: 44px; padding: 0; background: #fff; box-shadow: inset 0 0 0 1px var(--tf-brown); }
+	.tf-card-cart.has-buy .tf-card-cart-label{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+	.tf-card-cart.has-buy > .tf-card-qty{ display: contents; }
+	.tf-card-cart.has-buy .tf-pd-stepper{ flex: 1 1 100%; }
+	.tf-card-cart.has-buy .tf-card-remove{ width: 44px; height: 44px; }
+	.tf-card-buy{ display: flex; flex: 1 1 0; min-width: 0; height: 44px; padding: 0 6px; font-size: 13px; white-space: nowrap; }
+	@media (max-width: 379px){
+		.tf-card-cart.has-buy{ gap: 4px; }
+		.tf-card-cart.has-buy > [data-add-cart], .tf-card-cart.has-buy .tf-card-remove{ width: 40px; }
+		.tf-card-buy{ padding: 0 2px; font-size: 12px; }
+	}
+
+	/* Katalog (tahap 2): footer disembunyikan; blok kepercayaan jadi penutup; ruang bawah untuk navbar bawah, tombol ke atas, dan maskot chat. */
+	.tf:has(.tf-cat-sticky) .tf-footer{ display: none; }
+	.tf:has(.tf-cat-sticky) .tf-trust{ padding-bottom: calc(168px + env(safe-area-inset-bottom)); }
+
+	/* Keranjang dan checkout (tahap 3): footer disembunyikan; tombol kembali ke beranda di kiri judul keranjang. */
+	.tf:has(.tf-cartp) .tf-footer, .tf:has(.tf-co) .tf-footer{ display: none; }
+	.tf-cartp-title{ column-gap: 4px; }
+	.tf-cartp-title .tf-shop-title{ margin-right: 6px; }
+	/* Tanpa footer: ruang bawah halaman untuk navbar bawah (keranjang kosong); checkout cukup jarak kecil. */
+	.tf-cartp{ padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+	.tf:has(.tf-co) .tf-co{ padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+	/* Bilah Pilih Semua + Checkout selalu menempel di dasar layar; isi halaman diberi ruang setinggi bilah
+	   (maskot CS dan tombol ke atas naik di atasnya lewat --cs-bottom di customer-service.css). */
+	.tf-cartp-bar{ position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; margin: 0; }
+	.tf-cartp:has(.tf-cartp-bar){ padding-bottom: calc(136px + env(safe-area-inset-bottom)); }
+
+	/* Detail produk (tahap 4): tombol bulat di atas foto menggantikan breadcrumb dan baris Bagikan; foto selebar layar; tombol beli
+	   di halaman disembunyikan sehingga bilah bawah (ikon Keranjang + Beli Sekarang) selalu tampil; footer disembunyikan. */
+	.tf-pd{ padding-top: 0; }
+	.tf-pd .tf-pd-crumbs, .tf-pd .tf-pd-share{ display: none; }
+	.tf-pd-grid{ margin: 0 calc(50% - 50vw); padding: 0 0 20px; border-top: 0; border-inline: 0; border-radius: 0; box-shadow: none; }
+	/* Tombol bulat di atas foto: kembali di kiri; bagikan dan salin tautan di kanan. */
+	.tf-pd-gallery{ position: relative; }
+	.tf-pd-float{ position: absolute; top: 12px; left: 12px; right: 12px; z-index: 2; display: flex; justify-content: space-between; pointer-events: none; }
+	.tf-pd-float > span{ display: flex; gap: 10px; }
+	.tf-pd-float a, .tf-pd-float button{ display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: #2B1B1466; color: #fff; cursor: pointer; pointer-events: auto; -webkit-tap-highlight-color: transparent; transition: transform 160ms var(--tf-ease-out); }
+	.tf-pd-float a:active, .tf-pd-float button:active{ transform: scale(0.92); }
+	.tf-pd-float a:focus-visible, .tf-pd-float button:focus-visible{ outline: 2px solid #fff; outline-offset: 2px; }
+	.tf-pd-main{ border-radius: 0; box-shadow: none; }
+	.tf .tf-pd-thumbs{ padding-inline: 20px; }
+	.tf-pd-info{ padding-inline: 20px; }
+	.tf-pd-cta{ display: none; }
+	.tf-pd-sticky{ gap: 8px; }
+	.tf-pd-sticky > div{ flex: 1 1 auto; min-width: 0; }
+	.tf-pd-sticky strong{ font-size: 20px; line-height: 26px; white-space: nowrap; }
+	.tf-pd-sticky-add{ display: grid; flex: none; place-items: center; width: 48px; height: 48px; padding: 0; border: 1px solid var(--tf-brown); border-radius: 4px; background: #fff; color: var(--tf-ink); cursor: pointer; transition: transform 160ms var(--tf-ease-out); }
+	.tf-pd-sticky-add:active{ transform: scale(0.95); }
+	.tf-pd-sticky-add:focus-visible{ outline: 2px solid var(--tf-ink); outline-offset: 2px; }
+	.tf-pd-sticky .tf-btn{ padding-inline: 16px; }
+	.tf:has(.tf-pd-sticky) .tf-footer{ display: none; }
+	.tf:has(.tf-pd-sticky) .tf-trust{ padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+	/* Ulasan Google Maps: 2 ulasan pertama, sisanya setelah "Lihat semua ulasan". */
+	#ulasan:not(.is-all) .tf-pd-reviews > li:nth-child(n+3){ display: none; }
+	.tf-pd-reviews-more{ display: flex; align-items: center; justify-content: center; width: 100%; min-height: 44px; margin-bottom: 12px; border: 1px solid var(--tf-line); border-radius: 8px; background: #fff; color: var(--tf-ink); font: 600 14px/20px var(--tf-sans); cursor: pointer; }
+	/* Rekomendasi: Produk Pilihan Toko disembunyikan; Mungkin Anda Juga Suka jadi satu baris geser. */
+	.tf-pd-picks{ display: none; }
+	.tf .tf-pd-also .tf-pc-grid{ display: flex; gap: 8px; margin-inline: -20px; padding: 0 20px 4px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: 20px; scrollbar-width: none; }
+	.tf-pd-also .tf-pc-grid::-webkit-scrollbar{ display: none; }
+	.tf-pd-also .tf-pc-grid > li{ flex: 0 0 44%; min-width: 0; scroll-snap-align: start; }
+
+	/* Blok kepercayaan: 2 kolom × 2 baris di semua halaman HP. */
+	.tf-trust ul{ grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 12px; }
+	.tf-trust li{ gap: 10px; }
+
+	/* Katalog: judul satu baris, kategori satu baris geser, tanpa ikon keranjang ganda (ada di navbar bawah), kartu padat. */
+	.tf-cat-hero{ padding-top: 16px; text-align: left; }
+	.tf-cat-pill, .tf-cat-lead{ display: none !important; }
+	.tf-cat-title{ margin-top: 0 !important; font-size: 24px; line-height: 30px; }
+	.tf-catlinks-nav{ position: relative; margin: 12px -20px 0; overflow-x: auto; scrollbar-width: none; }
+	.tf-catlinks-nav::-webkit-scrollbar{ display: none; }
+	.tf .tf-catlinks{ flex-wrap: nowrap; justify-content: flex-start; width: max-content; padding: 0 20px; }
+	.tf-catlinks a{ white-space: nowrap; }
+	.tf-cat-cart{ display: none; }
+	.tf-cat-sticky{ margin-top: 12px; padding-block: 8px; }
+	.tf-cat-bar{ position: relative; flex-wrap: nowrap; gap: 8px; margin-top: 12px; }
+	/* Baris cari: tombol kembali ke beranda di kiri. Baris urutan: Filter di pojok kanan, urutan digeser di sebelah kirinya. */
+	.tf-cat-find{ gap: 4px; }
+	.tf-cat-back{ display: grid; flex: none; place-items: center; width: 44px; height: 44px; margin-left: -10px; border-radius: 50%; color: var(--tf-ink); -webkit-tap-highlight-color: transparent; }
+	.tf-cat-back:active{ background: #C6A15B26; }
+	.tf-cat-back:focus-visible{ outline: 2px solid var(--tf-ink); outline-offset: 2px; }
+	.tf-cat-toggle{ flex: none; order: 2; }
+	.tf-cat-sort{ order: 1; }
+	.tf-cat-sort{ position: relative; flex: 1; flex-wrap: nowrap; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+	.tf-cat-sort::-webkit-scrollbar{ display: none; }
+	.tf-cat-sort > span{ display: none; }
+	.tf-cat-sort button{ flex: none; white-space: nowrap; }
+	/* Jumlah hasil tetap diumumkan pembaca layar (role=status), tetapi tidak memakan satu baris. */
+	.tf .tf-cat-count{ position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+	.tf-cat-body{ margin-top: 12px; }
+	.tf-cat-grid{ gap: 8px; }
+	.tf-cat-card-body{ padding: 10px; }
+	.tf-cat-card :is(h2, h3){ display: -webkit-box; overflow: hidden; font-size: 16px; line-height: 20px; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+	.tf .tf-cat-card-body > p{ overflow: hidden; font-size: 11px; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+	.tf-cat-price{ padding-top: 6px; }
+	.tf-cat-price strong{ font-size: 15px; line-height: 22px; }
+	.tf-card-cart{ margin-top: 8px; }
 }

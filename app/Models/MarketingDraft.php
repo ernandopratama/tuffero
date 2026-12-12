@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 /**
@@ -25,6 +26,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property CarbonInterface|null $final_uploaded_at
  * @property CarbonInterface|null $final_deleted_at
  * @property int|null $video_base_version
+ * @property string|null $voice
  */
 // status, penulis, kolom keputusan, dan storyboard tidak fillable: hanya berubah lewat MarketingDraftService dan StoryboardGenerator.
 // visual_mode tidak lagi diisi dari formulir (D-166): diturunkan dari video_tool oleh MarketingDraftService.
@@ -159,6 +161,16 @@ class MarketingDraft extends Model
     public function references(): HasMany
     {
         return $this->hasMany(MarketingDraftReference::class)->orderBy('id');
+    }
+
+    /**
+     * Video Studio yang dibuat dari draf ini (D-210, satu per draf).
+     *
+     * @return HasOne<StudioVideo, $this>
+     */
+    public function studioVideo(): HasOne
+    {
+        return $this->hasOne(StudioVideo::class);
     }
 
     /**

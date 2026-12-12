@@ -121,10 +121,12 @@
 @media (max-width: 767px) {
     :root { --cs-bottom: 16px; }
     .cs-launcher { right: 16px; }
-    /* Bar beli di halaman produk menempel di bawah: maskot dan tombol Kembali ke Atas naik bersama. */
+    /* Navbar bawah smartphone (bilah tab 56px menempel di bawah): maskot dan tombol Kembali ke Atas berdiri 16px di atasnya. */
+    .tf:has(.tf-bnav) { --cs-bottom: 72px; }
+    /* Bar beli di halaman produk menempel di bawah: maskot dan tombol Kembali ke Atas naik bersama. Ditulis setelah aturan navbar agar menang. */
     .tf:has(.tf-pd-sticky) { --cs-bottom: 88px; }
-    /* Navbar bawah smartphone (tinggi 64px + jarak 12px): maskot dan tombol Kembali ke Atas berdiri di atasnya. */
-    .tf:has(.tf-bnav) { --cs-bottom: 88px; }
+    /* Bilah Checkout keranjang menempel di bawah (tinggi sekitar 118px): maskot dan tombol Kembali ke Atas berdiri di atasnya. */
+    .tf:has(.tf-cartp-bar) { --cs-bottom: 134px; }
     /* Sama untuk navbar bawah dashboard admin; maskot disembunyikan selama menu cepatnya terbuka. */
     body:has(.admin-bnav) { --cs-bottom: 88px; }
     body:has(.admin-bnav.is-open) .cs-launcher { visibility: hidden; }

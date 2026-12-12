@@ -65,7 +65,8 @@ class AkcStudioVideoTest extends TestCase
         $this->assertSame(StudioVideo::AKC, StudioVideo::where('public_id', $this->create($owner, ['workspace' => 'akc']))->value('workspace'));
 
         $this->create($this->staff('super-admin'), ['workspace' => 'akc']);
-        $this->actingAs($this->staff('marketing'))->postJson(self::URL, self::FORM)->assertForbidden();
+        // D-210: Marketing hanya membuat video brand di ruang Tuffero, tidak di AKC.
+        $this->actingAs($this->staff('marketing'))->postJson(self::URL, [...self::FORM, 'workspace' => 'akc'])->assertForbidden();
     }
 
     public function test_admin_akc_never_sees_tuffero_videos_even_when_shared(): void

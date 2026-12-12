@@ -25,6 +25,11 @@ export async function loadLegacyScripts() {
     loaded = true;
     // function.js (animasi halaman) dijalankan terakhir, setelah preloader logo selesai, supaya animasi hero terlihat.
     const last = SCRIPTS[SCRIPTS.length - 1];
+    // CSS templat yang ditunda di layout (media="print") diaktifkan; function.js menunggu sampai selesai dimuat.
+    const deferredCss = [...document.querySelectorAll('link[data-tf-defer]')].map((link) => new Promise((resolve) => {
+        if (link.sheet) resolve(); else { link.addEventListener('load', resolve, { once: true }); link.addEventListener('error', resolve, { once: true }); }
+        link.media = 'all';
+    }));
     // Diunduh bersamaan; async=false menjaga urutan eksekusi sesuai urutan penyisipan.
     await Promise.all(SCRIPTS.slice(0, -1).map(load));
     window.dispatchEvent(new Event('tuffero:app-ready'));
@@ -32,5 +37,6 @@ export async function loadLegacyScripts() {
     // Jeda singkat: pudar keluar loader mulai dulu, baru function.js (SplitText, ScrollTrigger, Swiper) berjalan.
     // setTimeout, bukan requestAnimationFrame, supaya tab latar belakang tidak menahan halaman.
     await new Promise((resolve) => setTimeout(resolve, 120));
+    await Promise.all(deferredCss);
     await load(last);
 }

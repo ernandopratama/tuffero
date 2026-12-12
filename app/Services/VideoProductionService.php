@@ -21,6 +21,8 @@ use Illuminate\Validation\ValidationException;
 /**
  * Produksi video dari draf yang sudah disetujui (D-166) atau dari Studio Video Pemilik/Super Admin (D-167). Alur per versi:
  * queued → running (pekerja di laptop editor mengambilnya) → review (preview siap) atau needs_input (pekerja bertanya) atau failed.
+ * Rekaman staf (D-211) lewat tahap storyboard dulu: running → storyboard (pekerja berhenti) → pembuat menyetujui → versi render
+ * diantre dengan salinan storyboard itu. Revisi storyboard = versi baru yang menyusun storyboard lagi.
  * Marketing meninjau: minta revisi lewat prompt (versi baru `revise`) atau menyetujui hasil (versi `final` diantre). Final yang
  * diunggah disimpan di draf, lalu caption dibuat lewat Generator Caption. Publikasi tetap manual (BR-19): tidak ada posting otomatis.
  * Subjek (draf atau studio) memakai kolom hasil yang sama (HasVideoProduction). Semua perpindahan mengunci baris subjek supaya dua klik bersamaan atau pekerja dan Marketing tidak saling menimpa.
@@ -73,6 +75,10 @@ class VideoProductionService
             if (! in_array($draft->videoState(), ['idle', 'failed'], true)) {
                 throw ValidationException::withMessages(['video' => 'Video ini sudah dibuat. Gunakan revisi lewat prompt.']);
             }
+            // D-210: Rekaman staf menyusun klip dan foto tim, jadi minimal satu bahan foto atau video.
+            if ($draft instanceof StudioVideo && $draft->video_tool === self::STAFF_TOOL && ! $draft->assets()->whereIn('kind', ['image', 'video'])->exists()) {
+                throw ValidationException::withMessages(['video' => 'Rekaman staf butuh minimal satu foto atau klip video di Bahan.']);
+            }
             $job = $this->queue($draft, MarketingVideoJob::GENERATE, null, $actor);
             AuditLog::record($draft->videoAuditPrefix().'.video_started', $draft, ['version' => $job->version, 'tool' => $draft->video_tool, 'style' => $draft->video_style], $actor->id);
 
@@ -89,13 +95,13 @@ class VideoProductionService
         return DB::transaction(function () use ($draft, $prompt, $actor) {
             $draft = $this->lockDraft($draft);
             $state = $draft->videoState();
-            if (! in_array($state, ['review', 'needs_input', 'failed'], true)) {
-                throw ValidationException::withMessages(['prompt' => 'Revisi bisa dikirim setelah preview siap, saat pekerja bertanya, atau setelah gagal.']);
+            if (! in_array($state, ['review', 'storyboard', 'needs_input', 'failed'], true)) {
+                throw ValidationException::withMessages(['prompt' => 'Revisi bisa dikirim setelah storyboard atau preview siap, saat pekerja bertanya, atau setelah gagal.']);
             }
             $last = $this->latest($draft);
             // Pertanyaan saat render final dijawab di versi final berikutnya; selain itu versi revisi baru.
             $kind = $last->kind === MarketingVideoJob::FINAL ? MarketingVideoJob::FINAL : MarketingVideoJob::REVISE;
-            if (in_array($last->status, [MarketingVideoJob::REVIEW, MarketingVideoJob::NEEDS_INPUT], true)) {
+            if (in_array($last->status, [MarketingVideoJob::REVIEW, MarketingVideoJob::STORYBOARD, MarketingVideoJob::NEEDS_INPUT], true)) {
                 $last->forceFill(['status' => MarketingVideoJob::DONE, 'finished_at' => $last->finished_at ?? now()])->save();
             }
             // Revisi dari versi lama yang dipilih (D-170); null = pekerja memakai versi terakhir seperti biasa.
@@ -126,6 +132,27 @@ class VideoProductionService
         });
     }
 
+    /**
+     * D-211: pembuat video menyetujui storyboard terakhir. Versi render diantre dengan salinan storyboard itu, jadi pekerja
+     * merender persis yang disetujui. Pengecekan "hanya pembuat" ada di controller.
+     */
+    public function approveStoryboard(StudioVideo $studio, User $actor): StudioVideo
+    {
+        return DB::transaction(function () use ($studio, $actor) {
+            $studio = $this->lockDraft($studio);
+            if ($studio->videoState() !== 'storyboard') {
+                throw ValidationException::withMessages(['video' => 'Tidak ada storyboard yang menunggu persetujuan. Muat ulang halaman.']);
+            }
+            $last = $this->latest($studio);
+            $last->forceFill(['status' => MarketingVideoJob::DONE])->save();
+            $job = $this->queue($studio, $last->kind, null, $actor);
+            $job->forceFill(['storyboard' => $last->storyboard, 'storyboard_approved_at' => now(), 'storyboard_approved_by_user_id' => $actor->id, 'message' => 'Storyboard disetujui. Menunggu laptop editor merender.'])->save();
+            AuditLog::record('studio_video.storyboard_approved', $studio, ['storyboard_version' => $last->version, 'render_version' => $job->version], $actor->id);
+
+            return $studio->refresh();
+        });
+    }
+
     /** Membatalkan pekerjaan yang masih antre, berjalan, atau menunggu jawaban. Preview lama tetap tersimpan. */
     public function cancel(MarketingDraft|StudioVideo $draft, MarketingVideoJob $job, User $actor): MarketingDraft|StudioVideo
     {
@@ -136,9 +163,14 @@ class VideoProductionService
                 throw ValidationException::withMessages(['video' => 'Pekerjaan ini sudah selesai. Muat ulang halaman.']);
             }
             $job->forceFill(['status' => MarketingVideoJob::CANCELLED, 'finished_at' => now()])->save();
+            // D-211: render dari storyboard yang disetujui dibatalkan: storyboard itu kembali menunggu persetujuan.
+            $storyboardJob = $job->storyboard_approved_at ? $draft->videoJobs()->where('version', '<', $job->version)->where('status', '!=', MarketingVideoJob::CANCELLED)->reorder('version', 'desc')->first() : null;
+            if ($storyboardJob && $storyboardJob->status === MarketingVideoJob::DONE && $storyboardJob->storyboard && ! $storyboardJob->preview_path) {
+                $storyboardJob->forceFill(['status' => MarketingVideoJob::STORYBOARD])->save();
+            }
             // Revisi atau render final dibatalkan: preview versi sebelumnya kembali menunggu tinjauan (revisi lain atau setujui),
             // dan persetujuan yang memicu render final dibatalkan bersamanya.
-            if ($job->kind !== MarketingVideoJob::GENERATE) {
+            if ($job->kind !== MarketingVideoJob::GENERATE && ! $storyboardJob) {
                 $previous = $draft->videoJobs()->where('version', '<', $job->version)->where('status', '!=', MarketingVideoJob::CANCELLED)->reorder('version', 'desc')->first();
                 if ($previous && $previous->status === MarketingVideoJob::DONE && $previous->preview_path) {
                     $previous->forceFill(['status' => MarketingVideoJob::REVIEW])->save();
@@ -227,7 +259,16 @@ class VideoProductionService
         'video/webm' => ['video', 'webm', 51200],
         'application/pdf' => ['document', 'pdf', 20480],
         'text/plain' => ['text', 'txt', 1024],
+        // D-210: suara VO rekaman tim, satu per video, hanya untuk alat Rekaman staf. Pekerja menyelaraskan subtitle dengan suaranya.
+        'audio/mpeg' => ['audio', 'mp3', 20480],
+        'audio/wav' => ['audio', 'wav', 20480],
+        'audio/x-wav' => ['audio', 'wav', 20480],
+        'audio/mp4' => ['audio', 'm4a', 20480],
+        'audio/x-m4a' => ['audio', 'm4a', 20480],
     ];
+
+    /** Alat Studio Video yang menyusun bahan rekaman tim (D-210). */
+    public const STAFF_TOOL = 'staff';
 
     /** Bahan Studio Video atau lampiran acuan revisi video draf (D-182); aturan berkas dan batas jumlahnya sama. */
     public function addStudioAsset(MarketingDraft|StudioVideo $studio, UploadedFile $file, User $actor): MarketingDraft|StudioVideo
@@ -241,6 +282,12 @@ class VideoProductionService
             $studio = $this->lockStudioAssets($studio);
             if ($studio->assets()->count() >= StudioVideoAsset::MAX_PER_VIDEO) {
                 throw ValidationException::withMessages(['file' => 'Maksimal '.StudioVideoAsset::MAX_PER_VIDEO.' bahan per video. Hapus yang tidak dipakai dulu.']);
+            }
+            if ($kind === 'audio' && (! $studio instanceof StudioVideo || $studio->video_tool !== self::STAFF_TOOL)) {
+                throw ValidationException::withMessages(['file' => 'Suara VO hanya untuk alat Rekaman staf.']);
+            }
+            if ($kind === 'audio' && $studio->assets()->where('kind', 'audio')->exists()) {
+                throw ValidationException::withMessages(['file' => 'Satu video hanya satu suara VO. Hapus yang lama dulu.']);
             }
 
             $path = $studio->videoStoragePrefix().'/bahan/'.Str::random(32).'.'.$ext;
@@ -376,12 +423,65 @@ class VideoProductionService
         if ($job->kind === MarketingVideoJob::FINAL) {
             throw ValidationException::withMessages(['video' => 'Pekerjaan final mengunggah lewat endpoint final.']);
         }
+        if (self::storyboardPhase($job) === 'buat') {
+            throw ValidationException::withMessages(['video' => 'Rekaman staf: kirim storyboard dulu dan tunggu persetujuan pembuat video.']);
+        }
         $this->assertMp4($video);
         $job = $this->onRunning($job, function (MarketingVideoJob $job) use ($video) {
             $path = $this->storeVideo($video, $job->subject()->videoStoragePrefix()."/preview-v{$job->version}");
             $job->forceFill(['status' => MarketingVideoJob::REVIEW, 'stage' => 'unggah', 'progress' => 100, 'message' => 'Preview siap ditinjau.', 'preview_path' => $path, 'preview_size' => $video->getSize(), 'heartbeat_at' => now(), 'finished_at' => now()])->save();
         });
         $this->notify($job, 'Preview video siap ditinjau: ', 'Versi '.$job->version);
+
+        return $job;
+    }
+
+    /** Alat Studio Video yang wajib lewat tahap storyboard (D-211). */
+    public const STORYBOARD_TOOLS = [self::STAFF_TOOL];
+
+    /**
+     * Tahap storyboard pekerjaan ini (D-211): `buat` = susun storyboard lalu berhenti, `pakai` = render dari storyboard yang
+     * disetujui, null = tanpa tahap storyboard (alat lain, render final, atau revisi setelah storyboard pernah disetujui).
+     */
+    public static function storyboardPhase(MarketingVideoJob $job): ?string
+    {
+        $subject = $job->subject();
+        if (! $subject instanceof StudioVideo || ! in_array($subject->video_tool, self::STORYBOARD_TOOLS, true) || $job->kind === MarketingVideoJob::FINAL) {
+            return null;
+        }
+        if ($job->storyboard_approved_at) {
+            return 'pakai';
+        }
+        $approvedBefore = $subject->videoJobs()->where('version', '<', $job->version)->where('status', '!=', MarketingVideoJob::CANCELLED)->whereNotNull('storyboard_approved_at')->exists();
+
+        return $approvedBefore ? null : 'buat';
+    }
+
+    /**
+     * Storyboard dari pekerja (D-211): adegan sudah divalidasi controller; bingkai ke-i milik adegan ke-i, disimpan ulang sebagai
+     * WebP di disk privat. Pekerjaan berhenti di status storyboard sampai pembuat menyetujui atau merevisi.
+     *
+     * @param  array<string, mixed>  $storyboard
+     * @param  array<int, UploadedFile>  $frames
+     */
+    public function storyboard(MarketingVideoJob $job, array $storyboard, array $frames): MarketingVideoJob
+    {
+        if (self::storyboardPhase($job) !== 'buat') {
+            throw ValidationException::withMessages(['storyboard' => 'Pekerjaan ini tidak sedang menyusun storyboard.']);
+        }
+        $job = $this->onRunning($job, function (MarketingVideoJob $job) use ($storyboard, $frames) {
+            $prefix = $job->subject()->videoStoragePrefix()."/storyboard-v{$job->version}";
+            foreach ($storyboard['adegan'] as $i => $scene) {
+                $path = null;
+                if (isset($frames[$i])) {
+                    $path = $prefix.'/'.($i + 1).'-'.Str::random(16).'.webp';
+                    Storage::disk('local')->put($path, $this->images->toWebp($frames[$i], 720, 82));
+                }
+                $storyboard['adegan'][$i]['bingkai'] = $path;
+            }
+            $job->forceFill(['status' => MarketingVideoJob::STORYBOARD, 'storyboard' => $storyboard, 'stage' => 'naskah', 'progress' => 100, 'message' => 'Storyboard siap ditinjau.', 'heartbeat_at' => now(), 'finished_at' => now()])->save();
+        });
+        $this->notify($job, 'Storyboard video siap ditinjau: ', 'Versi '.$job->version);
 
         return $job;
     }

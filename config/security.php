@@ -17,4 +17,10 @@ return [
     */
     'site_lock_redirect' => env('SITE_LOCK_REDIRECT_URL'),
 
+    /*
+    | D-208: paling banyak sekian pesanan tamu yang belum dibayar sekaligus per alamat IP. Jaringan seluler sering
+    | berbagi IP, jadi jangan terlalu ketat. Kosong atau 0 kembali ke 5: batas ini tidak bisa dimatikan.
+    */
+    'guest_max_unpaid_per_ip' => (int) env('CHECKOUT_GUEST_MAX_UNPAID_PER_IP') ?: 5,
+
 ];

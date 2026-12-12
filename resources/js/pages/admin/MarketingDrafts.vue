@@ -26,6 +26,22 @@ const auth = useAuthStore();
 const route = useRoute();
 const router = useRouter();
 const canManage = computed(() => auth.can('marketing_drafts.manage'));
+// D-210: pintu dari draf ke Studio Video (satu video per draf; server mengembalikan yang sudah ada).
+const canOpenStudio = computed(() => canManage.value && (auth.can('studio.brand') || auth.can('studio.manage')));
+const studioBusy = ref(false);
+const studioError = ref('');
+async function openInStudio() {
+    studioBusy.value = true;
+    studioError.value = '';
+    try {
+        const { data } = await api.post(`/admin/marketing-drafts/${editing.value.id}/studio`, {}, { toast: 'Video dibuka di Studio Video.' });
+        router.push({ name: 'AdminStudioVideoDetail', params: { id: data.data.item.id } });
+    } catch (e) {
+        studioError.value = apiError(e).message;
+    } finally {
+        studioBusy.value = false;
+    }
+}
 // Catatan metrik konten punya izin sendiri (D-150): Marketing, Admin Toko, dan Super Admin mengisi; Pemilik hanya melihat.
 const canRecordMetrics = computed(() => auth.can('content_metrics.manage'));
 const canApprove = computed(() => auth.can('marketing_drafts.approve'));
@@ -740,7 +756,15 @@ onBeforeUnmount(() => {
       </fieldset>
     </form>
     <StoryboardPanel v-if="editing && editing.type === 'video_script'" :draft="editing" :can-edit="canManage && editable(editing)" @changed="load(true)" />
-    <VideoProductionPanel v-if="editing && editing.type === 'video_script' && ['approved', 'posted'].includes(editing.status)" :draft="editing" :tools="videoTools" :can-manage="canManage" :attach-url="`/admin/marketing-drafts/${editing.id}/video/assets`" :attach-slots="(editing.video?.max_assets ?? 0) - (editing.video?.assets?.length ?? 0)" @changed="load(true)" />
+    <!-- D-210: video draf dibuat di Studio Video. Panel produksi lama tetap tampil untuk draf yang videonya sudah dimulai di sini. -->
+    <section v-if="editing && editing.type === 'video_script' && ['approved', 'posted'].includes(editing.status) && (editing.video?.state ?? 'idle') === 'idle'" class="mt-space-md rounded-3xl border border-border bg-accent-tint-12 p-space-md" aria-labelledby="draf-studio">
+      <h3 id="draf-studio" class="flex items-center gap-2 text-label-md"><AdminIcon name="video" :size="18" />Video</h3>
+      <p class="mt-1 text-body-sm text-secondary">Video dibuat di Studio Video sebagai video brand Tuffero. Storyboard dan bahan per adegan draf ini ikut dipakai. Render final setelah disetujui Pemilik, Admin Toko, atau Super Admin.</p>
+      <p v-if="studioError" role="alert" class="mt-2 rounded-2xl bg-error-surface px-4 py-3 text-body-sm text-on-error-surface">{{ studioError }}</p>
+      <RouterLink v-if="editing.studio_video_id" :to="{ name: 'AdminStudioVideoDetail', params: { id: editing.studio_video_id } }" :class="`${btn} mt-space-sm`"><AdminIcon name="video" :size="16" />Lihat di Studio Video</RouterLink>
+      <button v-else-if="canOpenStudio" type="button" :disabled="studioBusy" :class="`${btn} mt-space-sm`" @click="openInStudio"><AdminIcon name="video" :size="16" />{{ studioBusy ? 'Membuka...' : 'Buka di Studio Video' }}</button>
+    </section>
+    <VideoProductionPanel v-else-if="editing && editing.type === 'video_script' && ['approved', 'posted'].includes(editing.status)" :draft="editing" :tools="videoTools" :can-manage="canManage" :attach-url="`/admin/marketing-drafts/${editing.id}/video/assets`" :attach-slots="(editing.video?.max_assets ?? 0) - (editing.video?.assets?.length ?? 0)" @changed="load(true)" />
     <MetricsPanel v-if="editing && editing.status === 'posted'" :draft="editing" :can-edit="canRecordMetrics" @changed="load(true)" />
     <template #footer>
       <button type="button" :class="btn" @click="dialog.close()">Tutup</button>

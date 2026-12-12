@@ -3,9 +3,11 @@
 namespace Tests\Feature;
 
 use App\Models\Campaign;
+use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\User;
+use App\Models\Warehouse;
 use App\Support\StoreSite;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -235,12 +237,12 @@ class StorefrontPagesTest extends TestCase
         $staff->assignRole('marketing');
 
         $this->get('/produk')->assertOk()->assertSee('tf-bnav', false)
-            ->assertSee('<a href="/produk" class="tf-bnav-tab" aria-current="page"', false)
-            ->assertSee('<a href="/masuk" class="tf-bnav-tab"', false)
+            ->assertSee('<a href="/produk" class="tf-bnav-tab" @click="go" aria-current="page"', false)
+            ->assertSee('<a href="/masuk" class="tf-bnav-tab" @click="go"', false)
             ->assertDontSee('tf-bnav-out', false);
-        $this->actingAs($customer)->get('/')->assertSee('<a href="/akun" class="tf-bnav-tab"', false)->assertSee('tf-bnav-out', false);
+        $this->actingAs($customer)->get('/')->assertSee('<a href="/akun" class="tf-bnav-tab" @click="go"', false)->assertSee('tf-bnav-out', false);
         auth()->logout();
-        $this->actingAs($staff)->get('/')->assertSee('<a href="/masuk" class="tf-bnav-tab"', false);
+        $this->actingAs($staff)->get('/')->assertSee('<a href="/masuk" class="tf-bnav-tab" @click="go"', false);
         auth()->logout();
 
         $this->get('/checkout')->assertOk()->assertDontSee('tf-bnav', false);
@@ -468,5 +470,64 @@ class StorefrontPagesTest extends TestCase
         } finally {
             @unlink($hot);
         }
+    }
+
+    /** Pesanan dibayar berisi `$qty` unit varian pertama `$product`, dibayar `$daysAgo` hari lalu. */
+    private function paidSale(Product $product, int $qty, int $daysAgo, string $paymentStatus = 'paid'): void
+    {
+        static $n = 0;
+        $n++;
+        $warehouse = Warehouse::firstOrCreate(['code' => 'MLG'], ['name' => 'Gudang Malang', 'city' => 'Malang', 'is_active' => true]);
+        $variant = $product->variants()->firstOrFail();
+        $order = Order::create([
+            'public_ref' => (string) str()->uuid(), 'order_number' => "TF-LARIS-{$n}", 'access_token_hash' => str_repeat('a', 64), 'idempotency_key' => "laris-{$n}",
+            'warehouse_id' => $warehouse->id, 'customer_name' => 'Uji', 'customer_email' => 'uji@example.com', 'customer_phone' => '+6281234567890',
+            'shipping_address' => ['city' => 'Malang'], 'shipping_courier' => 'jnt', 'shipping_service' => 'ez', 'status' => Order::PAID, 'payment_status' => $paymentStatus,
+            'shipping_status' => 'pending', 'subtotal' => 1000, 'discount_total' => 0, 'shipping_fee' => 0, 'total' => 1000,
+        ]);
+        $order->forceFill(['paid_at' => now()->subDays($daysAgo)])->save();
+        $order->items()->create([
+            'product_variant_id' => $variant->id, 'sku_snapshot' => $variant->sku, 'product_name_snapshot' => $product->name, 'variant_name_snapshot' => 'Standar',
+            'unit_price' => 1000, 'quantity' => $qty, 'weight_gram_snapshot' => 500, 'line_total' => 1000 * $qty,
+        ]);
+    }
+
+    public function test_home_products_are_best_sellers_of_the_last_90_days_in_order(): void
+    {
+        $products = collect(['satu', 'dua', 'tiga', 'lama', 'belum'])->mapWithKeys(function (string $key, int $i) {
+            $product = $this->product(['name' => "Produk Laris {$key}", 'slug' => "laris-{$key}"], ['sku' => 'LARIS-0'.$i]);
+            $product->images()->create(['path' => "products/{$product->id}/foto.webp", 'alt' => 'Foto', 'sort_order' => 0]);
+
+            return [$key => $product];
+        });
+        $this->paidSale($products['dua'], 5, 3);
+        $this->paidSale($products['satu'], 9, 10);
+        $this->paidSale($products['tiga'], 2, 89);
+        $this->paidSale($products['lama'], 50, 120); // di luar 90 hari
+        $this->paidSale($products['belum'], 70, 1, 'pending'); // belum dibayar
+
+        $html = $this->get('/')->assertOk()->getContent();
+        preg_match('~<section id="products".*?</section>~s', $html, $section);
+
+        $this->assertSame(['Produk Laris satu', 'Produk Laris dua', 'Produk Laris tiga'], array_slice(array_map(
+            fn (string $h) => html_entity_decode(strip_tags($h)),
+            preg_match_all('~<h3>(.*?)</h3>~s', $section[0], $m) ? $m[1] : []
+        ), 0, 3));
+        $this->assertStringNotContainsString('Produk Laris lama', $section[0]);
+        $this->assertStringNotContainsString('Produk Laris belum', $section[0]);
+        $this->assertStringNotContainsString('terjual', $section[0]);
+    }
+
+    public function test_catalog_cards_have_buy_now_and_script_logo_header(): void
+    {
+        $this->product();
+
+        $this->get('/produk')->assertOk()
+            ->assertSee('tf-card-buy', false)
+            ->assertSee('Beli Sekarang')
+            ->assertSee('class="tf-logo is-script"', false)
+            ->assertDontSee('tuffero-bakery-bulat-128.webp', false);
+        $this->get('/')->assertOk()
+            ->assertSee('tuffero-bakery-bulat-128.webp', false);
     }
 }

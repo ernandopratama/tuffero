@@ -771,7 +771,7 @@ class AdminDashboardTest extends TestCase
 
         $this->getJson('/api/v1/admin/dashboard')->assertOk();
 
-        // Cache pemeriksaan dimatikan di uji (TestCase); angka ini sudah termasuk pemeriksaan sistem, keamanan, pesanan macet, integrasi, dan refund, ditambah satu hitungan cerita AKC (D-188).
-        $this->assertLessThan(92, $queries);
+        // Cache pemeriksaan dimatikan di uji (TestCase); angka ini sudah termasuk pemeriksaan sistem, keamanan, pesanan macet, integrasi, dan refund, ditambah satu hitungan cerita AKC (D-188) dan satu rata-rata CPU/memori server (D-213).
+        $this->assertLessThan(93, $queries);
     }
 }

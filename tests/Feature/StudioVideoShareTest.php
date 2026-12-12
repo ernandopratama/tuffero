@@ -75,11 +75,12 @@ class StudioVideoShareTest extends TestCase
     public function test_share_one_video_as_view_then_edit_but_never_delete_or_reshare(): void
     {
         $ani = $this->staff('owner', 'Ani');
-        $mar = $this->staff('marketing', 'Mar');
+        // D-210: Marketing kini membuka Studio untuk video brand, jadi contoh penerima bagikan memakai Customer Service.
+        $mar = $this->staff('customer-service', 'Mar');
         $a1 = $this->create($ani, 'A1');
         $this->create($ani, 'A2');
 
-        // Sebelum dibagikan: Marketing tidak punya Studio Video.
+        // Sebelum dibagikan: Customer Service tidak punya Studio Video.
         $this->actingAs($mar)->getJson(self::URL)->assertForbidden();
         $this->actingAs($mar)->getJson('/api/v1/auth/user')->assertJsonMissing(['studio.shared']);
 

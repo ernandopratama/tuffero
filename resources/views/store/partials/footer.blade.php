@@ -7,7 +7,7 @@
 	<div class="tf-wrap tf-footer-grid">
 		<div class="tf-footer-brand">
 			<div>
-				<img src="/images/Logo/Tuffero Script Logo White - NoBckgrnd.webp" alt="Tuffero" width="120" height="40">
+				<img src="/images/Logo/Tuffero Script Logo White - NoBckgrnd-405.webp" alt="Tuffero" width="120" height="40" loading="lazy" decoding="async">
 				<p>{{ $t['footer']['about'] }}</p>
 			</div>
 			<div class="tf-footer-fine">

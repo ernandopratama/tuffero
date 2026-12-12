@@ -68,7 +68,7 @@ class BiteshipShipmentService
                     'origin_collection_method' => 'pickup',
                     'destination_contact_name' => (string) ($address['recipient'] ?? $order->customer_name),
                     'destination_contact_phone' => $this->localPhone((string) ($address['phone'] ?? $order->customer_phone)),
-                    'destination_contact_email' => $order->customer_email,
+                    ...($order->customer_email !== '' ? ['destination_contact_email' => $order->customer_email] : []),
                     'destination_address' => implode(', ', array_filter([$address['street'] ?? null, $address['district'] ?? null, $address['city'] ?? null, $address['province'] ?? null])),
                     'destination_postal_code' => (int) ($address['postal_code'] ?? 0),
                     'courier_company' => $order->shipping_courier,

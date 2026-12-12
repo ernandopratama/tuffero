@@ -20,9 +20,10 @@
 	<link href="{{ asset('css/bootstrap.min.css') }}?v={{ filemtime(public_path('css/bootstrap.min.css')) }}" rel="stylesheet" media="screen">
 	@if ($tfLegacy)
 		<link rel="stylesheet" href="{{ asset('css/swiper-bundle.min.css') }}?v={{ filemtime(public_path('css/swiper-bundle.min.css')) }}">
-		<link href="{{ asset('css/animate.css') }}?v={{ filemtime(public_path('css/animate.css')) }}" rel="stylesheet">
-		<link rel="stylesheet" href="{{ asset('css/magnific-popup.css') }}?v={{ filemtime(public_path('css/magnific-popup.css')) }}">
-		<link rel="stylesheet" href="{{ asset('css/mousecursor.css') }}?v={{ filemtime(public_path('css/mousecursor.css')) }}">
+		{{-- Tidak menghambat render (media="print"): baru dipakai function.js, jadi legacy.js mengaktifkannya dan menunggunya sebelum function.js. --}}
+		<link href="{{ asset('css/animate.css') }}?v={{ filemtime(public_path('css/animate.css')) }}" rel="stylesheet" media="print" data-tf-defer>
+		<link rel="stylesheet" href="{{ asset('css/magnific-popup.css') }}?v={{ filemtime(public_path('css/magnific-popup.css')) }}" media="print" data-tf-defer>
+		<link rel="stylesheet" href="{{ asset('css/mousecursor.css') }}?v={{ filemtime(public_path('css/mousecursor.css')) }}" media="print" data-tf-defer>
 	@endif
 	<link href="{{ asset('css/custom.css') }}?v={{ filemtime(public_path('css/custom.css')) }}" rel="stylesheet" media="screen">
 	<link href="{{ asset('css/tuffero-landing.css') }}?v={{ filemtime(public_path('css/tuffero-landing.css')) }}" rel="stylesheet" media="screen">
@@ -39,7 +40,7 @@
 	// - selebihnya: loader "LOADING" pada setiap muat halaman (klik tautan, refresh, URL langsung) sampai skrip template siap.
 	// Kelas dipasang sebelum paint pertama. window.tufferoLoaded dibaca legacy.js dan store/home.js.
 	(function () {
-		var html = document.documentElement, KEY = 'tf-page-nav', DAY = 'tuffero-loader-day', MIN_MS = 350, MAX_MS = 6000;
+		var html = document.documentElement, KEY = 'tf-page-nav', DAY = 'tuffero-loader-day', MIN_MS = 150, MAX_MS = 3000;
 		var d = new Date(), pad = function (n) { return (n < 10 ? '0' : '') + n; };
 		var today = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 		window.tufferoLoaderDay = { key: DAY, today: today };
@@ -48,10 +49,12 @@
 			try { seen = sessionStorage.getItem(DAY) === today; } catch (e2) { seen = true; /* penyimpanan diblokir: pakai loader ringan */ }
 		}
 		var hide = function () { html.classList.remove(KEY); };
+		// HP dan tablet (di bawah 1024px): loader "LOADING" tidak ditampilkan; pindah halaman memakai efek geser (View Transitions, css/tuffero-landing.css). Preloader logo harian tetap.
+		var compact = matchMedia('(max-width: 1023px)').matches;
 		if (!seen) {
 			html.classList.add('tf-first');
 		} else {
-			html.classList.add(KEY);
+			if (!compact) html.classList.add(KEY);
 			var finish;
 			window.tufferoLoaded = new Promise(function (resolve) { finish = function () { hide(); resolve(); }; });
 			addEventListener('tuffero:app-ready', function () { setTimeout(finish, Math.max(0, MIN_MS - performance.now())); }, { once: true });
@@ -60,7 +63,7 @@
 		// Fase bubble: tautan yang ditangani popup sudah defaultPrevented dan dilewati.
 		document.addEventListener('click', function (e) {
 			var a = e.target.closest && e.target.closest('a[href]');
-			if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === '_blank' || a.hasAttribute('download')) return;
+			if (compact || !a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === '_blank' || a.hasAttribute('download')) return;
 			var to = new URL(a.href, location.href);
 			if (to.origin !== location.origin || (to.pathname === location.pathname && to.search === location.search) || /^\/(login|admin)|\.[a-z0-9]+$/i.test(to.pathname)) return;
 			html.classList.add(KEY);
@@ -68,6 +71,23 @@
 		});
 		// Kembali lewat tombol Back (bfcache): halaman lama dipulihkan apa adanya, jadi loader harus ditutup.
 		addEventListener('pageshow', function (e) { if (e.persisted) hide(); });
+		// Efek geser: tombol kembali di halaman (a[data-tf-back]) dan tombol Back browser menggeser dari kiri, selain itu dari kanan.
+		// Tombol kembali di halaman ditandai lewat sessionStorage (berlaku 10 detik), jadi juga bekerja di Safari tanpa Navigation API.
+		var BACK = 'tf-nav-back';
+		document.addEventListener('click', function (e) {
+			var a = e.target.closest && e.target.closest('a[data-tf-back]');
+			if (!a || e.defaultPrevented) return;
+			try { sessionStorage.setItem(BACK, String(Date.now())); } catch (err) { /* abaikan */ }
+		});
+		addEventListener('pagereveal', function (e) {
+			var mark = null;
+			try { mark = sessionStorage.getItem(BACK); sessionStorage.removeItem(BACK); } catch (err) { /* abaikan */ }
+			var act = window.navigation && navigation.activation;
+			var back = (mark && Date.now() - Number(mark) < 10000) || (act && act.navigationType === 'traverse' && act.from && act.entry.index < act.from.index);
+			if (!e.viewTransition || !back) return;
+			html.classList.add(BACK);
+			e.viewTransition.finished.finally(function () { html.classList.remove('tf-nav-back'); });
+		});
 	})();
 	</script>
 	@vite(['resources/css/app.css', 'resources/js/store.js'])

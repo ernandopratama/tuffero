@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\MarketingDraft;
 use App\Models\MarketingDraftReference;
 use App\Models\MarketingVideoJob;
 use App\Models\StudioVideo;
@@ -20,6 +21,8 @@ use Symfony\Component\HttpFoundation\Response;
  * baca editor. Pekerja mengambil pekerjaan antre, melaporkan tahap, bertanya, gagal, atau mengunggah preview/final. Tidak ada data
  * pelanggan, pesanan, atau penulis. Prompt revisi dikirim sebagai data; pekerja menaruhnya di dalam templat tetap.
  * Pekerjaan Studio Video (D-167) dikirim dengan `subject: studio` dan `brand: false`: pekerja memakai templat tanpa brand Tuffero.
+ * Video brand Studio (D-210) dikirim dengan `brand: true` dan `draft.brand_key`: pekerja memakai templat `studio-brand.md`.
+ * Rekaman staf (D-211) membawa `staff_storyboard`: tahap `buat` (kirim storyboard lalu berhenti) atau `pakai` (render yang disetujui).
  */
 class VideoWorkerController extends Controller
 {
@@ -114,6 +117,58 @@ class VideoWorkerController extends Controller
         return $this->job($this->videos->preview($this->find($job), $request->file('video')), 'Preview uploaded.');
     }
 
+    /**
+     * Storyboard Rekaman staf (D-211): `storyboard` (JSON) + `frames[]` (JPG/PNG, bingkai ke-i untuk adegan ke-i). Isi teks
+     * dibatasi panjang dan jenisnya; gerak, transisi, musik, dan efek hanya nilai yang dikenal editor.
+     */
+    public function storyboard(Request $request, string $job): JsonResponse
+    {
+        $request->validate([
+            'storyboard' => ['required', 'string', 'max:60000', 'json'],
+            'frames' => ['nullable', 'array', 'max:40'],
+            'frames.*' => ['file', 'mimes:jpg,jpeg,png', 'max:2048'],
+        ]);
+        $storyboard = validator(json_decode($request->input('storyboard'), true) ?? [], [
+            'musik' => ['nullable', 'string', 'max:120', 'regex:/^[a-z0-9-]+(\/[a-z0-9-]+)*$/'],
+            'catatan' => ['nullable', 'string', 'max:1000'],
+            'adegan' => ['required', 'array', 'min:1', 'max:40'],
+            'adegan.*.teks' => ['required', 'string', 'max:600'],
+            'adegan.*.bahan' => ['required', 'string', 'max:200'],
+            'adegan.*.mulai_klip' => ['nullable', 'numeric', 'min:0', 'max:3600'],
+            'adegan.*.detik' => ['nullable', 'numeric', 'min:0', 'max:120'],
+            'adegan.*.teks_layar' => ['nullable', 'string', 'max:80'],
+            'adegan.*.gerak' => ['nullable', Rule::in(self::GERAK)],
+            'adegan.*.transisi' => ['nullable', Rule::in(self::TRANSISI)],
+            'adegan.*.efek' => ['nullable', 'string', 'max:120', 'regex:/^[a-z0-9-]+(\/[a-z0-9-]+)*$/'],
+            'adegan.*.alasan' => ['nullable', 'string', 'max:300'],
+        ])->validate();
+        $frames = array_values($request->file('frames') ?? []);
+
+        return $this->job($this->videos->storyboard($this->find($job), self::storyboardFields($storyboard), $frames), 'Storyboard saved.');
+    }
+
+    /** Gerak kamera buatan dan transisi yang dikenal editor Remotion (D-211). */
+    public const GERAK = ['diam', 'punch-in', 'zoom-in', 'zoom-out'];
+
+    public const TRANSISI = ['potong', 'crossfade'];
+
+    /**
+     * Hanya kolom yang dikenal, supaya JSON dari pekerja tidak membawa kunci lain ke database.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private static function storyboardFields(array $data): array
+    {
+        $keys = ['teks', 'bahan', 'mulai_klip', 'detik', 'teks_layar', 'gerak', 'transisi', 'efek', 'alasan'];
+
+        return [
+            'musik' => $data['musik'] ?? null,
+            'catatan' => $data['catatan'] ?? null,
+            'adegan' => array_map(fn (array $scene) => array_intersect_key($scene, array_flip($keys)), array_values($data['adegan'])),
+        ];
+    }
+
     public function final(Request $request, string $job): JsonResponse
     {
         $request->validate([
@@ -128,8 +183,10 @@ class VideoWorkerController extends Controller
     public function reference(string $job, string $reference): Response
     {
         $job = $this->find($job);
-        abort_unless($job->status === MarketingVideoJob::RUNNING && $job->draft, 404);
-        $file = $job->draft->references->firstWhere('public_id', $reference);
+        // D-210: Studio Video dari draf memakai bahan per adegan draf asalnya.
+        $draft = $job->draft ?? $job->studioVideo?->sourceDraft;
+        abort_unless($job->status === MarketingVideoJob::RUNNING && $draft, 404);
+        $file = $draft->references->firstWhere('public_id', $reference);
         abort_unless($file && Storage::disk('local')->exists($file->path), 404);
 
         return Storage::disk('local')->response($file->path, null, ['Content-Type' => $file->mime, 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
@@ -148,7 +205,7 @@ class VideoWorkerController extends Controller
 
     private function find(string $publicId): MarketingVideoJob
     {
-        return MarketingVideoJob::with(['draft.references', 'draft.assets', 'studioVideo.assets'])->where('public_id', $publicId)->firstOrFail();
+        return MarketingVideoJob::with(['draft.references', 'draft.assets', 'studioVideo.assets', 'studioVideo.sourceDraft.references'])->where('public_id', $publicId)->firstOrFail();
     }
 
     /** @return array<string, string> */
@@ -161,7 +218,7 @@ class VideoWorkerController extends Controller
 
     private function job(MarketingVideoJob $job, string $message): JsonResponse
     {
-        $job->loadMissing(['draft.references', 'draft.assets', 'studioVideo.assets']);
+        $job->loadMissing(['draft.references', 'draft.assets', 'studioVideo.assets', 'studioVideo.sourceDraft.references']);
         $draft = $job->subject();
         // Riwayat prompt revisi sebelumnya (data, bukan perintah), supaya versi baru tidak mengulang kesalahan versi lama.
         $history = $draft->videoJobs()->where('version', '<', $job->version)->whereNotNull('prompt')->orderBy('version')->get(['version', 'prompt', 'question']);
@@ -179,9 +236,12 @@ class VideoWorkerController extends Controller
             'history' => $history->map(fn ($old) => ['version' => $old->version, 'prompt' => $old->prompt, 'question' => $old->question])->values(),
             'subject' => $draft instanceof StudioVideo ? 'studio' : 'draft',
             'folder' => $draft->videoFileName(),
-            'brand' => ! $draft instanceof StudioVideo,
+            // Aturan brand Tuffero: draf Konten dan video brand Studio (D-210); video bebas tanpa brand.
+            'brand' => ! $draft instanceof StudioVideo || $draft->brand !== null,
             // Ruang kerja (D-188): pekerja memisahkan aturan dan gaya video AKC dari Tuffero. Draf Konten selalu Tuffero.
             'workspace' => $draft instanceof StudioVideo ? $draft->workspace : StudioVideo::TUFFERO,
+            // D-211: tahap storyboard Rekaman staf dan storyboard terakhir (yang disetujui untuk `pakai`, yang direvisi untuk `buat`).
+            'staff_storyboard' => self::staffStoryboard($job, $draft),
             'draft' => $draft instanceof StudioVideo ? self::studio($draft, $job) : [
                 'id' => $draft->public_id,
                 'number' => $draft->number,
@@ -189,6 +249,7 @@ class VideoWorkerController extends Controller
                 'body' => $draft->body,
                 'platform' => $draft->platform,
                 'duration_seconds' => $draft->duration_seconds ?? 30,
+                'aspect_ratio' => '9:16',
                 'video_tool' => $draft->video_tool,
                 'video_style' => $draft->video_style,
                 'with_mascot' => (bool) $draft->with_mascot,
@@ -198,18 +259,28 @@ class VideoWorkerController extends Controller
                 'music_note' => $draft->music_note,
                 'storyboard' => $draft->storyboard,
                 // Bahan tambahan dulu (nomor = "foto N" di storyboard), lalu bahan per adegan (`scene`); foto WebP atau video MP4/MOV.
-                'references' => $draft->orderedReferences()->map(fn (MarketingDraftReference $reference, int $i) => [
-                    'number' => $i + 1,
-                    'kind' => $reference->kind,
-                    'scene' => $reference->scene,
-                    'name' => $reference->original_name,
-                    'extension' => $reference->extension(),
-                    'url' => "/api/v1/integrations/video-worker/jobs/{$job->public_id}/references/{$reference->public_id}",
-                ]),
+                'references' => self::references($draft, $job),
                 // Lampiran acuan revisi (D-182), bentuknya sama dengan bahan Studio supaya pekerja satu jalur.
                 'assets' => self::assets($draft->assets, $job),
             ],
         ]]);
+    }
+
+    /** @return array{phase: string|null, storyboard: array<string, mixed>|null, approved: bool}|null */
+    private static function staffStoryboard(MarketingVideoJob $job, MarketingDraft|StudioVideo $draft): ?array
+    {
+        if (! $draft instanceof StudioVideo || ! in_array($draft->video_tool, VideoProductionService::STORYBOARD_TOOLS, true)) {
+            return null;
+        }
+        $last = $job->storyboard ? $job : $draft->videoJobs()->where('version', '<', $job->version)->where('status', '!=', MarketingVideoJob::CANCELLED)
+            ->whereNotNull('storyboard')->reorder('version', 'desc')->first();
+        $storyboard = $last?->storyboard;
+        if ($storyboard) {
+            // Path bingkai di server tidak berguna bagi pekerja.
+            $storyboard['adegan'] = array_map(fn (array $scene) => array_diff_key($scene, ['bingkai' => true]), $storyboard['adegan'] ?? []);
+        }
+
+        return ['phase' => VideoProductionService::storyboardPhase($job), 'storyboard' => $storyboard, 'approved' => (bool) $last?->storyboard_approved_at];
     }
 
     /**
@@ -220,27 +291,48 @@ class VideoWorkerController extends Controller
      */
     private static function studio(StudioVideo $studio, MarketingVideoJob $job): array
     {
+        $source = $studio->sourceDraft;
+
         return [
             'id' => $studio->public_id,
             'number' => null,
             'title' => $studio->title,
             'body' => $studio->prompt,
             'platform' => $studio->platform,
-            'duration_seconds' => null,
+            'duration_seconds' => $source?->duration_seconds,
+            // D-210: brand (tuffero/king-abdi) atau null untuk video bebas; format 9:16 atau 1:1.
+            'brand_key' => $studio->brand,
+            'aspect_ratio' => $studio->aspect_ratio,
             'video_tool' => $studio->video_tool,
             'video_style' => $studio->video_style,
             'with_mascot' => false,
             // D-205: pekerja menempel logo MLT NEWS bicara di pojok kiri atas; hanya ruang AKC.
             'mlt_logo' => $studio->workspace === StudioVideo::AKC && $studio->mlt_logo,
-            'music_note' => null,
-            'storyboard' => null,
+            'music_note' => $source?->music_note,
+            // Storyboard draf asal (pintu dari Draf Konten), bila sudah siap.
+            'storyboard' => $source && $source->storyboard_status === MarketingDraft::STORYBOARD_READY ? $source->storyboard : null,
             'narration' => $studio->narration,
             'narration_language' => $studio->narration ? $studio->narration_language : null,
             'voice' => $studio->narration ? ($studio->voice ?? config('marketing.voice_default')) : null,
-            'references' => [],
+            // Teks narasi persis dari tim (D-210): pekerja membacakannya, atau memakainya untuk subtitle suara VO unggahan (bahan `audio`).
+            'narration_text' => $studio->narration ? $studio->narration_text : null,
+            'references' => $source ? self::references($source, $job) : [],
             // Bahan unggahan pembuat (D-168); pekerja menyimpannya di refs/bahan-NN-<nama>.<ekstensi>.
             'assets' => self::assets($studio->assets, $job),
         ];
+    }
+
+    /** @return Collection<int, array{number: int, kind: string, scene: int|null, name: string|null, extension: string, url: string}> */
+    private static function references(MarketingDraft $draft, MarketingVideoJob $job): Collection
+    {
+        return $draft->orderedReferences()->map(fn (MarketingDraftReference $reference, int $i) => [
+            'number' => $i + 1,
+            'kind' => $reference->kind,
+            'scene' => $reference->scene,
+            'name' => $reference->original_name,
+            'extension' => $reference->extension(),
+            'url' => "/api/v1/integrations/video-worker/jobs/{$job->public_id}/references/{$reference->public_id}",
+        ]);
     }
 
     /**

@@ -88,6 +88,8 @@ class PermissionCatalog
         'marketing_drafts.approve' => ['Konten dan marketing', 'Putuskan draf konten'],
         'marketing_trends.manage' => ['Konten dan marketing', 'Kelola dan setujui riset tren'],
         'studio.manage' => ['Konten dan marketing', 'Studio Video (buat video bebas)'],
+        'studio.brand' => ['Konten dan marketing', 'Studio Video brand Tuffero dan King Abdi'],
+        'studio.approve' => ['Konten dan marketing', 'Setujui video brand di Studio Video'],
         'content_metrics.manage' => ['Konten dan marketing', 'Catat performa konten'],
         'social_metrics.manage' => ['Konten dan marketing', 'Catat performa media sosial'],
         'terms.manage' => ['Konten dan marketing', 'Kelola Syarat dan Ketentuan dan Kebijakan Privasi'],

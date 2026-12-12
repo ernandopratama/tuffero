@@ -133,7 +133,8 @@ return [
         'otp_template' => env('WHATSAPP_OTP_TEMPLATE'),
         'otp_language' => env('WHATSAPP_OTP_LANGUAGE', 'id'),
         'graph_version' => env('WHATSAPP_GRAPH_VERSION', 'v24.0'),
-        // Checkout tamu wajib OTP (BR-02). Nyalakan hanya setelah Meta dan Turnstile siap, karena tanpa itu tamu tidak bisa checkout.
+        // OTP untuk checkout tamu (D-208: bawaan mati; Turnstile dan batas per IP penggantinya). Nyalakan hanya bila Meta dan Turnstile siap,
+        // karena tanpa itu tamu tidak bisa checkout. Verifikasi nomor member dan pendaftaran tidak terpengaruh.
         'otp_required' => (bool) env('WHATSAPP_OTP_REQUIRED', false),
         // Webhook Meta: token verifikasi bebas (diisi sama di dashboard Meta) dan App Secret untuk tanda tangan.
         'webhook_verify_token' => env('WHATSAPP_WEBHOOK_VERIFY_TOKEN'),

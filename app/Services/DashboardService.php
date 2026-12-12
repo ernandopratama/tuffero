@@ -332,7 +332,7 @@ class DashboardService
 
         if ($user->can('settings.manage')) {
             $health = $this->health();
-            $add('system_issue', $health['system_bad'], ':n pemeriksaan sistem bermasalah (penjadwal, antrean, disk, atau konfigurasi)', 'bad', 'AdminSettings');
+            $add('system_issue', $health['system_bad'], ':n pemeriksaan sistem bermasalah (penjadwal, antrean, disk, atau konfigurasi)', 'bad', 'AdminSystem');
             $add('security_alert', $health['security']['count'], ':n peringatan keamanan (login gagal, perangkat baru, atau MFA)', $health['security']['bad'] ? 'bad' : 'warn', 'AdminSettings');
             $add('stuck_orders', $health['stuck']['count'], ':n pesanan macet perlu dicek (dibayar tanpa diproses, resi, atau dana masuk)', $health['stuck']['bad'] ? 'bad' : 'warn', 'AdminSettings');
             $add('integration_issue', collect($health['integrations'])->where('status', 'bad')->count(), ':n integrasi bermasalah (pembayaran, pengiriman, atau layanan lain)', 'bad', 'AdminSettings');

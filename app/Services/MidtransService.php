@@ -72,11 +72,12 @@ class MidtransService
                 ->post($this->snapApiUrl(), [
                     'transaction_details' => ['order_id' => $locked->order_number, 'gross_amount' => $locked->total],
                     // Rincian item sengaja tidak dikirim: diskon voucher dan ongkir harus dijumlahkan persis sama dengan gross_amount.
-                    'customer_details' => [
+                    // Email tamu opsional: kunci dibuang bila kosong supaya Midtrans tidak menolak format email.
+                    'customer_details' => array_filter([
                         'first_name' => $locked->customer_name,
                         'email' => $locked->customer_email,
                         'phone' => $locked->customer_phone,
-                    ],
+                    ]),
                     // Batas bayar Midtrans sama dengan batas pesanan, supaya pembayaran tidak bisa selesai setelah stok dilepas.
                     'expiry' => ['start_time' => now()->format('Y-m-d H:i:s O'), 'unit' => 'minute', 'duration' => $minutes],
                     ...(config('services.midtrans.enabled_payments') ? ['enabled_payments' => config('services.midtrans.enabled_payments')] : []),

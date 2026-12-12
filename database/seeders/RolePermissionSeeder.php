@@ -24,6 +24,8 @@ class RolePermissionSeeder extends Seeder
             'refunds.view', 'refunds.decide', 'comments.create', 'news.view', 'marketing_drafts.approve',
             // D-167: Studio Video, video bebas yang tidak harus tentang Tuffero. Hanya Pemilik (dan Super Admin lewat semua izin).
             'studio.manage',
+            // D-210: menyetujui video brand buatan Marketing di Studio Video sebelum render final.
+            'studio.approve',
             // D-184: statistik pengunjung.
             'visitors.view',
             // D-186: memutuskan persetujuan dua orang.
@@ -45,6 +47,8 @@ class RolePermissionSeeder extends Seeder
             'visitors.view',
             // D-202: supervisor riset tren (buat, ubah, setujui, hapus; lihat yang belum disetujui).
             'marketing_trends.manage',
+            // D-210: menyetujui video brand buatan Marketing di Studio Video.
+            'studio.approve',
             // 7 Des 2026: Pencarian cepat juga untuk Admin Toko; hasilnya tetap dibatasi izin lihat (tanpa refund).
             'search.quick',
         ],
@@ -62,6 +66,8 @@ class RolePermissionSeeder extends Seeder
             'content.view', 'content.manage', 'comments.create', 'news.view', 'news.manage', 'marketing_drafts.manage', 'content_metrics.manage', 'social_metrics.manage',
             // D-202: pemegang utama riset tren.
             'marketing_trends.manage',
+            // D-210: video brand Tuffero/King Abdi di Studio Video, disetujui Pemilik, Admin Toko, atau Super Admin.
+            'studio.brand',
         ],
         // D-188: hanya modul Alur Kisah Cerita, tanpa izin Tuffero apa pun (juga tanpa izin lihat bersama di `defaults()`).
         'admin-akc' => ['akc.view', 'akc.manage', 'akc.metrics'],
