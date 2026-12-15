@@ -56,7 +56,7 @@ const paths = computed(() => props.lines.map((line) => {
 }));
 
 const yTicks = computed(() => [4, 3, 2, 1, 0].map((i) => (props.max * i) / 4));
-const timeLabel = (t, full = false) => new Date(t).toLocaleString('id-ID', props.range === '7d' || full
+const timeLabel = (t, full = false) => new Date(t).toLocaleString('id-ID', ['7d', '30d'].includes(props.range) || full
     ? { day: 'numeric', month: 'short', ...(full ? { hour: '2-digit', minute: '2-digit' } : {}) }
     : { hour: '2-digit', minute: '2-digit' });
 const xTicks = computed(() => (props.points.length < 2 ? [] : [0, 1, 2, 3].map((i) => timeLabel(t0.value + (span.value * i) / 3))));

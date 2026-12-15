@@ -2,6 +2,7 @@ import { addressPicker, mix } from './addressPicker';
 import api from './api';
 import { installState, onInstallChange, promptInstall } from '../pwaInstall';
 import { loadTurnstile } from './phoneOtp';
+import { reviewForm } from './reviewForm';
 import { pageData } from './site';
 import { rupiah } from './shop';
 
@@ -312,6 +313,58 @@ export const accountOrdersPage = () => ({
             const { data } = await api.get(`/account/orders?page=${page}`);
             this.items = data.data.items;
             this.meta = data.data.meta;
+        } catch (e) {
+            if (e.response?.status === 401) { window.location.assign(signInPath); return; }
+            this.failed = true;
+        } finally {
+            this.loading = false;
+        }
+    },
+});
+
+// Penilaian Saya: tab Belum dinilai (form ulasan dari reviewForm.js) dan Sudah dinilai (hanya ulasan yang tayang).
+export const accountReviewsPage = () => mix(reviewForm(), {
+    words: {},
+    tab: 'pending',
+    items: [],
+    meta: null,
+    loading: true,
+    failed: false,
+    savedNote: '',
+
+    init() {
+        this.words = pageData('tf-reviews-data');
+        this.load();
+    },
+    get tabs() { return ['pending', 'done'].map((key) => ({ key, label: this.words.tabs[key] })); },
+    tabClass(entry) { return entry.key === this.tab ? 'is-on' : ''; },
+    tabCurrent(entry) { return entry.key === this.tab ? 'true' : 'false'; },
+    setTab(key) { if (key !== this.tab) { this.tab = key; this.savedNote = ''; this.load(); } },
+    get isEmpty() { return !this.loading && !this.failed && !this.items.length; },
+    get hasItems() { return !this.loading && !this.failed && this.items.length > 0; },
+    get emptyText() { return this.tab === 'done' ? this.words.emptyDone : this.words.emptyPending; },
+    get showPages() { return !!this.meta && this.meta.last_page > 1; },
+    get pageText() { return this.meta ? `${this.meta.current_page} / ${this.meta.last_page}` : ''; },
+    itemName(item) { return item.variant_name && item.variant_name !== item.product_name ? `${item.product_name} ${item.variant_name}` : item.product_name; },
+    orderText(item) { return this.words.order.replace('{n}', item.order_number); },
+    formKey(item) { return `${item.ref}|${item.sku}`; },
+    reviewTarget(key) { const [ref, sku] = key.split('|'); return { ref, sku, headers: {} }; },
+    async reviewSaved() {
+        this.savedNote = this.words.saved;
+        await this.load(this.meta?.current_page || 1);
+    },
+    retry() { return this.load(this.meta?.current_page || 1); },
+    prev() { return this.load(this.meta.current_page - 1); },
+    next() { return this.load(this.meta.current_page + 1); },
+    async load(page = 1) {
+        this.loading = true;
+        this.failed = false;
+        try {
+            const { data } = await api.get(`/account/reviews?status=${this.tab}&page=${page}`);
+            this.items = data.data.items;
+            this.meta = data.data.meta;
+            // Halaman terakhir bisa kosong setelah barang terakhirnya dinilai.
+            if (!this.items.length && page > 1) return this.load(page - 1);
         } catch (e) {
             if (e.response?.status === 401) { window.location.assign(signInPath); return; }
             this.failed = true;

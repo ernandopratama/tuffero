@@ -30,6 +30,7 @@
 								<span><strong x-text="order.order_number"></strong><em x-text="meta2(order)"></em></span>
 								<span><strong x-text="rupiah(order.total)"></strong><span class="tf-acct-pills"><em class="tf-acct-pill" :class="statusClass(order)" x-show="showStatus(order)" x-text="label(order)"></em><em class="tf-acct-pill" x-show="order.cancellation" :class="cancelClass(order)" x-text="cancelLabel(order)"></em></span></span>
 							</a>
+							<template x-if="order.can_review"><a href="{{ $site->route('myReviews') }}" class="tf-acct-rate">{{ $site->icon('star', 16) }} {{ $c['rate'] }}</a></template>
 						</li>
 					</template>
 				</ul>

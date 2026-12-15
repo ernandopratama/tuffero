@@ -19,6 +19,8 @@ class EnsureSiteUnlocked
         'api/v1/health', 'api/v1/webhooks/*', 'api/v1/integrations/*',
         // Link preview Studio Video: dijaga token rahasia 64 heksa, berlaku 7 hari, bisa dicabut.
         'lihat/*',
+        // Berkas verifikasi tautan langsung aplikasi (D-224): dibaca Google dan Apple tanpa cookie, isinya publik.
+        '.well-known/assetlinks.json', '.well-known/apple-app-site-association',
     ];
 
     public function handle(Request $request, Closure $next): Response

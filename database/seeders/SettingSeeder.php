@@ -53,6 +53,8 @@ class SettingSeeder extends Seeder
         ['key' => 'pwa.admin_enabled', 'value' => '0', 'type' => 'int', 'group' => 'pwa', 'is_public' => false],
         // D-202: notifikasi Web Push aplikasi admin, saklar terpisah dari pemasangan PWA.
         ['key' => 'push.admin_enabled', 'value' => '0', 'type' => 'int', 'group' => 'pwa', 'is_public' => false],
+        // D-224: notifikasi push aplikasi toko Android dan iPhone (FCM). Bawaan mati.
+        ['key' => 'push.store_enabled', 'value' => '0', 'type' => 'int', 'group' => 'pwa', 'is_public' => false],
         ['key' => 'registration.whatsapp_required', 'value' => '0', 'type' => 'int', 'group' => 'registration', 'is_public' => false],
         // Pesan otomatis pembatalan dan refund lewat WhatsApp: mati sampai akun Meta aktif; nama template diisi Super Admin.
         // Master koneksi pelanggan (D-156): WhatsApp, email, keduanya, atau mati. `auto` mengikuti APP_ENV (config/connection.php).

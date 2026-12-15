@@ -22,7 +22,7 @@ use Symfony\Component\HttpFoundation\Response;
  * pelanggan, pesanan, atau penulis. Prompt revisi dikirim sebagai data; pekerja menaruhnya di dalam templat tetap.
  * Pekerjaan Studio Video (D-167) dikirim dengan `subject: studio` dan `brand: false`: pekerja memakai templat tanpa brand Tuffero.
  * Video brand Studio (D-210) dikirim dengan `brand: true` dan `draft.brand_key`: pekerja memakai templat `studio-brand.md`.
- * Rekaman staf (D-211) membawa `staff_storyboard`: tahap `buat` (kirim storyboard lalu berhenti) atau `pakai` (render yang disetujui).
+ * Rekaman staf (D-211) dan Veo (D-219) membawa `staff_storyboard`: tahap `buat` (kirim storyboard lalu berhenti) atau `pakai` (render yang disetujui).
  */
 class VideoWorkerController extends Controller
 {
@@ -118,8 +118,9 @@ class VideoWorkerController extends Controller
     }
 
     /**
-     * Storyboard Rekaman staf (D-211): `storyboard` (JSON) + `frames[]` (JPG/PNG, bingkai ke-i untuk adegan ke-i). Isi teks
-     * dibatasi panjang dan jenisnya; gerak, transisi, musik, dan efek hanya nilai yang dikenal editor.
+     * Storyboard Rekaman staf (D-211) dan Veo (D-219): `storyboard` (JSON) + `frames[]` (JPG/PNG, bingkai ke-i untuk adegan ke-i). Isi teks
+     * dibatasi panjang dan jenisnya; gerak, transisi, musik, dan efek hanya nilai yang dikenal editor. `prompt` = prompt klip AI Veo
+     * (bahasa Inggris) yang dipakai persis setelah storyboard disetujui.
      */
     public function storyboard(Request $request, string $job): JsonResponse
     {
@@ -141,6 +142,14 @@ class VideoWorkerController extends Controller
             'adegan.*.transisi' => ['nullable', Rule::in(self::TRANSISI)],
             'adegan.*.efek' => ['nullable', 'string', 'max:120', 'regex:/^[a-z0-9-]+(\/[a-z0-9-]+)*$/'],
             'adegan.*.alasan' => ['nullable', 'string', 'max:300'],
+            'adegan.*.prompt' => ['nullable', 'string', 'max:1500'],
+            // Video panduan: screenshot bahan yang tampil di bingkai HP (tanpa zoom), dan titik ketuknya (pecahan lebar, tinggi).
+            'adegan.*.layar' => ['nullable', 'string', 'max:200'],
+            'adegan.*.fokus' => ['nullable', 'array', 'size:2'],
+            'adegan.*.fokus.*' => ['numeric', 'between:0,1'],
+            // Kotak merah penanda bagian yang dibahas: [x, y, lebar, tinggi], pecahan screenshot.
+            'adegan.*.kotak' => ['nullable', 'array', 'size:4'],
+            'adegan.*.kotak.*' => ['numeric', 'between:0,1'],
         ])->validate();
         $frames = array_values($request->file('frames') ?? []);
 
@@ -160,7 +169,7 @@ class VideoWorkerController extends Controller
      */
     private static function storyboardFields(array $data): array
     {
-        $keys = ['teks', 'bahan', 'mulai_klip', 'detik', 'teks_layar', 'gerak', 'transisi', 'efek', 'alasan'];
+        $keys = ['teks', 'bahan', 'mulai_klip', 'detik', 'teks_layar', 'gerak', 'transisi', 'efek', 'alasan', 'prompt', 'layar', 'fokus', 'kotak'];
 
         return [
             'musik' => $data['musik'] ?? null,
@@ -240,7 +249,7 @@ class VideoWorkerController extends Controller
             'brand' => ! $draft instanceof StudioVideo || $draft->brand !== null,
             // Ruang kerja (D-188): pekerja memisahkan aturan dan gaya video AKC dari Tuffero. Draf Konten selalu Tuffero.
             'workspace' => $draft instanceof StudioVideo ? $draft->workspace : StudioVideo::TUFFERO,
-            // D-211: tahap storyboard Rekaman staf dan storyboard terakhir (yang disetujui untuk `pakai`, yang direvisi untuk `buat`).
+            // D-211/D-219: tahap storyboard Rekaman staf dan Veo, dan storyboard terakhir (yang disetujui untuk `pakai`, yang direvisi untuk `buat`).
             'staff_storyboard' => self::staffStoryboard($job, $draft),
             'draft' => $draft instanceof StudioVideo ? self::studio($draft, $job) : [
                 'id' => $draft->public_id,

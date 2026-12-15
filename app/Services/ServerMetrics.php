@@ -13,7 +13,7 @@ use Throwable;
  * Pemakaian server untuk halaman Sistem dan Server (D-213): CPU, memori, swap, disk, dan load dibaca langsung dari /proc
  * di server yang sama, tanpa SSH. Hanya dibaca oleh perintah `server:metrics` (CLI dari cron): PHP-FPM CloudPanel memakai
  * open_basedir sehingga /proc tidak terbaca dari permintaan web. Perintah itu menaruh sampel terbaru di cache tiap 5 detik
- * (tampilan langsung) dan menyimpan rata-rata per menit ke `server_metrics` (grafik, 7 hari).
+ * (tampilan langsung) dan menyimpan rata-rata per menit ke `server_metrics` (grafik, 30 hari).
  *
  * Di hosting tanpa /proc (staging Jagoan, Windows lokal) tidak ada yang dicatat dan halaman menampilkan "tidak tersedia".
  */
@@ -23,10 +23,10 @@ class ServerMetrics
 
     public const STORAGE_KEY = 'server:storage';
 
-    public const KEEP_DAYS = 7;
+    public const KEEP_DAYS = 30;
 
     /** Rentang grafik dalam menit. */
-    public const RANGES = ['30m' => 30, '24h' => 1440, '7d' => 10080];
+    public const RANGES = ['30m' => 30, '24h' => 1440, '7d' => 10080, '30d' => 43200];
 
     /** Sampel langsung lebih tua dari ini dianggap mati (perintah berhenti atau staging). */
     private const LIVE_STALE = 120;

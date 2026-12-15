@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AppLinksController;
 use App\Http\Controllers\PwaManifestController;
 use App\Http\Controllers\SiteLockController;
 use App\Http\Controllers\Store\GoogleAuthController;
@@ -39,6 +40,10 @@ Route::prefix('lihat/{token}')->where(['token' => '[a-f0-9]{64}'])->middleware('
 
 Route::get('/sitemap.xml', [StorefrontController::class, 'sitemap']);
 
+// Tautan langsung aplikasi toko (D-224): Android App Links dan iOS Universal Links. Isinya dari config, bukan rahasia.
+Route::get('/.well-known/assetlinks.json', [AppLinksController::class, 'android']);
+Route::get('/.well-known/apple-app-site-association', [AppLinksController::class, 'apple']);
+
 // Masuk pelanggan dengan Google. Hanya pengunjung yang belum masuk; dibatasi agar tidak dipakai membanjiri Google atau log.
 Route::middleware(['store.account:guest', 'throttle:20,1'])->prefix('auth/google')->controller(GoogleAuthController::class)->group(function () {
     Route::get('/', 'redirect');
@@ -54,6 +59,7 @@ Route::middleware([SetStoreContext::class, RecordVisit::class])->controller(Stor
     Route::get('/kontak', 'contact');
     Route::get('/produk', 'catalog');
     Route::get('/produk/{sku}', 'product');
+    Route::get('/produk/{sku}/ulasan', 'productReviews');
     Route::get('/kategori/{slug}', 'category');
     Route::get('/voucher', 'vouchers');
     Route::get('/promo', 'promos');
@@ -76,6 +82,7 @@ Route::middleware([SetStoreContext::class, RecordVisit::class])->controller(Stor
         Route::get('/akun/pesanan', 'accountOrders');
         Route::get('/akun/alamat', 'accountAddresses');
         Route::get('/akun/voucher', 'accountVouchers');
+        Route::get('/akun/penilaian', 'accountReviews');
     });
 
     Route::fallback('missing');

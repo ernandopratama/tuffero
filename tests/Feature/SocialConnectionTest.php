@@ -1,0 +1,186 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AuditLog;
+use App\Models\SocialAccountMetric;
+use App\Models\SocialConnection;
+use App\Models\User;
+use App\Services\Social\SocialConnectionService;
+use Carbon\CarbonImmutable;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
+use Tests\TestCase;
+
+/** Koneksi API resmi Instagram dan TikTok (OQ-31, D-216): izin, state OAuth, token terenkripsi, sinkron harian. */
+class SocialConnectionTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const URL = '/api/v1/admin/social-connections';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(DatabaseSeeder::class);
+        Queue::fake();
+        Http::preventStrayRequests();
+        config([
+            'services.instagram' => ['client_id' => 'ig-app', 'client_secret' => 'ig-secret', 'redirect' => null, 'graph_version' => 'v27.0'],
+            'services.tiktok' => ['client_key' => 'tt-app', 'client_secret' => 'tt-secret', 'redirect' => null],
+        ]);
+    }
+
+    private function staff(string $role = 'super-admin'): User
+    {
+        $user = User::factory()->create(['mfa_totp_confirmed_at' => now()]);
+        $user->assignRole($role);
+
+        return $user;
+    }
+
+    private function fakeInstagram(): void
+    {
+        Http::fake([
+            'api.instagram.com/oauth/access_token' => Http::response(['access_token' => 'short-token', 'user_id' => 111]),
+            'graph.instagram.com/access_token*' => Http::response(['access_token' => 'long-token-rahasia', 'expires_in' => 5184000]),
+            'graph.instagram.com/refresh_access_token*' => Http::response(['access_token' => 'long-token-baru', 'expires_in' => 5184000]),
+            'graph.instagram.com/v27.0/me*' => Http::response(['user_id' => '17841', 'username' => 'tuffero', 'followers_count' => 44400]),
+            'graph.instagram.com/v27.0/17841/insights*' => function ($request) {
+                return str_contains($request->url(), 'follows_and_unfollows')
+                    ? Http::response(['data' => [['name' => 'follows_and_unfollows', 'total_value' => ['breakdowns' => [['results' => [['dimension_values' => ['FOLLOWER'], 'value' => 30], ['dimension_values' => ['NON_FOLLOWER'], 'value' => 4]]]]]]]])
+                    : Http::response(['data' => [
+                        ['name' => 'views', 'total_value' => ['value' => 5000]],
+                        ['name' => 'reach', 'total_value' => ['value' => 3200]],
+                        ['name' => 'accounts_engaged', 'total_value' => ['value' => 210]],
+                        ['name' => 'total_interactions', 'total_value' => ['value' => 480]],
+                    ]]);
+            },
+        ]);
+    }
+
+    private function connectInstagram(User $user): void
+    {
+        $redirect = $this->actingAs($user)->get(self::URL.'/instagram/connect')->assertRedirect()->headers->get('Location');
+        $this->assertStringStartsWith('https://www.instagram.com/oauth/authorize?', $redirect);
+        parse_str((string) parse_url($redirect, PHP_URL_QUERY), $query);
+
+        $this->actingAs($user)->get(self::URL.'/instagram/callback?code=abc&state='.$query['state'])->assertRedirect('/admin/performa-akun?sosial=terhubung&platform=instagram');
+    }
+
+    public function test_only_super_admin_with_mfa_can_manage_connections(): void
+    {
+        $this->actingAs($this->staff('marketing'))->getJson(self::URL)->assertForbidden();
+        $this->actingAs($this->staff('marketing'))->get(self::URL.'/instagram/connect')->assertForbidden();
+
+        $noMfa = User::factory()->create(['mfa_totp_confirmed_at' => null]);
+        $noMfa->assignRole('super-admin');
+        $this->actingAs($noMfa)->getJson(self::URL)->assertForbidden();
+
+        $this->actingAs($this->staff())->getJson(self::URL)->assertOk()
+            ->assertJsonPath('data.instagram.configured', true)
+            ->assertJsonPath('data.instagram.connected', false)
+            ->assertJsonPath('data.tiktok.connected', false);
+    }
+
+    public function test_unconfigured_platform_does_not_leave_the_site(): void
+    {
+        config(['services.tiktok.client_key' => null]);
+
+        $this->actingAs($this->staff())->get(self::URL.'/tiktok/connect')->assertRedirect('/admin/performa-akun?sosial=belum-diatur&platform=tiktok');
+        $this->actingAs($this->staff())->getJson(self::URL)->assertJsonPath('data.tiktok.configured', false);
+        $this->actingAs($this->staff())->get(self::URL.'/facebook/connect')->assertNotFound();
+    }
+
+    public function test_callback_rejects_wrong_missing_or_reused_state(): void
+    {
+        $user = $this->staff();
+
+        // Tanpa state di sesi (kode disisipkan dari luar).
+        $this->actingAs($user)->get(self::URL.'/instagram/callback?code=abc&state=x')->assertRedirect('/admin/performa-akun?sosial=gagal&platform=instagram');
+
+        $redirect = $this->actingAs($user)->get(self::URL.'/instagram/connect')->headers->get('Location');
+        parse_str((string) parse_url($redirect, PHP_URL_QUERY), $query);
+        $this->actingAs($user)->get(self::URL.'/instagram/callback?code=abc&state=salah')->assertRedirect('/admin/performa-akun?sosial=gagal&platform=instagram');
+        // State sudah terpakai oleh percobaan di atas.
+        $this->actingAs($user)->get(self::URL.'/instagram/callback?code=abc&state='.$query['state'])->assertRedirect('/admin/performa-akun?sosial=gagal&platform=instagram');
+
+        $this->assertSame(0, SocialConnection::count());
+        Http::assertNothingSent();
+    }
+
+    public function test_connect_stores_encrypted_long_lived_token_and_never_returns_it(): void
+    {
+        $this->fakeInstagram();
+        $user = $this->staff();
+
+        $this->connectInstagram($user);
+
+        $connection = SocialConnection::firstOrFail();
+        $this->assertSame('long-token-rahasia', $connection->access_token);
+        $this->assertSame('tuffero', $connection->username);
+        $this->assertTrue($connection->token_expires_at->isAfter(now()->addDays(59)));
+        $raw = DB::table('social_connections')->value('access_token');
+        $this->assertStringNotContainsString('long-token-rahasia', $raw);
+        $this->assertTrue(AuditLog::where('action', 'social_connection.connected')->where('actor_user_id', $user->id)->exists());
+
+        $json = $this->actingAs($user)->getJson(self::URL)->assertOk()->assertJsonPath('data.instagram.connected', true)->assertJsonPath('data.instagram.username', 'tuffero')->getContent();
+        $this->assertStringNotContainsString('token-rahasia', $json);
+    }
+
+    public function test_daily_sync_records_api_numbers_and_keeps_manual_records(): void
+    {
+        $this->fakeInstagram();
+        $this->connectInstagram($this->staff());
+        $day = CarbonImmutable::parse('2026-12-11', 'Asia/Jakarta');
+
+        $this->assertSame(['instagram' => 'saved'], app(SocialConnectionService::class)->syncAll($day));
+        $metric = SocialAccountMetric::firstOrFail();
+        $this->assertSame(['api', 1, '2026-12-11', 44400, 5000, 3200, 210, 480, 30, 4, null, null], [
+            $metric->source, $metric->period_days, $metric->period_end, $metric->followers_total, $metric->views, $metric->accounts_reached,
+            $metric->accounts_engaged, $metric->interactions, $metric->followers_gained, $metric->followers_lost, $metric->link_taps, $metric->profile_visits,
+        ]);
+
+        // Hari yang sudah punya catatan (manual atau sinkron sebelumnya) tidak ditimpa.
+        $this->assertSame(['instagram' => 'skipped'], app(SocialConnectionService::class)->syncAll($day));
+        $this->assertSame(1, SocialAccountMetric::count());
+        $this->assertNotNull(SocialConnection::first()->last_synced_at);
+    }
+
+    public function test_rejected_token_marks_connection_expired_and_disconnect_removes_it(): void
+    {
+        $user = $this->staff();
+        $connection = SocialConnection::create(['platform' => 'tiktok', 'account_id' => 'open-1', 'access_token' => 'old', 'refresh_token' => 'refresh-1', 'token_expires_at' => now()->subHour(), 'status' => 'active']);
+        Http::fake(['open.tiktokapis.com/v2/oauth/token/' => Http::response(['error' => 'invalid_grant', 'error_description' => 'x'], 200)]);
+
+        $result = app(SocialConnectionService::class)->syncAll(CarbonImmutable::now('Asia/Jakarta')->subDay());
+
+        $this->assertSame('expired', $connection->fresh()->status);
+        $this->assertStringContainsString('invalid_grant', $result['tiktok']);
+        $this->assertSame(0, SocialAccountMetric::count());
+
+        $this->actingAs($user)->deleteJson(self::URL.'/tiktok')->assertOk();
+        $this->assertSame(0, SocialConnection::count());
+        $this->assertTrue(AuditLog::where('action', 'social_connection.disconnected')->exists());
+    }
+
+    public function test_tiktok_sync_refreshes_short_token_and_records_followers(): void
+    {
+        SocialConnection::create(['platform' => 'tiktok', 'account_id' => 'open-1', 'access_token' => 'old', 'refresh_token' => 'refresh-1', 'token_expires_at' => now()->addHours(2), 'status' => 'active']);
+        Http::fake([
+            'open.tiktokapis.com/v2/oauth/token/' => Http::response(['access_token' => 'new', 'refresh_token' => 'refresh-2', 'expires_in' => 86400, 'refresh_expires_in' => 31536000, 'open_id' => 'open-1']),
+            'open.tiktokapis.com/v2/user/info/*' => Http::response(['data' => ['user' => ['open_id' => 'open-1', 'follower_count' => 258100, 'likes_count' => 900000]], 'error' => ['code' => 'ok']]),
+        ]);
+
+        app(SocialConnectionService::class)->syncAll(CarbonImmutable::parse('2026-12-11', 'Asia/Jakarta'));
+
+        $connection = SocialConnection::firstOrFail();
+        $this->assertSame(['new', 'refresh-2'], [$connection->access_token, $connection->refresh_token]);
+        $metric = SocialAccountMetric::firstOrFail();
+        $this->assertSame([258100, 900000, null], [$metric->followers_total, $metric->account_likes_total, $metric->views]);
+        Http::assertSent(fn ($request) => str_contains($request->url(), 'user/info') && $request->hasHeader('Authorization', 'Bearer new'));
+    }
+}

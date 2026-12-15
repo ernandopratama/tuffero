@@ -9,7 +9,7 @@
 
 {{ __('customer_mail.next') }}: {{ $next }}
 
-{{ __('customer_mail.check') }}: {{ $checkUrl }}
+{{ $checkLabel }}: {{ $checkUrl }}
 
 @if ($whatsapp)
 {{ __('customer_mail.contact', ['phone' => $whatsapp]) }}

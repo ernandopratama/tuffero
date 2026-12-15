@@ -49,6 +49,7 @@
 						</a>
 						<div class="tf-cat-card-body">
 							<h3><a href="{{ $x['path'] }}">{{ $x['name'][$locale] }}</a></h3>
+							@include('store.partials.rating-badge', ['rating' => $x['rating'] ?? null])
 							<div class="tf-cat-price"><strong>{{ $site->rupiah($x['price']) }}</strong>@if ($x['normal'] > $x['price'])<s>{{ $site->rupiah($x['normal']) }}</s><em class="tf-off">-{{ $site->offPercent($x) }}%</em>@endif</div>
 							@if ($x['sold'] !== null && $x['sold'] > 0)<p class="tf-sold">{{ $site->fill($c['sold'], ['n' => $x['sold']]) }}</p>@endif
 							@include('store.partials.cart-button', ['sku' => $x['sku'], 'name' => $x['name'][$locale]])

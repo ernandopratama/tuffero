@@ -53,7 +53,7 @@
 
 							<p class="tf-muted" style="margin:24px 0 6px; font-family:Arial,Helvetica,sans-serif; font-size:12px; font-weight:700; letter-spacing:1.6px; text-transform:uppercase; color:#6D4C3D;">{{ __('customer_mail.next') }}</p>
 							<p class="tf-text" style="margin:0; font-family:Arial,Helvetica,sans-serif; font-size:15px; line-height:1.6; color:#6D4C3D;">{{ $next }}</p>
-							<p style="margin:16px 0 0; font-family:Arial,Helvetica,sans-serif; font-size:14px;"><a href="{{ $checkUrl }}" class="tf-ink" style="color:#2B1B14; font-weight:bold;">{{ __('customer_mail.check') }}</a></p>
+							<p style="margin:16px 0 0; font-family:Arial,Helvetica,sans-serif; font-size:14px;"><a href="{{ $checkUrl }}" class="tf-ink" style="color:#2B1B14; font-weight:bold;">{{ $checkLabel }}</a></p>
 
 							<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:28px;">
 								<tr>

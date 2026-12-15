@@ -161,6 +161,29 @@ class SocialMetricService
         ];
     }
 
+    /**
+     * Catatan akun untuk Hermes (D-151): hanya data asli (tanpa catatan tes), tanpa catatan internal, pencatat, atau
+     * demografi. Satu baris per platform dan periode, kolom sesuai platform. Hanya catatan yang berakhir dalam `$days` hari.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function export(int $days, int $limit = 2000): array
+    {
+        return SocialAccountMetric::query()->real()
+            ->where('period_end', '>=', now('Asia/Jakarta')->subDays($days)->toDateString())
+            ->orderByDesc('period_end')->orderByDesc('id')
+            ->limit($limit)
+            ->get()
+            ->map(fn (SocialAccountMetric $metric) => [
+                'platform' => $metric->platform,
+                'period_days' => $metric->period_days,
+                'period_end' => $metric->period_end,
+                ...$metric->only(SocialAccountMetric::fieldsFor($metric->platform)),
+            ])
+            ->values()
+            ->all();
+    }
+
     /** @return array<string, mixed> */
     public function present(SocialAccountMetric $metric): array
     {

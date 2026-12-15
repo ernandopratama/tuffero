@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Services\CartService;
+use App\Support\InApp;
 use App\Support\PwaApp;
 use App\Support\StoreSite;
 use Closure;
@@ -47,6 +48,7 @@ class SetStoreContext
         }
 
         $user = $request->user();
+        $inApp = InApp::is($request);
 
         View::share([
             'locale' => $locale,
@@ -58,7 +60,9 @@ class SetStoreContext
             'storeRole' => $user?->getRoleNames()->first(),
             'cartCount' => $this->cart->count(),
             // D-144: manifest dan tombol pasang aplikasi hanya untuk pelanggan yang sudah masuk.
-            'pwaStore' => PwaApp::forCustomer($user),
+            // Di dalam aplikasi Play Store/App Store (D-224) tidak ada tawaran memasang PWA.
+            'pwaStore' => ! $inApp && PwaApp::forCustomer($user),
+            'inApp' => $inApp,
         ]);
 
         return $next($request);

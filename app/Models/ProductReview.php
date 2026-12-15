@@ -6,6 +6,7 @@ use App\Models\Concerns\HasPublicId;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * @property-read Product|null $product Produk yang sudah dihapus (soft delete) tidak ikut dimuat.
@@ -19,6 +20,18 @@ class ProductReview extends Model
     protected function casts(): array
     {
         return ['rating' => 'integer', 'is_published' => 'boolean'];
+    }
+
+    /** @return HasMany<ProductReviewPhoto, $this> */
+    public function photos(): HasMany
+    {
+        return $this->hasMany(ProductReviewPhoto::class)->orderBy('position');
+    }
+
+    /** @return BelongsTo<OrderItem, $this> */
+    public function orderItem(): BelongsTo
+    {
+        return $this->belongsTo(OrderItem::class);
     }
 
     /** @return BelongsTo<Product, $this> */

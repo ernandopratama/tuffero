@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AppDevice;
 use App\Models\ApprovalRequest;
 use App\Models\AuditLog;
 use App\Models\InventoryStock;
@@ -16,6 +17,7 @@ use App\Notifications\PrivacyRequestUpdate;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -186,5 +188,25 @@ class ApprovalAndPrivacyTest extends TestCase
         $this->assertSame(['Pelanggan terhapus', '0', null, 'Malang'], [$order->customer_name, $order->customer_phone, $order->ip_address, $order->shipping_address['city']]);
         $this->assertArrayNotHasKey('street', $order->shipping_address);
         $this->assertSame(PrivacyRequest::COMPLETED, $request->fresh()->status);
+    }
+
+    public function test_erase_removes_app_devices_and_revokes_sign_in_with_apple(): void
+    {
+        Notification::fake();
+        Http::fake(['appleid.apple.com/auth/revoke' => Http::response()]);
+        config(['services.mobile_app.ios_bundle_id' => 'com.tuffero.app', 'services.mobile_app.apple_team_id' => 'TEAM123456',
+            'services.mobile_app.apple_key_id' => 'KEY1234567', 'services.mobile_app.apple_key_path' => base_path('tests/fixtures/mobile-app/test-apple.p8.pem')]);
+        $customer = $this->staff(null);
+        $customer->forceFill(['apple_sub' => 'apple-001', 'apple_refresh_token' => 'apple-refresh-1'])->save();
+        $device = new AppDevice;
+        $device->forceFill(['user_id' => $customer->id, 'installation_id' => 'uji-pemasangan-0001', 'platform' => 'ios', 'token' => 'fcm-1', 'token_hash' => AppDevice::hashToken('fcm-1')])->save();
+
+        // Pelanggan mengajukan sendiri dari aplikasi (halaman Akun), lalu Super Admin memproses.
+        $this->actingAs($customer)->postJson('/api/v1/account/privacy-requests', ['type' => 'erase'])->assertCreated();
+        $this->actingAs($this->staff('super-admin'))->postJson('/api/v1/admin/privacy-requests/'.PrivacyRequest::sole()->public_id.'/process')->assertOk();
+
+        $this->assertNull(User::find($customer->id));
+        $this->assertDatabaseCount('app_devices', 0);
+        Http::assertSent(fn ($r) => $r->url() === 'https://appleid.apple.com/auth/revoke' && $r['token'] === 'apple-refresh-1' && $r['client_id'] === 'com.tuffero.app');
     }
 }

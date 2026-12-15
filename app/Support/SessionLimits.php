@@ -13,15 +13,16 @@ use Illuminate\Http\Request;
  */
 final class SessionLimits
 {
-    public const IDLE_DEFAULT = 120;
+    /** D-223 (15 Des 2026): bawaan staf 1 minggu tidak aktif dan 1 minggu sejak login, jadi staf cukup login seminggu sekali. */
+    public const IDLE_DEFAULT = 10080;
 
-    public const MAX_DEFAULT = 720;
+    public const MAX_DEFAULT = 10080;
 
-    /** Ditetapkan pemilik 8 Des 2026: Super Admin paling lama 5 hari sejak login, tidak bisa diubah dari dashboard. */
-    public const SUPER_ADMIN_MAX = 7200;
+    /** Ditetapkan pemilik 15 Des 2026 (D-223, sebelumnya 5 hari): Super Admin paling lama 1 minggu sejak login, tidak bisa diubah dari dashboard. */
+    public const SUPER_ADMIN_MAX = 10080;
 
-    /** @var list<int> 15 menit sampai 12 jam */
-    public const IDLE_OPTIONS = [15, 30, 60, 120, 240, 480, 720];
+    /** @var list<int> 15 menit sampai 1 minggu */
+    public const IDLE_OPTIONS = [15, 30, 60, 120, 240, 480, 720, 1440, 4320, 10080];
 
     /** @var list<int> 1 jam sampai 1 bulan (30 hari) */
     public const MAX_OPTIONS = [60, 240, 480, 720, 1440, 4320, 7200, 10080, 43200];

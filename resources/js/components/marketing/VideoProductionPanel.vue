@@ -75,7 +75,7 @@ const when = (value) => (value ? time.format(new Date(value)) : '');
 const day = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
 const date = (value) => (value ? day.format(new Date(value)) : '');
 const MAX_PROMPT = 1000;
-// Storyboard Rekaman staf (D-211): bingkai klip asli per adegan; pembuat menyetujui atau menulis catatan per adegan.
+// Storyboard Rekaman staf (D-211) dan Veo (D-219): bingkai klip asli atau gambar AI per adegan; pembuat menyetujui atau menulis catatan per adegan.
 const storyboardJob = computed(() => (state.value === 'storyboard' ? latest.value : null));
 const scenes = computed(() => storyboardJob.value?.storyboard?.adegan ?? []);
 const GERAK = { diam: 'Diam', 'punch-in': 'Punch-in', 'zoom-in': 'Zoom masuk', 'zoom-out': 'Zoom keluar' };
@@ -294,12 +294,12 @@ defineExpose({ prefill, canRevise });
         </div>
       </div>
 
-      <!-- Storyboard Rekaman staf (D-211): disetujui pembuat sebelum render -->
+      <!-- Storyboard Rekaman staf (D-211) dan Veo (D-219): disetujui pembuat sebelum render -->
       <div v-if="storyboardJob" class="mt-space-md space-y-space-sm">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0">
             <p class="text-label-md">Storyboard versi {{ storyboardJob.version }} · {{ scenes.length }} adegan</p>
-            <p class="mt-0.5 text-body-sm text-secondary">Belum ada video yang dirender. Periksa urutan klip per kalimat, lalu setujui atau tulis catatan di adegan yang perlu diubah.</p>
+            <p class="mt-0.5 text-body-sm text-secondary">Belum ada video yang dirender. Periksa bingkai dan kalimat tiap adegan, lalu setujui atau tulis catatan di adegan yang perlu diubah.</p>
           </div>
           <button v-if="canApproveStoryboard" type="button" :disabled="busy" :class="btnPrimary" @click="approveStoryboard"><AdminIcon name="check" :size="16" />{{ busy ? 'Menyimpan...' : 'Setujui storyboard' }}</button>
         </div>
@@ -323,8 +323,13 @@ defineExpose({ prefill, canRevise });
                 <li v-if="scene.gerak && scene.gerak !== 'diam'" class="rounded-full bg-accent-tint-12 px-2 py-0.5">{{ GERAK[scene.gerak] ?? scene.gerak }}</li>
                 <li v-if="scene.transisi" class="rounded-full bg-accent-tint-12 px-2 py-0.5">{{ TRANSISI[scene.transisi] ?? scene.transisi }}</li>
                 <li v-if="scene.efek" class="rounded-full bg-accent-tint-12 px-2 py-0.5 capitalize">{{ soundName(scene.efek) }}</li>
+                <li v-if="scene.layar" class="break-all rounded-full bg-accent-tint-12 px-2 py-0.5">Layar HP: {{ scene.layar }}</li>
               </ul>
               <p v-if="scene.alasan" class="break-words text-label-sm text-secondary">{{ scene.alasan }}</p>
+              <details v-if="scene.prompt" class="group">
+                <summary class="flex min-h-9 cursor-pointer pointer-coarse:min-h-11 list-none items-center gap-1.5 text-label-sm text-secondary hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"><AdminIcon name="sparkles" :size="12" />Prompt klip AI<AdminIcon name="chevron-down" :size="12" class="transition-transform duration-150 group-open:rotate-180" /></summary>
+                <p class="mt-1 break-words rounded-xl bg-secondary-tint-12 px-3 py-2 text-body-sm" lang="en">{{ scene.prompt }}</p>
+              </details>
               <label v-if="canManage" class="block">
                 <span class="sr-only">Catatan revisi adegan {{ i + 1 }}</span>
                 <input v-model="sceneNotes[i]" type="text" maxlength="200" :disabled="busy" placeholder="Catatan (opsional)" :class="`${field} min-h-11 py-1.5 text-body-sm`" />

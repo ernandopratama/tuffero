@@ -11,11 +11,27 @@ return [
     'safety' => 'Tuffero never asks for your OTP code, PIN, or password.',
     'check' => 'Check order status',
     'footer' => 'This is an automatic email from Tuffero. Please do not reply.',
+    // Isi notifikasi push aplikasi toko (D-224); judulnya memakai subject pesan di bawah.
+    'push_body' => 'Tap to see the details in the Tuffero app.',
 
     // Nama kurir di pesan resi (kode lain tampil dalam huruf besar).
     'couriers' => ['jnt' => 'J&T', 'sicepat' => 'SiCepat'],
 
     'messages' => [
+        // Review reminder, once per order, 1 day after completion (reviews:remind). Members go to My Reviews; guests via Track Order.
+        'review_reminder' => [
+            'subject' => 'How was order :order? Leave a review for Tuffero',
+            'status' => 'Order :order is complete. Thank you for shopping at Tuffero.',
+            'next' => 'Help other shoppers with a star rating, a short review, and photos (optional). Open Track Order, enter your order number and phone number, then fill in Rate your products. Your review shows with your first name only.',
+            'button' => 'Leave a review',
+        ],
+        'review_reminder_member' => [
+            'subject' => 'How was order :order? Leave a review for Tuffero',
+            'status' => 'Order :order is complete. Thank you for shopping at Tuffero.',
+            'next' => 'Help other shoppers with a star rating, a short review, and photos (optional) on My Reviews after signing in. Your review shows with your first name only.',
+            'button' => 'Open My Reviews',
+            'path' => '/akun/penilaian',
+        ],
         // Pesanan diproses dan nomor resi sudah ada (dikirim sekali per pesanan).
         'order_shipped' => [
             'subject' => 'Order :order has shipped, tracking number :ref',

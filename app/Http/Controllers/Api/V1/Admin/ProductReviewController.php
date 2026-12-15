@@ -7,13 +7,15 @@ use App\Http\Requests\Admin\ProductReviewRequest;
 use App\Models\AuditLog;
 use App\Models\Product;
 use App\Models\ProductReview;
+use App\Services\ProductReviewService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Ulasan produk dari pembeli. Semua peran bisa melihat (product_reviews.view); tambah, ubah, hapus hanya Super Admin (product_reviews.manage).
+ * Ulasan produk dari pembeli. Semua peran bisa melihat (product_reviews.view); sembunyikan dan tampilkan Admin Toko dan Super Admin
+ * (product_reviews.moderate); tambah, ubah, hapus hanya Super Admin (product_reviews.manage).
  */
 class ProductReviewController extends Controller
 {
@@ -24,14 +26,14 @@ class ProductReviewController extends Controller
     /** @return array<string, mixed> */
     private function present(ProductReview $review): array
     {
-        return ['id' => $review->public_id, ...$review->only(self::FIELDS), 'product_id' => $review->product?->public_id, 'product_name' => $review->product?->name, 'from_order' => $review->order_item_id !== null];
+        return ['id' => $review->public_id, ...$review->only(self::FIELDS), 'product_id' => $review->product?->public_id, 'product_name' => $review->product?->name, 'from_order' => $review->order_item_id !== null, 'photos' => $review->photos->map->present()->values()];
     }
 
     public function index(Request $request): JsonResponse
     {
         $search = $request->string('search')->trim()->toString();
 
-        $page = ProductReview::with('product:id,public_id,name')
+        $page = ProductReview::with('product:id,public_id,name', 'photos')
             ->when($search !== '', fn ($query) => $query->where(fn ($inner) => $inner
                 ->where('author_name', 'like', "%{$search}%")
                 ->orWhere('body', 'like', "%{$search}%")
@@ -70,12 +72,24 @@ class ProductReviewController extends Controller
         return $this->success('Product review updated.', $this->present($productReview->refresh()));
     }
 
-    public function destroy(Request $request, ProductReview $productReview): JsonResponse
+    /** Sembunyikan atau tampilkan lagi; isi ulasan tidak berubah. */
+    public function visibility(Request $request, ProductReview $productReview): JsonResponse
     {
-        DB::transaction(function () use ($request, $productReview) {
-            $productReview->delete();
-            AuditLog::record('product_review.deleted', $productReview, ['product_id' => $productReview->product_id], $request->user()->id);
-        });
+        $published = (bool) $request->validate(['is_published' => ['required', 'boolean']])['is_published'];
+
+        if ($productReview->is_published !== $published) {
+            DB::transaction(function () use ($request, $productReview, $published) {
+                $productReview->update(['is_published' => $published]);
+                AuditLog::record($published ? 'product_review.shown' : 'product_review.hidden', $productReview, ['product_id' => $productReview->product_id, 'rating' => $productReview->rating], $request->user()->id);
+            });
+        }
+
+        return $this->success('Product review visibility updated.', $this->present($productReview->refresh()));
+    }
+
+    public function destroy(Request $request, ProductReview $productReview, ProductReviewService $reviews): JsonResponse
+    {
+        $reviews->delete($productReview, $request->user());
 
         return $this->success('Product review deleted.');
     }

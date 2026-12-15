@@ -1,9 +1,10 @@
 import api from './api';
+import { logoutHeaders } from './nativeApp';
 
 // Keluar lalu ke beranda; false bila gagal. 401 berarti session sudah berakhir, jadi pengguna memang sudah keluar.
 export const requestSignOut = async () => {
     try {
-        await api.post('/auth/logout');
+        await api.post('/auth/logout', {}, logoutHeaders());
     } catch (e) {
         if (e.response?.status !== 401) return false;
     }

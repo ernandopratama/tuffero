@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\V1\AccountAddressController;
 use App\Http\Controllers\Api\V1\AccountController;
 use App\Http\Controllers\Api\V1\AccountPhoneController;
 use App\Http\Controllers\Api\V1\AccountPrivacyController;
+use App\Http\Controllers\Api\V1\AccountReviewController;
 use App\Http\Controllers\Api\V1\AccountVoucherController;
 use App\Http\Controllers\Api\V1\Admin\AkcController;
 use App\Http\Controllers\Api\V1\Admin\AkcMetricController;
@@ -48,6 +49,7 @@ use App\Http\Controllers\Api\V1\Admin\RoleController;
 use App\Http\Controllers\Api\V1\Admin\SalesExportController;
 use App\Http\Controllers\Api\V1\Admin\SeoController;
 use App\Http\Controllers\Api\V1\Admin\SettingController;
+use App\Http\Controllers\Api\V1\Admin\SocialConnectionController;
 use App\Http\Controllers\Api\V1\Admin\SocialMetricController;
 use App\Http\Controllers\Api\V1\Admin\StaffSessionController;
 use App\Http\Controllers\Api\V1\Admin\StockController;
@@ -60,11 +62,14 @@ use App\Http\Controllers\Api\V1\Admin\VisitorController;
 use App\Http\Controllers\Api\V1\Admin\VoScriptController;
 use App\Http\Controllers\Api\V1\Admin\VoucherController;
 use App\Http\Controllers\Api\V1\Admin\WarehouseController;
+use App\Http\Controllers\Api\V1\AppAuthController;
+use App\Http\Controllers\Api\V1\AppDeviceController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\BiteshipWebhookController;
 use App\Http\Controllers\Api\V1\CatalogController;
 use App\Http\Controllers\Api\V1\DokuWebhookController;
 use App\Http\Controllers\Api\V1\HealthController;
+use App\Http\Controllers\Api\V1\HermesAccountMetricController;
 use App\Http\Controllers\Api\V1\HermesDraftController;
 use App\Http\Controllers\Api\V1\HermesMetricController;
 use App\Http\Controllers\Api\V1\HermesReminderController;
@@ -82,6 +87,7 @@ use App\Http\Controllers\Api\V1\VideoEditorDraftController;
 use App\Http\Controllers\Api\V1\VideoWorkerController;
 use App\Http\Controllers\Api\V1\WhatsAppWebhookController;
 use App\Http\Middleware\HermesToken;
+use App\Services\Social\SocialConnectionService;
 use Illuminate\Support\Facades\Route;
 
 // ==========================================
@@ -102,6 +108,8 @@ Route::prefix('v1')->group(function () {
     Route::post('/integrations/hermes/drafts', HermesDraftController::class)->middleware([HermesToken::class, 'throttle:hermes-ingest']);
     // Metrik konten untuk Hermes (D-150): hanya baca, token baca khusus (HERMES_READ_TOKEN), tanpa data pelanggan.
     Route::get('/integrations/hermes/metrics', HermesMetricController::class)->middleware([HermesToken::class.':read', 'throttle:hermes-read']);
+    // Metrik akun untuk Hermes (D-151): hanya baca, token baca yang sama, tanpa catatan tes, catatan internal, atau demografi.
+    Route::get('/integrations/hermes/account-metrics', HermesAccountMetricController::class)->middleware([HermesToken::class.':read', 'throttle:hermes-read']);
     // Ringkasan pengingat untuk Hermes (hanya baca, tanpa data pelanggan): dasar pesan Telegram yang tahu isi dashboard.
     Route::get('/integrations/hermes/reminders', HermesReminderController::class)->middleware([HermesToken::class, 'throttle:hermes-ingest']);
     // Bahan editor video di laptop (D-163): hanya baca, token VIDEO_EDITOR_TOKEN, hanya draf video yang sudah disetujui.
@@ -197,11 +205,25 @@ Route::prefix('v1')->group(function () {
     });
 
     // ------------------------------------------
+    // Aplikasi toko Android dan iPhone (D-224): masuk dengan login native dan token push. Hanya pelanggan.
+    // ------------------------------------------
+    Route::middleware(['web', 'ip.block'])->prefix('auth/app')->group(function () {
+        Route::post('/nonce', [AppAuthController::class, 'nonce'])->middleware('throttle:30,1');
+        Route::post('/google', [AppAuthController::class, 'google'])->middleware('throttle:login');
+        Route::post('/apple', [AppAuthController::class, 'apple'])->middleware('throttle:login');
+    });
+    Route::middleware(['web', 'auth:sanctum', 'active', 'throttle:30,1'])->prefix('app/devices')->group(function () {
+        Route::put('/', [AppDeviceController::class, 'upsert']);
+        Route::delete('/{installation}', [AppDeviceController::class, 'destroy'])->where('installation', '[A-Za-z0-9-]{16,64}');
+    });
+
+    // ------------------------------------------
     // Akun pelanggan (D-051)
     // ------------------------------------------
     Route::middleware(['web', 'auth:sanctum', 'active'])->prefix('account')->group(function () {
         Route::get('/profile', [AccountController::class, 'show']);
         Route::get('/orders', [AccountController::class, 'orders'])->middleware('throttle:120,1');
+        Route::get('/reviews', [AccountReviewController::class, 'index'])->middleware('throttle:120,1');
         Route::get('/vouchers', [AccountVoucherController::class, 'index'])->middleware('throttle:120,1');
         // Permintaan data pribadi (D-186): salinan atau hapus, hanya milik akun ini.
         Route::get('/privacy-requests', [AccountPrivacyController::class, 'index'])->middleware('throttle:60,1');
@@ -335,6 +357,7 @@ Route::prefix('v1')->group(function () {
         Route::patch('/settings/{setting:key}', [SettingController::class, 'update'])->middleware(['permission:settings.manage|settings.manage_contact', 'mfa.enrolled']);
 
         Route::get('/product-reviews', [ProductReviewController::class, 'index'])->middleware('permission:product_reviews.view');
+        Route::patch('/product-reviews/{productReview}/visibility', [ProductReviewController::class, 'visibility'])->middleware(['permission:product_reviews.moderate', 'mfa.enrolled', 'throttle:60,1']);
         Route::middleware(['permission:product_reviews.manage', 'mfa.enrolled'])->group(function () {
             Route::post('/product-reviews', [ProductReviewController::class, 'store']);
             Route::patch('/product-reviews/{productReview}', [ProductReviewController::class, 'update']);
@@ -662,10 +685,17 @@ Route::prefix('v1')->group(function () {
             Route::post('/caption-generations', [CaptionGeneratorController::class, 'store'])->middleware('throttle:marketing-ai');
             Route::delete('/caption-generations/{generation}', [CaptionGeneratorController::class, 'destroy'])->whereUlid('generation');
         });
-        // Generator Skrip VO (Tuffero dan King Abdi): hook, context, solusi, CTA untuk disalin; tanpa persetujuan.
+        // Generator Skrip VO (Tuffero dan King Abdi): naskah untuk disalin, tanpa persetujuan. Pembuatan dan revisi AI lewat antrean.
         Route::get('/vo-scripts', [VoScriptController::class, 'index'])->middleware('permission:marketing_drafts.manage');
+        Route::get('/vo-scripts/{generation}', [VoScriptController::class, 'show'])->whereUlid('generation')->middleware('permission:marketing_drafts.manage');
         Route::middleware(['permission:marketing_drafts.manage', 'mfa.enrolled'])->group(function () {
-            Route::post('/vo-scripts', [VoScriptController::class, 'store'])->middleware('throttle:marketing-ai');
+            Route::middleware('throttle:marketing-ai')->group(function () {
+                Route::post('/vo-scripts', [VoScriptController::class, 'store']);
+                Route::post('/vo-scripts/{generation}/retry', [VoScriptController::class, 'retry'])->whereUlid('generation');
+                Route::post('/vo-scripts/{generation}/revisions', [VoScriptController::class, 'revise'])->whereUlid('generation');
+                Route::post('/vo-scripts/{generation}/revisions/{revision}/retry', [VoScriptController::class, 'retryRevision'])->whereUlid('generation')->whereNumber('revision');
+            });
+            Route::post('/vo-scripts/{generation}/restore', [VoScriptController::class, 'restore'])->whereUlid('generation');
             Route::patch('/vo-scripts/{generation}', [VoScriptController::class, 'update'])->whereUlid('generation');
             Route::delete('/vo-scripts/{generation}', [VoScriptController::class, 'destroy'])->whereUlid('generation');
         });
@@ -681,6 +711,13 @@ Route::prefix('v1')->group(function () {
         });
         // Performa akun media sosial (D-151 tahap 1): angka akun diisi manual. Lihat seperti draf, catat dengan izin sendiri.
         Route::get('/social-metrics/overview', [SocialMetricController::class, 'overview'])->middleware('permission:marketing_drafts.view');
+        // Koneksi API resmi Instagram dan TikTok (OQ-31, D-216): hanya Super Admin dengan MFA. connect dan callback adalah navigasi halaman penuh.
+        Route::middleware(['permission:settings.manage', 'mfa.enrolled', 'throttle:20,1'])->prefix('social-connections')->controller(SocialConnectionController::class)->group(function () {
+            Route::get('/', 'index');
+            Route::get('/{platform}/connect', 'connect')->whereIn('platform', SocialConnectionService::PLATFORMS);
+            Route::get('/{platform}/callback', 'callback')->whereIn('platform', SocialConnectionService::PLATFORMS);
+            Route::delete('/{platform}', 'destroy')->whereIn('platform', SocialConnectionService::PLATFORMS);
+        });
         Route::middleware(['permission:social_metrics.manage', 'mfa.enrolled'])->group(function () {
             Route::post('/social-metrics', [SocialMetricController::class, 'store']);
             Route::patch('/social-metrics/{metric}', [SocialMetricController::class, 'update'])->whereUlid('metric');

@@ -172,16 +172,12 @@
 						</div>
 						<ul class="tf-pd-reviews">
 							@foreach ($buyer['items'] as $r)
-								<li>
-									<span class="tf-pd-avatar" aria-hidden="true">{{ mb_strtoupper(mb_substr($r->author_name, 0, 1)) }}</span>
-									<div>
-										<strong>{{ $r->author_name }}</strong>
-										<span class="tf-stars-bar" style="--pct: {{ $r->rating * 20 }}%" role="img" aria-label="{{ $r->rating }} {{ $p['reviewsOutOf'] }}"><i>@for ($n = 0; $n < 5; $n++){{ $site->icon('star', 14) }}@endfor</i><b>@for ($n = 0; $n < 5; $n++){{ $site->icon('star', 14) }}@endfor</b></span>
-										@if ($r->body)<p lang="id">{{ $r->body }}</p>@endif
-									</div>
-								</li>
+								@include('store.partials.buyer-review', ['r' => $r])
 							@endforeach
 						</ul>
+						@if ($buyer['count'] > count($buyer['items']))
+							<a class="tf-rv-all" href="{{ $x['path'] }}/ulasan">{{ $site->fill($p['buyerAll'], ['n' => $buyer['count']]) }}</a>
+						@endif
 					@else
 						<p class="tf-pd-source">{{ $p['buyerEmpty'] }}</p>
 					@endif

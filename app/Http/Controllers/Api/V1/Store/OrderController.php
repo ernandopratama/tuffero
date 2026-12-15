@@ -6,12 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\OrderCancellationRequest;
 use App\Models\OrderItem;
-use App\Models\ProductReview;
 use App\Models\Setting;
 use App\Services\CancellationService;
 use App\Services\ConnectionChannels;
 use App\Services\DokuService;
 use App\Services\PaymentGateways;
+use App\Services\ProductReviewService;
 use App\Services\Shipping\BiteshipTracker;
 use App\Traits\ApiResponse;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -29,7 +29,7 @@ class OrderController extends Controller
 
     public function show(Request $request, string $ref, CancellationService $cancellations): JsonResponse
     {
-        $order = Order::with('items.variant.product.images', 'items.review', 'shipment', 'histories')->where('public_ref', $ref)->first();
+        $order = Order::with('items.variant.product.images', 'items.review.photos', 'shipment', 'histories')->where('public_ref', $ref)->first();
 
         if (! $order || ! $this->canAccess($request, $order)) {
             return $this->error('Order not found.', [], 404);
@@ -91,7 +91,8 @@ class OrderController extends Controller
                 'line_total' => $item->line_total,
                 'photo' => ($path = $item->variant?->product?->images->first()?->path) ? '/storage/'.$path : null,
                 'can_review' => $order->status === Order::COMPLETED && $item->variant?->product_id !== null && $item->review === null,
-                'review' => $item->review?->only(['rating', 'body']),
+                // Ulasan yang disembunyikan admin tidak tampil lagi, juga bagi penulisnya.
+                'review' => $item->review?->is_published ? [...$item->review->only(['rating', 'body']), 'photos' => $item->review->photos->map->present()->values()] : null,
             ]),
         ]);
     }
@@ -99,7 +100,7 @@ class OrderController extends Controller
     /**
      * Ulasan produk dari pembeli: hanya setelah pesanan selesai, satu kali per barang pesanan. Nama ditampilkan disingkat.
      */
-    public function review(Request $request, string $ref): JsonResponse
+    public function review(Request $request, string $ref, ProductReviewService $reviews): JsonResponse
     {
         $order = Order::with('items.variant', 'items.review')->where('public_ref', $ref)->first();
 
@@ -111,6 +112,8 @@ class OrderController extends Controller
             'sku' => ['required', 'string', 'max:64'],
             'rating' => ['required', 'integer', 'between:1,5'],
             'body' => ['nullable', 'string', 'max:1000'],
+            'photos' => ['sometimes', 'array', 'max:'.ProductReviewService::MAX_PHOTOS],
+            'photos.*' => ProductReviewService::PHOTO_RULES,
         ]);
 
         $item = $order->items->firstWhere('sku_snapshot', $validated['sku']);
@@ -120,18 +123,17 @@ class OrderController extends Controller
             return $this->error('Order cannot be reviewed.', [], 422);
         }
 
+        // Cek awal supaya foto ulasan ganda tidak diproses; kunci unik order_item_id tetap penjaga terakhir.
+        if ($item->review !== null) {
+            return $this->error('Item already reviewed.', [], 422);
+        }
+
         // Nama depan + inisial nama belakang ("Budi Uji" menjadi "Budi U.") supaya identitas pembeli tidak tampil penuh.
         [$first, $last] = array_pad(preg_split('/\s+/', trim($order->customer_name), 2), 2, null);
         $author = $last ? $first.' '.mb_strtoupper(mb_substr($last, 0, 1)).'.' : $first;
 
         try {
-            ProductReview::create([
-                'product_id' => $productId,
-                'order_item_id' => $item->id,
-                'author_name' => mb_substr($author, 0, 100),
-                'rating' => $validated['rating'],
-                'body' => filled($validated['body'] ?? null) ? trim($validated['body']) : null,
-            ]);
+            $reviews->create($item, $productId, $author, (int) $validated['rating'], filled($validated['body'] ?? null) ? trim($validated['body']) : null, $request->file('photos', []));
         } catch (UniqueConstraintViolationException) {
             return $this->error('Item already reviewed.', [], 422);
         }

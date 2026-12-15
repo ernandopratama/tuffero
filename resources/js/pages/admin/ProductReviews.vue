@@ -14,9 +14,11 @@ import api from '../../utils/api';
 import { apiError } from '../../utils/apiError';
 import { formatDate } from '../../utils/datetime';
 
-// Semua peran bisa melihat; tambah, ubah, hapus hanya Super Admin (server tetap memeriksa izinnya).
+// Semua peran bisa melihat; sembunyikan dan tampilkan Admin Toko dan Super Admin; tambah, ubah, hapus hanya Super Admin
+// (server tetap memeriksa izinnya).
 const auth = useAuthStore();
 const canManage = computed(() => auth.can('product_reviews.manage'));
+const canModerate = computed(() => auth.can('product_reviews.moderate'));
 
 const STAR = 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3z';
 const RATINGS = [5, 4, 3, 2, 1].map((n) => ({ value: n, label: `${n} bintang` }));
@@ -28,7 +30,7 @@ const columns = computed(() => [
     { key: 'product_name', label: 'Produk' },
     { key: 'body', label: 'Ulasan' },
     { key: 'status', label: 'Status' },
-    ...(canManage.value ? [{ key: 'actions', label: 'Aksi' }] : []),
+    ...(canManage.value || canModerate.value ? [{ key: 'actions', label: 'Aksi' }] : []),
 ]);
 
 const { rows, meta, page, perPage, search, filter, loading, error, load } = useDataTable('/admin/product-reviews', { filters: { rating: '', is_published: '' } });
@@ -81,6 +83,20 @@ async function save() {
     }
 }
 
+const toggling = ref('');
+
+async function toggleVisibility(review) {
+    toggling.value = review.id;
+    try {
+        await api.patch(`/admin/product-reviews/${review.id}/visibility`, { is_published: !review.is_published }, { toast: review.is_published ? 'Ulasan disembunyikan.' : 'Ulasan ditampilkan lagi.' });
+        await load();
+    } catch (e) {
+        error.value = apiError(e).message;
+    } finally {
+        toggling.value = '';
+    }
+}
+
 function askDelete(review) {
     toDelete.value = review;
     deleteError.value = '';
@@ -104,7 +120,7 @@ async function confirmDelete() {
 
 <template>
   <div class="flex flex-wrap items-start justify-between gap-space-md">
-    <PageHeader title="Ulasan Produk" :description="canManage ? 'Ulasan dan rating dari pembeli setelah pesanan selesai. Anda bisa menambah, mengubah, menyembunyikan, atau menghapusnya.' : 'Ulasan dan rating dari pembeli setelah pesanan selesai. Peran Anda hanya bisa melihat.'" />
+    <PageHeader title="Ulasan Produk" :description="canManage ? 'Ulasan dan rating dari pembeli setelah pesanan selesai. Anda bisa menambah, mengubah, menyembunyikan, atau menghapusnya.' : canModerate ? 'Ulasan dan rating dari pembeli setelah pesanan selesai. Anda bisa menyembunyikan dan menampilkannya lagi.' : 'Ulasan dan rating dari pembeli setelah pesanan selesai. Peran Anda hanya bisa melihat.'" />
     <AddButton v-if="canManage" label="Tambah ulasan" class="mt-3.5" @click="open()" />
   </div>
 
@@ -139,6 +155,11 @@ async function confirmDelete() {
     <template #cell-body="{ row }">
       <p v-if="row.body" class="mx-auto line-clamp-3 max-w-md break-words">{{ row.body }}</p>
       <p v-else class="text-secondary">Tanpa teks</p>
+      <div v-if="row.photos?.length" class="mt-2 flex justify-center gap-1.5 max-lg:justify-start">
+        <a v-for="(photo, i) in row.photos" :key="photo.thumb" :href="photo.src" target="_blank" rel="noopener" class="block overflow-hidden rounded-lg border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" :aria-label="`Buka foto ${i + 1} dari ${row.author_name}`">
+          <img :src="photo.thumb" alt="" width="48" height="48" loading="lazy" class="size-12 object-cover">
+        </a>
+      </div>
       <p class="mt-1 text-body-sm text-secondary">{{ formatDate(row.created_at).split(',')[0] }}</p>
     </template>
     <template #cell-status="{ row }">
@@ -148,8 +169,9 @@ async function confirmDelete() {
     </template>
     <template #cell-actions="{ row }">
       <div class="flex items-center justify-center gap-1 max-lg:justify-start">
-        <IconAction icon="edit" label="Ubah" :subject="row.author_name" @click="open(row)" />
-        <IconAction icon="trash" tone="danger" label="Hapus" :subject="row.author_name" @click="askDelete(row)" />
+        <IconAction v-if="canModerate" :icon="row.is_published ? 'eye-off' : 'eye'" :label="row.is_published ? 'Sembunyikan' : 'Tampilkan'" :subject="row.author_name" :disabled="toggling === row.id" @click="toggleVisibility(row)" />
+        <IconAction v-if="canManage" icon="edit" label="Ubah" :subject="row.author_name" @click="open(row)" />
+        <IconAction v-if="canManage" icon="trash" tone="danger" label="Hapus" :subject="row.author_name" @click="askDelete(row)" />
       </div>
     </template>
   </DataTable>
@@ -201,7 +223,7 @@ async function confirmDelete() {
   </AppModal>
 
   <AppModal v-if="canManage" ref="deleteDialog" variant="delete" size="md" title="Hapus ulasan?" :subtitle="toDelete?.author_name">
-    <p class="text-body-sm">Ulasan ini dihapus dari halaman produk dan tidak bisa dikembalikan. Penghapusan tercatat di Audit Log.</p>
+    <p class="text-body-sm">Ulasan ini beserta fotonya dihapus dari halaman produk dan tidak bisa dikembalikan. Penghapusan tercatat di Audit Log.</p>
     <p v-if="deleteError" role="alert" class="mt-3 text-body-sm text-error">{{ deleteError }}</p>
     <template #footer>
       <button type="button" :disabled="deleting" :class="`inline-flex min-h-10 items-center rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 ${press}`" @click="deleteDialog.close()">Batal</button>

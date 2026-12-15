@@ -127,5 +127,8 @@ class ProfileService
         if (config('session.driver') === 'database') {
             DB::table(config('session.table', 'sessions'))->where('user_id', $user->id)->where('id', '!=', $currentSessionId)->delete();
         }
+
+        // D-224: HP lain berhenti menerima push; aplikasi yang sedang dipakai mendaftar ulang saat dibuka lagi.
+        $user->appDevices()->delete();
     }
 }

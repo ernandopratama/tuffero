@@ -42,6 +42,7 @@
 						</template>
 						<template x-if="showNoOrders"><p class="tf-acct-empty">{{ $c['noOrders'] }}</p></template>
 						<a href="{{ $site->route('orders') }}" class="tf-acct-more">{{ $c['allOrders'] }}@include('store.partials.account-icon', ['name' => 'arrow'])</a>
+						<a href="{{ $site->route('myReviews') }}" class="tf-acct-more">{{ $c['myReviews'] }}@include('store.partials.account-icon', ['name' => 'arrow'])</a>
 					</section>
 					<section class="tf-acct-tile" aria-labelledby="ac-t-address">
 						<div class="tf-acct-tile-head">
@@ -186,6 +187,32 @@
 							</div>
 						</template>
 					</section>
+
+					@if ($inApp ?? false)
+						{{-- D-224: notifikasi push aplikasi toko. Menggantikan kartu pasang PWA di dalam aplikasi. --}}
+						<section class="tf-shop-card tf-acct-card" aria-labelledby="ac-s-push" x-data="appPush">
+							<div class="tf-acct-tile-head">
+								<span class="tf-acct-ico">@include('store.partials.account-icon', ['name' => 'phone'])</span>
+								<h2 id="ac-s-push">{{ $c['appPush']['title'] }}</h2>
+							</div>
+							<p class="tf-shop-note">{{ $c['appPush']['note'] }}</p>
+							<div aria-live="polite">
+								<template x-if="state === 'off'"><button type="button" class="tf-btn tf-btn-block" :disabled="busy" @click="enable">{{ $c['appPush']['enable'] }}</button></template>
+								<template x-if="state === 'denied'"><p class="tf-auth-notice">{{ $c['appPush']['denied'] }}</p></template>
+								<template x-if="state === 'failed'"><p class="tf-auth-notice">{{ $c['appPush']['failed'] }}</p></template>
+								<template x-if="state === 'on'">
+									<div>
+										<p class="tf-auth-notice">{{ $c['appPush']['on'] }}</p>
+										<label class="tf-account-check">
+											<input type="checkbox" :checked="promo" :disabled="busy" @change="togglePromo">
+											<span>{{ $c['appPush']['promo'] }}</span>
+										</label>
+										<p class="tf-shop-note">{{ $c['appPush']['promoNote'] }}</p>
+									</div>
+								</template>
+							</div>
+						</section>
+					@endif
 
 					@if ($pwaStore)
 						{{-- D-144: pasang aplikasi toko. Android dan Chrome memakai dialog bawaan; iPhone hanya petunjuk. --}}

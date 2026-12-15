@@ -2,6 +2,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import FaIcon from '../../components/FaIcon.vue';
 import SocialAudienceModal from '../../components/marketing/SocialAudienceModal.vue';
+import SocialConnectionsCard from '../../components/marketing/SocialConnectionsCard.vue';
 import SocialRecordModal from '../../components/marketing/SocialRecordModal.vue';
 import ViewsTrendChart from '../../components/marketing/ViewsTrendChart.vue';
 import PageHeader from '../../components/ui/PageHeader.vue';
@@ -15,6 +16,8 @@ import { AUDIENCE_TITLES, GROUPS, PERIODS, formatDuration, formatMonth, periodNo
 // Halaman membaca; mengisi, mengubah, dan menghapus butuh `social_metrics.manage` (dijaga server).
 const auth = useAuthStore();
 const canManage = computed(() => auth.can('social_metrics.manage'));
+// Koneksi API resmi (OQ-31, D-216): hanya Super Admin.
+const canConnect = computed(() => auth.can('settings.manage'));
 
 const DAY_OPTIONS = [{ value: 7, label: '7 hari' }, { value: 30, label: '30 hari' }, { value: 90, label: '90 hari' }];
 const PLATFORM_OPTIONS = [{ value: '', label: 'Semua akun' }, ...Object.entries(PLATFORMS).map(([value, label]) => ({ value, label }))];
@@ -134,6 +137,8 @@ async function removeAudience(snapshot) {
 <template>
   <div class="space-y-space-lg">
     <PageHeader title="Performa Akun" description="Angka akun Instagram dan TikTok dari layar insight, dicatat manual oleh tim marketing. Bukan angka per posting." />
+
+    <SocialConnectionsCard v-if="canConnect" />
 
     <!-- Filter. Ponsel: tiap kelompok satu baris yang bisa digeser (tinggi sentuh 44 px) -->
     <div class="flex flex-wrap items-center gap-x-space-md gap-y-2">

@@ -85,7 +85,7 @@ class SessionLimitsTest extends TestCase
         $this->assertSame(['idle' => SessionLimits::IDLE_DEFAULT, 'max' => SessionLimits::MAX_DEFAULT], SessionLimits::forRole($role->fresh()));
     }
 
-    public function test_super_admin_max_stays_five_days_but_idle_is_adjustable(): void
+    public function test_super_admin_max_stays_one_week_but_idle_is_adjustable(): void
     {
         $admin = $this->staff('super-admin');
         $role = $this->role('super-admin');
@@ -137,11 +137,23 @@ class SessionLimitsTest extends TestCase
         $this->getJson('/api/v1/auth/user')->assertOk();
     }
 
-    public function test_session_from_before_this_feature_keeps_the_old_two_hour_idle(): void
+    public function test_default_limits_keep_staff_signed_in_for_one_week(): void
+    {
+        // D-223: bawaan 1 minggu tidak aktif dan 1 minggu sejak login, jadi staf cukup login seminggu sekali.
+        $this->login($this->staff('store-admin'));
+
+        $this->travel(6)->days();
+        $this->getJson('/api/v1/auth/user')->assertOk();
+
+        $this->travel(24 * 60 + 1)->minutes();
+        $this->getJson('/api/v1/auth/user')->assertUnauthorized()->assertJsonPath('errors.session.0', 'max');
+    }
+
+    public function test_session_from_before_this_feature_uses_the_default_idle(): void
     {
         $this->withHeader('X-Tuffero-Area', 'admin')->actingAs($this->staff('store-admin'))->getJson('/api/v1/auth/user')->assertOk();
 
-        $this->travel(121)->minutes();
+        $this->travel(SessionLimits::IDLE_DEFAULT + 1)->minutes();
         $this->getJson('/api/v1/auth/user')->assertUnauthorized();
     }
 

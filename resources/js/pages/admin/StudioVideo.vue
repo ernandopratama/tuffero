@@ -259,7 +259,7 @@ onMounted(async () => {
           <span v-if="fieldErrors.video_style" class="block text-body-sm font-normal text-error">{{ fieldErrors.video_style[0] }}</span>
         </label>
         <p v-if="isStaff" class="flex items-start gap-2 rounded-2xl bg-background/70 p-3 text-body-sm text-secondary"><AdminIcon name="info" :size="16" class="mt-0.5 shrink-0" />Setelah disimpan, unggah klip dan foto tim di Bahan (minimal satu), plus satu suara VO (MP3, WAV, atau M4A) bila ada. Tanpa suara VO, narasi dibacakan suara AI. AI menyusun klip mengikuti kalimat narasi.</p>
-        <p v-if="form.video_tool === 'veo'" class="flex items-start gap-2 rounded-2xl bg-background/70 p-3 text-body-sm text-secondary"><AdminIcon name="info" :size="16" class="mt-0.5 shrink-0" />Gambar dan klip dibuat otomatis oleh AI Google (Nano Banana 2.1 dan Gemini Omni Flash). Perkiraan biaya Rp65-140 ribu per Reels 30 detik, batas Rp200 ribu per video dan Rp1 juta per bulan; laptop editor bertanya di sini bila perkiraan melewati batas.</p>
+        <p v-if="form.video_tool === 'veo'" class="flex items-start gap-2 rounded-2xl bg-background/70 p-3 text-body-sm text-secondary"><AdminIcon name="info" :size="16" class="mt-0.5 shrink-0" />Gambar dan klip dibuat otomatis oleh AI Google (Nano Banana 2.1 dan Gemini Omni Flash). Gambar adegan dikirim dulu sebagai storyboard; klip baru dibuat setelah pembuat video menyetujuinya. Perkiraan biaya Rp65-140 ribu per Reels 30 detik, batas Rp200 ribu per video dan Rp1 juta per bulan; laptop editor bertanya di sini bila perkiraan melewati batas.</p>
 
         <div class="grid gap-space-md sm:grid-cols-2 lg:grid-cols-1">
           <fieldset class="min-w-0 space-y-2">

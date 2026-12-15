@@ -3,7 +3,6 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import AdminIcon from '../../components/AdminIcon.vue';
 import LineChart from '../../components/dashboard/LineChart.vue';
 import PageHeader from '../../components/ui/PageHeader.vue';
-import SegmentedControl from '../../components/ui/SegmentedControl.vue';
 import { toast } from '../../composables/useToast';
 import api from '../../utils/api';
 import { apiError } from '../../utils/apiError';
@@ -17,6 +16,7 @@ const RANGES = [
     { value: '30m', label: '30 menit' },
     { value: '24h', label: '24 jam' },
     { value: '7d', label: '7 hari' },
+    { value: '30d', label: '30 hari' },
 ];
 const STATUS = {
     ok: { text: 'Siap', chip: 'bg-success-surface text-success' },
@@ -137,7 +137,7 @@ onUnmounted(() => clearTimeout(timer));
 </script>
 
 <template>
-  <PageHeader title="Sistem dan Server" description="Pemakaian server dibaca langsung di VPS tanpa SSH, disimpan 7 hari. Peringatan Bermasalah dikirim lewat email dan lonceng ke Super Admin." />
+  <PageHeader title="Sistem dan Server" description="Pemakaian server dibaca langsung di VPS tanpa SSH, disimpan 30 hari. Peringatan Bermasalah dikirim lewat email dan lonceng ke Super Admin." />
 
   <section :class="`mt-space-lg ${card}`" aria-labelledby="title-server">
     <div class="flex flex-wrap items-center justify-between gap-3">
@@ -147,7 +147,14 @@ onUnmounted(() => clearTimeout(timer));
           <i class="size-2 animate-pulse-soft rounded-full bg-success" aria-hidden="true"></i>Langsung, sampel {{ formatDate(new Date(live.at * 1000).toISOString()) }}
         </p>
       </div>
-      <SegmentedControl v-model="range" :options="RANGES" label="Rentang grafik" class="w-full sm:w-auto" />
+      <label class="relative block w-full sm:w-48">
+        <span class="sr-only">Rentang grafik</span>
+        <span class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-secondary"><AdminIcon name="clock" :size="16" /></span>
+        <select v-model="range" class="h-10 w-full cursor-pointer appearance-none rounded-full border border-primary bg-surface pl-9 pr-9 text-body-sm text-primary pointer-coarse:h-11 focus:outline-2 focus:outline-offset-1 focus:outline-primary">
+          <option v-for="o in RANGES" :key="o.value" :value="o.value">{{ o.label }} terakhir</option>
+        </select>
+        <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-secondary"><AdminIcon name="chevron-down" :size="16" /></span>
+      </label>
     </div>
 
     <div v-if="loading && !server" role="status" aria-label="Memuat pemakaian server" class="mt-space-md grid grid-cols-2 gap-3 md:grid-cols-3">

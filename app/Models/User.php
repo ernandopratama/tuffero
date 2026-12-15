@@ -19,7 +19,7 @@ use Spatie\Permission\Traits\HasRoles;
  * @property list<string>|null $mfa_recovery_codes
  */
 #[Fillable(['name', 'email', 'password'])]
-#[Hidden(['password', 'remember_token', 'phone', 'phone_verified_at', 'mfa_totp_secret', 'mfa_totp_last_timestep', 'mfa_recovery_codes'])]
+#[Hidden(['password', 'remember_token', 'phone', 'phone_verified_at', 'mfa_totp_secret', 'mfa_totp_last_timestep', 'mfa_recovery_codes', 'apple_refresh_token'])]
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
@@ -47,6 +47,7 @@ class User extends Authenticatable
             'mfa_email_enabled' => 'boolean',
             'mfa_recovery_codes' => 'array',
             'notification_muted' => 'array',
+            'apple_refresh_token' => 'encrypted',
         ];
     }
 
@@ -60,6 +61,12 @@ class User extends Authenticatable
     public function orders(): HasMany
     {
         return $this->hasMany(Order::class);
+    }
+
+    /** @return HasMany<AppDevice, $this> Pemasangan aplikasi toko yang menerima push (D-224). */
+    public function appDevices(): HasMany
+    {
+        return $this->hasMany(AppDevice::class);
     }
 
     /** @return HasMany<PushSubscription, $this> Perangkat staf yang mengaktifkan Web Push (D-202). */

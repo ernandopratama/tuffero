@@ -13,7 +13,7 @@ use Symfony\Component\HttpFoundation\Response;
 /**
  * D-205: keluarkan akun yang melewati batas tidak aktif atau batas maksimal sejak login.
  * Staf memakai batas role yang dibekukan saat login (SessionLimits::KEY). Sesi staf dari sebelum fitur ini (tanpa kunci) memakai
- * batas lama: tidak aktif 2 jam, tanpa batas maksimal. Pelanggan hanya batas tidak aktif lama, dihitung dari semua permintaan.
+ * batas tidak aktif bawaan (SessionLimits::IDLE_DEFAULT), tanpa batas maksimal. Pelanggan hanya batas tidak aktif lama, dihitung dari semua permintaan.
  */
 class EnforceSessionLimits
 {
