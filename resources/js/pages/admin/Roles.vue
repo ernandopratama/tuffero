@@ -50,13 +50,13 @@ function select(role) {
 }
 
 // D-205: batas login per role. Pilihan sama dengan App\Support\SessionLimits; server tetap memeriksa ulang.
-const IDLE_OPTIONS = [15, 30, 60, 120, 240, 480, 720];
+const IDLE_OPTIONS = [15, 30, 60, 120, 240, 480, 720, 1440, 4320, 10080];
 const MAX_OPTIONS = [60, 240, 480, 720, 1440, 4320, 7200, 10080, 43200];
-const duration = (m) => (m === 43200 ? '1 bulan (30 hari)' : m % 1440 === 0 ? `${m / 1440} hari` : m % 60 === 0 ? `${m / 60} jam` : `${m} menit`);
-const sessionDraft = reactive({ idle: 120, max: 720 });
+const duration = (m) => (m === 43200 ? '1 bulan (30 hari)' : m === 10080 ? '1 minggu' : m % 1440 === 0 ? `${m / 1440} hari` : m % 60 === 0 ? `${m / 60} jam` : `${m} menit`);
+const sessionDraft = reactive({ idle: 10080, max: 10080 });
 function resetSession(role = selected.value) {
-    sessionDraft.idle = role?.session?.idle ?? 120;
-    sessionDraft.max = role?.session?.max ?? 720;
+    sessionDraft.idle = role?.session?.idle ?? 10080;
+    sessionDraft.max = role?.session?.max ?? 10080;
 }
 const sessionDirty = computed(() => !!selected.value?.session && (sessionDraft.idle !== selected.value.session.idle || sessionDraft.max !== selected.value.session.max));
 const sessionInvalid = computed(() => sessionDraft.max < sessionDraft.idle);
@@ -318,7 +318,7 @@ onMounted(load);
             <select v-model.number="sessionDraft.max" :disabled="selected.locked" :aria-describedby="selected.locked ? 'session-max-note' : undefined" :class="[field, selected.locked && 'cursor-not-allowed opacity-70']">
               <option v-for="m in MAX_OPTIONS" :key="m" :value="m">{{ duration(m) }}</option>
             </select>
-            <span v-if="selected.locked" id="session-max-note" class="mt-1 block text-body-sm font-normal text-secondary">Ditetapkan 5 hari untuk Super Admin.</span>
+            <span v-if="selected.locked" id="session-max-note" class="mt-1 block text-body-sm font-normal text-secondary">Ditetapkan 1 minggu untuk Super Admin.</span>
           </label>
         </div>
         <p v-if="sessionInvalid" role="alert" class="mt-2 text-body-sm text-error">Batas paling lama tidak boleh lebih pendek dari batas tidak aktif.</p>

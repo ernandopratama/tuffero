@@ -1,5 +1,6 @@
 {{-- Ikon garis 24x24 untuk halaman akun; warna mengikuti currentColor. --}}
 <svg class="tf-acct-svg" viewBox="0 0 24 24" aria-hidden="true" focusable="false">@switch($name)
+	@case('star')<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z"/>@break
 	@case('order')<path d="M21 8 12 3 3 8v8l9 5 9-5V8Z"/><path d="m3 8 9 5 9-5M12 13v8"/>@break
 	@case('address')<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>@break
 	@case('voucher')<path d="M3 9a3 3 0 0 0 0 6v3a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-3a3 3 0 0 1 0-6V6a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v3Z"/><path d="M13 5v2M13 11v2M13 17v2"/>@break

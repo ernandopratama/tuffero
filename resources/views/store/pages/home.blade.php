@@ -268,6 +268,7 @@
 								<figure class="image-anime"><a href="{{ $row['item']['path'] }}" aria-hidden="true" tabindex="-1"><img loading="lazy" decoding="async" src="{{ $row['src'] }}" {{ $site->imageSize($row['src']) }} alt="{{ $row['item']['name'][$locale] }}"></a>@if ($row['label'])<span class="tf-tag">{{ $row['label'] }}</span>@endif</figure>
 								<span class="tf-product-num">0{{ $i + 1 }}.</span>
 								<h3><a href="{{ $row['item']['path'] }}">{{ $row['item']['name'][$locale] }}</a></h3>
+								@include('store.partials.rating-badge', ['rating' => $row['item']['rating'] ?? null])
 								<p class="tf-rate">{{ collect([$site->weightText($row['item']), $site->shelfText($row['item'])])->filter()->implode(' · ') }}</p>
 								<p class="tf-price">{{ $site->rupiah($row['item']['price']) }}@if ($row['item']['normal'] > $row['item']['price']) <s>{{ $site->rupiah($row['item']['normal']) }}</s> <em class="tf-off">-{{ $site->offPercent($row['item']) }}%</em>@endif</p>
 								<button type="button" class="tf-cart" data-add-cart="{{ $row['item']['sku'] }}"><span>+</span> {{ $t['products']['cart'] }}</button>

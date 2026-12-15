@@ -424,7 +424,7 @@ class VideoProductionService
             throw ValidationException::withMessages(['video' => 'Pekerjaan final mengunggah lewat endpoint final.']);
         }
         if (self::storyboardPhase($job) === 'buat') {
-            throw ValidationException::withMessages(['video' => 'Rekaman staf: kirim storyboard dulu dan tunggu persetujuan pembuat video.']);
+            throw ValidationException::withMessages(['video' => 'Kirim storyboard dulu dan tunggu persetujuan pembuat video.']);
         }
         $this->assertMp4($video);
         $job = $this->onRunning($job, function (MarketingVideoJob $job) use ($video) {
@@ -436,8 +436,11 @@ class VideoProductionService
         return $job;
     }
 
-    /** Alat Studio Video yang wajib lewat tahap storyboard (D-211). */
-    public const STORYBOARD_TOOLS = [self::STAFF_TOOL];
+    /**
+     * Alat Studio Video yang wajib lewat tahap storyboard (D-211). Veo (D-219): gambar adegan Nano Banana jadi bingkai storyboard,
+     * klip Omni Flash yang mahal baru dibuat setelah pembuat menyetujui.
+     */
+    public const STORYBOARD_TOOLS = [self::STAFF_TOOL, 'veo'];
 
     /**
      * Tahap storyboard pekerjaan ini (D-211): `buat` = susun storyboard lalu berhenti, `pakai` = render dari storyboard yang

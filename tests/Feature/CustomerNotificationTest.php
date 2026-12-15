@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Http\Middleware\SetStoreContext;
+use App\Jobs\SendAppPush;
 use App\Jobs\SendCustomerWhatsApp;
 use App\Mail\CustomerOrderUpdate;
+use App\Models\AppDevice;
 use App\Models\CustomerNotification;
 use App\Models\InventoryStock;
 use App\Models\Order;
@@ -395,7 +397,9 @@ class CustomerNotificationTest extends TestCase
 
                 $this->assertStringNotContainsString('customer_mail.', $html, "{$key} {$locale}");
                 $this->assertStringContainsString('TF-TEST-1', $html);
-                $this->assertStringContainsString("/cek-pesanan?lang={$locale}", $html);
+                // Pesan boleh memakai tautan sendiri (pengingat ulasan member ke Penilaian Saya); selainnya Cek Pesanan.
+                $path = (require base_path("lang/{$locale}/customer_mail.php"))['messages'][$key]['path'] ?? '/cek-pesanan';
+                $this->assertStringContainsString("{$path}?lang={$locale}", $html);
             }
         }
     }
@@ -554,6 +558,28 @@ class CustomerNotificationTest extends TestCase
         Http::assertNothingSent();
         Mail::assertQueued(CustomerOrderUpdate::class, fn (CustomerOrderUpdate $mail) => $mail->hasTo('member@example.com'));
         $this->assertSame(['mail'], DB::table('customer_notifications')->pluck('channel')->all());
+    }
+
+    public function test_member_with_the_store_app_also_gets_one_push_job_and_guests_get_none(): void
+    {
+        Mail::fake();
+        Queue::fake([SendAppPush::class]);
+        $order = $this->memberOrder();
+        $device = new AppDevice;
+        $device->forceFill(['user_id' => $order->user_id, 'installation_id' => 'uji-pemasangan-0001', 'platform' => 'android', 'token' => 'fcm-1', 'token_hash' => AppDevice::hashToken('fcm-1')])->save();
+
+        app(CancellationService::class)->cancelUnpaid($order);
+        // Pemicu yang berulang untuk kejadian yang sama tidak mengirim push lagi.
+        app(CustomerNotifier::class)->orderCancelled($order->fresh());
+
+        Queue::assertPushed(SendAppPush::class, 1);
+        Queue::assertPushed(SendAppPush::class, fn (SendAppPush $job) => $job->userId === $order->user_id && $job->message === 'cancelled_unpaid'
+            && $job->params['order'] === $order->order_number && $job->path === '/akun/pesanan');
+        Mail::assertQueued(CustomerOrderUpdate::class, 1);
+
+        auth()->logout();
+        app(CancellationService::class)->cancelUnpaid($this->order());
+        Queue::assertPushed(SendAppPush::class, 1);
     }
 
     public function test_guest_without_a_verified_number_gets_the_message_by_email(): void

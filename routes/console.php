@@ -21,10 +21,13 @@ use App\Services\IntegrationHealthService;
 use App\Services\MarketingReminderService;
 use App\Services\MfaService;
 use App\Services\OrderExpiryService;
+use App\Services\ProductReviewService;
 use App\Services\ServerMetrics;
+use App\Services\Social\SocialConnectionService;
 use App\Services\SystemHealthService;
 use App\Services\VideoRetentionService;
 use App\Services\VisitorReport;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\DevCommands;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Notifications\DatabaseNotification;
@@ -126,6 +129,12 @@ Artisan::command('cancellations:remind', function (CancellationService $cancella
 
 Schedule::command('cancellations:remind')->hourly()->withoutOverlapping();
 
+Artisan::command('reviews:remind', function (ProductReviewService $reviews) {
+    $this->info($reviews->remindDue().' pengingat ulasan dikirim.');
+})->purpose('Email customers once per order, 1 to 7 days after completion, to review items they have not reviewed yet');
+
+Schedule::command('reviews:remind')->hourly()->withoutOverlapping();
+
 Artisan::command('marketing:remind', function (MarketingReminderService $reminders) {
     $this->info($reminders->remind().' jenis pengingat draf konten dikirim.');
 })->purpose('Notify the marketing team about approved drafts due tomorrow and the owner about drafts waiting too long (once per day)');
@@ -139,6 +148,16 @@ Schedule::job(new AkcWeeklyResearch)->weeklyOn(1, '07:00')->timezone('Asia/Jakar
 // Data Google untuk dashboard SEO (D-152 Fase 2), 03.00 WIB lewat antrean. Tanpa kunci Google di server, pekerjaan ini langsung selesai
 // tanpa memanggil siapa pun. Data Search Console tertinggal 2 sampai 3 hari, jadi sekali sehari cukup.
 Schedule::job(new SyncSeoData)->dailyAt('03:00')->timezone('Asia/Jakarta')->name('seo:sync')->withoutOverlapping();
+
+// Angka akun Instagram dan TikTok dari API resmi (OQ-31, D-216): catatan harian kemarin, `source` = api. Tanpa koneksi
+// tidak melakukan apa-apa. Catatan manual tim untuk hari yang sama tidak ditimpa.
+Artisan::command('social:sync {--date= : Tanggal Y-m-d (bawaan: kemarin, WIB)}', function (SocialConnectionService $connections) {
+    $day = $this->option('date') ? CarbonImmutable::parse($this->option('date'), 'Asia/Jakarta') : CarbonImmutable::now('Asia/Jakarta')->subDay();
+    foreach ($connections->syncAll($day->startOfDay()) as $platform => $result) {
+        $this->line("{$platform}: {$result}");
+    }
+})->purpose('Ambil angka akun Instagram dan TikTok dari API resmi');
+Schedule::command('social:sync')->dailyAt('06:00')->timezone('Asia/Jakarta')->withoutOverlapping();
 
 Artisan::command('notifications:prune', function () {
     // Sudah dibaca disimpan 30 hari; belum dibaca 90 hari supaya tidak terlewat.
@@ -279,7 +298,7 @@ Artisan::command('system:alert', function (SystemHealthService $health) {
 Schedule::command('system:alert')->everyTenMinutes()->withoutOverlapping();
 
 // D-213: pemakaian server dari /proc (CPU, memori, swap, disk, load) untuk halaman Sistem dan Server. Berjalan ~55 detik:
-// sampel tiap 5 detik ke cache (tampilan langsung), rata-ratanya satu baris `server_metrics` per menit, disimpan 7 hari.
+// sampel tiap 5 detik ke cache (tampilan langsung), rata-ratanya satu baris `server_metrics` per menit, disimpan 30 hari.
 // Tanpa /proc (staging shared hosting, Windows lokal) langsung selesai tanpa mencatat.
 Artisan::command('server:metrics {--samples=11} {--interval=5}', function (ServerMetrics $metrics) {
     if (! $metrics->collect((int) $this->option('samples'), (int) $this->option('interval'))) {
@@ -290,7 +309,7 @@ Artisan::command('server:metrics {--samples=11} {--interval=5}', function (Serve
     $this->info('Pemakaian server tercatat.');
 
     return 0;
-})->purpose('Record server CPU, memory, disk and load from /proc for the System and Server page (7 days)');
+})->purpose('Record server CPU, memory, disk and load from /proc for the System and Server page (30 days)');
 
 Schedule::command('server:metrics')->everyMinute()->withoutOverlapping(2)->runInBackground();
 

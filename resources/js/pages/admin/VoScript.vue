@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import AdminIcon from '../../components/AdminIcon.vue';
 import PageHeader from '../../components/ui/PageHeader.vue';
 import PressLoader from '../../components/ui/PressLoader.vue';
@@ -11,30 +11,39 @@ import { useUnsavedGuard } from '../../composables/useUnsavedGuard';
 import api from '../../utils/api';
 import { apiError } from '../../utils/apiError';
 
-// Generator Skrip VO: tim mengisi topik dan fakta, AI membalas tiga naskah utuh; hanya naskah terpilih yang disunting.
+// Generator Skrip VO: tim menulis satu prompt (termasuk arahan format dan alur narasi), AI membuat tiga naskah di antrean.
+// Naskah terpilih bisa disunting atau direvisi lewat AI, dengan riwayat. Status tersimpan di server, jadi halaman boleh ditutup.
 // Bukan draf: tidak diajukan atau disetujui, dan tidak ada yang diposting otomatis (BR-19). Izin dijaga server.
 const dateTime = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' });
 
 const DURATIONS = [45, 60, 90];
 const WORDS_PER_SECOND = 2.3;
-const MAX_TEXT = 2000;
+const MAX_PROMPT = 4000;
 const MAX_SCRIPT = 4000;
+const MAX_INSTRUCTION = 500;
+const POLL_MS = 4000;
 // Tanda bantu baca yang ditulis AI di dalam naskah (sama dengan aturan di VoScriptGenerator).
 const MARKS = [['↑', 'nada tinggi'], ['↓', 'nada rendah'], ['→', 'nada biasa'], ['/', 'jeda pendek'], ['//', 'jeda panjang'], ['KAPITAL', 'ditekan']];
+const KINDS = { ai: 'Revisi AI', manual: 'Suntingan langsung', restore: 'Dipulihkan' };
+const BUSY = ['queued', 'running'];
+const STATUS = { queued: ['Menunggu antrean', 'bg-info-surface text-info'], running: ['Sedang dibuat', 'bg-info-surface text-info'], failed: ['Gagal', 'bg-error-surface text-on-error-surface'], done: ['Selesai', 'bg-success-surface text-success'] };
 
 const press = 'transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
 const field = 'mt-1 block min-h-11 w-full rounded-2xl border border-secondary bg-surface px-3 py-2 text-body-md font-normal focus:outline-2 focus:outline-primary disabled:opacity-60';
 const btn = `inline-flex min-h-11 items-center gap-1.5 rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 ${press}`;
 const btnPrimary = `inline-flex min-h-11 items-center gap-1.5 rounded-full bg-accent px-4 text-label-md hover:bg-accent-hover ${press}`;
 
-const form = reactive({ brand: 'tuffero', product: '', duration_seconds: DURATIONS[0], brief: '', comment: '', facts: '' });
-const busy = ref(false);
+const form = reactive({ brand: 'tuffero', product: '', duration_seconds: DURATIONS[0], prompt: '' });
+const revision = reactive({ instruction: '' });
+const sending = ref(false);
+const revising = ref(false);
 const error = ref('');
 const fieldErrors = ref({});
+const reviseErrors = ref({});
 const aiEnabled = ref(true);
 const brands = ref([{ key: 'tuffero', label: 'Tuffero', products: [] }, { key: 'king-abdi', label: 'King Abdi', products: [] }]);
+// Naskah yang sedang dibuka (dengan riwayat revisi), dan salinan yang disunting.
 const result = ref(null);
-// Salinan hasil yang disunting; `result` tetap versi tersimpan di server.
 const edited = ref(null);
 const saving = ref(false);
 const history = ref([]);
@@ -43,8 +52,13 @@ const loadError = ref('');
 const products = computed(() => brands.value.find((brand) => brand.key === form.brand)?.products ?? []);
 const brandLabel = (key) => brands.value.find((brand) => brand.key === key)?.label ?? key;
 
+const isBusy = (item) => BUSY.includes(item?.status);
+const generating = computed(() => isBusy(result.value));
+const revisionBusy = computed(() => (result.value?.revisions ?? []).some(isBusy));
+const ready = computed(() => result.value?.status === 'done' && !!edited.value);
+
 const toEditable = ({ script }) => ({ versions: [...script.versions], selected: script.selected });
-const dirty = computed(() => !!edited.value && JSON.stringify(edited.value) !== JSON.stringify(toEditable(result.value)));
+const dirty = computed(() => ready.value && JSON.stringify(edited.value) !== JSON.stringify(toEditable(result.value)));
 const mayDiscard = () => !dirty.value || window.confirm('Suntingan skrip belum disimpan. Buang suntingan?');
 useUnsavedGuard(dirty);
 
@@ -52,11 +66,72 @@ useUnsavedGuard(dirty);
 const fullScript = computed(() => edited.value?.versions[edited.value.selected] ?? '');
 // Tanda nada dan jeda bukan kata.
 const countWords = (text) => text.split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
+// Riwayat revisi naskah yang sedang dipilih, terbaru di atas.
+const selectedRevisions = computed(() => (result.value?.revisions ?? []).filter((item) => item.version === edited.value?.selected));
+const original = computed(() => result.value?.script?.originals?.[edited.value?.selected] ?? null);
 
 function show(item) {
+    const previous = result.value;
     result.value = item;
-    edited.value = item ? toEditable(item) : null;
+    edited.value = item?.status === 'done' && item.script ? toEditable(item) : null;
     fieldErrors.value = {};
+    if (item && item.id !== previous?.id) revision.instruction = '';
+}
+
+// Perbarui satu baris di riwayat dan, bila sedang dibuka, di panel hasil (suntingan yang belum disimpan dipertahankan).
+function apply(item) {
+    history.value = history.value.some((row) => row.id === item.id) ? history.value.map((row) => (row.id === item.id ? item : row)) : [item, ...history.value].slice(0, 30);
+    if (result.value?.id !== item.id) return;
+    const keep = dirty.value ? edited.value : null;
+    show(item);
+    if (keep && item.status === 'done') edited.value = keep;
+}
+
+function fail(e, target = fieldErrors) {
+    const { message, fields } = apiError(e);
+    error.value = message;
+    target.value = fields;
+}
+
+async function open(item) {
+    if (!mayDiscard()) return;
+    show(item);
+    error.value = '';
+    try {
+        const { data } = await api.get(`/admin/vo-scripts/${item.id}`);
+        apply(data.data);
+    } catch (e) {
+        fail(e);
+    }
+}
+
+async function generate() {
+    if (!mayDiscard()) return;
+    sending.value = true;
+    error.value = '';
+    fieldErrors.value = {};
+    try {
+        const payload = { ...form, product: form.product || null };
+        const { data } = await api.post('/admin/vo-scripts', payload, { toast: false });
+        show(data.data);
+        apply(data.data);
+        schedule();
+    } catch (e) {
+        fail(e);
+    } finally {
+        sending.value = false;
+    }
+}
+
+async function retry() {
+    error.value = '';
+    try {
+        const { data } = await api.post(`/admin/vo-scripts/${result.value.id}/retry`, {}, { toast: false });
+        apply(data.data);
+        schedule();
+    } catch (e) {
+        fail(e);
+    }
 }
 
 async function save() {
@@ -64,17 +139,93 @@ async function save() {
     error.value = '';
     fieldErrors.value = {};
     try {
-        const { data } = await api.patch(`/admin/vo-scripts/${result.value.id}`, { script: edited.value }, { toast: 'Skrip disimpan.' });
-        history.value = history.value.map((row) => (row.id === data.data.id ? data.data : row));
-        show(data.data);
+        const { selected, versions } = edited.value;
+        const { data } = await api.patch(`/admin/vo-scripts/${result.value.id}`, { selected, text: versions[selected] }, { toast: 'Skrip disimpan.' });
+        edited.value = null;
+        apply(data.data);
     } catch (e) {
-        const { message, fields } = apiError(e);
-        error.value = message;
-        fieldErrors.value = fields;
+        fail(e);
     } finally {
         saving.value = false;
     }
 }
+
+async function revise() {
+    if (!mayDiscard()) return;
+    revising.value = true;
+    error.value = '';
+    reviseErrors.value = {};
+    try {
+        // Naskah yang direvisi adalah pilihan tersimpan; simpan dulu bila pilihan berubah.
+        if (edited.value.selected !== result.value.script.selected) {
+            await api.patch(`/admin/vo-scripts/${result.value.id}`, { selected: edited.value.selected }, { toast: false });
+        }
+        const { data } = await api.post(`/admin/vo-scripts/${result.value.id}/revisions`, revision, { toast: false });
+        revision.instruction = '';
+        edited.value = null;
+        apply(data.data);
+        schedule();
+    } catch (e) {
+        fail(e, reviseErrors);
+    } finally {
+        revising.value = false;
+    }
+}
+
+async function retryRevision(item) {
+    error.value = '';
+    try {
+        const { data } = await api.post(`/admin/vo-scripts/${result.value.id}/revisions/${item.id}/retry`, {}, { toast: false });
+        apply(data.data);
+        schedule();
+    } catch (e) {
+        fail(e);
+    }
+}
+
+async function restore(item) {
+    if (!mayDiscard()) return;
+    error.value = '';
+    try {
+        const { data } = await api.post(`/admin/vo-scripts/${result.value.id}/restore`, { version: edited.value.selected, revision: item?.id ?? null }, { toast: 'Naskah dipulihkan.' });
+        edited.value = null;
+        apply(data.data);
+    } catch (e) {
+        fail(e);
+    }
+}
+
+// Pantau naskah yang masih di antrean. Berhenti saat tab tersembunyi; lanjut lagi saat tab terlihat.
+let timer = null;
+function schedule() {
+    clearTimeout(timer);
+    timer = null;
+    const watching = history.value.some(isBusy) || generating.value || revisionBusy.value;
+    if (watching && !document.hidden) timer = setTimeout(poll, POLL_MS);
+}
+
+async function poll() {
+    const ids = new Set(history.value.filter(isBusy).map((item) => item.id));
+    if (generating.value || revisionBusy.value) ids.add(result.value.id);
+    await Promise.all([...ids].map(async (id) => {
+        const before = history.value.find((row) => row.id === id) ?? result.value;
+        try {
+            const { data } = await api.get(`/admin/vo-scripts/${id}`, { toast: false });
+            const wasBusy = isBusy(before) || (before?.revisions ?? []).some(isBusy);
+            apply(data.data);
+            const nowBusy = isBusy(data.data) || data.data.revisions.some(isBusy);
+            if (wasBusy && !nowBusy) {
+                const failed = data.data.status === 'failed' || data.data.revisions[0]?.status === 'failed';
+                failed ? toast.error('Skrip VO gagal dibuat. Coba lagi.') : toast.success('Skrip VO selesai.');
+            }
+        } catch {
+            // Jaringan putus sesaat: coba lagi di putaran berikutnya.
+        }
+    }));
+    schedule();
+}
+
+const onVisibility = () => (document.hidden ? clearTimeout(timer) : schedule());
 
 // Unduh PDF lewat dialog cetak browser (pilih "Simpan sebagai PDF"), seperti label pesanan. Judul tab dipakai sebagai nama berkas.
 function downloadPdf() {
@@ -90,27 +241,12 @@ async function load() {
         aiEnabled.value = data.data.ai_enabled;
         brands.value = data.data.brands;
         history.value = data.data.items;
+        // Naskah yang masih diproses saat halaman dibuka lagi langsung ditampilkan.
+        const busy = history.value.find(isBusy);
+        if (busy) await open(busy);
+        schedule();
     } catch (e) {
         loadError.value = apiError(e).message;
-    }
-}
-
-async function generate() {
-    if (!mayDiscard()) return;
-    busy.value = true;
-    error.value = '';
-    fieldErrors.value = {};
-    try {
-        const payload = { ...form, product: form.product || null, comment: form.comment || null, facts: form.facts || null };
-        const { data } = await api.post('/admin/vo-scripts', payload, { toast: false, timeout: 300000 });
-        show(data.data);
-        history.value = [data.data, ...history.value].slice(0, 30);
-    } catch (e) {
-        const { message, fields } = apiError(e);
-        error.value = message;
-        fieldErrors.value = fields;
-    } finally {
-        busy.value = false;
     }
 }
 
@@ -123,18 +259,23 @@ async function copy(text) {
     }
 }
 
-// Bersihkan: isi formulir dan hasil dikosongkan. Brand dan durasi dibiarkan, karena biasanya sama untuk skrip berikutnya.
+// Bersihkan: isi formulir dan hasil dikosongkan. Brand dan durasi dibiarkan, karena biasanya sama.
 function clearAll() {
     if (!mayDiscard()) return;
-    Object.assign(form, { product: '', brief: '', comment: '', facts: '' });
+    Object.assign(form, { product: '', prompt: '' });
     show(null);
     error.value = '';
 }
 
-function reuse(item) {
+async function reuse(item) {
     if (!mayDiscard()) return;
-    Object.assign(form, { brand: item.brand, product: item.product || '', duration_seconds: DURATIONS.includes(item.duration_seconds) ? item.duration_seconds : DURATIONS[0], brief: item.brief, comment: item.comment || '', facts: item.facts || '' });
-    show(item);
+    Object.assign(form, {
+        brand: item.brand,
+        product: item.product || '',
+        duration_seconds: DURATIONS.includes(item.duration_seconds) ? item.duration_seconds : DURATIONS[0],
+        prompt: item.prompt,
+    });
+    await open(item);
     window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -148,18 +289,25 @@ async function remove(item) {
     }
 }
 
-onMounted(load);
+onMounted(() => {
+    load();
+    document.addEventListener('visibilitychange', onVisibility);
+});
+onBeforeUnmount(() => {
+    clearTimeout(timer);
+    document.removeEventListener('visibilitychange', onVisibility);
+});
 </script>
 
 <template>
-  <PageHeader title="Generator Skrip VO" description="Isi topik dan fakta, AI membuat tiga naskah utuh (hook, context, solusi, CTA), masing-masing minimal 100 kata. Pilih satu, sunting, lalu rekam. Tidak perlu persetujuan." />
+  <PageHeader title="Generator Skrip VO" description="Tulis topik, komentar pelanggan, fakta, serta format dan arah penutup yang diinginkan dalam satu kolom. AI membuat tiga naskah di latar; halaman boleh ditutup. Pilih satu, revisi, lalu rekam." />
 
   <p v-if="!aiEnabled" role="alert" class="mt-space-md rounded-2xl bg-warning-surface px-4 py-3 text-body-sm text-warning">Pembuat AI belum aktif. Hubungi Super Admin.</p>
   <p v-if="loadError" role="alert" class="mt-space-md rounded-2xl bg-error-surface px-4 py-3 text-body-sm text-on-error-surface">{{ loadError }}</p>
 
   <div class="mt-space-lg grid items-start gap-space-lg lg:grid-cols-2">
     <form class="min-w-0 space-y-space-md rounded-3xl border border-border bg-surface p-space-md shadow-card" @submit.prevent="generate">
-      <p v-if="error" role="alert" class="rounded-2xl bg-error-surface px-4 py-3 text-body-sm text-on-error-surface">{{ error }}</p>
+      <p v-if="error && !result" role="alert" class="rounded-2xl bg-error-surface px-4 py-3 text-body-sm text-on-error-surface">{{ error }}</p>
 
       <div class="grid gap-space-md sm:grid-cols-2">
         <label class="block text-label-md">
@@ -181,48 +329,47 @@ onMounted(load);
         <span v-if="fieldErrors.product" class="mt-1 block text-body-sm font-normal text-error">{{ fieldErrors.product[0] }}</span>
       </div>
 
-      <label class="block text-label-md">
-        Topik atau isi video
-        <textarea v-model="form.brief" rows="5" required :maxlength="MAX_TEXT" placeholder="Contoh: Banyak yang mengira Nastar Sultan kurang matang, padahal teksturnya memang lembut dan chewy." :class="`${field} resize-y`"></textarea>
-        <span v-if="fieldErrors.brief" class="mt-1 block text-body-sm font-normal text-error">{{ fieldErrors.brief[0] }}</span>
-      </label>
 
       <label class="block text-label-md">
-        Komentar pelanggan yang dibalas <span class="font-normal text-secondary">(opsional)</span>
-        <textarea v-model="form.comment" rows="2" maxlength="500" placeholder="Contoh: Kak, nastarnya kok peot ya?" :class="`${field} resize-y`"></textarea>
-        <span v-if="fieldErrors.comment" class="mt-1 block text-body-sm font-normal text-error">{{ fieldErrors.comment[0] }}</span>
+        Prompt
+        <textarea v-model="form.prompt" rows="8" required :maxlength="MAX_PROMPT" placeholder="Topik, komentar pelanggan, fakta yang boleh disebut, format, dan arah penutup. Contoh:&#10;Banyak yang mengira Nastar Sultan kurang matang, padahal teksturnya memang chewy.&#10;Komentar: Kak, nastarnya kok peot ya?&#10;Fakta: pakai butter Wijsman, selai nanas masak sendiri.&#10;Format: jawab komentar dengan cerita dari dapur.&#10;Penutup: ajak datang ke toko." :class="`${field} resize-y`"></textarea>
+        <span class="mt-1 flex justify-between gap-2 text-body-sm font-normal text-secondary">
+          <span v-if="fieldErrors.prompt" class="text-error">{{ fieldErrors.prompt[0] }}</span>
+          <span class="ml-auto tabular-nums">{{ form.prompt.length }}/{{ MAX_PROMPT }}</span>
+        </span>
       </label>
 
-      <label class="block text-label-md">
-        Fakta yang boleh disebut <span class="font-normal text-secondary">(opsional)</span>
-        <textarea v-model="form.facts" rows="4" :maxlength="MAX_TEXT" placeholder="Satu fakta per baris. Contoh:&#10;Pakai butter Wijsman&#10;Selai nanas masak sendiri&#10;Gratis ongkir selama live" :class="`${field} resize-y`"></textarea>
-        <span v-if="fieldErrors.facts" class="mt-1 block text-body-sm font-normal text-error">{{ fieldErrors.facts[0] }}</span>
-      </label>
-
-      <p class="text-body-sm text-secondary">Harga, promo, ongkir, ketahanan, dan klaim lain hanya disebut kalau Anda tulis di kolom fakta. Tetap periksa hasilnya sebelum direkam.</p>
+      <p class="text-body-sm text-secondary">Tanpa arahan format, AI memakai urutan hook, masalah, solusi, lalu ajakan penutup. Harga, promo, ongkir, ketahanan, dan klaim lain hanya disebut kalau Anda tulis di prompt. Tetap periksa hasilnya sebelum direkam.</p>
 
       <div class="flex flex-wrap items-center gap-2">
-        <!-- Saat memproses hanya animasi yang tampil; teks tetap ada untuk pembaca layar. Lebar minimum menjaga tombol tidak menyusut. -->
-        <button type="submit" :disabled="busy || !aiEnabled" :aria-busy="busy" :class="`${btnPrimary} min-w-40 justify-center`">
-          <StarLoader v-if="busy" :size="22" />
+        <button type="submit" :disabled="sending || !aiEnabled" :aria-busy="sending" :class="`${btnPrimary} min-w-40 justify-center`">
+          <StarLoader v-if="sending" :size="22" />
           <AdminIcon v-else name="sparkles" :size="16" />
-          <span :class="busy ? 'sr-only' : ''">{{ busy ? 'Membuat skrip...' : 'Buat skrip' }}</span>
+          <span :class="sending ? 'sr-only' : ''">{{ sending ? 'Mengirim...' : 'Buat skrip' }}</span>
         </button>
-        <button v-if="form.brief || form.comment || form.facts || result || error" type="button" :disabled="busy" :class="btn" @click="clearAll"><AdminIcon name="x" :size="16" />Bersihkan</button>
+        <button v-if="form.prompt || result || error" type="button" :disabled="sending" :class="btn" @click="clearAll"><AdminIcon name="x" :size="16" />Bersihkan</button>
       </div>
     </form>
 
-    <section aria-labelledby="hasil" class="min-w-0 space-y-space-md">
+    <section aria-labelledby="hasil" class="min-w-0 space-y-space-md" aria-live="polite">
       <h2 id="hasil" class="flex items-center gap-2 font-heading text-headline-sm"><span class="size-3 rounded-full bg-success" aria-hidden="true"></span>Hasil</h2>
-      <PressLoader v-if="busy" label="Membuat skrip" :size="10" :height="380" />
-      <p v-else-if="!result" class="rounded-3xl border border-dashed border-border p-space-md text-center text-body-sm text-secondary">Skrip VO muncul di sini.</p>
-      <template v-else>
+      <p v-if="!result" class="rounded-3xl border border-dashed border-border p-space-md text-center text-body-sm text-secondary">Skrip VO muncul di sini.</p>
+      <template v-else-if="generating">
+        <PressLoader label="Membuat skrip" :size="10" :height="320" />
+        <p class="text-center text-body-sm text-secondary">{{ STATUS[result.status][0] }}. Boleh tutup atau pindah halaman; hasilnya tersimpan dan muncul di sini.</p>
+      </template>
+      <div v-else-if="result.status === 'failed'" class="space-y-3 rounded-3xl border border-border bg-surface p-space-md">
+        <p role="alert" class="rounded-2xl bg-error-surface px-4 py-3 text-body-sm text-on-error-surface">{{ result.error || 'Gagal dibuat.' }}</p>
+        <p v-if="error" role="alert" class="text-body-sm text-error">{{ error }}</p>
+        <button type="button" :disabled="!aiEnabled" :class="btnPrimary" @click="retry"><AdminIcon name="redo" :size="16" />Coba lagi</button>
+      </div>
+      <template v-else-if="ready">
         <p v-if="error" role="alert" class="rounded-2xl bg-error-surface px-4 py-3 text-body-sm text-on-error-surface">{{ error }}</p>
         <ul aria-label="Arti tanda baca VO" class="flex flex-wrap gap-2">
           <li v-for="[mark, meaning] in MARKS" :key="mark" class="rounded-full border border-border bg-surface px-3 py-1 text-body-sm"><b>{{ mark }}</b> {{ meaning }}</li>
         </ul>
-        <fieldset class="space-y-space-md">
-          <legend class="mb-2 text-label-md">Pilih satu naskah. Hanya yang dipilih bisa disunting.</legend>
+        <fieldset class="space-y-space-md" :disabled="revisionBusy">
+          <legend class="mb-2 text-label-md">Pilih satu naskah. Hanya yang dipilih bisa disunting dan direvisi.</legend>
           <div v-for="(text, index) in edited.versions" :key="index" class="rounded-3xl border p-space-md" :class="edited.selected === index ? 'border-success bg-[#E6F4EA] shadow-card' : 'border-border bg-surface'">
             <label class="flex min-h-11 cursor-pointer items-center gap-3">
               <input v-model="edited.selected" type="radio" name="naskah" :value="index" class="size-5 shrink-0 accent-primary" />
@@ -230,17 +377,58 @@ onMounted(load);
               <span class="ml-auto text-right text-body-sm tabular-nums text-secondary">{{ countWords(text) }} kata · ±{{ Math.round(countWords(text) / WORDS_PER_SECOND) }} detik</span>
             </label>
             <textarea v-if="edited.selected === index" v-model="edited.versions[index]" rows="8" :maxlength="MAX_SCRIPT" :aria-label="`Teks hasil ${index + 1}`" :class="`${field} resize-y !py-3 !leading-loose field-sizing-content`"></textarea>
-            <p v-else class="mt-2 cursor-pointer whitespace-pre-line break-words text-body-md leading-loose" @click="edited.selected = index">{{ text }}</p>
+            <p v-else class="mt-2 cursor-pointer whitespace-pre-line break-words text-body-md leading-loose" @click="!revisionBusy && (edited.selected = index)">{{ text }}</p>
           </div>
         </fieldset>
 
-        <p v-if="Object.keys(fieldErrors).length" role="alert" class="text-body-sm text-error">Naskah wajib diisi, maksimal 4000 karakter.</p>
+        <p v-if="fieldErrors.text" role="alert" class="text-body-sm text-error">{{ fieldErrors.text[0] }}</p>
         <span v-if="dirty" class="block text-body-sm text-secondary">Perubahan belum disimpan.</span>
         <div class="flex flex-wrap items-center gap-2">
-          <button type="button" :disabled="!dirty || saving" :aria-busy="saving" :class="btnPrimary" @click="save"><AdminIcon name="check" :size="16" />{{ saving ? 'Menyimpan...' : 'Simpan' }}</button>
+          <button type="button" :disabled="!dirty || saving || revisionBusy" :aria-busy="saving" :class="btnPrimary" @click="save"><AdminIcon name="check" :size="16" />{{ saving ? 'Menyimpan...' : 'Simpan' }}</button>
           <button type="button" :class="btn" @click="copy(fullScript)"><AdminIcon name="copy" :size="16" />Salin skrip</button>
           <button type="button" :class="btn" @click="downloadPdf"><AdminIcon name="printer" :size="16" />Unduh PDF</button>
         </div>
+
+        <form class="space-y-space-md rounded-3xl border border-border bg-surface p-space-md shadow-card" @submit.prevent="revise">
+          <h3 class="text-label-lg">Revisi Hasil {{ edited.selected + 1 }} dengan AI</h3>
+          <label class="block text-label-md">
+            Apa yang perlu diubah
+            <textarea v-model="revision.instruction" rows="3" required :maxlength="MAX_INSTRUCTION" :disabled="revisionBusy" placeholder="Contoh: lebih santai, ubah jadi format tips, tutup dengan ajakan follow." :class="`${field} resize-y`"></textarea>
+            <span class="mt-1 flex justify-between gap-2 text-body-sm font-normal text-secondary">
+              <span v-if="reviseErrors.instruction" class="text-error">{{ reviseErrors.instruction[0] }}</span>
+              <span class="ml-auto tabular-nums">{{ revision.instruction.length }}/{{ MAX_INSTRUCTION }}</span>
+            </span>
+          </label>
+          <p v-if="dirty" class="text-body-sm text-secondary">Suntingan yang belum disimpan tidak ikut direvisi.</p>
+          <button type="submit" :disabled="revising || revisionBusy || !aiEnabled" :aria-busy="revising || revisionBusy" :class="`${btnPrimary} min-w-40 justify-center`">
+            <StarLoader v-if="revising || revisionBusy" :size="22" />
+            <AdminIcon v-else name="sparkles" :size="16" />
+            <span :class="revising || revisionBusy ? 'sr-only' : ''">{{ revisionBusy ? 'Sedang direvisi...' : 'Revisi dengan AI' }}</span>
+          </button>
+          <p v-if="revisionBusy" class="text-body-sm text-secondary">Revisi berjalan di latar. Boleh tutup halaman; hasilnya tersimpan.</p>
+        </form>
+
+        <section v-if="selectedRevisions.length" aria-labelledby="riwayat-revisi" class="space-y-2">
+          <h3 id="riwayat-revisi" class="text-label-lg">Riwayat revisi Hasil {{ edited.selected + 1 }}</h3>
+          <ol class="space-y-2">
+            <li v-for="item in selectedRevisions" :key="item.id" class="min-w-0 space-y-2 rounded-2xl border border-border bg-surface p-3">
+              <div class="flex flex-wrap items-center gap-2 text-body-sm">
+                <span class="text-label-md">{{ KINDS[item.kind] }}</span>
+                <span v-if="item.status !== 'done'" class="rounded-full px-2 py-0.5 text-label-sm" :class="STATUS[item.status][1]">{{ STATUS[item.status][0] }}</span>
+                <span class="text-secondary">{{ item.author || 'Akun dihapus' }} · {{ dateTime.format(new Date(item.created_at)) }}</span>
+              </div>
+              <p v-if="item.instruction" class="break-words text-body-sm">"{{ item.instruction }}"</p>
+              <p v-if="item.status === 'failed'" class="text-body-sm text-error">{{ item.error }}</p>
+              <details v-if="item.text" class="text-body-sm">
+                <summary class="flex min-h-11 cursor-pointer items-center text-label-md">Lihat teks</summary>
+                <p class="whitespace-pre-line break-words leading-loose">{{ item.text }}</p>
+              </details>
+              <button v-if="item.status === 'done' && item.text !== edited.versions[edited.selected]" type="button" :disabled="revisionBusy" :class="btn" @click="restore(item)"><AdminIcon name="undo" :size="16" />Pakai teks ini</button>
+              <button v-if="item.status === 'failed' && item.kind === 'ai'" type="button" :disabled="revisionBusy || !aiEnabled" :class="btn" @click="retryRevision(item)"><AdminIcon name="redo" :size="16" />Coba lagi</button>
+            </li>
+          </ol>
+          <button v-if="original && original !== edited.versions[edited.selected]" type="button" :disabled="revisionBusy" :class="btn" @click="restore(null)"><AdminIcon name="undo" :size="16" />Kembali ke teks asli AI</button>
+        </section>
       </template>
     </section>
   </div>
@@ -251,9 +439,10 @@ onMounted(load);
       <li v-for="item in history" :key="item.id" class="flex min-w-0 flex-col gap-2 rounded-3xl border border-l-4 border-[#4338CA]/30 border-l-[#4338CA] bg-[#ECEEFB] p-space-md shadow-card">
         <div class="flex flex-wrap items-center gap-2">
           <span class="rounded-full bg-[#4338CA] px-2.5 py-1 text-label-sm text-surface">{{ brandLabel(item.brand) }}</span>
+          <span v-if="item.status !== 'done'" class="rounded-full px-2.5 py-1 text-label-sm" :class="STATUS[item.status][1]">{{ STATUS[item.status][0] }}</span>
           <span class="text-body-sm text-secondary">{{ item.duration_seconds }} detik · {{ item.author || 'Akun dihapus' }} · {{ dateTime.format(new Date(item.created_at)) }}</span>
         </div>
-        <p class="line-clamp-3 break-words text-body-sm">{{ item.brief }}</p>
+        <p class="line-clamp-3 break-words text-body-sm">{{ item.prompt }}</p>
         <div class="mt-auto flex items-center justify-between gap-2 pt-1">
           <button type="button" :class="btn" @click="reuse(item)">Lihat hasil</button>
           <TrashButton subject="riwayat skrip" icon-only @click="remove(item)" />
@@ -264,10 +453,10 @@ onMounted(load);
 
   <!-- Lembar cetak: di luar aplikasi supaya menu admin tidak ikut tercetak. -->
   <Teleport to="body">
-    <article v-if="edited" class="vo-print">
+    <article v-if="ready" class="vo-print">
       <h1>Skrip VO {{ brandLabel(result.brand) }}</h1>
       <p class="vo-meta">{{ result.product || 'Semua produk' }} · {{ result.duration_seconds }} detik · {{ dateTime.format(new Date(result.created_at)) }}</p>
-      <p class="vo-meta">Topik: {{ result.brief }}</p>
+      <p class="vo-meta">Prompt: {{ result.prompt }}</p>
       <p class="vo-script">{{ fullScript }}</p>
       <p class="vo-meta vo-legend">{{ MARKS.map(([mark, meaning]) => `${mark} = ${meaning}`).join(' · ') }}</p>
     </article>

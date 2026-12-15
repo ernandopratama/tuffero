@@ -132,7 +132,7 @@ return [
         'phone_number_id' => env('WHATSAPP_PHONE_NUMBER_ID'),
         'otp_template' => env('WHATSAPP_OTP_TEMPLATE'),
         'otp_language' => env('WHATSAPP_OTP_LANGUAGE', 'id'),
-        'graph_version' => env('WHATSAPP_GRAPH_VERSION', 'v24.0'),
+        'graph_version' => env('WHATSAPP_GRAPH_VERSION', 'v27.0'),
         // OTP untuk checkout tamu (D-208: bawaan mati; Turnstile dan batas per IP penggantinya). Nyalakan hanya bila Meta dan Turnstile siap,
         // karena tanpa itu tamu tidak bisa checkout. Verifikasi nomor member dan pendaftaran tidak terpengaruh.
         'otp_required' => (bool) env('WHATSAPP_OTP_REQUIRED', false),
@@ -157,10 +157,41 @@ return [
     ],
 
     // Masuk pelanggan dengan Google (D-051). Kosong berarti tombol Google menampilkan "belum tersedia".
+    // API resmi akun media sosial Tuffero (OQ-31, D-216), hanya membaca insight akun sendiri. Kosong = tombol Hubungkan
+    // menampilkan "belum diatur". Redirect bawaan: /api/v1/admin/social-connections/{platform}/callback di APP_URL.
+    'instagram' => [
+        'client_id' => env('INSTAGRAM_CLIENT_ID'),
+        'client_secret' => env('INSTAGRAM_CLIENT_SECRET'),
+        'redirect' => env('INSTAGRAM_REDIRECT_URI'),
+        'graph_version' => env('INSTAGRAM_GRAPH_VERSION', 'v27.0'),
+    ],
+
+    'tiktok' => [
+        'client_key' => env('TIKTOK_CLIENT_KEY'),
+        'client_secret' => env('TIKTOK_CLIENT_SECRET'),
+        'redirect' => env('TIKTOK_REDIRECT_URI'),
+    ],
+
     'google' => [
         'client_id' => env('GOOGLE_CLIENT_ID'),
         'client_secret' => env('GOOGLE_CLIENT_SECRET'),
         'redirect' => env('GOOGLE_REDIRECT_URI', '/auth/google/callback'),
+    ],
+
+    // Aplikasi toko Android dan iPhone tahap A (D-224). ID aplikasi tetap selamanya; tahap B memakai ID yang sama.
+    // Rahasia (kunci .p8 Apple, akun layanan Firebase) berupa path berkas di server, di luar repo dan di luar folder publik.
+    'mobile_app' => [
+        'android_package' => env('APP_ANDROID_PACKAGE', 'com.tuffero.app'),
+        // Sidik jari SHA-256 sertifikat Play App Signing dan sertifikat upload, dipisah koma (bukan rahasia).
+        'android_sha256' => array_values(array_filter(array_map('trim', explode(',', (string) env('APP_ANDROID_SHA256', ''))))),
+        'ios_bundle_id' => env('APP_IOS_BUNDLE_ID', 'com.tuffero.app'),
+        'apple_team_id' => env('APPLE_TEAM_ID'),
+        'apple_key_id' => env('APPLE_SIGN_IN_KEY_ID'),
+        'apple_key_path' => env('APPLE_SIGN_IN_KEY_PATH'),
+        // Client ID OAuth Google iOS (bukan rahasia). Android memakai GOOGLE_CLIENT_ID web sebagai audience ID token.
+        'google_ios_client_id' => env('GOOGLE_IOS_CLIENT_ID'),
+        'fcm_project_id' => env('FIREBASE_PROJECT_ID'),
+        'fcm_credentials' => env('FIREBASE_CREDENTIALS'),
     ],
 
     // Web Push aplikasi admin (D-202). Kunci dibuat sekali per lingkungan dengan `php artisan webpush:vapid`.

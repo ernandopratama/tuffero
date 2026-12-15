@@ -84,6 +84,12 @@ class AuthController extends Controller
             AuditLog::record('auth.logout', $user, actorId: $user->id);
         }
 
+        // D-224: aplikasi toko menyertakan ID pemasangannya, jadi HP ini berhenti menerima push akun yang keluar.
+        $installation = (string) $request->header('X-Tuffero-Installation');
+        if ($user instanceof User && preg_match('/^[A-Za-z0-9-]{16,64}$/', $installation)) {
+            $user->appDevices()->where('installation_id', $installation)->delete();
+        }
+
         Auth::guard('web')->logout();
 
         $request->session()->invalidate();

@@ -32,9 +32,9 @@ return [
     |
     */
 
-    // D-205: batas tidak aktif staf diatur per role (sampai 12 jam) oleh EnforceSessionLimits, jadi sesi tidak boleh habis lebih dulu.
+    // D-205: batas tidak aktif staf diatur per role (sampai 1 minggu sejak D-223) oleh EnforceSessionLimits, jadi sesi tidak boleh habis lebih dulu.
     // Pelanggan tetap memakai SESSION_LIFETIME sebagai batas tidak aktif (customer_idle_minutes).
-    'lifetime' => max((int) env('SESSION_LIFETIME', 120), 720),
+    'lifetime' => max((int) env('SESSION_LIFETIME', 120), 10080),
 
     'customer_idle_minutes' => (int) env('SESSION_LIFETIME', 120),
 

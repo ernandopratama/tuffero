@@ -11,6 +11,10 @@
 @if (! empty($seo['noindex']))
 	<meta name="robots" content="noindex, nofollow">
 @else
+	@if (! empty($seo['robots']))
+		{{-- Halaman yang tetap punya canonical dan hreflang tetapi tidak diindeks, misalnya semua ulasan produk. --}}
+		<meta name="robots" content="{{ $seo['robots'] }}">
+	@endif
 	<link rel="canonical" href="{{ $canonical }}">
 	<link rel="alternate" hreflang="id" href="{{ $baseUrl }}">
 	<link rel="alternate" hreflang="en" href="{{ $baseUrl }}?lang=en">

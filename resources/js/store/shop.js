@@ -1,6 +1,7 @@
 import api from './api';
 import { addressPicker, mix } from './addressPicker';
 import { guestCaptcha, phoneOtp } from './phoneOtp';
+import { reviewForm } from './reviewForm';
 import { pageData } from './site';
 import { clearStoredVouchers, voucherPicker } from './voucherPicker';
 
@@ -332,7 +333,7 @@ export const checkoutPage = () => mix(addressPicker('co'), voucherPicker(), phon
             if (this.confirming || this.mapBusy) return;
             const f = this.form;
             const errors = {};
-            // Semua isian wajib diperiksa sebelum ongkir. Titik peta wajib selama peta bisa dimuat; bila peta gagal, pesanan tetap boleh lanjut tanpa titik.
+            // Semua isian wajib diperiksa sebelum ongkir. Titik rumah opsional sejak peta tidak tampil di checkout (D-221): dikirim bila ada (GPS atau alamat akun).
             if (!f.customer_name.trim()) errors.customer_name = 'name_required';
             // Email tamu opsional; bila diisi harus berformat email.
             if (!this.isCustomer && f.customer_email.trim() !== '' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.customer_email.trim())) errors.customer_email = 'email_invalid';
@@ -342,14 +343,9 @@ export const checkoutPage = () => mix(addressPicker('co'), voucherPicker(), phon
             if (!f.district.trim()) errors.district = 'district_required';
             if (!f.city.trim()) errors.city = 'city_required';
             if (!/^\d{5}$/.test(f.postal_code)) errors.postal_code = 'postal_invalid';
-            if (!this.mapFailed && !this.pin) errors.latitude = 'pin_required';
             Object.entries(errors).forEach(([key, code]) => { this.errors[key] = this.words.errors[code]; });
             if (Object.keys(errors).length) {
-                this.$nextTick(() => {
-                    const target = document.querySelector('.tf-checkout [aria-invalid="true"]') || document.getElementById('co-map-gps');
-                    target?.focus();
-                    target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                });
+                this.goToError();
                 return;
             }
             this.combo = '';
@@ -416,6 +412,16 @@ export const checkoutPage = () => mix(addressPicker('co'), voucherPicker(), phon
         rateClass(rate) { return this.isSelected(rate) ? 'is-selected' : ''; },
         addressLabel(address) { return `${address.label} · ${address.street}`; },
         lineLabel(item) { return `${item.quantity} × ${productName(item)}`; },
+        // Satu cara untuk galat browser dan server: galat pertama menurut urutan di layar (kolom aria-invalid, atau pesan
+        // data-tf-error yang menunjuk id untuk difokuskan) digulir ke tengah layar supaya tidak tertutup header atau bilah bawah, lalu difokuskan.
+        goToError() {
+            this.$nextTick(() => {
+                const target = document.querySelector('.tf-checkout [aria-invalid="true"], .tf-checkout [data-tf-error]');
+                if (!target) return;
+                target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                (target.dataset.tfError ? document.getElementById(target.dataset.tfError) : target)?.focus({ preventScroll: true });
+            });
+        },
         clearError(key) { delete this.errors[key]; },
         invalid(key) { return !!this.errors[key]; },
         errorFor(key) { return this.errors[key]; },
@@ -519,14 +525,21 @@ export const checkoutPage = () => mix(addressPicker('co'), voucherPicker(), phon
                     if (this.errors.recipient_name) this.errors.customer_name = this.errors.recipient_name;
                     if (this.errors.phone) this.errors.customer_phone = this.errors.phone;
                     this.formError = this.errors.cart || this.errors.shipping || this.errors.courier || this.errors.voucher_code || this.errors.orders || this.errors.captcha || '';
-                    // Alamat atau data pemesan ditolak server: buka lagi isiannya supaya pesan galat terlihat.
-                    if ([...ADDRESS_FIELDS, ...CONTACT_FIELDS].some((key) => this.errors[key])) this.addressConfirmed = false;
+                    // Titik ditolak server (mis. di luar Indonesia): tanpa peta pembeli tidak bisa menggesernya, jadi titik dihapus dan pesanan boleh lanjut tanpa titik.
+                    if (this.errors.latitude || this.errors.longitude) {
+                        this.resetPin();
+                        this.errors.latitude = this.words.map.gpsInvalid;
+                        delete this.errors.longitude;
+                    }
+                    // Alamat, data pemesan, atau titik ditolak server: buka lagi isiannya supaya pesan galat terlihat.
+                    if ([...ADDRESS_FIELDS, ...CONTACT_FIELDS, 'latitude'].some((key) => this.errors[key])) this.addressConfirmed = false;
                     // Voucher ditolak server: lepas supaya pelanggan bisa memilih ulang tanpa terjebak.
                     if (fields.voucher_code?.[0] === 'voucher_used') this.voucherNotice = this.usedNoticeText(this.appliedCodes);
                     if (this.errors.voucher_code) this.clearVouchers();
-                    this.$nextTick(() => document.querySelector('.tf-checkout [aria-invalid="true"]')?.focus());
+                    this.goToError();
                 } else {
                     this.formError = status === 429 ? this.words.tooMany : this.words.failed;
+                    this.goToError();
                 }
             }
         },
@@ -637,7 +650,7 @@ const locale = () => (document.documentElement.lang === 'en' ? 'en-GB' : 'id-ID'
 // Toko di Malang: waktu ditampilkan dalam WIB apa pun zona waktu perangkat.
 const wib = (value, options) => `${new Date(value).toLocaleString(locale(), { timeZone: 'Asia/Jakarta', ...options })} WIB`;
 
-export const orderPage = () => ({
+export const orderPage = () => mix(reviewForm(), {
     ref: '',
     order: null,
     loading: true,
@@ -673,9 +686,8 @@ export const orderPage = () => ({
     payStarted: false,
     syncing: null,
     lastSync: 0,
-    // Tamu wajib menyimpan tautan bertoken sebelum membayar. linkSaved diingat per pesanan di perangkat ini (localStorage); linkAck hanya kotak centang di modal.
+    // Tamu wajib menyimpan tautan bertoken sebelum membayar. linkSaved diingat per pesanan di perangkat ini (localStorage); linkCopied membuka tombol X di modal.
     linkSaved: false,
-    linkAck: false,
     linkCopied: false,
     linkCopyFailed: false,
 
@@ -895,30 +907,10 @@ export const orderPage = () => ({
         return this.pay();
     },
 
-    // Ulasan produk setelah pesanan selesai: satu per barang, dikirim ke server yang memeriksa status pesanan.
-    drafts: {},
-    reviewBusy: '',
-    reviewError: '',
+    // Ulasan produk setelah pesanan selesai: satu per barang (form di reviewForm.js), server memeriksa status pesanan.
     get reviewItems() { return (this.order?.items || []).filter((item) => item.can_review || item.review); },
-    rateOf(sku) { return this.drafts[sku]?.rating || 0; },
-    bodyOf(sku) { return this.drafts[sku]?.body || ''; },
-    starOn(sku, n) { return n <= this.rateOf(sku); },
-    starLabel(n) { return this.words.review.star.replace(':n', n); },
-    setRate(sku, n) { this.drafts = { ...this.drafts, [sku]: { ...this.drafts[sku], rating: n } }; this.reviewError = ''; },
-    setBody(sku, event) { this.drafts = { ...this.drafts, [sku]: { ...this.drafts[sku], body: event.target.value } }; },
-    async sendReview(sku) {
-        if (!this.rateOf(sku)) { this.reviewError = this.words.review.pick; return; }
-        this.reviewBusy = sku;
-        this.reviewError = '';
-        try {
-            await api.post(`/orders/${this.ref}/reviews`, { sku, rating: this.rateOf(sku), body: this.bodyOf(sku) }, this.headers());
-            await this.load();
-        } catch (e) {
-            this.reviewError = e.response?.status === 429 ? this.words.tooMany : this.words.review.failed;
-        } finally {
-            this.reviewBusy = '';
-        }
-    },
+    reviewTarget(sku) { return { ref: this.ref, sku, headers: this.headers() }; },
+    reviewSaved() { return this.load(); },
 
     async load() {
         // Muat ulang (setelah Snap ditutup atau cek status) tidak mengosongkan halaman.
@@ -1013,19 +1005,20 @@ export const orderPage = () => ({
     get hasToken() { return window.location.hash.startsWith('#t=') && window.location.hash.length > 3; },
     get needsLinkSave() { return this.view === 'pay' && !!this.order?.is_guest && this.hasToken && !this.linkSaved; },
     get linkCopyText() { return this.linkCopied ? this.words.link.copied : this.words.link.copy; },
-    openLink() { this.linkAck = false; this.$nextTick(() => { const d = this.$refs.linkDialog; if (d && !d.open) { d.showModal(); d.querySelector('.tf-lm-copy')?.focus(); } }); },
-    // Modal tidak bisa ditutup Esc atau klik latar; hanya tombol X, dan X baru aktif setelah kotak dicentang.
+    openLink() { this.linkCopied = false; this.linkCopyFailed = false; this.$nextTick(() => { const d = this.$refs.linkDialog; if (d && !d.open) { d.showModal(); d.querySelector('.tf-lm-copy')?.focus(); } }); },
+    // Modal tidak bisa ditutup Esc atau klik latar; hanya tombol X, dan X baru aktif setelah tautan disalin (tombol salin, atau salin manual bila tombol gagal).
     closeLink() {
-        if (!this.linkAck) return;
+        if (!this.linkCopied) return;
         try { localStorage.setItem(`tf-link-saved-${this.ref}`, '1'); } catch { /* abaikan */ }
         this.$refs.linkDialog?.close();
         this.linkSaved = true;
     },
+    markLinkCopied() { this.linkCopied = true; this.linkCopyFailed = false; },
     async copyLinkField() {
         this.linkCopyFailed = false;
         try {
             await navigator.clipboard.writeText(window.location.href);
-            this.linkCopied = true;
+            this.markLinkCopied();
         } catch {
             this.linkCopyFailed = true;
             this.$refs.linkField?.select();

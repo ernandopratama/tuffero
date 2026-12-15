@@ -135,6 +135,41 @@ class StudioVideoStoryboardTest extends TestCase
         $this->actingAs($creator)->postJson(self::URL."/{$id}/video/jobs/{$render->public_id}/cancel")->assertOk()->assertJsonPath('data.video.state', 'storyboard');
     }
 
+    /** D-219: Veo lewat tahap storyboard yang sama; gambar AI jadi bingkai, prompt klip ikut tersimpan untuk tahap pakai. */
+    public function test_veo_storyboard_with_clip_prompt_before_render(): void
+    {
+        $creator = $this->staff('marketing');
+        $id = $this->actingAs($creator)->postJson(self::URL, [...self::FORM, 'video_tool' => 'veo', 'video_style' => ''])->assertCreated()->json('data.item.id');
+        $this->actingAs($creator)->postJson(self::URL."/{$id}/video/start")->assertCreated();
+        $job = $this->postJson(self::WORKER.'/claim', [], $this->worker())->assertOk();
+        $this->assertSame('buat', $job->json('data.staff_storyboard.phase'));
+        $this->post(self::WORKER.'/'.$job->json('data.id').'/preview', ['video' => $this->mp4()], $this->worker())->assertUnprocessable();
+
+        $board = ['adegan' => [['teks' => 'Nastar keluar dari oven.', 'bahan' => 'gambar/adegan-01.png', 'detik' => 4, 'prompt' => 'Slow push-in on golden nastar cookies. Avoid: text.',
+            'layar' => '03-produk.png', 'fokus' => [0.78, 0.96], 'kotak' => [0.45, 0.94, 0.14, 0.04]]]];
+        // Titik ketuk video panduan harus dua angka 0-1.
+        $bad = $board;
+        $bad['adegan'][0]['fokus'] = [1.5, 0.2];
+        $this->post(self::WORKER.'/'.$job->json('data.id').'/storyboard', ['storyboard' => json_encode($bad)], $this->worker())->assertUnprocessable();
+        $bad = $board;
+        $bad['adegan'][0]['kotak'] = [0.1, 0.2, 0.3];
+        $this->post(self::WORKER.'/'.$job->json('data.id').'/storyboard', ['storyboard' => json_encode($bad)], $this->worker())->assertUnprocessable();
+        $this->post(self::WORKER.'/'.$job->json('data.id').'/storyboard', ['storyboard' => json_encode($board), 'frames' => [UploadedFile::fake()->image('1.png', 360, 640)]], $this->worker())
+            ->assertOk()->assertJsonPath('data.status', MarketingVideoJob::STORYBOARD);
+        $scene = $this->actingAs($creator)->getJson(self::URL."/{$id}")->assertOk()->json('data.item.video.jobs.0.storyboard.adegan.0');
+        $this->assertSame('Slow push-in on golden nastar cookies. Avoid: text.', $scene['prompt']);
+        $this->assertSame('03-produk.png', $scene['layar']);
+        $this->assertSame([0.78, 0.96], $scene['fokus']);
+        $this->assertSame([0.45, 0.94, 0.14, 0.04], $scene['kotak']);
+        $this->assertNotNull($scene['frame_url']);
+
+        $this->actingAs($creator)->postJson(self::URL."/{$id}/video/storyboard/approve")->assertOk();
+        $render = $this->postJson(self::WORKER.'/claim', [], $this->worker())->assertOk();
+        $this->assertSame('pakai', $render->json('data.staff_storyboard.phase'));
+        $this->assertSame('Slow push-in on golden nastar cookies. Avoid: text.', $render->json('data.staff_storyboard.storyboard.adegan.0.prompt'));
+        $this->post(self::WORKER.'/'.$render->json('data.id').'/preview', ['video' => $this->mp4()], $this->worker())->assertOk();
+    }
+
     public function test_invalid_storyboard_and_other_tools_are_rejected(): void
     {
         $creator = $this->staff('marketing');

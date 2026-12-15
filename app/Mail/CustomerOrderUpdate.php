@@ -45,7 +45,9 @@ class CustomerOrderUpdate extends Mailable implements ShouldQueue
                 'referenceLabel' => trans()->has("customer_mail.messages.{$this->messageKey}.reference_label") ? $this->line('reference_label') : __('customer_mail.reference'),
                 // Id baris jejak: pendengar MessageSent memakainya untuk menandai `sent`. Tautan umum, tanpa token atau data pesanan.
                 'notificationId' => $this->notificationId,
-                'checkUrl' => url('/cek-pesanan').'?lang='.app()->getLocale(),
+                // Pesan boleh punya tautan dan label tombol sendiri (pengingat ulasan member ke Penilaian Saya); bawaannya Cek Pesanan.
+                'checkUrl' => url($this->hasLine('path') ? $this->line('path') : '/cek-pesanan').'?lang='.app()->getLocale(),
+                'checkLabel' => $this->hasLine('button') ? $this->line('button') : __('customer_mail.check'),
                 'whatsapp' => (string) Setting::where('key', 'contact.whatsapp_number')->value('value'),
             ],
         );
@@ -57,6 +59,11 @@ class CustomerOrderUpdate extends Mailable implements ShouldQueue
         if ($this->notificationId) {
             CustomerNotification::whereKey($this->notificationId)->update(['status' => CustomerNotification::FAILED, 'error' => mb_substr(class_basename($e), 0, 60)]);
         }
+    }
+
+    private function hasLine(string $part): bool
+    {
+        return trans()->has("customer_mail.messages.{$this->messageKey}.{$part}");
     }
 
     private function line(string $part): string

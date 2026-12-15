@@ -57,6 +57,7 @@ class Setting extends Model
         'pwa.store_enabled' => ['required', 'integer', 'in:0,1'],
         'pwa.admin_enabled' => ['required', 'integer', 'in:0,1'],
         'push.admin_enabled' => ['required', 'integer', 'in:0,1'],
+        'push.store_enabled' => ['required', 'integer', 'in:0,1'],
         'registration.whatsapp_required' => ['required', 'integer', 'in:0,1'],
         // Master koneksi pelanggan (D-156): `auto` mengikuti APP_ENV, selain itu pilihan Super Admin.
         'connection.channels' => ['required', 'string', 'in:auto,both,whatsapp,email,off'],

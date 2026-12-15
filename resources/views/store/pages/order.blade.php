@@ -353,18 +353,11 @@
 											<p class="tf-od-muted"><span class="tf-od-rate-stars"><template x-for="n in 5" :key="n"><i :class="{ 'is-on': n <= item.review.rating }">{{ $site->icon('star', 18) }}</i></template></span> <span>{{ $c['review']['done'] }}</span></p>
 										</template>
 										<template x-if="!item.review">
-											<div>
-												<div class="tf-od-rate-stars is-input" role="group" aria-label="{{ $c['review']['title'] }}">
-													<template x-for="n in 5" :key="n"><button type="button" :class="{ 'is-on': starOn(item.sku, n) }" :aria-label="starLabel(n)" :aria-pressed="starOn(item.sku, n)" @click="setRate(item.sku, n)">{{ $site->icon('star', 28) }}</button></template>
-												</div>
-												<textarea rows="3" maxlength="1000" placeholder="{{ $c['review']['placeholder'] }}" aria-label="{{ $c['review']['placeholder'] }}" :value="bodyOf(item.sku)" @input="setBody(item.sku, $event)"></textarea>
-												<button type="button" class="tf-btn" :disabled="reviewBusy === item.sku" @click="sendReview(item.sku)">{{ $c['review']['send'] }}</button>
-											</div>
+											@include('store.partials.review-form', ['r' => $c['review']])
 										</template>
 									</li>
 								</template>
 							</ul>
-							<template x-if="reviewError"><p class="tf-shop-issue" role="alert" x-text="reviewError"></p></template>
 						</section>
 					</template>
 
@@ -396,21 +389,21 @@
 			</template>
 		</div>
 
-		{{-- Tamu: tautan bertoken adalah satu-satunya kunci pesanan. Modal hanya bisa ditutup dengan X setelah kotak "sudah menyalin" dicentang; pilihan diingat per pesanan di perangkat ini. --}}
+		{{-- Tamu: tautan bertoken adalah satu-satunya kunci pesanan. Modal hanya bisa ditutup dengan X setelah tautan disalin; pilihan diingat per pesanan di perangkat ini. --}}
 		<template x-if="needsLinkSave">
 			<dialog x-ref="linkDialog" class="tf-lm" aria-labelledby="lm-title" aria-describedby="lm-lead" x-init="openLink" @cancel.prevent="">
 				<div class="tf-lm-sheet">
-					<button type="button" class="tf-lm-close" aria-label="{{ $c['link']['close'] }}" :disabled="!linkAck" @click="closeLink">{{ $site->lineIcon('close', 18) }}</button>
+					<button type="button" class="tf-lm-close" aria-label="{{ $c['link']['close'] }}" :disabled="!linkCopied" @click="closeLink">{{ $site->lineIcon('close', 18) }}</button>
 					<div class="tf-lm-top">
 						<span class="tf-lm-badge" aria-hidden="true">{{ $site->lineIcon('link', 26) }}</span>
-						<p class="tf-lm-hint" role="status" x-show="!linkAck"><span class="tf-lm-dot" aria-hidden="true"></span>{{ $c['link']['closeHint'] }}</p>
+						<p class="tf-lm-hint" role="status" x-show="!linkCopied"><span class="tf-lm-dot" aria-hidden="true"></span>{{ $c['link']['closeHint'] }}</p>
 					</div>
 					<h2 id="lm-title">{{ $c['link']['title'] }}</h2>
 					<p id="lm-lead" class="tf-lm-lead">{{ $c['link']['lead'] }}</p>
 					<div class="tf-lm-field">
 						<label for="lm-url">{{ $c['link']['field'] }}</label>
 						<div class="tf-lm-url">
-							<input id="lm-url" x-ref="linkField" type="text" readonly :value="linkUrl" @focus="$event.target.select()">
+							<input id="lm-url" x-ref="linkField" type="text" readonly :value="linkUrl" @focus="$event.target.select()" @copy="markLinkCopied">
 							<button type="button" class="tf-lm-copy" autofocus @click="copyLinkField">{{ $site->lineIcon('copy', 16) }} <span x-text="linkCopyText"></span></button>
 						</div>
 						<template x-if="linkCopyFailed"><p class="tf-shop-issue" role="alert">{{ $c['link']['copyFailed'] }}</p></template>
@@ -420,7 +413,6 @@
 							<li>{{ $site->lineIcon('check', 16) }}<span>{{ $point }}</span></li>
 						@endforeach
 					</ul>
-					<label class="tf-lm-ack"><input type="checkbox" x-model="linkAck"><span class="tf-lm-box" aria-hidden="true">{{ $site->lineIcon('check', 16) }}</span><span>{{ $c['link']['ack'] }}</span></label>
 				</div>
 			</dialog>
 		</template>

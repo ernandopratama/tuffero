@@ -1,5 +1,5 @@
 {{-- Tombol keranjang kartu produk. Bila SKU sudah di keranjang menjadi stepper jumlah + hapus (resources/js/store/cart.js, cartButton). $sku, $name.
-     $buy = true menambah tombol Beli Sekarang (katalog, hanya tampil di smartphone lewat CSS). --}}
+     $buy = true menambah tombol Beli Sekarang (beranda: hanya smartphone; katalog /produk: semua lebar sejak D-222; diatur CSS). --}}
 @php($k = trans('store.pages.cart'))
 <div @class(['tf-card-cart', 'has-buy' => $buy ?? false]) x-data="cartButton" data-sku="{{ $sku }}">
 	<button type="button" class="tf-btn tf-btn-small tf-btn-block" data-add-cart="{{ $sku }}" :hidden="inCart">{{ $site->icon('shopping_bag', 16) }} <span class="tf-card-cart-label">{{ trans('store.pages.catalog.cart') }}</span></button>

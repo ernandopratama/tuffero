@@ -6,7 +6,7 @@ use Illuminate\Support\Facades\Schema;
 
 /**
  * D-213: rata-rata pemakaian server per menit untuk halaman Sistem dan Server. Dicatat `server:metrics` dari /proc,
- * disimpan 7 hari. Tanpa data pelanggan.
+ * disimpan 30 hari (semula 7). Tanpa data pelanggan.
  */
 return new class extends Migration
 {

@@ -48,7 +48,7 @@ class AccountController extends Controller
     {
         abort_if($request->user()->getRoleNames()->isNotEmpty(), 403);
 
-        $page = $request->user()->orders()->withSum('items', 'quantity')->with(['cancellationRequests' => fn ($query) => $query->latest('id')])->latest('id')->paginate(10);
+        $page = $request->user()->orders()->withSum('items', 'quantity')->withCount(['items as unreviewed_count' => fn ($query) => $query->whereDoesntHave('review')])->with(['cancellationRequests' => fn ($query) => $query->latest('id')])->latest('id')->paginate(10);
 
         return $this->success('Orders retrieved.', [
             'items' => $page->getCollection()->map(fn (Order $order) => [
@@ -63,6 +63,8 @@ class AccountController extends Controller
                     'rejected' => 'rejected',
                     default => null,
                 },
+                // Tombol Nilai di Pesanan Saya: pesanan Selesai yang masih punya barang belum dinilai.
+                'can_review' => $order->status === Order::COMPLETED && (int) $order->getAttribute('unreviewed_count') > 0,
                 'created_at' => $order->created_at->toIso8601String(),
             ])->values(),
             'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],

@@ -70,15 +70,15 @@ class ServerMetricsTest extends TestCase
         $this->assertNull(Cache::get(ServerMetrics::LIVE_KEY));
     }
 
-    public function test_command_records_a_minute_row_fills_the_live_sample_and_prunes_after_7_days(): void
+    public function test_command_records_a_minute_row_fills_the_live_sample_and_prunes_after_30_days(): void
     {
         $this->fakeProc();
-        $this->row(8 * 24 * 60);
-        $this->row(6 * 24 * 60);
+        $this->row(31 * 24 * 60);
+        $this->row(29 * 24 * 60);
 
         $this->artisan('server:metrics', ['--samples' => 2, '--interval' => 0])->assertSuccessful();
 
-        $this->assertSame(2, DB::table('server_metrics')->count(), 'baris 8 hari lalu dipangkas, 6 hari lalu tetap');
+        $this->assertSame(2, DB::table('server_metrics')->count(), 'baris 31 hari lalu dipangkas, 29 hari lalu tetap');
         $row = DB::table('server_metrics')->latest('id')->first();
         $this->assertEquals(25, $row->memory, '(4000000 - 3000000) / 4000000');
         $this->assertEquals(25, $row->swap);
@@ -128,6 +128,12 @@ class ServerMetricsTest extends TestCase
         $this->assertLessThanOrEqual(120, count($series));
         $this->assertGreaterThan(60, count($series));
         $this->assertEquals(10, $series[0]['cpu']);
+
+        // 30 hari (dropdown baru): baris 10 hari lalu ikut, tetap paling banyak 120 titik.
+        $this->row(10 * 24 * 60, ['cpu' => 50]);
+        $month = $this->actingAs($this->staff('super-admin'))->getJson('/api/v1/admin/server-metrics?range=30d')->assertOk()->json('data.series');
+        $this->assertLessThanOrEqual(120, count($month));
+        $this->assertEquals(50, $month[0]['cpu']);
     }
 
     public function test_high_cpu_for_10_minutes_turns_bad_and_alerts_super_admin(): void

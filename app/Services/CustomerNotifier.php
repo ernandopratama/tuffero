@@ -2,13 +2,16 @@
 
 namespace App\Services;
 
+use App\Jobs\SendAppPush;
 use App\Mail\CustomerOrderUpdate;
+use App\Models\AppDevice;
 use App\Models\AuditLog;
 use App\Models\CustomerNotification;
 use App\Models\Order;
 use App\Models\OrderCancellationRequest as CancellationRequest;
 use App\Models\Refund;
 use App\Models\User;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -58,6 +61,30 @@ class CustomerNotifier
         $deadline = $order->expires_at?->copy()->setTimezone('Asia/Jakarta')->format('d/m/Y H:i').' WIB';
 
         $this->send($order, "order:{$order->order_number}:approved", 'order_approved', $deadline);
+    }
+
+    /**
+     * Pengingat memberi ulasan (12 Des 2026): lewat email saja, untuk member dan tamu yang punya email sah, sekali per pesanan
+     * (kunci unik event_key + channel). Tamu tanpa email tidak diingatkan; WhatsApp tidak dipakai untuk pesan ini.
+     *
+     * @return bool true bila email masuk antrean
+     */
+    public function reviewReminder(Order $order): bool
+    {
+        if (filter_var((string) $order->customer_email, FILTER_VALIDATE_EMAIL) === false || ! rescue(fn () => ConnectionChannels::email(), true, report: false)) {
+            return false;
+        }
+
+        $message = $order->user_id !== null ? 'review_reminder_member' : 'review_reminder';
+        $key = "order:{$order->order_number}:review_reminder";
+
+        if (CustomerNotification::where('event_key', $key)->exists()) {
+            return false;
+        }
+
+        $this->deliver('mail', $order, $key, $message, null, fn (CustomerNotification $n) => $this->mail($n, $order));
+
+        return CustomerNotification::where('event_key', $key)->whereIn('status', [CustomerNotification::QUEUED, CustomerNotification::SENT])->exists();
     }
 
     /** Pelanggan membatalkan sendiri pesanan yang belum dibayar (D-138). */
@@ -134,6 +161,8 @@ class CustomerNotifier
                 return;
             }
 
+            $this->push($order, $key, $message, $reference);
+
             if (rescue(fn () => $this->viaWhatsApp($order, $message), false, report: false)) {
                 $this->deliver('whatsapp', $order, $key, $message, $reference, fn (CustomerNotification $n) => $this->whatsapp->send($n));
             } elseif (($order->user_id !== null || $order->customer_phone_verified_at === null) && rescue(fn () => ConnectionChannels::email(), true, report: false)) {
@@ -141,6 +170,19 @@ class CustomerNotifier
                 $this->deliver('mail', $order, $key, $message, $reference, fn (CustomerNotification $n) => $this->mail($n, $order));
             }
         });
+    }
+
+    /**
+     * Push aplikasi toko (D-224): tambahan untuk member yang memasang aplikasi, tidak menggantikan WhatsApp atau email, dan tidak
+     * diatur master koneksi D-158 (saklarnya `push.store_enabled`). Sekali per kejadian; tamu tidak menerima push.
+     */
+    private function push(Order $order, string $key, string $message, ?string $reference): void
+    {
+        rescue(function () use ($order, $key, $message, $reference) {
+            if ($order->user_id !== null && AppDevice::where('user_id', $order->user_id)->exists() && Cache::add("app-push:{$key}", true, now()->addDays(30))) {
+                SendAppPush::dispatch($order->user_id, $message, ['order' => $order->order_number, 'ref' => (string) $reference]);
+            }
+        }, report: false);
     }
 
     /**

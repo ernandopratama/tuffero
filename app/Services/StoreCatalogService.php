@@ -9,6 +9,7 @@ use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductCategory;
 use App\Models\ProductImage;
+use App\Models\ProductReview;
 use App\Models\ProductType;
 use App\Models\ProductVariant;
 use App\Models\Setting;
@@ -52,9 +53,10 @@ class StoreCatalogService
             $products = $this->publishedProducts();
             $available = InventoryStock::availableByVariant($products->flatMap->variants->pluck('id'));
             $prices = $this->discounts->prices($products->flatMap->variants, $this->discounts->memberId());
+            $ratings = $this->ratings($products->modelKeys());
 
             return $products
-                ->flatMap(fn (Product $product) => $product->variants->map(fn (ProductVariant $variant) => $this->storeItem($product, $variant, ($available[$variant->id] ?? 0) > 0, $prices[$variant->id])))
+                ->flatMap(fn (Product $product) => $product->variants->map(fn (ProductVariant $variant) => $this->storeItem($product, $variant, ($available[$variant->id] ?? 0) > 0, $prices[$variant->id], $ratings[$product->id] ?? null)))
                 ->values();
         })();
     }
@@ -184,7 +186,29 @@ class StoreCatalogService
     /**
      * @return array<string, mixed>
      */
-    private function storeItem(Product $product, ProductVariant $variant, bool $inStock, int $price): array
+    /**
+     * Rata-rata bintang per produk (semua varian), hanya dari ulasan pembeli yang tampil. Produk tanpa ulasan tidak punya baris.
+     *
+     * @param  list<int>  $productIds
+     * @return array<int, array{avg: float, count: int}>
+     */
+    public function ratings(array $productIds): array
+    {
+        if ($productIds === []) {
+            return [];
+        }
+
+        return ProductReview::where('is_published', true)->whereIn('product_id', $productIds)
+            ->groupBy('product_id')
+            ->selectRaw('product_id, avg(rating) as avg_rating, count(*) as total')
+            ->toBase()
+            ->get()
+            ->mapWithKeys(fn ($row) => [(int) $row->product_id => ['avg' => round((float) $row->avg_rating, 1), 'count' => (int) $row->total]])
+            ->all();
+    }
+
+    /** @param  array{avg: float, count: int}|null  $rating */
+    private function storeItem(Product $product, ProductVariant $variant, bool $inStock, int $price, ?array $rating = null): array
     {
         $category = $product->category?->is_active ? $product->category : null;
         $type = $category && $product->type?->is_active ? $product->type : null;
@@ -208,6 +232,8 @@ class StoreCatalogService
             'description_en' => $product->description_en,
             'badges' => $product->badges ?? [],
             'in_stock' => $inStock,
+            // Rata-rata bintang ulasan pembeli yang tampil; null bila belum ada ulasan (kartu tidak menampilkan bintang).
+            'rating' => $rating,
             'max_quantity' => $variant->max_order_quantity,
             // price = harga bayar (setelah diskon produk untuk pelanggan ini); normal = harga coret.
             'price' => $price,

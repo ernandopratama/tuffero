@@ -5,11 +5,13 @@ namespace App\Services;
 use App\Models\AuditLog;
 use App\Models\Order;
 use App\Models\PrivacyRequest;
+use App\Models\ProductReview;
 use App\Models\Refund;
 use App\Models\User;
 use App\Models\VoucherClaim;
 use App\Notifications\PrivacyRequestUpdate;
 use App\Notifications\StaffEvent;
+use App\Services\Auth\AppleSignIn;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
@@ -28,7 +30,7 @@ class PrivacyService
 
     public const ERASED_NAME = 'Pelanggan terhapus';
 
-    public function __construct(private StaffNotifier $notifier) {}
+    public function __construct(private StaffNotifier $notifier, private ProductReviewService $reviews, private AppleSignIn $apple) {}
 
     public function request(User $customer, string $type, string $channel, ?string $note, ?User $recordedBy = null): PrivacyRequest
     {
@@ -91,6 +93,8 @@ class PrivacyService
     {
         $customer = $this->pendingCustomer($request, PrivacyRequest::ERASE);
         [$name, $email] = [$customer->name, $customer->email];
+        // D-224: refresh token Apple dibaca sebelum akun dihapus; akses dicabut setelah transaksi selesai (wajib Apple).
+        $appleToken = $customer->apple_refresh_token;
 
         DB::transaction(function () use ($request, $actor, $customer) {
             User::whereKey($customer->id)->lockForUpdate()->first();
@@ -119,7 +123,8 @@ class PrivacyService
             $ids = $orders->pluck('id');
             DB::table('refunds')->whereIn('order_id', $ids)->update(['requester_email' => 'terhapus@invalid.tuffero', 'requester_phone' => null, 'description' => '[dihapus atas permintaan pelanggan]', 'ip_address' => null, 'user_agent' => null]);
             DB::table('voucher_redemptions')->whereIn('order_id', $ids)->update(['customer_phone' => '0']);
-            DB::table('product_reviews')->whereIn('order_item_id', DB::table('order_items')->whereIn('order_id', $ids)->select('id'))->update(['author_name' => 'Pelanggan']);
+            // Ulasan produk pelanggan ini (bintang, teks, foto) dihapus seluruhnya; berkas foto dihapus setelah commit (12 Des 2026).
+            $this->reviews->deleteReviews(ProductReview::whereIn('order_item_id', DB::table('order_items')->whereIn('order_id', $ids)->select('id'))->get());
             VoucherClaim::where('user_id', $customer->id)->delete();
 
             $request->update(['status' => PrivacyRequest::COMPLETED, 'decided_by_user_id' => $actor->id, 'completed_at' => now()]);
@@ -133,6 +138,7 @@ class PrivacyService
             $customer->delete();
         });
 
+        $this->apple->revoke($appleToken);
         Notification::route('mail', $email)->notify(new PrivacyRequestUpdate($name, 'erase'));
 
         return $request;

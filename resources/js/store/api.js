@@ -6,17 +6,19 @@ const token = () => {
 };
 
 const request = async (method, url, body, headers = {}) => {
+    // FormData (unggah foto ulasan): browser menulis Content-Type multipart beserta batasnya sendiri.
+    const form = body instanceof FormData;
     const response = await fetch(`/api/v1${url}`, {
         method,
         credentials: 'same-origin',
         headers: {
             Accept: 'application/json',
             'X-Requested-With': 'XMLHttpRequest',
-            ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+            ...(body !== undefined && !form ? { 'Content-Type': 'application/json' } : {}),
             ...(method !== 'GET' ? { 'X-XSRF-TOKEN': token() } : {}),
             ...headers,
         },
-        body: body !== undefined ? JSON.stringify(body) : undefined,
+        body: form ? body : body !== undefined ? JSON.stringify(body) : undefined,
     });
     const data = await response.json().catch(() => null);
     if (!response.ok) throw Object.assign(new Error(`HTTP ${response.status}`), { response: { status: response.status, data } });

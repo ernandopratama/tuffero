@@ -6,7 +6,7 @@
 
 {{-- Tata letak FigCraft "04 Checkout" dan "04b Checkout / Modal Pengiriman". Pembayaran tetap lewat Snap (D-096): metode dipilih di jendela Midtrans setelah pesanan dibuat. --}}
 @section('content')
-	<script type="application/json" id="tf-checkout-data">{{ $site->json([...\Illuminate\Support\Arr::only($c, ['errors', 'tooMany', 'failed', 'lead', 'leadSignedIn', 'submit', 'submitting', 'shippingPending', 'saveLabelDefault', 'savedCount', 'voucher', 'search', 'map', 'etd', 'hint', 'barNoShipping', 'grandTotal', 'submitShort', 'addressSaved', 'variant', 'qty', 'each', 'itemsTitle', 'productsTotal', 'shippingTotal']), 'customer' => $storeUser && ! $storeRole, 'otp' => config('services.whatsapp.otp_required') && ! ($storeUser && ! $storeRole) ? [...$c['otp'], 'siteKey' => config('services.turnstile.site_key')] : null, 'captchaSiteKey' => config('services.whatsapp.otp_required') || ($storeUser && ! $storeRole) ? null : config('services.turnstile.site_key')]) }}</script>
+	<script type="application/json" id="tf-checkout-data">{{ $site->json([...\Illuminate\Support\Arr::only($c, ['errors', 'tooMany', 'failed', 'lead', 'leadSignedIn', 'submit', 'submitting', 'shippingPending', 'saveLabelDefault', 'savedCount', 'voucher', 'search', 'map', 'etd', 'hint', 'barNoShipping', 'grandTotal', 'submitShort', 'addressSaved', 'variant', 'qty', 'each', 'itemsTitle', 'productsTotal', 'shippingTotal']), 'map' => [...\Illuminate\Support\Arr::except($c['map'], 'checkout'), ...$c['map']['checkout']], 'customer' => $storeUser && ! $storeRole, 'otp' => config('services.whatsapp.otp_required') && ! ($storeUser && ! $storeRole) ? [...$c['otp'], 'siteKey' => config('services.turnstile.site_key')] : null, 'captchaSiteKey' => config('services.whatsapp.otp_required') || ($storeUser && ! $storeRole) ? null : config('services.turnstile.site_key')]) }}</script>
 	<main class="tf-co" x-data="checkoutPage">
 		@include('store.partials.flow-steps', ['steps' => $c['flow'], 'label' => $c['flowLabel'], 'current' => 1, 'variant' => 'stack'])
 
@@ -104,6 +104,9 @@
 									<h3 class="tf-co-sub">{{ $c['addressTitle'] }}</h3>
 									@include('store.partials.gps-button', ['prefix' => 'co', 'words' => $c])
 								</div>
+								{{-- D-221: peta tidak tampil di checkout, jadi status GPS dan galat titik tampil di bawah tombol GPS. data-tf-error = id yang difokuskan goToError(). --}}
+								<template x-if="pinFinding"><p class="tf-map-gps-note" role="status" x-text="mapBusyText"></p></template>
+								<template x-if="invalid('latitude') || invalid('longitude')"><p class="tf-shop-issue" role="alert" data-tf-error="co-map-gps" x-text="errorFor('latitude') || errorFor('longitude')"></p></template>
 								<template x-if="hasSaved">
 									<button type="button" class="tf-co-saved" @click="openAddresses" aria-haspopup="dialog">
 										<span class="tf-co-saved-ico">{{ $site->lineIcon('pin', 20) }}</span>
@@ -129,7 +132,6 @@
 										<template x-if="invalid('postal_code')"><p role="alert" x-text="errorFor('postal_code')"></p></template>
 									</div>
 								</div>
-								@include('store.partials.address-map', ['prefix' => 'co', 'words' => $c, 'required' => true, 'gpsOutside' => true])
 								<template x-if="canSaveAddress">
 									<div style="display: contents">
 										<label class="tf-account-check"><input x-model="saveAddress" type="checkbox"> {{ $c['saveAddress'] }}</label>
@@ -308,7 +310,7 @@
 								<span>{{ $c['grandTotal'] }}</span>
 								<strong x-text="totalText"></strong>
 							</div>
-							<template x-if="formError"><p class="tf-shop-issue" role="alert" x-text="formError"></p></template>
+							<template x-if="formError"><p class="tf-shop-issue" id="co-form-error" tabindex="-1" role="alert" data-tf-error="co-form-error" x-text="formError"></p></template>
 							{{-- D-161: tautan umum saja (member ke Pesanan Saya, tamu ke Cek Pesanan), tanpa nomor pesanan atau token. --}}
 							<template x-if="unpaidLimit">
 								<div class="tf-shop-issue" id="co-unpaid" role="alert">

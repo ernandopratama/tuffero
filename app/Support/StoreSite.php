@@ -34,7 +34,7 @@ class StoreSite
 
     public const ROUTES = [
         'about' => '/tentang-kami', 'services' => '/layanan', 'products' => '/produk', 'offers' => '/#offers', 'gallery' => '/galeri', 'contact' => '/kontak',
-        'account' => '/masuk', 'profile' => '/akun', 'orders' => '/akun/pesanan', 'addresses' => '/akun/alamat', 'vouchers' => '/voucher', 'promos' => '/promo', 'myVouchers' => '/akun/voucher', 'cart' => '/keranjang', 'checkout' => '/checkout', 'track' => '/cek-pesanan', 'refund' => '/ajukan-refund',
+        'account' => '/masuk', 'profile' => '/akun', 'orders' => '/akun/pesanan', 'addresses' => '/akun/alamat', 'vouchers' => '/voucher', 'promos' => '/promo', 'myVouchers' => '/akun/voucher', 'myReviews' => '/akun/penilaian', 'cart' => '/keranjang', 'checkout' => '/checkout', 'track' => '/cek-pesanan', 'refund' => '/ajukan-refund',
     ];
 
     /** Halaman statis yang masuk sitemap dan daftar pratinjau SEO di dashboard. */

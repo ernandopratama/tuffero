@@ -252,6 +252,48 @@ class StorefrontController extends Controller
         ]);
     }
 
+    /**
+     * Semua ulasan pembeli satu produk (semua varian), 10 per halaman, hanya yang tampil. Tetap punya canonical dan hreflang,
+     * tetapi `noindex, follow` supaya tidak menyaingi halaman produk.
+     */
+    public function productReviews(Request $request, string $sku): Response|RedirectResponse
+    {
+        if ($sku !== strtolower($sku)) {
+            $query = $request->getQueryString();
+
+            return redirect()->to('/produk/'.strtolower($sku).'/ulasan'.($query ? '?'.$query : ''), 301);
+        }
+
+        $c = trans('store.pages.catalog');
+        $p = trans('store.pages.product');
+        $item = $this->catalog->find($sku);
+        $productId = $item ? ProductVariant::where('sku', $item['sku'])->value('product_id') : null;
+
+        if (! $item || ! $productId) {
+            return response()->view('store.pages.product-missing', [
+                'c' => $c, 'p' => $p,
+                'seo' => ['title' => $p['notFoundTitle'].$p['metaSuffix'], 'description' => $p['notFoundText'], 'noindex' => true],
+            ], 404);
+        }
+
+        $name = $item['name'][app()->getLocale()];
+        $page = ProductReview::where('product_id', $productId)->where('is_published', true)
+            ->with('photos')
+            ->latest('id')
+            ->paginate(10, ['id', 'author_name', 'rating', 'body'], 'halaman')
+            ->withQueryString();
+
+        return response()->view('store.pages.product-reviews', [
+            'p' => $p, 'x' => $item, 'reviews' => $page, 'rating' => $item['rating'],
+            'seo' => [
+                'title' => $this->site->fill($p['allReviewsMeta'], ['name' => $name]).$p['metaSuffix'],
+                'description' => $this->site->fill($p['allReviewsDesc'], ['n' => $page->total(), 'name' => $name]),
+                'image' => $item['photos'][0]['src'] ?? null,
+                'robots' => 'noindex, follow',
+            ],
+        ]);
+    }
+
     public function product(Request $request, string $sku): Response|RedirectResponse
     {
         // Satu alamat per produk (R-07): SKU huruf besar dialihkan permanen ke huruf kecil, query ikut.
@@ -305,7 +347,7 @@ class StorefrontController extends Controller
         $buyer = [
             'count' => (clone $buyerReviews)->count(),
             'rating' => round((float) (clone $buyerReviews)->avg('rating'), 1),
-            'items' => $buyerReviews->latest('id')->limit(10)->get(['author_name', 'rating', 'body']),
+            'items' => $buyerReviews->with('photos')->latest('id')->limit(10)->get(['id', 'author_name', 'rating', 'body']),
         ];
 
         return response()->view('store.pages.product', [
@@ -479,6 +521,15 @@ class StorefrontController extends Controller
         $c = [...trans('store.pages.voucherCard'), ...trans('store.pages.accountVouchers')];
 
         return view('store.pages.account-vouchers', ['c' => $c, 'seo' => ['title' => $c['meta'], 'noindex' => true]]);
+    }
+
+    /** Penilaian Saya: barang yang belum dan sudah dinilai (data dari GET /api/v1/account/reviews). */
+    public function accountReviews(): View
+    {
+        $c = trans('store.pages.accountReviews');
+        $r = trans('store.pages.order.review');
+
+        return view('store.pages.account-reviews', ['c' => $c, 'r' => $r, 'seo' => ['title' => $c['meta'], 'noindex' => true]]);
     }
 
     public function accountAddresses(): View

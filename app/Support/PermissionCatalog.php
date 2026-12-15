@@ -73,6 +73,7 @@ class PermissionCatalog
         'reviews.manage' => ['Katalog dan promo', 'Kelola ulasan toko'],
         'product_reviews.view' => ['Katalog dan promo', 'Lihat ulasan produk'],
         'product_reviews.manage' => ['Katalog dan promo', 'Kelola ulasan produk'],
+        'product_reviews.moderate' => ['Katalog dan promo', 'Sembunyikan dan tampilkan ulasan produk'],
 
         'stock.view' => ['Stok dan gudang', 'Lihat stok'],
         'stock.adjust' => ['Stok dan gudang', 'Ubah stok'],

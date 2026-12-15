@@ -446,7 +446,7 @@ class StudioVideoController extends VideoProductionController
         return $this->done('Video approved.', $this->videos->approve($studio, $request->user()));
     }
 
-    /** D-211: storyboard Rekaman staf disetujui pembuat video saja (keputusan pemilik 11 Des 2026). */
+    /** D-211: storyboard Rekaman staf (dan Veo, D-219) disetujui pembuat video saja (keputusan pemilik 11 Des 2026). */
     public function approveStoryboard(Request $request, StudioVideo $studio): JsonResponse
     {
         abort_unless((int) $studio->created_by_user_id === (int) $request->user()->id, 403, 'Storyboard disetujui oleh pembuat video.');

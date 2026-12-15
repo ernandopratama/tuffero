@@ -1,4 +1,5 @@
 import api from './api';
+import { appPlatform, inApp, nativeSignIn } from './nativeApp';
 import { loadTurnstile } from './phoneOtp';
 import { pageData } from './site';
 
@@ -20,6 +21,8 @@ export const authPage = () => ({
     a: {},
     dev: false,
     google: false,
+    // Sign in with Apple: hanya di aplikasi iPhone (D-224).
+    apple: false,
     // Saklar registration.whatsapp_required (D-146): mati berarti daftar cukup email, tanpa nomor dan tanpa langkah pilih saluran.
     whatsappRequired: true,
     mode: 'login',
@@ -54,6 +57,12 @@ export const authPage = () => ({
         this.a = data.words;
         this.dev = data.dev;
         this.google = data.google;
+        // Di aplikasi toko (D-224) login Google lewat SDK native: cukup client ID web, tanpa client secret.
+        const app = pageData('tf-store-data').app;
+        if (inApp() && app) {
+            this.google = Boolean(app.googleWeb);
+            this.apple = appPlatform() === 'ios' && Boolean(app.apple);
+        }
         this.whatsappRequired = data.whatsappRequired !== false;
         this.siteKey = data.siteKey || '';
         this.mode = data.mode;
@@ -131,8 +140,22 @@ export const authPage = () => ({
     clearPassword() { this.passwordError = ''; },
     // Navigasi penuh (bukan fetch): Google mengalihkan browser, dan server menyimpan state OAuth di sesi.
     googleNotice() {
-        if (this.google) window.location.assign('/auth/google');
-        else this.notice = this.a.googleUnavailable;
+        if (!this.google) this.notice = this.a.googleUnavailable;
+        else if (inApp()) this.nativeSignIn('google');
+        else window.location.assign('/auth/google');
+    },
+    appleSignIn() { this.nativeSignIn('apple'); },
+    // Login native di aplikasi (D-224). Batal oleh pengguna tidak menampilkan galat.
+    async nativeSignIn(provider) {
+        this.busy = true;
+        this.notice = '';
+        try {
+            await nativeSignIn(provider);
+        } catch (e) {
+            if (!/cancel/i.test(String(e?.message ?? e))) this.notice = provider === 'apple' ? this.a.appleFailed : this.a.googleFailed;
+        } finally {
+            this.busy = false;
+        }
     },
 
     validateRegister() {

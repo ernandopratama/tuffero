@@ -51,6 +51,8 @@ class RolePermissionSeeder extends Seeder
             'studio.approve',
             // 7 Des 2026: Pencarian cepat juga untuk Admin Toko; hasilnya tetap dibatasi izin lihat (tanpa refund).
             'search.quick',
+            // 12 Des 2026: menyembunyikan dan menampilkan ulasan produk; tambah, ubah, hapus tetap hanya Super Admin.
+            'product_reviews.moderate',
         ],
         'customer-service' => [
             'products.view', 'stock.view', 'orders.view', 'orders.cancel_request', 'shipments.view',
