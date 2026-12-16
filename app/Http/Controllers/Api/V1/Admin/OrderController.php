@@ -3,14 +3,17 @@
 namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderStatusHistory;
 use App\Models\Warehouse;
 use App\Services\CancellationService;
+use App\Services\CustomerNotifier;
 use App\Services\OrderHoldService;
 use App\Services\OrderStatusService;
 use App\Services\RepeatOrderService;
+use App\Services\RevenueService;
 use App\Traits\ApiResponse;
 use BaconQrCode\Common\ErrorCorrectionLevel;
 use BaconQrCode\Encoder\Encoder;
@@ -19,6 +22,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class OrderController extends Controller
 {
@@ -30,6 +34,12 @@ class OrderController extends Controller
 
     /** Daftar ambil dan cetak resi massal dibatasi supaya satu permintaan tidak membengkak. */
     public const BULK_LIMIT = 50;
+
+    /**
+     * Resi Biteship massal (D-228): browser mengirim per 2 pesanan. Satu order Biteship bisa butuh sampai 25 detik (sambung 5 + tunggu 20),
+     * jadi satu permintaan paling lama sekitar 50 detik, di bawah batas baca umum web server 60 detik.
+     */
+    public const BULK_ARRANGE_LIMIT = 2;
 
     public function index(Request $request): JsonResponse
     {
@@ -115,6 +125,8 @@ class OrderController extends Controller
             'hold' => $hold ? [...$hold, 'reason' => $order->hold_reason, 'held_at' => $order->held_at, 'held_by' => $order->holder?->name] : null,
             ...RepeatOrderService::present($order->customer_phone, RepeatOrderService::counts([$order->customer_phone])),
             ...$this->presentReview($order, $request->user()->can('orders.review_alert')),
+            // Rincian keuangan (biaya Midtrans, ongkir ke kurir, laba kotor) hanya untuk pemegang laporan lengkap (Pemilik, Super Admin).
+            'finance' => $request->user()->can('reports.view') ? app(RevenueService::class)->orderBreakdown($order) : null,
         ]);
     }
 
@@ -296,6 +308,61 @@ class OrderController extends Controller
         return $this->success('Late payment refund recorded.');
     }
 
+    /** Terima massal (D-228): Dibayar ke Diproses, sama dengan tombol Mulai proses per pesanan. */
+    public function bulkProcess(Request $request, OrderStatusService $status): JsonResponse
+    {
+        return $this->bulk($request, self::BULK_LIMIT, 'order.bulk_processed', fn (Order $order) => $status->startProcessing($order, $request->user()));
+    }
+
+    /** Proses massal (D-228): resi Biteship sungguhan, sama dengan Proses Pesanan per pesanan dengan pilihan Biteship. */
+    public function bulkArrange(Request $request, OrderStatusService $status): JsonResponse
+    {
+        return $this->bulk($request, self::BULK_ARRANGE_LIMIT, 'order.bulk_arranged', fn (Order $order) => $status->arrange($order, $request->user(), 'biteship'));
+    }
+
+    /**
+     * Tiap pesanan lewat OrderStatusService dalam transaksi dan kunci barisnya sendiri, jadi aturan transisi, hold, stok, dan notifikasi sama
+     * dengan aksi satuan. Satu pesanan gagal tidak menghentikan yang lain. Pesanan yang sudah berubah (permintaan ganda) dilewati dengan alasan.
+     * Setiap pesanan dicatat di audit log dengan nomor batch supaya satu aksi massal bisa ditelusuri.
+     */
+    private function bulk(Request $request, int $limit, string $action, callable $run): JsonResponse
+    {
+        $validated = $request->validate([
+            'ids' => ['required', 'array', 'min:1', 'max:'.$limit],
+            'ids.*' => ['required', 'uuid', 'distinct'],
+            'batch' => ['nullable', 'uuid'],
+        ], ['ids.required' => "Pilih 1 sampai {$limit} pesanan.", 'ids.min' => "Pilih 1 sampai {$limit} pesanan.", 'ids.max' => "Pilih 1 sampai {$limit} pesanan."]);
+
+        $batch = $validated['batch'] ?? (string) Str::uuid();
+        $orders = Order::whereIn('public_ref', $validated['ids'])->get()->keyBy('public_ref');
+        $results = [];
+
+        foreach ($validated['ids'] as $id) {
+            $order = $orders->get($id);
+
+            if (! $order) {
+                $results[] = ['id' => $id, 'order_number' => null, 'result' => 'skipped', 'reason' => 'Pesanan tidak ditemukan.'];
+
+                continue;
+            }
+
+            try {
+                $run($order);
+                $outcome = ['result' => 'done', 'reason' => null];
+            } catch (ValidationException $e) {
+                $outcome = ['result' => 'skipped', 'reason' => collect($e->errors())->flatten()->first()];
+            } catch (Throwable $e) {
+                report($e);
+                $outcome = ['result' => 'failed', 'reason' => 'Terjadi galat. Coba lagi, atau proses pesanan ini satu per satu.'];
+            }
+
+            AuditLog::record($action, $order, ['batch' => $batch, ...$outcome], $request->user()->id);
+            $results[] = ['id' => $id, 'order_number' => $order->order_number, ...$outcome];
+        }
+
+        return $this->success('Bulk action finished.', ['batch' => $batch, 'results' => $results]);
+    }
+
     public function startProcessing(Request $request, Order $order, OrderStatusService $status): JsonResponse
     {
         $status->startProcessing($order, $request->user());
@@ -361,6 +428,8 @@ class OrderController extends Controller
             'waybill_id' => $order->shipment->waybill_id,
             'note' => $order->shipment->note,
             'courier' => strtoupper($order->shipping_courier.' '.$order->shipping_service),
+            // Nama kurir besar di kepala label supaya staf mudah memilah paket; kode tak dikenal tampil apa adanya.
+            'courier_name' => mb_strtoupper(CustomerNotifier::courier($order)),
             'service_code' => strtoupper((string) $order->shipping_service),
             'routing_code' => $order->shipment->routing_code,
             'ship_date' => ($order->shipment->shipped_at ?? $order->shipment->created_at)?->format('Y-m-d'),

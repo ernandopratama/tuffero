@@ -14,11 +14,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  *
  * Sejak revisi 15 Des 2026 pembuatan berjalan di antrean (`status`), tim menulis satu kolom `prompt` (termasuk arahan format
  * penulisan dan alur narasi), dan naskah terpilih bisa direvisi (riwayat di `revisions`). Baris lama memakai brief, komentar, dan fakta.
+ * `style` adalah gaya naskah yang sedang dipakai: diisi saat dibuat dan diganti bila revisi AI memakai gaya lain.
  *
  * @property array{versions: list<string>, selected: int, originals?: list<string>}|null $script Naskah utuh, indeks yang dipakai,
  *                                                                                               dan teks asli dari AI sebelum direvisi.
  */
-#[Fillable(['user_id', 'brand', 'product', 'duration_seconds', 'prompt', 'status', 'error', 'started_at', 'finished_at', 'brief', 'comment', 'facts', 'script'])]
+#[Fillable(['user_id', 'brand', 'product', 'duration_seconds', 'style', 'prompt', 'status', 'error', 'started_at', 'finished_at', 'brief', 'comment', 'facts', 'script'])]
 class VoScriptGeneration extends Model
 {
     use HasPublicId;
@@ -52,6 +53,9 @@ class VoScriptGeneration extends Model
     public const DURATIONS = [45, 60, 90];
 
     public const BRANDS = ['tuffero' => 'Tuffero', 'king-abdi' => 'King Abdi'];
+
+    /** Gaya naskah (15 Des 2026). Baris lama tanpa gaya bernilai null. Aturan tiap gaya ada di VoScriptGenerator. */
+    public const STYLES = ['santai' => 'Casual/santai', 'edukatif' => 'Edukatif', 'kontroversi' => 'Kontroversi', 'promosi' => 'Promosi/Hardselling', 'playful' => 'Playful'];
 
     /** Jenis produk di toko yang milik King Abdi; produk tayang lainnya milik Tuffero. */
     public const KING_ABDI_TYPES = ['sambal', 'terasi', 'lainnya-paket'];

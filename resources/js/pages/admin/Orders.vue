@@ -8,6 +8,7 @@ import ReplyPicker from '../../components/ReplyPicker.vue';
 import { customerWaLink } from '../../utils/whatsapp';
 import AdminIcon from '../../components/AdminIcon.vue';
 import OrderActions from '../../components/OrderActions.vue';
+import BulkOrderActions from '../../components/BulkOrderActions.vue';
 import OrderReviewCard from '../../components/OrderReviewCard.vue';
 import OrderHoldCard from '../../components/OrderHoldCard.vue';
 import { HOLD_ROW, holdLabel, holdRowClass } from '../../utils/orderHold';
@@ -44,9 +45,12 @@ const SHIPPING_COLOR = {
 const orderBadge = (status) => `${BADGE} ${ORDER_COLOR[status] || 'bg-secondary'}`;
 const paymentBadge = (status) => `${BADGE} ${PAYMENT_COLOR[status] || 'bg-secondary'}`;
 const HISTORY_TYPES = { order: 'Pesanan', payment: 'Pembayaran', shipping: 'Pengiriman' };
+// Nama metode bayar Midtrans untuk catatan biaya di Rincian keuangan.
+const PAY_METHOD = { qris: 'QRIS', other_qris: 'QRIS', bank_transfer: 'virtual account', echannel: 'Mandiri Bill', credit_card: 'kartu kredit', gopay: 'GoPay', shopeepay: 'ShopeePay' };
 const HISTORY_LABELS = { order: ORDER_STATUS, payment: PAYMENT_STATUS, shipping: SHIPPING_STATUS };
 
 const COLUMNS = [
+    { key: 'select', label: 'Pilih', srOnly: true, class: 'w-10' },
     { key: 'order_number', label: 'Nomor' },
     { key: 'customer_name', label: 'Pemesan' },
     { key: 'total', label: 'Total' },
@@ -69,6 +73,38 @@ const auth = useAuthStore();
 const router = useRouter();
 const canPrint = (row) => auth.can('shipments.manage') && !!row.waybill_id && PRINTABLE.includes(row.status);
 const printLabel = (row) => window.open(`${router.resolve({ name: 'AdminOrderLabel', params: { id: row.id } }).href}?print=1`, '_blank', 'noopener');
+
+// Pilihan massal (D-228), pola sama dengan Pengemasan: id pesanan -> bisa dicetak resinya. Bertahan saat pindah halaman atau ganti filter.
+const BULK_LIMIT = 50; // sama dengan OrderController::BULK_LIMIT
+// Kotak centang hanya untuk akun yang punya aksi massal (Terima, Proses, atau Cetak resi); akun lihat-saja tidak melihatnya.
+const canSelect = computed(() => auth.can('orders.update_status') || auth.can('shipments.manage'));
+const columns = computed(() => (canSelect.value ? COLUMNS : COLUMNS.filter((column) => column.key !== 'select')));
+const selected = ref({});
+const selectedIds = computed(() => Object.keys(selected.value));
+const labelIds = computed(() => selectedIds.value.filter((id) => selected.value[id]));
+const allOnPage = computed(() => rows.value.length > 0 && rows.value.every((row) => row.id in selected.value));
+const someOnPage = computed(() => rows.value.some((row) => row.id in selected.value));
+function toggle(row) {
+    const next = { ...selected.value };
+    if (row.id in next) delete next[row.id];
+    else next[row.id] = canPrint(row);
+    selected.value = next;
+}
+function toggleAll() {
+    const next = { ...selected.value };
+    for (const row of rows.value) {
+        if (allOnPage.value) delete next[row.id];
+        else next[row.id] = canPrint(row);
+    }
+    selected.value = next;
+}
+function onBulkDone(doneIds) {
+    const next = { ...selected.value };
+    for (const id of doneIds) delete next[id];
+    selected.value = next;
+    load();
+}
+const printLabels = () => window.open(router.resolve({ name: 'AdminOrderLabels', query: { ids: labelIds.value.join(',') } }).href, '_blank', 'noopener');
 
 const dialog = ref(null);
 const detail = ref(null);
@@ -192,13 +228,30 @@ async function refresh() {
     </TableToolbar>
   </div>
 
+  <div v-if="selectedIds.length" role="region" aria-label="Pilihan massal" class="sticky top-24 z-10 mt-space-md flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-primary bg-surface px-4 py-3 shadow-card">
+    <p class="text-label-md" role="status">{{ selectedIds.length }} pesanan dipilih</p>
+    <p v-if="selectedIds.length > BULK_LIMIT" class="text-body-sm text-error">Maksimal {{ BULK_LIMIT }} pesanan sekali jalan. Kurangi pilihan Anda.</p>
+    <div class="ml-auto flex flex-wrap items-center gap-2">
+      <BulkOrderActions :ids="selectedIds" @done="onBulkDone" />
+      <button v-if="auth.can('shipments.manage')" type="button" :disabled="selectedIds.length > BULK_LIMIT || !labelIds.length" :title="labelIds.length ? '' : 'Belum ada pesanan terpilih yang punya resi'" class="inline-flex min-h-10 items-center gap-2 rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60" @click="printLabels">
+        <AdminIcon name="printer" :size="16" />Cetak resi ({{ labelIds.length }})
+      </button>
+      <button type="button" class="inline-flex min-h-10 items-center rounded-full px-3 text-label-md text-secondary underline hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" @click="selected = {}">Hapus pilihan</button>
+    </div>
+  </div>
+
+  <label v-if="canSelect && rows.length" class="mt-space-md flex min-h-10 items-center gap-3 text-label-md md:hidden">
+    <input type="checkbox" class="size-5 cursor-pointer accent-primary" :checked="allOnPage" :indeterminate.prop="someOnPage && !allOnPage" @change="toggleAll">
+    Pilih semua pesanan di halaman ini
+  </label>
+
   <DataTable
     v-model:page="page"
     v-model:per-page="perPage"
     class="mt-space-lg"
     caption="Daftar pesanan"
     empty-text="Belum ada pesanan."
-    :columns="COLUMNS"
+    :columns="columns"
     :rows="rows"
     :meta="meta"
     :loading="loading"
@@ -206,6 +259,12 @@ async function refresh() {
     :row-class="holdRowClass"
     @retry="load"
   >
+    <template #head-select>
+      <input type="checkbox" class="size-5 cursor-pointer accent-primary" :checked="allOnPage" :indeterminate.prop="someOnPage && !allOnPage" aria-label="Pilih semua pesanan di halaman ini" @change="toggleAll">
+    </template>
+    <template #cell-select="{ row }">
+      <input type="checkbox" class="size-5 cursor-pointer accent-primary" :checked="row.id in selected" :aria-label="`Pilih pesanan ${row.order_number}`" @change="toggle(row)">
+    </template>
     <template #cell-order_number="{ row }"><span class="whitespace-nowrap font-mono">{{ row.order_number }}</span></template>
     <template #cell-customer_name="{ row }">
       <span class="block">{{ row.customer_name }}</span>
@@ -302,6 +361,32 @@ async function refresh() {
           <div v-if="detail.shipping_discount" class="flex justify-between text-success"><dt>Diskon ongkir <span class="font-mono">{{ detail.shipping_voucher_code }}</span></dt><dd>-{{ rupiah(detail.shipping_discount) }}</dd></div>
           <div class="flex justify-between text-label-md"><dt>Total</dt><dd>{{ rupiah(detail.total) }}</dd></div>
         </dl>
+      </section>
+      <section v-if="detail.finance" class="rounded-2xl border border-border p-4" aria-labelledby="finance-title">
+        <h3 id="finance-title" class="font-heading text-headline-sm">Rincian keuangan</h3>
+        <p v-if="detail.finance.cancelled" class="mt-1 rounded-xl bg-background/60 px-3 py-2 text-body-sm text-secondary">Pesanan dibatalkan: tidak masuk data keuangan (D-131). Angka di bawah hanya sebagai catatan.</p>
+        <dl class="mt-1 space-y-1">
+          <div class="flex justify-between gap-space-md"><dt class="text-secondary">Penjualan produk (subtotal)</dt><dd class="whitespace-nowrap">{{ rupiah(detail.finance.product_sales) }}</dd></div>
+          <div v-if="detail.finance.voucher" class="flex justify-between gap-space-md"><dt class="text-secondary">Voucher</dt><dd class="whitespace-nowrap">{{ rupiah(-detail.finance.voucher) }}</dd></div>
+          <div class="flex justify-between gap-space-md border-t border-border pt-1 text-label-md"><dt>Penjualan bersih produk</dt><dd class="whitespace-nowrap">{{ rupiah(detail.finance.net_sales) }}</dd></div>
+          <div v-if="detail.finance.refunded" class="flex justify-between gap-space-md"><dt class="text-secondary">Retur/refund dikembalikan</dt><dd class="whitespace-nowrap">{{ rupiah(-detail.finance.refunded) }}</dd></div>
+          <div class="flex justify-between gap-space-md"><dt class="text-secondary">Ongkir dibayar pelanggan</dt><dd class="whitespace-nowrap">{{ rupiah(detail.finance.shipping_paid) }}</dd></div>
+          <div class="flex justify-between gap-space-md">
+            <dt class="text-secondary">Ongkir ke kurir <span class="block text-body-sm">{{ detail.finance.shipped ? 'Perkiraan: tarif saat checkout, cek dashboard Biteship' : 'Belum ada resi, belum jadi biaya' }}</span></dt>
+            <dd class="whitespace-nowrap">{{ rupiah(-detail.finance.courier_cost) }}</dd>
+          </div>
+          <div class="flex justify-between gap-space-md">
+            <dt class="text-secondary">Biaya Midtrans <span class="block text-body-sm">{{ detail.finance.payment_fee === null ? `Tarif ${PAY_METHOD[detail.finance.payment_type] || detail.finance.payment_type || 'metode ini'} belum ada, tidak dihitung` : `Perkiraan ${PAY_METHOD[detail.finance.payment_type] || detail.finance.payment_type}, cek laporan settlement` }}</span></dt>
+            <dd class="whitespace-nowrap">{{ detail.finance.payment_fee === null ? '-' : rupiah(-detail.finance.payment_fee) }}</dd>
+          </div>
+          <div class="flex justify-between gap-space-md border-t border-border pt-1 text-label-md"><dt>Laba kotor sebelum HPP</dt><dd class="whitespace-nowrap" :class="detail.finance.gross_profit < 0 ? 'text-error' : ''">{{ rupiah(detail.finance.gross_profit) }}</dd></div>
+          <div class="flex justify-between gap-space-md">
+            <dt class="text-secondary">HPP (modal barang) <span v-if="detail.finance.cost_missing" class="block text-body-sm">{{ detail.finance.cost_missing }} item belum punya HPP saat dipesan</span></dt>
+            <dd class="whitespace-nowrap">{{ detail.finance.cost_missing ? '-' : rupiah(-detail.finance.cost) }}</dd>
+          </div>
+          <div class="flex justify-between gap-space-md border-t border-border pt-1 text-label-md"><dt>Laba bersih</dt><dd class="whitespace-nowrap" :class="detail.finance.profit < 0 ? 'text-error' : ''">{{ detail.finance.profit === null ? 'Belum bisa dihitung' : rupiah(detail.finance.profit) }}</dd></div>
+        </dl>
+        <p v-if="detail.finance.cost_missing" class="mt-space-sm text-body-sm text-secondary">Isi HPP di halaman Produk. HPP disalin saat pesanan dibuat, jadi pesanan ini tetap tanpa HPP; pesanan baru memakai HPP terbaru.</p>
       </section>
       <CustomerHistory :url="`/admin/orders/${detail.id}/customer-history`" @navigate="dialog.close()" />
       <section v-if="detail.cancellations.length" class="rounded-2xl border border-border p-4">

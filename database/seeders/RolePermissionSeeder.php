@@ -33,6 +33,8 @@ class RolePermissionSeeder extends Seeder
             // D-188: modul Alur Kisah Cerita (lihat, putuskan cerita, metrik).
             // D-196: Pemilik juga mengelola AKC (membuat video Studio AKC, cerita, riset, metrik).
             'akc.view', 'akc.manage', 'akc.approve', 'akc.metrics',
+            // 15 Des 2026: data pelajaran AI Skrip VO (contoh naskah, gaya bahasa, kata dipakai dan dilarang).
+            'vo_knowledge.manage',
         ],
         'store-admin' => [
             'customers.view', 'customer_blocks.view', 'customer_blocks.manage', 'products.view', 'products.manage', 'categories.manage', 'campaigns.manage', 'vouchers.view', 'vouchers.manage', 'stock.view',
@@ -53,6 +55,8 @@ class RolePermissionSeeder extends Seeder
             'search.quick',
             // 12 Des 2026: menyembunyikan dan menampilkan ulasan produk; tambah, ubah, hapus tetap hanya Super Admin.
             'product_reviews.moderate',
+            // 15 Des 2026: data pelajaran AI Skrip VO.
+            'vo_knowledge.manage',
         ],
         'customer-service' => [
             'products.view', 'stock.view', 'orders.view', 'orders.cancel_request', 'shipments.view',

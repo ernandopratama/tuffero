@@ -24,6 +24,7 @@ class VoScriptGenerateRequest extends FormRequest
             'brand' => ['required', 'string', Rule::in(array_keys(VoScriptGeneration::BRANDS))],
             'product' => ['nullable', 'string', Rule::in($products)],
             'duration_seconds' => ['required', 'integer', Rule::in(VoScriptGeneration::DURATIONS)],
+            'style' => ['required', 'string', Rule::in(array_keys(VoScriptGeneration::STYLES))],
             'prompt' => ['required', 'string', 'min:10', 'max:'.VoScriptGeneration::MAX_PROMPT],
         ];
     }
@@ -37,6 +38,8 @@ class VoScriptGenerateRequest extends FormRequest
             'product.in' => 'Produk tidak ada di brand ini.',
             'duration_seconds.required' => 'Pilih durasi.',
             'duration_seconds.in' => 'Durasi tidak dikenal.',
+            'style.required' => 'Pilih gaya VO.',
+            'style.in' => 'Gaya tidak dikenal.',
             'prompt.required' => 'Tulis topik, arahan, dan fakta video.',
             'prompt.min' => 'Terlalu pendek. Jelaskan topik, masalah, atau momennya.',
             'prompt.max' => 'Maksimal '.VoScriptGeneration::MAX_PROMPT.' karakter.',

@@ -31,8 +31,9 @@ class VoScriptController extends Controller
     {
         return $this->success('VO script history retrieved.', [
             'ai_enabled' => MarketingGenerator::enabled(),
+            'styles' => collect(VoScriptGeneration::STYLES)->map(fn (string $label, string $key) => ['key' => $key, 'label' => $label])->values(),
             'brands' => collect(VoScriptGeneration::BRANDS)->map(fn (string $label, string $key) => ['key' => $key, 'label' => $label, 'products' => VoScriptGeneration::productNames($key)])->values(),
-            'items' => VoScriptGeneration::with('user:id,name')->orderByDesc('id')->limit(self::HISTORY)->get()->map(fn (VoScriptGeneration $generation) => $this->present($generation))->values(),
+            'items' => VoScriptGeneration::with('user:id,name')->withExists('revisions')->orderByDesc('id')->limit(self::HISTORY)->get()->map(fn (VoScriptGeneration $generation) => $this->present($generation))->values(),
         ]);
     }
 
@@ -124,6 +125,21 @@ class VoScriptController extends Controller
         return $this->success($message, $this->present($generation->refresh()->load('user:id,name'), true), $status);
     }
 
+    /**
+     * @param  array<string, mixed>  $script
+     * @return array<string, mixed>
+     */
+    private function plainScript(array $script): array
+    {
+        foreach (['versions', 'originals'] as $key) {
+            if (is_array($script[$key] ?? null)) {
+                $script[$key] = array_map(fn ($text) => is_string($text) ? VoScriptGenerator::plain($text) : $text, $script[$key]);
+            }
+        }
+
+        return $script;
+    }
+
     /** @return array<string, mixed> */
     private function present(VoScriptGeneration $generation, bool $withRevisions = false): array
     {
@@ -131,7 +147,11 @@ class VoScriptController extends Controller
 
         return [
             'id' => $generation->public_id,
-            ...$generation->only(['brand', 'product', 'duration_seconds', 'script']),
+            ...$generation->only(['brand', 'product', 'duration_seconds', 'style']),
+            // Tanda bantu baca lama (sebelum 15 Des 2026) tidak ditampilkan dan tidak ikut tersalin.
+            'script' => is_array($generation->script) ? $this->plainScript($generation->script) : null,
+            // Setelah ada revisi, hanya naskah terpilih yang ditampilkan; naskah lain tetap tersimpan.
+            'locked' => (bool) ($generation->revisions_exists ?? $generation->revisions()->exists()),
             'prompt' => $generation->promptText(),
             'status' => $stale ? VoScriptGeneration::FAILED : $generation->status,
             'error' => $stale ? 'Terlalu lama tanpa kabar. Coba lagi.' : $generation->error,
@@ -142,7 +162,8 @@ class VoScriptController extends Controller
                 $stale = VoScriptGeneration::isStale($revision->status, $revision->updated_at);
 
                 return [
-                    ...$revision->only(['id', 'version', 'kind', 'instruction', 'text']),
+                    ...$revision->only(['id', 'version', 'kind', 'style', 'instruction']),
+                    'text' => $revision->text === null ? null : VoScriptGenerator::plain($revision->text),
                     'status' => $stale ? VoScriptGeneration::FAILED : $revision->status,
                     'error' => $stale ? 'Terlalu lama tanpa kabar. Coba lagi.' : $revision->error,
                     'author' => $revision->user?->name,

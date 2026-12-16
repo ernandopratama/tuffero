@@ -2,6 +2,7 @@
 import { computed, nextTick, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import OrderActions from '../../components/OrderActions.vue';
+import BulkOrderActions from '../../components/BulkOrderActions.vue';
 import AdminIcon from '../../components/AdminIcon.vue';
 import AppModal from '../../components/ui/AppModal.vue';
 import DataTable from '../../components/ui/DataTable.vue';
@@ -73,6 +74,13 @@ function toggleAll() {
     selected.value = next;
 }
 const clearSelection = () => { selected.value = {}; };
+// Aksi massal selesai: pesanan yang berhasil keluar dari pilihan, yang dilewati tetap terpilih (D-228).
+function onBulkDone(doneIds) {
+    const next = { ...selected.value };
+    for (const id of doneIds) delete next[id];
+    selected.value = next;
+    load();
+}
 const openBulk = (name, ids) => window.open(`${router.resolve({ name, query: { ids: ids.join(',') } }).href}`, '_blank', 'noopener');
 
 const printLabel = (row) => window.open(`${router.resolve({ name: 'AdminOrderLabel', params: { id: row.id } }).href}?print=1`, '_blank', 'noopener');
@@ -94,7 +102,7 @@ const itemCount = (row) => row.items.reduce((sum, item) => sum + item.quantity, 
 
 <template>
   <div class="flex flex-wrap items-start justify-between gap-space-md">
-    <PageHeader title="Pengemasan" description="Pesanan yang sudah dibayar dan perlu dikemas. Bawaannya urut dari yang terlama. Centang beberapa pesanan untuk mencetak daftar ambil atau resi sekaligus." />
+    <PageHeader title="Pengemasan" description="Pesanan yang sudah dibayar dan perlu dikemas. Bawaannya urut dari yang terlama. Centang beberapa pesanan untuk menerima, memproses, atau mencetak daftar ambil dan resi sekaligus." />
   </div>
 
   <div class="mt-space-md flex justify-end">
@@ -110,6 +118,7 @@ const itemCount = (row) => row.items.reduce((sum, item) => sum + item.quantity, 
     <p class="text-label-md" role="status">{{ selectedIds.length }} pesanan dipilih</p>
     <p v-if="overLimit" class="text-body-sm text-error">Maksimal {{ BULK_LIMIT }} pesanan sekali cetak. Kurangi pilihan Anda.</p>
     <div class="ml-auto flex flex-wrap items-center gap-2">
+      <BulkOrderActions :ids="selectedIds" @done="onBulkDone" />
       <button type="button" :disabled="overLimit" class="inline-flex min-h-10 items-center gap-2 rounded-full bg-accent px-4 text-label-md hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60" @click="openBulk('AdminPickList', selectedIds)">
         <AdminIcon name="receipt" :size="16" />Daftar ambil
       </button>
@@ -120,7 +129,8 @@ const itemCount = (row) => row.items.reduce((sum, item) => sum + item.quantity, 
     </div>
   </div>
 
-  <label v-if="rows.length" class="mt-space-md flex min-h-10 items-center gap-3 text-label-md md:hidden">
+  <!-- Tabel min-w 1000px tampil sebagai kartu sampai di bawah 1024 px (DataTable stack lg), jadi pilih semua tetap ada di tablet. -->
+  <label v-if="rows.length" class="mt-space-md flex min-h-10 items-center gap-3 text-label-md lg:hidden">
     <input type="checkbox" class="size-5 cursor-pointer accent-primary" :checked="allOnPage" :indeterminate.prop="someOnPage && !allOnPage" @change="toggleAll">
     Pilih semua pesanan di halaman ini
   </label>

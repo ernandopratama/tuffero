@@ -271,6 +271,13 @@ const routes = [
                 meta: { permission: 'marketing_drafts.manage' },
             },
             {
+                // Data pelajaran AI Skrip VO: Marketing melihat, Pemilik/Admin Toko/Super Admin mengelola.
+                path: 'generator-skrip-vo/data-pelajaran',
+                name: 'AdminVoKnowledge',
+                component: () => import('./pages/admin/VoKnowledge.vue'),
+                meta: { anyPermission: ['marketing_drafts.manage', 'vo_knowledge.manage'], crumb: ['Konten Marketing', 'Data Pelajaran VO'] },
+            },
+            {
                 path: 'studio-video',
                 name: 'AdminStudioVideo',
                 component: () => import('./pages/admin/StudioVideo.vue'),

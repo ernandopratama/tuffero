@@ -7,6 +7,7 @@ use App\Models\InventoryStock;
 use App\Models\Order;
 use App\Models\PaymentEvent;
 use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\OrderStatusService;
@@ -62,9 +63,9 @@ class SalesExportTest extends TestCase
 
     /**
      * @param  array<string, string>  $query
-     * @return list<list<mixed>> semua baris, termasuk judul
+     * @return list<list<mixed>> semua baris satu sheet (1 = template impor, 2 = HPP dan laba), termasuk judul
      */
-    private function export(User $user, array $query = ['from' => '2026-11-01', 'to' => '2026-11-30']): array
+    private function export(User $user, array $query = ['from' => '2026-11-01', 'to' => '2026-11-30'], int $sheetIndex = 1): array
     {
         $response = $this->actingAs($user)->get('/api/v1/admin/reports/sales-export?'.http_build_query($query))->assertOk();
         $path = $response->baseResponse->getFile()->getPathname();
@@ -72,7 +73,10 @@ class SalesExportTest extends TestCase
         $reader = new Reader;
         $reader->open($path);
         $rows = [];
-        foreach ($reader->getSheetIterator() as $sheet) {
+        foreach ($reader->getSheetIterator() as $i => $sheet) {
+            if ($i !== $sheetIndex) {
+                continue;
+            }
             foreach ($sheet->getRowIterator() as $row) {
                 $rows[] = $row->toArray();
             }
@@ -109,6 +113,24 @@ class SalesExportTest extends TestCase
         $this->assertSame('*Status Dibayar (Ya / Tidak / Bertahap)', $rows[0][36]);
         $this->assertSame('Kode Akun Pembayaran', $rows[0][40]);
         $this->assertSame('ID Kontak', $rows[0][48]);
+    }
+
+    public function test_cost_sheet_uses_checkout_cost_and_leaves_unknown_cost_empty(): void
+    {
+        ProductVariant::where('sku', 'NAS-01')->update(['cost_price' => 30000]);
+        $this->paidOrder('Ani Uji', 'bank_transfer', '2026-11-10 07:05:09');
+        ProductVariant::where('sku', 'NAS-01')->update(['cost_price' => null]); // pesanan kedua tanpa HPP
+        $this->paidOrder('Budi Uji', 'bank_transfer', '2026-11-11 07:05:09');
+
+        $rows = $this->export($this->staff('owner'), sheetIndex: 2);
+
+        $this->assertSame(SalesExportService::COST_HEADERS, $rows[0]);
+        $this->assertCount(3, $rows);
+        // 2 × Rp50.000 = Rp100.000; HPP 2 × Rp30.000 = Rp60.000.
+        $this->assertSame(['10/11/2026', 'NAS-01', 2, 50000, 30000, 100000, 60000, 40000, 40.0], [$rows[1][0], $rows[1][2], $rows[1][5], $rows[1][6], $rows[1][7], $rows[1][8], $rows[1][9], $rows[1][10], (float) $rows[1][11]]);
+        $this->assertSame(['', '', '', ''], [$rows[2][7], $rows[2][9], $rows[2][10], $rows[2][11]]);
+        // Sheet pertama tetap template impor 49 kolom.
+        $this->assertCount(49, $this->export($this->staff('owner'))[0]);
     }
 
     public function test_header_row_is_blue_frozen_and_columns_fit_the_titles(): void
@@ -167,6 +189,7 @@ class SalesExportTest extends TestCase
         $this->assertSame(50000, $this->cell($row, 'U'));
         $this->assertNull($this->cell($row, 'V')); // tanpa harga normal
         $this->assertSame(50000, $this->cell($row, 'W'));
+        $this->assertSame(12000, $this->cell($row, 'AA')); // ongkir J&T EZ tarif uji 1 kg
         $this->assertSame('Biaya Transaksi Midtrans - Virtual Account (termasuk PPN 11%)', $this->cell($row, 'AB'));
         $this->assertSame(4440, $this->cell($row, 'AC'));
         $this->assertSame('Ya', $this->cell($row, 'AK'));
@@ -176,7 +199,7 @@ class SalesExportTest extends TestCase
         $this->assertSame('website', $this->cell($row, 'AQ'));
 
         // Kolom "tidak perlu" kosong.
-        foreach (['R', 'T', 'X', 'AA', 'AD', 'AE', 'AH', 'AI', 'AJ', 'AL', 'AP', 'AR', 'AS', 'AT', 'AU', 'AV', 'AW'] as $column) {
+        foreach (['R', 'T', 'X', 'AD', 'AE', 'AH', 'AI', 'AJ', 'AL', 'AP', 'AR', 'AS', 'AT', 'AU', 'AV', 'AW'] as $column) {
             $this->assertNull($this->cell($row, $column), $column);
         }
     }
@@ -250,6 +273,30 @@ class SalesExportTest extends TestCase
         $row = $this->export($this->staff('owner'))[1];
         $this->assertSame(5000, $this->cell($row, 'Y'));
         $this->assertNull($this->cell($row, 'Z'));
+    }
+
+    public function test_invoice_value_equals_payment_with_voucher_and_free_shipping(): void
+    {
+        // Subtotal 100.000, voucher Rp15.000, ongkir 12.000 dengan gratis ongkir Rp10.000: pelanggan membayar 87.000.
+        $order = $this->paidOrder();
+        $order->forceFill(['discount_total' => 15000, 'shipping_discount' => 10000, 'total' => 87000, 'shipping_voucher_code' => 'ONGKIR10'])->save();
+        PaymentEvent::where('order_id', $order->id)->update(['gross_amount' => 87000]);
+
+        $rows = array_slice($this->export($this->staff('owner')), 1);
+        $first = $rows[0];
+
+        $this->assertSame(2000, $this->cell($first, 'AA')); // hanya ongkir yang dibayar pelanggan; subsidi tidak ditagih
+        // Nilai tagihan: harga akhir item, dikurangi voucher pesanan, ditambah ongkir. Kolom tingkat pesanan dibaca sekali.
+        $items = array_sum(array_map(fn ($row) => ($this->cell($row, 'U') - (int) $this->cell($row, 'Y')) * $this->cell($row, 'S'), $rows));
+        $this->assertSame($this->cell($first, 'AM'), $items - $this->cell($first, 'AF') + $this->cell($first, 'AA'));
+    }
+
+    public function test_full_free_shipping_leaves_shipping_column_empty(): void
+    {
+        $order = $this->paidOrder();
+        $order->forceFill(['shipping_discount' => 12000, 'total' => 100000])->save();
+
+        $this->assertNull($this->cell($this->export($this->staff('owner'))[1], 'AA'));
     }
 
     public function test_transaction_fee_per_payment_type_includes_vat(): void

@@ -71,6 +71,10 @@ class SiteLockTest extends TestCase
             $this->get($path)->assertStatus(302)->assertRedirect('https://comingsoon.tuffero.com')->assertHeaderMissing('X-Robots-Tag');
         }
 
+        // Aplikasi toko (D-224) tetap terkunci, tetapi ke formulir /akses di host yang sama.
+        $this->withHeader('User-Agent', 'Mozilla/5.0 TufferoApp/1.0.0')->get('/produk')->assertRedirect('/akses?next=%2Fproduk');
+        $this->withHeader('User-Agent', 'Mozilla/5.0')->get('/')->assertRedirect('https://comingsoon.tuffero.com');
+
         $this->getJson('/api/v1/catalog')->assertStatus(401)->assertJsonPath('message', 'site_locked');
         $this->get('/akses')->assertStatus(401)->assertSee('name="password"', false);
         $this->get('/login')->assertOk();
