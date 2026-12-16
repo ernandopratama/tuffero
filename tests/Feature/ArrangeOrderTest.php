@@ -186,6 +186,7 @@ class ArrangeOrderTest extends TestCase
             ->assertJsonPath('data.waybill_id', 'JT123')
             ->assertJsonPath('data.note', 'Hati-hati')
             ->assertJsonPath('data.courier', 'JNT EZ')
+            ->assertJsonPath('data.courier_name', 'J&T')
             ->assertJsonPath('data.recipient.name', 'Budi Uji')
             ->assertJsonPath('data.weight_gram', 1000)
             ->assertJsonPath('data.items.0.quantity', 2)
@@ -199,6 +200,12 @@ class ArrangeOrderTest extends TestCase
         $this->assertMatchesRegularExpression('/^[01]{21}$/', $response->json('data.qr.0'));
         $this->assertNull($response->json('data.routing_code'), 'resi manual tidak punya kode sortir');
         $this->assertArrayNotHasKey('cod', $response->json('data'));
+
+        // SiCepat dari kamus kurir; kurir di luar kamus tetap punya nama di label, dalam huruf besar.
+        $order->update(['shipping_courier' => 'sicepat']);
+        $this->getJson("/api/v1/admin/orders/{$order->public_ref}/label")->assertJsonPath('data.courier_name', 'SICEPAT');
+        $order->update(['shipping_courier' => 'anteraja']);
+        $this->getJson("/api/v1/admin/orders/{$order->public_ref}/label")->assertJsonPath('data.courier_name', 'ANTERAJA');
 
         $body = $response->getContent();
         $this->assertStringNotContainsString('budi@example.com', $body);

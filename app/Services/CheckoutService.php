@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\CustomerBlock;
 use App\Models\InventoryStock;
 use App\Models\Order;
+use App\Models\ProductVariant;
 use App\Models\Setting;
 use App\Models\Warehouse;
 use App\Notifications\StaffEvent;
@@ -195,6 +196,9 @@ class CheckoutService
             $this->vouchers->record($row['voucher'], $order, $row['discount'], $data['user_id'] ?? null);
         }
 
+        // HPP disalin seperti harga (D-230): laba pesanan tidak berubah saat HPP varian diubah kemudian.
+        $costs = ProductVariant::whereIn('id', array_column($summary['items'], 'variant_id'))->pluck('cost_price', 'id');
+
         foreach ($summary['items'] as $item) {
             $order->items()->create([
                 'product_variant_id' => $item['variant_id'],
@@ -202,6 +206,7 @@ class CheckoutService
                 'product_name_snapshot' => $item['product_name'],
                 'variant_name_snapshot' => $item['variant_name'],
                 'unit_price' => $item['price'],
+                'unit_cost_snapshot' => $costs[$item['variant_id']] ?? null,
                 'quantity' => $item['quantity'],
                 'weight_gram_snapshot' => $item['weight_gram'],
                 'line_total' => $item['line_total'],

@@ -4,8 +4,10 @@ namespace App\Services;
 
 use App\Models\Order;
 use App\Models\OrderCancellationRequest;
+use App\Models\PaymentEvent;
 use App\Models\Refund;
 use Carbon\CarbonInterface;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Satu sumber angka pendapatan untuk ringkasan Pemilik dan halaman Laporan (keputusan pengguna 13 Nov 2026, lihat CHANGELOG).
@@ -90,5 +92,52 @@ class RevenueService
     public function net(array $range): int
     {
         return $this->gross($range) - $this->refunded($range);
+    }
+
+    /**
+     * Rincian keuangan satu pesanan untuk detail pesanan admin. Perkiraan, bukan angka pencairan: biaya Midtrans dari tarif di
+     * SalesExportService, ongkir ke kurir = tarif saat checkout (harga yang dipotong Biteship tidak disimpan), dan HPP dari salinan item
+     * pesanan (kosong untuk pesanan sebelum D-230 atau varian yang HPP-nya belum diisi).
+     * Null untuk pesanan yang belum dibayar. Pesanan batal (D-131) dikembalikan dengan `cancelled` supaya tampil sebagai di luar data keuangan.
+     *
+     * @return array<string, int|string|bool|null>|null
+     */
+    public function orderBreakdown(Order $order): ?array
+    {
+        if ($order->paid_at === null) {
+            return null;
+        }
+
+        $paid = PaymentEvent::where('order_id', $order->id)->whereIn('transaction_status', ['settlement', 'capture'])->latest('id')->first();
+        $fee = app(SalesExportService::class)->fee($paid?->payment_type, (int) $order->total);
+        $netSales = (int) $order->subtotal - (int) $order->discount_total;
+        $shippingPaid = (int) $order->shipping_fee - (int) $order->shipping_discount;
+        // Ongkir baru menjadi biaya setelah resi dibuat; order kurir yang dibatalkan tidak dihitung.
+        $courierCost = $order->shipment && $order->shipment->status !== 'cancelled' ? (int) $order->shipment->shipping_fee : 0;
+        $refunded = (int) $order->refunds()->where('status', Refund::REFUNDED)->where('customer_choice', 'refund')
+            ->sum(DB::raw('COALESCE(approved_amount, 0) + shipping_amount'));
+
+        // HPP dari salinan saat checkout (D-230). Item tanpa HPP membuat laba bersih tidak dihitung, bukan dianggap nol.
+        $items = $order->items()->get(['quantity', 'unit_cost_snapshot']);
+        $costMissing = $items->whereNull('unit_cost_snapshot')->count();
+        $cost = (int) $items->sum(fn ($item) => (int) $item->unit_cost_snapshot * $item->quantity);
+        $grossProfit = $netSales - $refunded + $shippingPaid - $courierCost - ($fee['amount'] ?? 0);
+
+        return [
+            'cancelled' => $order->cancelled_at !== null,
+            'product_sales' => (int) $order->subtotal,
+            'voucher' => (int) $order->discount_total,
+            'net_sales' => $netSales,
+            'refunded' => $refunded,
+            'shipping_paid' => $shippingPaid,
+            'courier_cost' => $courierCost,
+            'shipped' => $order->shipment !== null && $order->shipment->status !== 'cancelled',
+            'payment_type' => $paid?->payment_type,
+            'payment_fee' => $fee['amount'] ?? null,
+            'gross_profit' => $grossProfit,
+            'cost' => $cost,
+            'cost_missing' => $costMissing,
+            'profit' => $costMissing === 0 ? $grossProfit - $cost : null,
+        ];
     }
 }

@@ -21,6 +21,8 @@ class VariantRequest extends FormRequest
             'name' => ['required', 'string', 'max:100'],
             'price' => ['required', 'integer', 'min:1', 'max:1000000000'],
             'compare_at_price' => ['nullable', 'integer', 'gt:price', 'max:1000000000'],
+            // HPP per satuan (D-230). `sometimes`: tidak dikirim = tidak diubah; kosong = belum diisi.
+            'cost_price' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:1000000000'],
             'weight_gram' => ['required', 'integer', 'min:1', 'max:1000000'],
             'net_weight_gram' => ['nullable', 'integer', 'min:1', 'max:1000000'],
             'length_cm' => ['nullable', 'integer', 'min:1', 'max:1000'],

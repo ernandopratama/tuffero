@@ -64,6 +64,7 @@ const MENU = [
             { label: 'Performa Akun', short: 'Akun', icon: 'users', any: ['marketing_drafts.manage', 'marketing_drafts.approve', 'content_metrics.manage', 'social_metrics.manage'], to: { name: 'AdminSocialMetrics' } },
             { label: 'Generator Caption', short: 'Caption', icon: 'sparkles', any: ['marketing_drafts.manage'], to: { name: 'AdminCaptionGenerator' } },
             { label: 'Generator Skrip VO', short: 'Skrip VO', icon: 'edit', any: ['marketing_drafts.manage'], to: { name: 'AdminVoScript' } },
+            { label: 'Data Pelajaran VO', short: 'Data VO', icon: 'document', any: ['vo_knowledge.manage'], to: { name: 'AdminVoKnowledge' } },
             { label: 'Studio Video', short: 'Studio', icon: 'video', any: ['studio.manage', 'studio.brand', 'studio.approve', 'studio.shared'], to: { name: 'AdminStudioVideo' } },
         ],
     },

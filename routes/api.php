@@ -59,6 +59,7 @@ use App\Http\Controllers\Api\V1\Admin\TermsController;
 use App\Http\Controllers\Api\V1\Admin\UserController;
 use App\Http\Controllers\Api\V1\Admin\VideoProductionController;
 use App\Http\Controllers\Api\V1\Admin\VisitorController;
+use App\Http\Controllers\Api\V1\Admin\VoKnowledgeController;
 use App\Http\Controllers\Api\V1\Admin\VoScriptController;
 use App\Http\Controllers\Api\V1\Admin\VoucherController;
 use App\Http\Controllers\Api\V1\Admin\WarehouseController;
@@ -499,6 +500,9 @@ Route::prefix('v1')->group(function () {
         Route::get('/fulfillment/pick-list', [AdminOrderController::class, 'pickList'])->middleware(['permission:orders.view_fulfillment', 'throttle:30,1']);
         Route::get('/shipments', [AdminOrderController::class, 'shipments'])->middleware('permission:shipments.view');
         Route::get('/payments', [AdminOrderController::class, 'payments'])->middleware('permission:payments.view');
+        // D-228: aksi massal; didaftarkan sebelum /orders/{order}/... supaya "bulk" tidak dibaca sebagai nomor pesanan.
+        Route::post('/orders/bulk/process', [AdminOrderController::class, 'bulkProcess'])->middleware(['permission:orders.update_status', 'mfa.enrolled', 'throttle:10,1']);
+        Route::post('/orders/bulk/arrange', [AdminOrderController::class, 'bulkArrange'])->middleware(['permission:shipments.manage', 'mfa.enrolled', 'throttle:20,1']);
         Route::post('/orders/{order}/process', [AdminOrderController::class, 'startProcessing'])->middleware(['permission:orders.update_status', 'mfa.enrolled']);
         Route::post('/orders/{order}/ship', [AdminOrderController::class, 'ship'])->middleware(['permission:shipments.manage', 'mfa.enrolled']);
         Route::post('/orders/{order}/arrange', [AdminOrderController::class, 'arrange'])->middleware(['permission:shipments.manage', 'mfa.enrolled']);
@@ -698,6 +702,12 @@ Route::prefix('v1')->group(function () {
             Route::post('/vo-scripts/{generation}/restore', [VoScriptController::class, 'restore'])->whereUlid('generation');
             Route::patch('/vo-scripts/{generation}', [VoScriptController::class, 'update'])->whereUlid('generation');
             Route::delete('/vo-scripts/{generation}', [VoScriptController::class, 'destroy'])->whereUlid('generation');
+        });
+        // Data pelajaran AI Skrip VO: dilihat Marketing, dikelola Pemilik, Admin Toko, dan Super Admin. Tanpa hapus.
+        Route::get('/vo-knowledge', [VoKnowledgeController::class, 'index'])->middleware('permission:marketing_drafts.manage|vo_knowledge.manage');
+        Route::middleware(['permission:vo_knowledge.manage', 'mfa.enrolled'])->group(function () {
+            Route::post('/vo-knowledge', [VoKnowledgeController::class, 'store']);
+            Route::patch('/vo-knowledge/{item}', [VoKnowledgeController::class, 'update'])->whereUlid('item');
         });
 
         // Analisis konten pribadi (rapat 14 Nov 2026 poin 28): metrik harian konten tayang, diisi manual. Lihat seperti draf, kelola seperti draf.

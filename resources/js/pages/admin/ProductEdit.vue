@@ -16,6 +16,8 @@ import AddButton from '../../components/ui/AddButton.vue';
 const route = useRoute();
 const auth = useAuthStore();
 const canManage = computed(() => auth.can('products.manage'));
+// HPP terlihat oleh yang mengisinya dan pemegang laporan lengkap (D-230); server juga hanya mengirimnya ke mereka.
+const canSeeCost = computed(() => canManage.value || auth.can('reports.view'));
 const rupiah = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
 
 const press = 'transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
@@ -65,9 +67,9 @@ const editingVariant = ref(null);
 const variantBusy = ref(false);
 const variantError = ref('');
 const variantFields = ref({});
-const blankVariant = { sku: '', name: '', price: '', compare_at_price: '', weight_gram: '', net_weight_gram: '', length_cm: '', width_cm: '', height_cm: '', shelf_life_days: '', max_order_quantity: 50, low_stock_threshold: '', is_active: true };
+const blankVariant = { sku: '', name: '', price: '', compare_at_price: '', cost_price: '', weight_gram: '', net_weight_gram: '', length_cm: '', width_cm: '', height_cm: '', shelf_life_days: '', max_order_quantity: 50, low_stock_threshold: '', is_active: true };
 const variant = reactive({ ...blankVariant });
-const NUMERIC = ['price', 'compare_at_price', 'weight_gram', 'net_weight_gram', 'length_cm', 'width_cm', 'height_cm', 'shelf_life_days', 'max_order_quantity', 'low_stock_threshold'];
+const NUMERIC = ['price', 'compare_at_price', 'cost_price', 'weight_gram', 'net_weight_gram', 'length_cm', 'width_cm', 'height_cm', 'shelf_life_days', 'max_order_quantity', 'low_stock_threshold'];
 
 // Diskon produk per varian (D-070): harga jual varian tetap; potongan dihitung server per segmen.
 const AUDIENCES = { all: 'Semua pelanggan', guest: 'Non Member (tanpa akun)', member: 'Member (sudah login)' };
@@ -498,6 +500,7 @@ onMounted(load);
                   <th scope="col" class="whitespace-nowrap px-4 py-3">SKU</th>
                   <th scope="col" class="whitespace-nowrap px-4 py-3">Varian</th>
                   <th scope="col" class="whitespace-nowrap px-4 py-3">Harga jual</th>
+                  <th v-if="canSeeCost" scope="col" class="whitespace-nowrap px-4 py-3">HPP</th>
                   <th scope="col" class="whitespace-nowrap px-4 py-3">Berat</th>
                   <th scope="col" class="whitespace-nowrap px-4 py-3">Status</th>
                   <th v-if="canManage" scope="col" class="px-4 py-3"><span class="sr-only">Aksi</span></th>
@@ -510,6 +513,13 @@ onMounted(load);
                   <td class="px-4 py-3">
                     <span class="block whitespace-nowrap text-label-md tabular-nums">{{ rupiah.format(item.price) }}</span>
                     <span v-if="item.compare_at_price" class="block whitespace-nowrap text-body-sm tabular-nums text-secondary line-through">{{ rupiah.format(item.compare_at_price) }}</span>
+                  </td>
+                  <td v-if="canSeeCost" class="px-4 py-3">
+                    <template v-if="item.cost_price !== null && item.cost_price !== undefined">
+                      <span class="block whitespace-nowrap text-label-md tabular-nums">{{ rupiah.format(item.cost_price) }}</span>
+                      <span class="block whitespace-nowrap text-body-sm tabular-nums" :class="item.cost_price > item.price ? 'text-error' : 'text-secondary'">Margin {{ Math.round(((item.price - item.cost_price) / item.price) * 100) }}%</span>
+                    </template>
+                    <span v-else class="whitespace-nowrap text-body-sm text-secondary">Belum diisi</span>
                   </td>
                   <td class="whitespace-nowrap px-4 py-3 tabular-nums">{{ item.weight_gram }} g</td>
                   <td class="px-4 py-3">
@@ -745,6 +755,12 @@ onMounted(load);
           Harga normal <span class="font-normal text-secondary">(Rp, opsional)</span>
           <RupiahInput v-model="variant.compare_at_price" />
           <span v-if="variantFields.compare_at_price" class="mt-1 block text-body-sm font-normal text-error">{{ variantFields.compare_at_price[0] }}</span>
+        </label>
+        <label class="block text-label-md">
+          HPP / modal per satuan <span class="font-normal text-secondary">(Rp, opsional)</span>
+          <RupiahInput v-model="variant.cost_price" />
+          <span class="mt-1 block text-body-sm font-normal text-secondary">Tidak tampil di toko. Pesanan menyalin HPP saat dibuat.</span>
+          <span v-if="variantFields.cost_price" class="mt-1 block text-body-sm font-normal text-error">{{ variantFields.cost_price[0] }}</span>
         </label>
         <label class="block text-label-md">
           Berat paket (gram)

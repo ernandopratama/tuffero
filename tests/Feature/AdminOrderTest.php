@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\InventoryStock;
 use App\Models\Order;
 use App\Models\OrderCancellationRequest as Request;
+use App\Models\PaymentEvent;
 use App\Models\Product;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -447,6 +448,41 @@ class AdminOrderTest extends TestCase
             ->assertJsonPath('data.histories.0.to_status', Order::PENDING_PAYMENT)
             ->assertJsonMissingPath('data.access_token_hash')
             ->assertJsonMissingPath('data.idempotency_key');
+    }
+
+    public function test_finance_breakdown_counts_courier_cost_only_after_waybill(): void
+    {
+        // Subtotal 100.000, voucher 10.000, ongkir 12.000 dengan gratis ongkir 2.000: dibayar 100.000 lewat QRIS.
+        $order = $this->paidOrder();
+        $order->forceFill(['discount_total' => 10000, 'shipping_discount' => 2000, 'total' => 100000])->save();
+        PaymentEvent::create(['order_id' => $order->id, 'transaction_id' => 'trx-1', 'transaction_status' => 'settlement', 'payment_type' => 'qris', 'gross_amount' => 100000, 'payload' => []]);
+        $owner = $this->staff('owner');
+
+        $this->actingAs($owner)->getJson("/api/v1/admin/orders/{$order->public_ref}")->assertOk()
+            ->assertJsonPath('data.finance.net_sales', 90000)
+            ->assertJsonPath('data.finance.shipping_paid', 10000)
+            ->assertJsonPath('data.finance.courier_cost', 0)
+            ->assertJsonPath('data.finance.payment_fee', 777) // 0,7% × 100.000 + PPN 11%
+            ->assertJsonPath('data.finance.gross_profit', 90000 + 10000 - 777);
+
+        $this->actingAs($this->staff('store-admin'))->postJson("/api/v1/admin/orders/{$order->public_ref}/process")->assertOk();
+        $this->postJson("/api/v1/admin/orders/{$order->public_ref}/ship", ['waybill_id' => 'JT123'])->assertOk();
+
+        $this->actingAs($owner)->getJson("/api/v1/admin/orders/{$order->public_ref}")->assertOk()
+            ->assertJsonPath('data.finance.shipped', true)
+            ->assertJsonPath('data.finance.courier_cost', 12000) // tarif penuh ke kurir, subsidi ditanggung toko
+            ->assertJsonPath('data.finance.gross_profit', 90000 + 10000 - 12000 - 777);
+    }
+
+    public function test_finance_breakdown_is_only_for_full_report_roles_and_paid_orders(): void
+    {
+        $paid = $this->paidOrder(1);
+
+        foreach (['store-admin', 'customer-service'] as $role) {
+            $this->actingAs($this->staff($role))->getJson("/api/v1/admin/orders/{$paid->public_ref}")->assertOk()->assertJsonPath('data.finance', null);
+        }
+
+        $this->actingAs($this->staff('owner'))->getJson("/api/v1/admin/orders/{$this->order(1)->public_ref}")->assertOk()->assertJsonPath('data.finance', null);
     }
 
     public function test_writes_require_enrolled_mfa(): void

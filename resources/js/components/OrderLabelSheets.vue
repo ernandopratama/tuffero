@@ -21,6 +21,8 @@ const MAX_PAGES = 8;
 
 const barcode = computed(() => (props.label && isEncodable(props.label.waybill_id) ? code128Bars(props.label.waybill_id) : null));
 const courierCode = computed(() => (props.label?.courier || '').split(' ')[0].toLowerCase());
+// Nama kurir dari data pengiriman (courier_name); label lama tanpa field itu memakai kode kurir.
+const courierName = computed(() => props.label?.courier_name || courierCode.value.toUpperCase());
 const courierLogo = computed(() => (COURIER_LOGOS.includes(courierCode.value) && !logoFailed.value ? `/images/Logo/kurir/${courierCode.value}.webp` : ''));
 const weightKg = computed(() => `${((props.label?.weight_gram || 0) / 1000).toFixed(3)} KG`);
 const shipDate = computed(() => (props.label?.ship_date || '').split('-').reverse().join('-'));
@@ -97,8 +99,10 @@ onMounted(async () => {
   <article v-for="(page, i) in pages" :key="i" :ref="(el) => { sheets[i] = el; }" class="label-sheet mx-auto">
     <template v-if="i === 0">
       <header class="label-head">
-        <img v-if="courierLogo" class="label-courier-logo" :src="courierLogo" :alt="label.courier" @error="logoFailed = true">
-        <p v-else class="label-courier-text">{{ courierCode.toUpperCase() }}</p>
+        <div class="label-courier">
+          <img v-if="courierLogo" class="label-courier-logo" :src="courierLogo" alt="" @error="logoFailed = true">
+          <p class="label-courier-text" :class="{ 'label-courier-text-long': courierName.length > 7 }">{{ courierName }}</p>
+        </div>
         <p class="label-service">{{ label.service_code }}</p>
         <div class="label-qr">
           <svg v-if="qr" :viewBox="`-2 -2 ${qr.size + 4} ${qr.size + 4}`" shape-rendering="crispEdges" role="img" :aria-label="`QR ${label.waybill_id}`">
@@ -131,6 +135,8 @@ onMounted(async () => {
     </template>
 
     <section v-else class="label-cont">
+      <!-- Label lanjutan juga menyebut kurir, supaya lembar yang terpisah tetap bisa dipilah staf. -->
+      <p class="label-cont-courier">{{ courierName }} <span>{{ label.service_code }}</span></p>
       <p class="label-waybill">{{ label.waybill_id }}</p>
       <p class="label-order"><b>Order Id:</b> {{ label.order_number }}</p>
     </section>
@@ -171,8 +177,12 @@ onMounted(async () => {
 .label-sheet b { font-weight: 700; }
 
 .label-head { display: flex; align-items: center; justify-content: space-between; gap: 2.5mm; padding: 0; border: 0; }
-.label-courier-logo { height: 9mm; width: auto; max-width: 28mm; object-fit: contain; flex: none; }
-.label-courier-text { flex: none; font-size: 15pt; font-weight: 800; letter-spacing: 0.02em; }
+/* Kurir: logo lebih besar plus nama tebal yang selalu tampil, supaya tetap terbaca walau logo tercetak buram di printer thermal. */
+.label-courier { flex: 1; min-width: 0; display: flex; align-items: center; gap: 1.8mm; }
+.label-courier-logo { height: 14mm; width: auto; max-width: 30mm; object-fit: contain; flex: none; }
+.label-courier-text { min-width: 0; font-size: 20pt; font-weight: 900; line-height: 1; letter-spacing: 0.01em; overflow-wrap: anywhere; }
+/* Nama di atas 7 huruf (mis. IDEXPRESS) mengecil supaya tetap satu baris di samping kode layanan dan QR. */
+.label-courier-text-long { font-size: 14pt; }
 .label-service { flex: none; padding: 1.8mm 4.5mm; border-radius: 2.5mm; background: #000; color: #fff; text-align: center; font-size: 15pt; font-weight: 800; line-height: 1; letter-spacing: 0.06em; }
 .label-qr { width: 15mm; flex: none; padding: 0.8mm; border: 0.4mm solid #000; border-radius: 2mm; box-sizing: content-box; }
 .label-qr svg { display: block; width: 100%; height: auto; }
@@ -198,6 +208,8 @@ onMounted(async () => {
 .label-order { margin-top: 0.4mm; font-size: 7.5pt; font-weight: 600; }
 .label-order b { font-size: 6.5pt; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
 .label-cont { padding: 2mm 2.5mm; border: 0.4mm solid #000; border-radius: var(--r); }
+.label-cont-courier { margin-bottom: 1mm; font-size: 16pt; font-weight: 900; line-height: 1.1; letter-spacing: 0.01em; overflow-wrap: anywhere; }
+.label-cont-courier span { margin-left: 1.5mm; padding: 0.4mm 2.5mm; border-radius: 1.5mm; background: #000; color: #fff; font-size: 0.75em; letter-spacing: 0.06em; }
 
 .label-items { flex: 1; padding: 1.5mm 2.5mm; border: 0.4mm solid #000; border-radius: var(--r); font-size: var(--item-pt, 9pt); line-height: 1.25; }
 .label-items table { width: 100%; border-collapse: collapse; table-layout: fixed; }

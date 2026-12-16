@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Services\SiteLock;
+use App\Support\InApp;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\App;
@@ -33,7 +34,8 @@ class EnsureSiteUnlocked
             $response = $next($request);
         } elseif ($request->is('api/*')) {
             $response = response()->json(['success' => false, 'message' => 'site_locked', 'errors' => []], 401);
-        } elseif ($comingSoon = config('security.site_lock_redirect')) {
+        } elseif (! InApp::is($request) && ($comingSoon = config('security.site_lock_redirect'))) {
+            // Aplikasi toko (D-224) tidak ikut ke Segera Hadir: host lain dibuka Capacitor di browser luar. Tetap ke /akses di bawah.
             // Tanpa noindex: redirect sementara ke halaman Segera Hadir, supaya hasil Google untuk alamat ini tidak dibuang.
             return redirect()->away($comingSoon, 302)->header('Cache-Control', 'no-store, private');
         } else {
