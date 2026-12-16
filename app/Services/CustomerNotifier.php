@@ -30,7 +30,8 @@ use Throwable;
  *   saluran mana pun tidak dikirim lagi.
  * - Saluran (lihat viaWhatsApp()): member lewat email untuk semua pesan; tamu hanya empat pesan di GUEST_MESSAGES. Tamu yang
  *   nomornya lolos OTP (orders.customer_phone_verified_at) lewat WhatsApp saja (D-160), tanpa email pengganti bila WhatsApp
- *   belum siap. Tamu tanpa OTP (D-208) lewat email isian checkout; tamu tanpa email (email opsional) lewat WhatsApp ke nomor isian. Pesan tamu lainnya (hasil pembatalan, dana kembali,
+ *   belum siap. Tamu tanpa OTP (D-208) juga lewat WhatsApp ke nomor isian (D-232), dengan email isian checkout sebagai pengganti
+ *   bila WhatsApp belum siap. Pesan tamu lainnya (hasil pembatalan, dana kembali,
  *   keputusan refund) dikabarkan CS secara manual lewat templat balasan, dan CS menandainya (audit `customer.informed_manually`).
  * - Email lewat antrean; statusnya mengikuti hasil sebenarnya (`sent` saat server email menerima, `failed` setelah semua percobaan).
  * - CS yang memegang izin `emails.send` bisa mengirim ulang email lewat `resend` (tercatat di audit log).
@@ -186,15 +187,12 @@ class CustomerNotifier
     }
 
     /**
-     * Aturan saluran (D-160): WhatsApp hanya untuk tamu yang nomornya lolos OTP (customer_phone_verified_at) dan bila WhatsApp
-     * siap (master koneksi, template pesan ini, kunci Meta). Member selalu email (email akun terverifikasi).
+     * Aturan saluran: semua tamu lewat WhatsApp bila WhatsApp siap (master koneksi, template pesan ini, kunci Meta), baik nomornya
+     * lolos OTP (D-160) maupun tidak (D-232, keputusan pemilik 16 Des 2026; risiko salah ketik nomor diterima). Member selalu email.
      */
     private function viaWhatsApp(Order $order, string $message): bool
     {
-        // Tamu tanpa email sah (email checkout opsional) juga lewat WhatsApp ke nomor isian, walau nomor belum lolos OTP.
-        $guestWa = $order->customer_phone_verified_at !== null || filter_var((string) $order->customer_email, FILTER_VALIDATE_EMAIL) === false;
-
-        return $order->user_id === null && $guestWa && $this->whatsapp->ready($message);
+        return $order->user_id === null && $this->whatsapp->ready($message);
     }
 
     /** @param  callable(CustomerNotification): string  $send  mengembalikan `queued` atau `skipped` */
