@@ -61,7 +61,8 @@ class BiteshipShipmentService
                     'origin_coordinate' => $origin,
                     'destination_coordinate' => $pin,
                     'destination_note' => $pin ? "Titik rumah: https://maps.google.com/?q={$pin['latitude']},{$pin['longitude']}" : null,
-                    'origin_contact_name' => $warehouse->name,
+                    // Nama toko, bukan nama gudang internal: kurir menampilkannya ke staf di chat penjemputan (17 Des 2026).
+                    'origin_contact_name' => 'Tuffero Bakery',
                     'origin_contact_phone' => $warehouse->phone,
                     'origin_address' => $warehouse->address,
                     'origin_postal_code' => (int) $warehouse->postal_code,

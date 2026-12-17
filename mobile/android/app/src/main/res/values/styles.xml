@@ -20,5 +20,7 @@
         <item name="android:background">@drawable/splash</item>
         <!-- D-224: Android 12+ menampilkan ikon adaptif (maskot) di atas warna ini, bukan splash.png. -->
         <item name="windowSplashScreenBackground">@color/ic_launcher_background</item>
+        <!-- Ikon khusus 1:1 dari sumber 512 px; ikon adaptif diperbesar sistem sekitar 2x sehingga pecah. -->
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
     </style>
 </resources>

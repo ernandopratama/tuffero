@@ -336,8 +336,8 @@
 						<h1 class="tf-od-title" x-text="doneTitleText"></h1>
 						<p class="tf-od-lead">{{ $c['doneText'] }}</p>
 						<div class="tf-od-chips">
-							<span>{{ $c['refLabel'] }} <strong x-text="order.order_number"></strong></span>
-							<span>{{ $site->lineIcon('truck', 14) }} {{ $c['courierLabel'] }} <strong x-text="courierText"></strong></span>
+							<span class="is-ref">{{ $site->lineIcon('receipt', 14) }} {{ $c['refLabel'] }} <strong x-text="order.order_number"></strong></span>
+							<span class="is-courier">{{ $site->lineIcon('truck', 14) }} {{ $c['courierLabel'] }} <strong x-text="courierText"></strong></span>
 						</div>
 					</section>
 
