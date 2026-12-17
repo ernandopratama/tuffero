@@ -344,6 +344,18 @@ async function refresh() {
           <div v-if="shipment.shipped_at"><dt class="text-secondary">Dikirim</dt><dd class="text-label-md">{{ formatDate(shipment.shipped_at) }}</dd></div>
           <div v-if="shipment.delivered_at"><dt class="text-secondary">Diterima</dt><dd class="text-label-md">{{ formatDate(shipment.delivered_at) }}</dd></div>
         </dl>
+        <!-- Foto bukti terima dari kurir (D-234); klik untuk ukuran penuh di tab baru -->
+        <div v-if="detail.delivery_proofs?.length" class="mt-space-sm">
+          <p class="text-label-sm uppercase tracking-wide text-secondary">Bukti terima kurir</p>
+          <ul class="mt-2 flex flex-wrap gap-2">
+            <li v-for="(url, i) in detail.delivery_proofs" :key="url">
+              <a :href="url" target="_blank" rel="noopener" class="block overflow-hidden rounded-xl border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+                <img :src="url" :alt="`Bukti terima kurir ${i + 1}`" loading="lazy" class="size-24 object-cover sm:size-28" />
+              </a>
+            </li>
+          </ul>
+        </div>
+        <p v-else-if="shipment?.provider === 'biteship' && shipment?.status === 'delivered'" class="mt-space-sm text-body-sm text-secondary">Belum ada foto bukti terima dari kurir.</p>
         <div class="mt-space-sm"><OrderActions :order="detail" :show-waybill="false" @updated="refresh" /></div>
       </section>
       <section class="rounded-2xl border border-border p-4">

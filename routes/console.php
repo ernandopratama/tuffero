@@ -6,6 +6,7 @@ use App\Jobs\SyncSeoData;
 use App\Models\AuditLog;
 use App\Models\CartSnapshot;
 use App\Models\LoginFailure;
+use App\Models\Order;
 use App\Models\PrivacyRequest;
 use App\Models\PushSubscription;
 use App\Models\SiteVisit;
@@ -23,6 +24,7 @@ use App\Services\MfaService;
 use App\Services\OrderExpiryService;
 use App\Services\ProductReviewService;
 use App\Services\ServerMetrics;
+use App\Services\Shipping\DeliveryProofService;
 use App\Services\Social\SocialConnectionService;
 use App\Services\SystemHealthService;
 use App\Services\VideoRetentionService;
@@ -112,6 +114,27 @@ if (app()->environment('local')) {
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
+
+// Foto bukti terima kurir untuk pesanan yang sudah delivered sebelum D-234 atau yang job-nya habis percobaan. Sekali jalan, tanpa antrean.
+Artisan::command('shipments:fetch-proof {order : Nomor pesanan, mis. TF2612-235504}', function (DeliveryProofService $proofs) {
+    $shipment = Order::where('order_number', (string) $this->argument('order'))->first()?->shipment;
+
+    if (! $shipment) {
+        $this->error('Pesanan atau pengirimannya tidak ditemukan.');
+
+        return 1;
+    }
+
+    $result = $proofs->fetch($shipment);
+    $this->info(match ($result) {
+        'stored' => 'Tersimpan '.count((array) $shipment->fresh()->delivery_proofs).' foto bukti.',
+        'pending' => 'Biteship belum punya foto bukti untuk pesanan ini.',
+        'none' => 'Ada tautan foto, tetapi tidak satu pun bisa disimpan (lihat log: host atau format).',
+        default => 'Dilewati: bukan Biteship, belum delivered, atau foto sudah tersimpan.',
+    });
+
+    return 0;
+})->purpose('Fetch courier proof-of-delivery photos for one order (D-234)');
 
 Artisan::command('orders:expire', function (OrderExpiryService $expiry) {
     $this->info($expiry->expireDue().' pesanan ditutup.');

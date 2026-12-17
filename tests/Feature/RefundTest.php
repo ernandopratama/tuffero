@@ -124,6 +124,15 @@ class RefundTest extends TestCase
         $this->get('/cek-pesanan')->assertOk()->assertSee('/ajukan-refund', false);
     }
 
+    /** D-235: halaman pesanan selesai menautkan form refund; tautannya dibentuk getter `refundUrl` (hanya nomor pesanan). */
+    public function test_completed_order_page_links_the_refund_form(): void
+    {
+        $order = $this->received();
+
+        $this->get("/pesanan/{$order->public_ref}")->assertOk()->assertSee('Ajukan Retur / Refund')->assertSee(':href="refundUrl"', false);
+        $this->get("/pesanan/{$order->public_ref}?lang=en")->assertOk()->assertSee('Request a Return / Refund');
+    }
+
     public function test_lookup_hides_whether_an_order_exists(): void
     {
         $order = $this->received();

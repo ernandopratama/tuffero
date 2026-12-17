@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * @property CarbonInterface|null $shipped_at
+ * @property list<string>|null $delivery_proofs
  */
 #[Fillable(['provider', 'provider_order_id', 'tracking_id', 'courier_code', 'service_code', 'waybill_id', 'routing_code', 'note', 'status', 'shipping_fee', 'shipped_at', 'delivered_at'])]
 class Shipment extends Model
@@ -23,6 +24,7 @@ class Shipment extends Model
         return [
             'shipped_at' => 'datetime',
             'delivered_at' => 'datetime',
+            'delivery_proofs' => 'array',
         ];
     }
 

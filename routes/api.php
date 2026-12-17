@@ -493,6 +493,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/orders/{order}/reject', [OrderReviewController::class, 'reject'])->middleware(['permission:orders.review', 'mfa.enrolled', 'throttle:30,1']);
         Route::post('/orders/{order}/reviewed', [OrderReviewController::class, 'reviewed'])->middleware(['permission:orders.review', 'mfa.enrolled', 'throttle:30,1']);
         Route::get('/orders/{order}', [AdminOrderController::class, 'show'])->middleware('permission:orders.view');
+        Route::get('/orders/{order}/delivery-proofs/{index}', [AdminOrderController::class, 'deliveryProof'])->whereNumber('index')->middleware(['permission:orders.view', 'throttle:120,1']);
         // Hold pesanan: izin per jenis hold diperiksa lagi di OrderHoldService (hold dari pengajuan batal hanya Super Admin).
         Route::post('/orders/{order}/hold', [AdminOrderController::class, 'hold'])->middleware(['permission:orders.hold_manage', 'mfa.enrolled', 'throttle:30,1']);
         Route::post('/orders/{order}/release-hold', [AdminOrderController::class, 'releaseHold'])->middleware(['permission:orders.hold_manage|orders.hold_release_cancellation', 'mfa.enrolled', 'throttle:30,1']);

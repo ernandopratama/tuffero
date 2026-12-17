@@ -20,8 +20,10 @@ use BaconQrCode\Encoder\Encoder;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 
 class OrderController extends Controller
@@ -112,6 +114,8 @@ class OrderController extends Controller
             'items' => $order->items->map($this->presentItem(...)),
             'waybill_id' => $order->shipment?->waybill_id,
             'shipment' => $order->shipment?->only(['provider', 'status', 'courier_code', 'service_code', 'waybill_id', 'note', 'shipped_at', 'delivered_at', 'updated_at']),
+            // Foto bukti terima kurir (D-234), disajikan lewat rute admin; berkasnya di disk privat.
+            'delivery_proofs' => collect((array) $order->shipment?->delivery_proofs)->keys()->map(fn (int $i) => url("/api/v1/admin/orders/{$order->public_ref}/delivery-proofs/{$i}"))->all(),
             'histories' => $order->histories->sortBy('id')->values()->map(fn (OrderStatusHistory $history) => [
                 'status_type' => $history->status_type,
                 'from_status' => $history->from_status,
@@ -404,6 +408,15 @@ class OrderController extends Controller
         $status->markShipped($order, $request->user());
 
         return $this->success('Order updated.');
+    }
+
+    /** Satu foto bukti terima kurir (D-234). Hanya pemegang orders.view; index di luar daftar = 404. */
+    public function deliveryProof(Order $order, int $index): Response
+    {
+        $path = ((array) $order->shipment?->delivery_proofs)[$index] ?? null;
+        abort_unless(is_string($path) && Storage::disk('local')->exists($path), 404);
+
+        return Storage::disk('local')->response($path, "bukti-terima-{$order->order_number}-".($index + 1).'.webp', ['Content-Type' => 'image/webp', 'Cache-Control' => 'private, max-age=600', 'X-Content-Type-Options' => 'nosniff']);
     }
 
     /**

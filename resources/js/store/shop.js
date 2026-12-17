@@ -799,6 +799,8 @@ export const orderPage = () => mix(reviewForm(), {
     get contactEmail() { return this.order?.cancellation?.contact?.email || ''; },
     // Master koneksi bisa mematikan kedua saluran: kartu hubungi CS disembunyikan, nomor pengajuan tetap tampil.
     get hasContact() { return !!(this.contactWhatsapp || this.contactEmail); },
+    // Tombol retur/refund pesanan selesai: hanya nomor pesanan yang dibawa, email atau HP tetap diketik pelanggan.
+    get refundUrl() { return this.order ? `/ajukan-refund?order=${encodeURIComponent(this.order.order_number)}` : '/ajukan-refund'; },
     get doneTitleText() { return this.words.doneTitle.replace(':name', this.order.customer_name); },
     get createdText() { return wib(this.order.created_at, { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }); },
     // Baris alamat tanpa nama dan nomor penerima (sudah tampil di recipientText).

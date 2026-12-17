@@ -7,11 +7,13 @@ use App\Models\Order;
 use App\Models\PrivacyRequest;
 use App\Models\ProductReview;
 use App\Models\Refund;
+use App\Models\Shipment;
 use App\Models\User;
 use App\Models\VoucherClaim;
 use App\Notifications\PrivacyRequestUpdate;
 use App\Notifications\StaffEvent;
 use App\Services\Auth\AppleSignIn;
+use App\Services\Shipping\DeliveryProofService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
@@ -30,7 +32,7 @@ class PrivacyService
 
     public const ERASED_NAME = 'Pelanggan terhapus';
 
-    public function __construct(private StaffNotifier $notifier, private ProductReviewService $reviews, private AppleSignIn $apple) {}
+    public function __construct(private StaffNotifier $notifier, private ProductReviewService $reviews, private AppleSignIn $apple, private DeliveryProofService $proofs) {}
 
     public function request(User $customer, string $type, string $channel, ?string $note, ?User $recordedBy = null): PrivacyRequest
     {
@@ -126,6 +128,8 @@ class PrivacyService
             // Ulasan produk pelanggan ini (bintang, teks, foto) dihapus seluruhnya; berkas foto dihapus setelah commit (12 Des 2026).
             $this->reviews->deleteReviews(ProductReview::whereIn('order_item_id', DB::table('order_items')->whereIn('order_id', $ids)->select('id'))->get());
             VoucherClaim::where('user_id', $customer->id)->delete();
+            // Foto bukti terima kurir bisa memperlihatkan penerima dan rumahnya: berkas dihapus setelah commit (D-234).
+            Shipment::whereIn('order_id', $ids)->whereNotNull('delivery_proofs')->get()->each(fn (Shipment $shipment) => $this->proofs->forget($shipment));
 
             $request->update(['status' => PrivacyRequest::COMPLETED, 'decided_by_user_id' => $actor->id, 'completed_at' => now()]);
             AuditLog::record('privacy.erased', $request, ['orders_anonymized' => $ids->count()], $actor->id);

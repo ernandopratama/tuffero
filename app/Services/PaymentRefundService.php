@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
 /**
  * Refund otomatis lewat Midtrans untuk pembatalan pesanan terbayar yang sudah di-ACC Admin Toko (D-138 tahap 4). Bawaan MATI
  * (`cancellation.auto_refund_enabled`): dinyalakan setelah akun produksi Midtrans, aktivasi refund, dan saldo terverifikasi.
- * Hanya kartu dan QRIS; virtual account tidak punya refund di Midtrans, jadi tetap manual (`CancellationService::markRefunded`).
+ * Hanya kartu, QRIS, GoPay, dan ShopeePay; virtual account tidak punya refund di Midtrans, jadi tetap manual (`CancellationService::markRefunded`).
  * Jumlah selalu total pesanan dari database, tidak pernah dari browser.
  */
 class PaymentRefundService

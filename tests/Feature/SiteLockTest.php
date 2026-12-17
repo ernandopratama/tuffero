@@ -93,6 +93,10 @@ class SiteLockTest extends TestCase
         $this->get('/login')->assertOk();
         $this->get('/admin/pengaturan')->assertOk();
         $this->getJson('/api/v1/health')->assertOk();
+        // Manifest PWA toko diambil browser tanpa cookie; start_url-nya tetap terkunci.
+        Setting::where('key', 'pwa.store_enabled')->update(['value' => '1']);
+        $this->get('/manifest.webmanifest')->assertOk()->assertJsonPath('start_url', '/?source=pwa');
+        $this->get('/?source=pwa')->assertRedirect();
         $this->assertNotSame('site_locked', $this->postJson('/api/v1/webhooks/midtrans', [])->json('message'));
         $this->assertNotSame('site_locked', $this->postJson('/api/v1/auth/login', [])->json('message'));
         // Peringatan sesi dashboard (D-205): bila terkunci, tab admin terlempar ke Ringkasan setiap kembali aktif.

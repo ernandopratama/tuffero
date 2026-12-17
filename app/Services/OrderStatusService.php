@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Jobs\FetchDeliveryProof;
 use App\Models\AuditLog;
 use App\Models\Order;
 use App\Models\OrderCancellationRequest;
@@ -255,6 +256,8 @@ class OrderStatusService
 
                 if ($status === 'delivered') {
                     $shipment->delivered_at = now();
+                    // Foto bukti terima kurir diambil di antrean setelah transaksi selesai (D-234); sekali per perubahan ke delivered.
+                    FetchDeliveryProof::dispatch($shipment->id)->afterCommit();
                 } elseif (in_array($status, ['returned', 'return_in_transit', 'rejected', 'cancelled', 'courier_not_found', 'on_hold', 'disposed'], true)) {
                     $this->notifier->toRoles(['store-admin', 'warehouse'], new StaffEvent('shipment_problem', 'order', $order->order_number, "Pengiriman {$order->order_number} berstatus {$status} di Biteship. Periksa dan tindak lanjuti", $order->customer_name));
                 }

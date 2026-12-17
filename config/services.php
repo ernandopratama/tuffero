@@ -124,6 +124,8 @@ return [
         'daily_tracking_limit' => (int) env('BITESHIP_DAILY_TRACKING_LIMIT', 500),
         // Rahasia bersama untuk webhook Biteship (dashboard Biteship, header X-Biteship-Secret). Kosong = webhook ditolak semua.
         'webhook_secret' => env('BITESHIP_WEBHOOK_SECRET'),
+        // Host foto bukti terima kurir yang boleh diunduh (D-234), dipisah koma. Host lain dilewati dan dicatat di log.
+        'proof_hosts' => env('BITESHIP_PROOF_HOSTS', 'imgproxy.sicepat.com'),
     ],
 
     // OTP WhatsApp (D-093). Token hanya di .env server; tanpa token, pengiriman di luar local ditolak.

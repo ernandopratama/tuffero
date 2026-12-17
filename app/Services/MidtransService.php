@@ -17,7 +17,7 @@ use Throwable;
 
 /**
  * Midtrans Snap (D-015, BR-11). Server key hanya di server; status lunas hanya dari notifikasi yang lolos verifikasi.
- * Metode bayar dibatasi ke QRIS, virtual account, dan kartu (config services.midtrans.enabled_payments); yang benar-benar muncul tetap yang aktif di dashboard Midtrans.
+ * Metode bayar diatur config services.midtrans.enabled_payments: bawaan QRIS, virtual account, dan kartu; `MIDTRANS_ENABLED_PAYMENTS=all` mengikuti dashboard Midtrans (D-191).
  */
 class MidtransService
 {

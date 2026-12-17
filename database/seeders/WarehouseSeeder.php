@@ -17,8 +17,8 @@ class WarehouseSeeder extends Seeder
         $warehouse = Warehouse::firstOrCreate(['code' => 'MLG'], ['name' => 'Gudang Malang', 'city' => 'Malang', 'is_active' => true]);
 
         foreach ([
-            'address' => 'Jl. Villa Bukit Sengkaling Blk. AG No.8, Dusun Klandungan, Landungsari, Kec. Dau, Kabupaten Malang, Jawa Timur',
-            'postal_code' => '65151',
+            'address' => 'Villa Bukit Sengkaling Blk. AG No.8, Tulusrejo, Kec. Lowokwaru, Kota Malang, Jawa Timur',
+            'postal_code' => '65141',
             'phone' => '081252507880',
             'latitude' => StoreSite::MAP_LAT,
             'longitude' => StoreSite::MAP_LNG,
