@@ -4,7 +4,7 @@
      menunggu bayar = FigCraft "11 Pembayaran" (Snap, D-096), Snap gagal = "11c", kedaluwarsa = "11b",
      dibayar/diproses/dikirim = "05 Status Pesanan", selesai = "06 Pesanan Selesai". --}}
 @section('content')
-	<script type="application/json" id="tf-order-data">{{ $site->json(['ref' => $ref, 'words' => ['status' => $c['status'], 'cancelStatus' => $c['cancel']['status'], 'cancelErrors' => $c['cancel']['errors'], 'tooMany' => $c['cancel']['tooMany'], 'review' => $c['review'], 'cancelDone' => $c['cancel']['done'], 'cancelHold' => $c['cancel']['hold'],'cancelFailed' => $c['cancel']['failed'], 'cancelNowErrors' => $c['cancel']['now']['errors'], 'cancelNowFailed' => $c['cancel']['now']['failed'], 'payFailed' => $c['payFailed'], 'payExpired' => $c['payExpired'], ...\Illuminate\Support\Arr::only($c, ['payEyebrow', 'payBefore', 'reviewDue', 'how', 'products', 'shippingWith', 'expiredText', 'failedText', 'heading', 'carrierHeading', 'carrierStage', 'carrierEnd', 'thanks', 'stageLabel', 'stageState', 'itemsCount', 'doneTitle', 'itemsBadge', 'stillPending', 'checking', 'paidCheck', 'copy', 'copied', 'stages', 'link']), 'track' => $c['track']], 'pay' => $pay]) }}</script>
+	<script type="application/json" id="tf-order-data">{{ $site->json(['ref' => $ref, 'words' => ['status' => $c['status'], 'cancelStatus' => $c['cancel']['status'], 'cancelErrors' => $c['cancel']['errors'], 'tooMany' => $c['cancel']['tooMany'], 'review' => $c['review'], 'cancelDone' => $c['cancel']['done'], 'cancelHold' => $c['cancel']['hold'],'cancelFailed' => $c['cancel']['failed'], 'cancelNowErrors' => $c['cancel']['now']['errors'], 'cancelNowFailed' => $c['cancel']['now']['failed'], 'payFailed' => $c['payFailed'], 'payExpired' => $c['payExpired'], ...\Illuminate\Support\Arr::only($c, ['payEyebrow', 'payBefore', 'reviewDue', 'how', 'products', 'shippingWith', 'expiredText', 'failedText', 'heading', 'carrierHeading', 'carrierStage', 'carrierEnd', 'thanks', 'stageLabel', 'stageState', 'itemsCount', 'doneTitle', 'itemsBadge', 'stillPending', 'checking', 'paidCheck', 'copy', 'copied', 'stages', 'link', 'proofAlt']), 'track' => $c['track']], 'pay' => $pay]) }}</script>
 	<main class="tf-co tf-od" x-data="orderPage">
 		<template x-if="showFlow">
 			<div>@include('store.partials.flow-steps', ['steps' => $c['flow'], 'label' => $c['flowLabel'], 'variant' => 'inline'])</div>
@@ -373,6 +373,18 @@
 									<address class="tf-od-muted"><template x-for="line in streetLines" :key="line"><span x-text="line"></span></template></address>
 								</div>
 							</div>
+							{{-- Foto bukti terima kurir (D-236), dimuat lewat fetch dengan akses halaman ini. --}}
+							<template x-if="proofUrls.length">
+								<div class="tf-od-proof">
+									<p class="tf-od-strong">{{ $site->lineIcon('image', 18) }} {{ $c['proofTitle'] }}</p>
+									<p class="tf-od-muted">{{ $c['proofHint'] }}</p>
+									<ul>
+										<template x-for="(url, i) in proofUrls" :key="url">
+											<li><a :href="url" target="_blank" rel="noopener"><img :src="url" :alt="proofAlt(i)" width="112" height="112" loading="lazy"></a></li>
+										</template>
+									</ul>
+								</div>
+							</template>
 						</section>
 
 						<aside class="tf-od-card tf-od-summary">

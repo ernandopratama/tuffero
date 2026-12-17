@@ -150,6 +150,7 @@ Route::prefix('v1')->group(function () {
             Route::delete('/cart/items/{sku}', [CartController::class, 'destroy']);
             Route::get('/orders/{ref}', [OrderController::class, 'show'])->whereUuid('ref');
             Route::get('/orders/{ref}/tracking', [OrderController::class, 'tracking'])->whereUuid('ref');
+            Route::get('/orders/{ref}/delivery-proofs/{index}', [OrderController::class, 'deliveryProof'])->whereUuid('ref')->whereNumber('index');
         });
         // Tiap panggilan bisa memotong saldo Biteship (D-075), jadi dibatasi lebih ketat daripada rute keranjang.
         Route::post('/shipping/rates', [CheckoutController::class, 'rates'])->middleware('throttle:shipping-rates');

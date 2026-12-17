@@ -167,6 +167,32 @@ class DeliveryProofTest extends TestCase
         $this->actingAs($this->staff('warehouse'))->get("/api/v1/admin/orders/{$ref}/delivery-proofs/0")->assertForbidden();
     }
 
+    /** D-236: pemilik pesanan (tautan bertoken atau akun) melihat fotonya sendiri; orang lain dan pesanan lain tidak. */
+    public function test_the_order_owner_sees_the_photos_on_the_store_order_page(): void
+    {
+        $this->fakeBiteship([self::PHOTO]);
+        $shipment = $this->shipment();
+        $other = $this->shipment();
+        app(DeliveryProofService::class)->fetch($shipment);
+        $order = Order::find($shipment->order_id);
+        $order->forceFill(['access_token_hash' => hash('sha256', 'token-pemilik')])->save();
+        $owner = ['X-Order-Token' => 'token-pemilik'];
+
+        $this->getJson("/api/v1/orders/{$order->public_ref}", $owner)->assertOk()->assertJsonPath('data.delivery_proof_count', 1);
+        $this->get("/api/v1/orders/{$order->public_ref}/delivery-proofs/0", $owner)
+            ->assertOk()->assertHeader('Content-Type', 'image/webp')->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->get("/api/v1/orders/{$order->public_ref}/delivery-proofs/1", $owner)->assertNotFound();
+        $this->get("/api/v1/orders/{$order->public_ref}/delivery-proofs/0", ['X-Order-Token' => 'salah'])->assertNotFound();
+        $this->get('/api/v1/orders/'.Order::find($other->order_id)->public_ref.'/delivery-proofs/0', $owner)->assertNotFound();
+
+        $member = User::factory()->create();
+        $mine = $this->shipment(userId: $member->id);
+        app(DeliveryProofService::class)->fetch($mine);
+        $ref = Order::find($mine->order_id)->public_ref;
+        $this->actingAs($member)->get("/api/v1/orders/{$ref}/delivery-proofs/0")->assertOk();
+        $this->actingAs(User::factory()->create())->get("/api/v1/orders/{$ref}/delivery-proofs/0")->assertNotFound();
+    }
+
     public function test_erasing_customer_data_deletes_the_photos(): void
     {
         Notification::fake();

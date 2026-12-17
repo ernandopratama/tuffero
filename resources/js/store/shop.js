@@ -660,6 +660,7 @@ export const orderPage = () => mix(reviewForm(), {
     // Riwayat per hub/kota dari kurir lewat Biteship (hanya saat paket sudah dikirim dan punya resi); '' | loading | ready | failed.
     hubEvents: [],
     hubState: '',
+    proofUrls: [],
     now: Date.now(),
     // Selisih jam server terhadap jam perangkat (dari header Date), supaya batas bayar tidak salah di perangkat dengan jam meleset.
     skew: 0,
@@ -838,6 +839,16 @@ export const orderPage = () => mix(reviewForm(), {
     get hasHub() { return this.hubEvents.length > 0; },
     get hubLoading() { return this.hubState === 'loading'; },
     get hubFailed() { return this.hubState === 'failed'; },
+    // Foto bukti terima kurir (D-236). Lewat fetch, bukan <img src>, supaya token di fragmen URL ikut sebagai header.
+    proofAlt(i) { return (this.words.proofAlt || '').replace(':n', i + 1); },
+    async loadProofs() {
+        const count = this.order?.delivery_proof_count || 0;
+        if (this.proofUrls.length === count) return;
+        const urls = await Promise.all(Array.from({ length: count }, (_, i) => fetch(`/api/v1/orders/${this.ref}/delivery-proofs/${i}`, { credentials: 'same-origin', headers: this.headers() })
+            .then((r) => (r.ok ? r.blob() : null)).then((b) => (b ? URL.createObjectURL(b) : null)).catch(() => null)));
+        this.proofUrls.forEach((u) => URL.revokeObjectURL(u));
+        this.proofUrls = urls.filter(Boolean);
+    },
     async loadHub() {
         if (this.order?.status !== 'shipped' || !this.order.shipment?.waybill_id || this.hubState === 'loading') return;
         this.hubState = 'loading';
@@ -924,6 +935,7 @@ export const orderPage = () => mix(reviewForm(), {
             if (headers?.date) this.skew = new Date(headers.date).getTime() - Date.now();
             this.order = data.data;
             this.loadHub();
+            this.loadProofs();
         } catch (e) {
             if (e.response?.status === 404) this.notFound = true;
             else this.failed = true;
