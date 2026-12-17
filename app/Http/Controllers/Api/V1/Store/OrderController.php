@@ -17,8 +17,10 @@ use App\Traits\ApiResponse;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\Response;
 
 /**
  * Akses pesanan tamu (D-050, AUTH-14). Semua kegagalan memberi jawaban sama supaya keberadaan pesanan tidak bocor.
@@ -65,6 +67,8 @@ class OrderController extends Controller
             'created_at' => $order->created_at,
             // Pelacakan paket (kartu Lacak Paket): nomor resi diisi admin saat paket diserahkan ke kurir; waktu tiap tahap dari riwayat status pesanan kita.
             'shipment' => $order->shipment?->only(['waybill_id', 'status', 'shipped_at', 'delivered_at', 'updated_at']),
+            // Jumlah foto bukti terima kurir (D-236); berkasnya lewat deliveryProof() dengan akses yang sama.
+            'delivery_proof_count' => count((array) $order->shipment?->delivery_proofs),
             'timeline' => $order->histories
                 ->where('status_type', 'order')
                 ->whereIn('to_status', [Order::PAID, Order::PROCESSING, Order::SHIPPED, Order::COMPLETED])
@@ -171,6 +175,16 @@ class OrderController extends Controller
         $events = $order->shipment ? $tracker->sync($order->shipment) : null;
 
         return $this->success('Tracking retrieved.', ['available' => $events !== null, 'events' => $events ?? []]);
+    }
+
+    /** Satu foto bukti terima kurir untuk pemilik pesanan (D-236): akses sama dengan halaman pesanan; index di luar daftar = 404. */
+    public function deliveryProof(Request $request, string $ref, int $index): Response
+    {
+        $order = Order::with('shipment')->where('public_ref', $ref)->first();
+        $path = $order && $this->canAccess($request, $order) ? (((array) $order->shipment?->delivery_proofs)[$index] ?? null) : null;
+        abort_unless(is_string($path) && Storage::disk('local')->exists($path), 404);
+
+        return Storage::disk('local')->response($path, "bukti-terima-{$order->order_number}-".($index + 1).'.webp', ['Content-Type' => 'image/webp', 'Cache-Control' => 'private, max-age=600', 'X-Content-Type-Options' => 'nosniff']);
     }
 
     public function requestCancellation(Request $request, string $ref, CancellationService $cancellations): JsonResponse
