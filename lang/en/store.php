@@ -1391,6 +1391,7 @@ trying*',
             'paidBadge' => 'Paid',
             'totalPaid' => 'Total Payment',
             'contactUs' => 'Contact Us',
+            'refundCta' => 'Request a Return / Refund',
             'home' => 'Back to Home',
             'doneBadge' => 'Order Completed Successfully!',
             'review' => [

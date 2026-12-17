@@ -1404,6 +1404,7 @@ Anda coba*',
             'paidBadge' => 'Lunas',
             'totalPaid' => 'Total Pembayaran',
             'contactUs' => 'Hubungi Kami',
+            'refundCta' => 'Ajukan Retur / Refund',
             'home' => 'Kembali ke Beranda',
             'doneBadge' => 'Pesanan Berhasil Diselesaikan!',
             'review' => [

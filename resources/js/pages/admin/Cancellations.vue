@@ -81,7 +81,7 @@ const nextStep = (item) => {
 const canReject = (item) => !!REJECT_PERMISSION[item.status] && auth.can(REJECT_PERMISSION[item.status]);
 // Order kurir Biteship yang masih aktif: tombol cadangan membatalkannya lebih dulu (Admin Toko dan Super Admin); ACC terakhir juga membatalkannya.
 const canCancelCourier = (item) => item.courier_active && item.status === 'validated' && auth.can('orders.cancel');
-// Refund otomatis Midtrans (D-138 tahap 4, bawaan mati): percobaan eksplisit; hanya kartu dan QRIS, virtual account tetap manual.
+// Refund otomatis Midtrans (D-138 tahap 4, bawaan mati): percobaan eksplisit; hanya kartu, QRIS, GoPay, dan ShopeePay, virtual account tetap manual.
 const canAutoRefund = (item) => item.auto_refund_available && auth.can('orders.cancel');
 const canMarkRefunded = (item) => item.status === 'approved' && item.payment_status === 'refund_pending' && auth.can('orders.cancel');
 

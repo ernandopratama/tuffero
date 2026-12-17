@@ -26,7 +26,10 @@ const courierName = computed(() => props.label?.courier_name || courierCode.valu
 const courierLogo = computed(() => (COURIER_LOGOS.includes(courierCode.value) && !logoFailed.value ? `/images/Logo/kurir/${courierCode.value}.webp` : ''));
 const weightKg = computed(() => `${((props.label?.weight_gram || 0) / 1000).toFixed(3)} KG`);
 const shipDate = computed(() => (props.label?.ship_date || '').split('-').reverse().join('-'));
-const senderPlace = computed(() => [props.label?.sender?.city, props.label?.sender?.address].filter(Boolean).join(', '));
+// Resi cukup provinsi + kota + kode pos pengirim; alamat lengkap gudang tetap dikirim ke Biteship untuk penjemputan.
+// shortcut: provinsi = bagian terakhir alamat gudang (gudang belum punya kolom provinsi), ganti bila kolom itu ditambahkan.
+const senderProvince = computed(() => (props.label?.sender?.address || '').split(',').pop().trim());
+const senderPlace = computed(() => [senderProvince.value, props.label?.sender?.city, props.label?.sender?.postal_code].filter(Boolean).join(' '));
 const printedAt = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date());
 const displayHost = computed(() => `www.${(props.label?.website || 'https://tuffero.com').replace(/^https?:\/\/(www\.)?/, '')}`);
 

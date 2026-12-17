@@ -28,6 +28,9 @@ export const refundPage = () => ({
     init() {
         this.words = pageData('tf-refund-data');
         this.locale = document.documentElement.lang === 'en' ? 'en-GB' : 'id-ID';
+        // Dari tombol di halaman pesanan selesai: nomor pesanan saja, dan hanya bila bentuknya wajar.
+        const number = new URLSearchParams(window.location.search).get('order') ?? '';
+        if (/^[A-Za-z0-9-]{1,20}$/.test(number)) this.form.order_number = number.toUpperCase();
     },
 
     get orderLine() { return fill(this.words.orderLine, { n: this.order?.order_number ?? '' }); },
