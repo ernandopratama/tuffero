@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeWebViewClient;
@@ -41,6 +42,16 @@ public class TufferoWebViewClient extends BridgeWebViewClient {
         }
 
         return super.shouldOverrideUrlLoading(view, request);
+    }
+
+    /**
+     * Bawaan Capacitor membuka halaman tanpa koneksi untuk setiap jawaban HTTP >= 400 di frame utama, termasuk formulir /akses
+     * (401) dan halaman galat toko (404, 419, 500). Halaman galat itu sudah dibuat server, jadi biarkan tampil. Halaman tanpa
+     * koneksi tetap muncul lewat onReceivedError saat jaringan benar-benar gagal.
+     */
+    @Override
+    public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse errorResponse) {
+        // Sengaja tidak memanggil super: tidak ada plugin terpasang yang memakai WebViewListener.onReceivedHttpError.
     }
 
     private void openIntentUri(String uri) {

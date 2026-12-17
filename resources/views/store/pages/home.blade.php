@@ -66,7 +66,7 @@
 					@if ($welcome)
 						<ul class="tf-hero-list is-links wow fadeInUp" data-wow-delay="0.2s">
 							@foreach (['orders' => 'order', 'myVouchers' => 'voucher', 'addresses' => 'address'] as $route => $icon)
-								<li><a href="{{ $site->route($route) }}">@include('store.partials.account-icon', ['name' => $icon]){{ $w['links'][$route] }}</a></li>
+								<li class="is-{{ $icon }}"><a href="{{ $site->route($route) }}"><span class="tf-hero-link-ico">@include('store.partials.account-icon', ['name' => $icon])</span><span>{{ $w['links'][$route] }}</span></a></li>
 							@endforeach
 						</ul>
 					@else

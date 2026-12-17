@@ -89,7 +89,7 @@ export const pushPermission = async () => (await messaging()?.checkPermissions()
 const registerFid = async (fm) => {
     let resolve;
     const fid = new Promise((r) => { resolve = r; });
-    const handle = await fm.addListener('registered', (event) => resolve(event?.fid));
+    const handle = await fm.addListener('registered', (event) => resolve(event?.installationId));
     try {
         await fm.register();
         return await Promise.race([fid, new Promise((_, reject) => setTimeout(() => reject(new Error('FID timeout')), 15000))]);
@@ -109,7 +109,9 @@ export const enablePush = async (extra = {}) => {
         await fm.createChannel({ id: 'orders', name: config.locale === 'en' ? 'Orders' : 'Pesanan', importance: 4 }).catch(() => {});
     }
     const saved = await registerToken(await registerFid(fm), extra);
-    return { state: 'granted', promo: saved?.promo_opt_in ?? false };
+    // Tanpa FID atau tanpa jawaban server, HP belum terdaftar: jangan tampilkan "aktif".
+    if (!saved) return { state: 'failed' };
+    return { state: 'granted', promo: saved.promo_opt_in ?? false };
 };
 
 // Kartu Notifikasi di /akun (hanya di aplikasi).

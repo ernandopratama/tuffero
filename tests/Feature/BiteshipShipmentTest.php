@@ -132,7 +132,7 @@ class BiteshipShipmentTest extends TestCase
         Http::assertSentCount(1);
         Http::assertSent(fn ($r) => $r['reference_id'] === $order->order_number
             && $r['courier_company'] === 'jnt' && $r['courier_type'] === 'ez'
-            && $r['origin_collection_method'] === 'pickup' && $r['origin_postal_code'] === 65151
+            && $r['origin_collection_method'] === 'pickup' && $r['origin_postal_code'] === 65151 && $r['origin_contact_name'] === 'Tuffero Bakery'
             && $r['destination_contact_phone'] === '081234567890' && $r['destination_postal_code'] === 65111
             && $r['items'][0]['value'] === 50000 && $r['items'][0]['quantity'] === 2 && $r['items'][0]['weight'] === 500
             && $r->hasHeader('Authorization', 'test-key')
