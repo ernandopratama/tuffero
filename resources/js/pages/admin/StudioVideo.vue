@@ -220,7 +220,7 @@ onMounted(async () => {
         </label>
         <label class="block text-label-md">
           Prompt
-          <textarea v-model="form.prompt" rows="9" required :maxlength="promptMax" placeholder="Jelaskan isi video: topik, alur, suasana, warna, dan pesan akhirnya. Contoh: Jelaskan cara kerja roket untuk anak SD dalam 30 detik, warna cerah, akhiri dengan fakta lucu." :class="`${field} resize-y`"></textarea>
+          <textarea v-model="form.prompt" rows="9" required :maxlength="promptMax" placeholder="Tulis seperti brief untuk editor:&#10;• Tujuan dan penonton: untuk siapa, dan setelah menonton mereka harus paham atau melakukan apa.&#10;• Alur dan durasi: pembuka 3 detik yang memancing, isi 2-4 poin, penutup dengan ajakan.&#10;• Tampilan: suasana, warna, tokoh atau produk yang wajib muncul.&#10;• Fakta: angka, harga, atau klaim yang boleh dipakai, beserta sumbernya.&#10;• Hindari: hal yang tidak boleh muncul atau diucapkan.&#10;Contoh: Untuk anak SD, 30 detik. Buka dengan “Kenapa roket bisa terbang?”, 3 langkah sederhana dengan tokoh astronot kecil, warna cerah, tutup dengan fakta lucu. Hindari istilah teknis." :class="`${field} min-h-56 max-h-[70dvh] resize-y [field-sizing:content]`"></textarea>
           <span class="mt-1 block text-right text-label-sm font-normal tabular-nums text-secondary">{{ promptLeft }} karakter tersisa</span>
           <span v-if="fieldErrors.prompt" class="block text-body-sm font-normal text-error">{{ fieldErrors.prompt[0] }}</span>
         </label>
