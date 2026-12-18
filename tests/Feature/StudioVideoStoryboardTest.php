@@ -210,6 +210,34 @@ class StudioVideoStoryboardTest extends TestCase
         $this->actingAs($colleague)->postJson($url, ['adegan' => [[], []]])->assertUnprocessable();
     }
 
+    /** Audio di form video baru (18 Des 2026): bawaan storyboard pekerja, hanya untuk Rekaman staf dan Veo. */
+    public function test_video_form_audio_fills_worker_storyboard_defaults(): void
+    {
+        $creator = $this->staff('marketing');
+        $this->actingAs($creator)->postJson(self::URL, [...self::FORM, 'suasana' => 'hujan'])->assertUnprocessable()->assertJsonValidationErrors('suasana');
+        $this->actingAs($creator)->postJson(self::URL, [...self::FORM, 'musik_mulai' => 601])->assertUnprocessable()->assertJsonValidationErrors('musik_mulai');
+        // Alat tanpa storyboard tidak menyimpan audio.
+        $this->actingAs($creator)->postJson(self::URL, [...self::FORM, 'video_tool' => 'lemo', 'video_style' => 'caption-news', 'musik_mulai' => 5, 'suasana' => 'ruang/es-fridge-hum'])
+            ->assertCreated()->assertJsonPath('data.item.musik_mulai', null)->assertJsonPath('data.item.suasana', null);
+
+        $id = $this->actingAs($creator)->postJson(self::URL, [...self::FORM, 'musik_mulai' => 6.5, 'suasana' => 'ruang/es-fridge-hum'])
+            ->assertCreated()->assertJsonPath('data.item.musik_mulai', 6.5)->assertJsonPath('data.item.suasana', 'ruang/es-fridge-hum')->json('data.item.id');
+        $this->actingAs($creator)->post(self::URL."/{$id}/assets", ['file' => $this->mp4()])->assertCreated();
+        $this->actingAs($creator)->postJson(self::URL."/{$id}/video/start")->assertCreated();
+        $claim = $this->postJson(self::WORKER.'/claim', [], $this->worker())->assertOk();
+        $this->assertEquals(6.5, $claim->json('data.draft.musik_mulai'));
+        $this->assertSame('ruang/es-fridge-hum', $claim->json('data.draft.suasana'));
+
+        // Pekerja tidak mengisi: bawaan form dipakai; adegan yang diisi pekerja tetap.
+        $board = self::STORYBOARD;
+        $board['adegan'][1]['suasana'] = 'cuaca/es-rain-window';
+        $this->post(self::WORKER.'/'.$claim->json('data.id').'/storyboard', ['storyboard' => json_encode($board)], $this->worker())->assertOk();
+        $shown = $this->actingAs($creator)->getJson(self::URL."/{$id}")->assertOk()->json('data.item.video.jobs.0.storyboard');
+        $this->assertEquals(6.5, $shown['musik_mulai']);
+        $this->assertSame('ruang/es-fridge-hum', $shown['adegan'][0]['suasana']);
+        $this->assertSame('cuaca/es-rain-window', $shown['adegan'][1]['suasana']);
+    }
+
     public function test_invalid_storyboard_and_other_tools_are_rejected(): void
     {
         $creator = $this->staff('marketing');

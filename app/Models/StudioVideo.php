@@ -27,7 +27,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $marketing_draft_id
  */
 // Hasil, persetujuan, dan caption tidak fillable: hanya berubah lewat VideoProductionService.
-#[Fillable(['title', 'prompt', 'video_tool', 'video_style', 'voice', 'narration', 'narration_language', 'narration_text', 'mlt_logo', 'platform', 'brand', 'aspect_ratio'])]
+#[Fillable(['title', 'prompt', 'video_tool', 'video_style', 'voice', 'narration', 'narration_language', 'narration_text', 'mlt_logo', 'platform', 'brand', 'aspect_ratio', 'musik_mulai', 'suasana'])]
 class StudioVideo extends Model
 {
     use HasPublicId;
@@ -48,10 +48,13 @@ class StudioVideo extends Model
 
     public const NARRATION_TEXT_MAX = 5000;
 
+    /** Alat yang disunting editor Remotion lewat storyboard (D-211, D-219): hanya ini yang memakai `musik_mulai` dan `suasana`. */
+    public const AUDIO_TOOLS = ['staff', 'veo'];
+
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['narration' => 'boolean', 'mlt_logo' => 'boolean', 'final_uploaded_at' => 'datetime', 'final_deleted_at' => 'datetime', 'assets_purge_notified_at' => 'datetime', 'video_approved_at' => 'datetime'];
+        return ['narration' => 'boolean', 'mlt_logo' => 'boolean', 'musik_mulai' => 'float', 'final_uploaded_at' => 'datetime', 'final_deleted_at' => 'datetime', 'assets_purge_notified_at' => 'datetime', 'video_approved_at' => 'datetime'];
     }
 
     /**

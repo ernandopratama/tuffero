@@ -6,6 +6,7 @@ import TidyText from '../TidyText.vue';
 import WorkerQuestionCard from './WorkerQuestionCard.vue';
 import api from '../../utils/api';
 import { apiError } from '../../utils/apiError';
+import { DINAMIKA, SUASANA } from '../../utils/storyboardAudio';
 
 // Produksi video dari draf yang sudah disetujui (D-166). Laptop editor mengerjakan antrean dan melapor tahapnya; Marketing
 // meninjau preview, meminta revisi lewat prompt, lalu menyetujui. Setelah final siap, caption dibuat lewat Generator Caption.
@@ -86,24 +87,6 @@ const sceneNotes = ref({});
 const notedScenes = computed(() => Object.entries(sceneNotes.value).filter(([, v]) => v.trim()).map(([i, v]) => `Adegan ${Number(i) + 1}: ${v.trim()}`));
 watch(() => storyboardJob.value?.id, () => (sceneNotes.value = {}));
 // Audio storyboard (18 Des 2026): titik mulai lagu, suasana latar, dan dinamika musik per adegan, diubah tim sebelum disetujui.
-// Kunci sama dengan berkas pustaka-audio/suasana/ di laptop editor; server menolak kunci lain.
-const SUASANA = {
-    'ruang/es-room_tone-quiet': 'Ruangan sepi',
-    'ruang/es-fridge-hum': 'Dapur (dengung kulkas)',
-    'ruang/es-cafe-busy': 'Toko/kafe ramai',
-    'ruang/es-city-street': 'Jalan kota',
-    'ruang/es-city-distant': 'Kota dari jauh',
-    'cuaca/es-rain-window': 'Hujan di jendela',
-    'cuaca/es-rain-roof': 'Hujan di atap',
-    'cuaca/es-rain-tin_roof': 'Hujan di atap seng',
-    'cuaca/es-rain-street': 'Hujan di jalan',
-    'cuaca/es-wind-trees': 'Angin di pepohonan',
-    'cuaca/es-wind-open': 'Angin di tempat terbuka',
-    'alam/es-night-crickets': 'Malam (jangkrik)',
-    'alam/es-forest-morning': 'Pagi di hutan',
-    'alam/es-stream-brook': 'Aliran sungai kecil',
-};
-const DINAMIKA = { naik: 'Musik naik (klimaks/ajakan)', turun: 'Musik turun (bagian tenang)', jeda: 'Jeda musik sebelum kalimat penting' };
 const audioOf = (job) => ({
     musik_mulai: job?.storyboard?.musik_mulai ?? '',
     adegan: (job?.storyboard?.adegan ?? []).map((scene) => ({ suasana: scene.suasana ?? '', musik: scene.musik ?? '' })),

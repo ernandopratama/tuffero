@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Http\Controllers\Api\V1\VideoWorkerController;
 use App\Models\MarketingDraft;
 use App\Models\StudioVideo;
 use Illuminate\Foundation\Http\FormRequest;
@@ -35,6 +36,9 @@ class StudioVideoRequest extends FormRequest
             'brand' => ['nullable', Rule::in(array_keys(StudioVideo::BRANDS))],
             'aspect_ratio' => ['sometimes', Rule::in(array_keys(StudioVideo::ASPECT_RATIOS))],
             'narration_text' => ['nullable', 'string', 'max:'.StudioVideo::NARRATION_TEXT_MAX],
+            // Audio Rekaman staf dan Veo (18 Des 2026): detik mulai lagu dan suasana bawaan semua adegan.
+            'musik_mulai' => ['nullable', 'numeric', 'min:0', 'max:600'],
+            'suasana' => ['nullable', Rule::in(VideoWorkerController::SUASANA)],
             // D-188: ruang kerja saat membuat video; izinnya diperiksa controller. Diabaikan saat mengubah isian.
             'workspace' => ['nullable', Rule::in(array_keys(StudioVideo::WORKSPACES))],
         ];
@@ -67,6 +71,9 @@ class StudioVideoRequest extends FormRequest
         $data['voice'] = $data['narration'] ? ($data['voice'] ?? null) : null;
         $data['narration_text'] = $data['narration'] && trim((string) ($data['narration_text'] ?? '')) !== '' ? trim($data['narration_text']) : null;
         $data['brand'] ??= null;
+        $audio = in_array($data['video_tool'], StudioVideo::AUDIO_TOOLS, true);
+        $data['musik_mulai'] = $audio && isset($data['musik_mulai']) ? +$data['musik_mulai'] : null;
+        $data['suasana'] = $audio ? ($data['suasana'] ?? null) : null;
         unset($data['workspace']);
 
         return $data;
@@ -91,6 +98,10 @@ class StudioVideoRequest extends FormRequest
             'platform.in' => 'Platform tidak dikenal.',
             'brand.in' => 'Brand tidak dikenal.',
             'aspect_ratio.in' => 'Format video tidak dikenal.',
+            'musik_mulai.numeric' => 'Detik mulai lagu harus angka.',
+            'musik_mulai.min' => 'Detik mulai lagu paling kecil 0.',
+            'musik_mulai.max' => 'Detik mulai lagu paling besar 600.',
+            'suasana.in' => 'Suasana tidak dikenal.',
             'narration_text.max' => 'Teks narasi maksimal '.StudioVideo::NARRATION_TEXT_MAX.' karakter.',
         ];
     }

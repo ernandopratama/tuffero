@@ -344,6 +344,9 @@ class VideoWorkerController extends Controller
             // D-205: pekerja menempel logo MLT NEWS bicara di pojok kiri atas; hanya ruang AKC.
             'mlt_logo' => $studio->workspace === StudioVideo::AKC && $studio->mlt_logo,
             'music_note' => $source?->music_note,
+            // Audio pilihan tim (18 Des 2026, Rekaman staf dan Veo): diisikan ke storyboard bila pekerja tidak mengisinya.
+            'musik_mulai' => $studio->musik_mulai,
+            'suasana' => $studio->suasana,
             // Storyboard draf asal (pintu dari Draf Konten), bila sudah siap.
             'storyboard' => $source && $source->storyboard_status === MarketingDraft::STORYBOARD_READY ? $source->storyboard : null,
             'narration' => $studio->narration,

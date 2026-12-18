@@ -524,6 +524,8 @@ class StudioVideoController extends VideoProductionController
             'brand' => $studio->brand,
             'aspect_ratio' => $studio->aspect_ratio,
             'narration_text' => $studio->narration_text,
+            'musik_mulai' => $studio->musik_mulai,
+            'suasana' => $studio->suasana,
             'needs_approval' => $studio->needsApproval(),
             'can_approve' => ($user = auth()->user()) ? app(StudioAccess::class)->canApprove($user, $studio) : false,
             // D-211: hanya pembuat video yang menyetujui storyboard Rekaman staf.

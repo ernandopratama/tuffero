@@ -500,6 +500,14 @@ class VideoProductionService
             throw ValidationException::withMessages(['storyboard' => 'Pekerjaan ini tidak sedang menyusun storyboard.']);
         }
         $job = $this->onRunning($job, function (MarketingVideoJob $job) use ($storyboard, $frames) {
+            // Audio pilihan tim di form video (18 Des 2026) jadi nilai bawaan; yang diisi pekerja tetap dipakai.
+            $subject = $job->subject();
+            if ($subject instanceof StudioVideo) {
+                $storyboard['musik_mulai'] ??= $subject->musik_mulai;
+                foreach ($storyboard['adegan'] as $i => $scene) {
+                    $storyboard['adegan'][$i]['suasana'] ??= $subject->suasana;
+                }
+            }
             $prefix = $job->subject()->videoStoragePrefix()."/storyboard-v{$job->version}";
             foreach ($storyboard['adegan'] as $i => $scene) {
                 $path = null;

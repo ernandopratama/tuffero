@@ -9,6 +9,7 @@ import PageHeader from '../../components/ui/PageHeader.vue';
 import SegmentedControl from '../../components/ui/SegmentedControl.vue';
 import ElevenLabsBalance from '../../components/marketing/ElevenLabsBalance.vue';
 import { firstOpenVoice, voiceOptions } from '../../utils/voices';
+import { SUASANA } from '../../utils/storyboardAudio';
 import TrashButton from '../../components/ui/TrashButton.vue';
 import StudioShareDialog from '../../components/marketing/StudioShareDialog.vue';
 import api from '../../utils/api';
@@ -56,7 +57,7 @@ const items = ref([]);
 const loading = ref(true);
 const loadError = ref('');
 
-const blank = () => ({ title: '', prompt: '', video_tool: 'lemo', video_style: '', narration: 'yes', narration_language: 'id', narration_text: '', voice: '', platform: 'instagram', workspace: '', mlt_logo: true, brand: brandRequired.value ? 'tuffero' : '', aspect_ratio: '9:16' });
+const blank = () => ({ title: '', prompt: '', video_tool: 'lemo', video_style: '', narration: 'yes', narration_language: 'id', narration_text: '', voice: '', platform: 'instagram', workspace: '', mlt_logo: true, brand: brandRequired.value ? 'tuffero' : '', aspect_ratio: '9:16', musik_mulai: '', suasana: '' });
 const form = reactive(blank());
 const formEl = ref(null);
 const editingId = ref(null);
@@ -70,6 +71,8 @@ const VOICE_OPTIONS = computed(() => voiceOptions(voices.value, elevenlabs.value
 const PLATFORM_OPTIONS = computed(() => Object.entries(platforms.value).map(([value, label]) => ({ value, label })));
 const RATIO_OPTIONS = computed(() => Object.entries(aspectRatios.value).map(([value, label]) => ({ value, label })));
 const isStaff = computed(() => form.video_tool === 'staff');
+// Audio (18 Des 2026): hanya alat yang disunting editor lewat storyboard (Rekaman staf, Veo); sama dengan StudioVideo::AUDIO_TOOLS.
+const hasAudio = computed(() => ['staff', 'veo'].includes(form.video_tool));
 const styles = computed(() => tools.value[form.video_tool]?.styles ?? {});
 const hasStyles = computed(() => Object.keys(styles.value).length > 0);
 const promptLeft = computed(() => promptMax.value - form.prompt.length);
@@ -120,7 +123,7 @@ function edit(item) {
     Object.assign(form, {
         title: item.title, prompt: item.prompt, video_tool: item.video_tool, video_style: item.video_style ?? '',
         narration: item.narration ? 'yes' : 'no', narration_language: item.narration_language, voice: item.voice ?? voiceDefault.value, platform: item.platform, workspace: item.workspace, mlt_logo: item.mlt_logo ?? true,
-        brand: item.brand ?? '', aspect_ratio: item.aspect_ratio ?? '9:16', narration_text: item.narration_text ?? '',
+        brand: item.brand ?? '', aspect_ratio: item.aspect_ratio ?? '9:16', narration_text: item.narration_text ?? '', musik_mulai: item.musik_mulai ?? '', suasana: item.suasana ?? '',
     });
     editingId.value = item.id;
     error.value = '';
@@ -137,7 +140,8 @@ async function save() {
     error.value = '';
     fieldErrors.value = {};
     const narration = form.narration === 'yes';
-    const body = { ...form, workspace: form.workspace || null, narration, narration_language: narration ? form.narration_language : null, voice: narration ? form.voice || null : null, video_style: hasStyles.value ? form.video_style || null : null, brand: isAkc.value ? null : form.brand || null, narration_text: narration ? form.narration_text || null : null };
+    const body = { ...form, workspace: form.workspace || null, narration, narration_language: narration ? form.narration_language : null, voice: narration ? form.voice || null : null, video_style: hasStyles.value ? form.video_style || null : null, brand: isAkc.value ? null : form.brand || null, narration_text: narration ? form.narration_text || null : null,
+        musik_mulai: hasAudio.value && form.musik_mulai !== '' && form.musik_mulai !== null ? Number(form.musik_mulai) : null, suasana: hasAudio.value ? form.suasana || null : null };
     try {
         const { data } = editingId.value
             ? await api.patch(`/admin/studio-videos/${editingId.value}`, body, { toast: 'Isian video disimpan.' })
@@ -286,6 +290,25 @@ onMounted(async () => {
           <ElevenLabsBalance :balance="elevenlabs" :provider="voices[form.voice]?.provider ?? ''" />
           <span v-if="fieldErrors.voice" class="block text-body-sm text-error">{{ fieldErrors.voice[0] }}</span>
         </fieldset>
+
+        <!-- Audio (18 Des 2026): bawaan storyboard; suasana dan musik per adegan diatur lagi saat meninjau storyboard. -->
+        <div v-if="hasAudio" class="grid gap-space-md sm:grid-cols-2 lg:grid-cols-1">
+          <label class="block min-w-0 text-label-md">
+            Suasana latar <span class="font-normal text-secondary">(opsional)</span>
+            <select v-model="form.suasana" :class="field">
+              <option value="">Tanpa suasana</option>
+              <option v-for="(label, key) in SUASANA" :key="key" :value="key">{{ label }}</option>
+            </select>
+            <span class="mt-1 block text-body-sm font-normal text-secondary">Bunyi pelan di bawah musik untuk semua adegan. Bisa diubah per adegan di storyboard.</span>
+            <span v-if="fieldErrors.suasana" class="block text-body-sm font-normal text-error">{{ fieldErrors.suasana[0] }}</span>
+          </label>
+          <label class="block min-w-0 text-label-md">
+            Lagu mulai dari detik <span class="font-normal text-secondary">(opsional)</span>
+            <input v-model="form.musik_mulai" type="number" min="0" max="600" step="0.1" inputmode="decimal" placeholder="0" :class="field" />
+            <span class="mt-1 block text-body-sm font-normal text-secondary">Lewati intro lagu yang lambat. Kosongkan bila dipilih laptop editor.</span>
+            <span v-if="fieldErrors.musik_mulai" class="block text-body-sm font-normal text-error">{{ fieldErrors.musik_mulai[0] }}</span>
+          </label>
+        </div>
 
         <fieldset class="space-y-2">
           <legend class="text-label-md">Platform caption</legend>
