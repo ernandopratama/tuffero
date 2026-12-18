@@ -353,11 +353,21 @@
 											<p class="tf-od-muted"><span class="tf-od-rate-stars"><template x-for="n in 5" :key="n"><i :class="{ 'is-on': n <= item.review.rating }">{{ $site->icon('star', 18) }}</i></template></span> <span>{{ $c['review']['done'] }}</span></p>
 										</template>
 										<template x-if="!item.review">
-											@include('store.partials.review-form', ['r' => $c['review']])
+											@include('store.partials.review-form', ['r' => $c['review'], 'single' => false])
 										</template>
 									</li>
 								</template>
 							</ul>
+							{{-- Satu tombol untuk semua barang yang belum dinilai. --}}
+							<template x-if="pendingReviewCount">
+								<div class="tf-od-rate-send">
+									<button type="button" class="tf-btn" :disabled="reviewBusy === 'all'" :aria-busy="reviewBusy === 'all'" @click="sendAllReviews()">
+										<span x-show="reviewBusy !== 'all'">{{ $c['review']['send'] }}</span>
+										<span x-show="reviewBusy === 'all'">{{ $c['review']['sending'] }}</span>
+									</button>
+									<p class="tf-od-muted" x-show="manyPendingReviews">{{ $c['review']['sendAllHint'] }}</p>
+								</div>
+							</template>
 						</section>
 					</template>
 

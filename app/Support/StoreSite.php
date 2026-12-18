@@ -91,9 +91,10 @@ class StoreSite
         return 'tel:+'.$this->whatsappDigits();
     }
 
-    public function whatsappUrl(): string
+    /** Tautan wa.me; $text (template pesan dari lang) diisi ke kolom chat pembeli, tetap bisa diubah sebelum dikirim. */
+    public function whatsappUrl(?string $text = null): string
     {
-        return 'https://wa.me/'.$this->whatsappDigits();
+        return 'https://wa.me/'.$this->whatsappDigits().($text ? '?text='.rawurlencode($text) : '');
     }
 
     // Tuffero berdiri 8 Juni 2021. Tahun berkarya dihitung dari tanggal itu agar tidak basi.
