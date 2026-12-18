@@ -10,14 +10,28 @@
 
 		<section class="tf-wrap tf-page-section tf-contact-grid">
 			<div class="tf-contact-cards">
-				<article class="tf-contact-card wow fadeInUp">
-					<span class="tf-round">{{ $site->lineIcon('phone') }}</span>
-					<h2>{{ $p['phone']['title'] }}</h2>
-					<p>{{ $p['phone']['text'] }}</p>
+				{{-- Kartu utama: telepon + WhatsApp dengan template pesan (lang contact.phone.topics). Nomor dari pengaturan admin. --}}
+				<article class="tf-contact-card is-main wow fadeInUp">
+					<div class="tf-contact-head">
+						<span class="tf-round">{{ $site->lineIcon('phone') }}</span>
+						<div>
+							<h2>{{ $p['phone']['title'] }}</h2>
+							<p>{{ $p['phone']['text'] }}</p>
+						</div>
+						<span @class(['tf-contact-live', 'is-open' => $status['open']])>{{ $status['open'] ? $p['openNow'] : $p['closedNow'] }}</span>
+					</div>
 					<div class="tf-contact-actions">
 						<a href="{{ $site->phoneHref() }}" class="tf-contact-value">{{ $site->phoneDisplay() }}</a>
 						<button type="button" class="tf-contact-copy" @click="copyPhone"><span role="status" x-text="copied ? @js($p['phone']['copied']) : @js($p['phone']['copy'])">{{ $p['phone']['copy'] }}</span></button>
 					</div>
+					<a href="{{ $site->whatsappUrl($p['phone']['waText']) }}" class="tf-contact-wa" target="_blank" rel="noopener noreferrer" aria-label="{{ $p['phone']['wa'] }} ({{ $t['aria']['newTab'] }})">{{ $site->lineIcon('whatsapp', 20) }}<span>{{ $p['phone']['wa'] }}</span></a>
+					<p class="tf-contact-wa-note">{{ $p['phone']['waNote'] }}</p>
+					<p class="tf-contact-topics-label">{{ $p['phone']['topicsLabel'] }}</p>
+					<ul class="tf-contact-topics">
+						@foreach ($p['phone']['topics'] as [$icon, $label, $text])
+							<li><a href="{{ $site->whatsappUrl($text) }}" target="_blank" rel="noopener noreferrer" aria-label="{{ $label }}, WhatsApp ({{ $t['aria']['newTab'] }})">{{ $site->lineIcon($icon, 16) }}<span>{{ $label }}</span></a></li>
+						@endforeach
+					</ul>
 				</article>
 				<article class="tf-contact-card wow fadeInUp" data-wow-delay="0.06s">
 					<span class="tf-round">{{ $site->lineIcon('pin') }}</span>

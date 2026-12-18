@@ -325,8 +325,26 @@
 	new WOW().init();
 
 	/* Popup Video */
-	if ($('.popup-video').length) {
-		$('.popup-video').magnificPopup({
+	// Video lokal (.mp4, mis. kartu video hero): diputar di elemen <video> dalam popup, bukan iframe.
+	if ($('.popup-video[href*=".mp4"]').length) {
+		$('.popup-video[href*=".mp4"]').magnificPopup({
+			type: 'inline',
+			mainClass: 'mfp-fade',
+			removalDelay: 160,
+			fixedContentPos: true,
+			callbacks: {
+				elementParse: function (item) {
+					item.src = $('<div class="tf-mfp-video"></div>').append($('<video controls autoplay playsinline preload="auto"></video>').attr('src', item.el.attr('href')));
+				},
+				beforeClose: function () {
+					this.content.find('video').each(function () { this.pause(); });
+				}
+			}
+		});
+	}
+
+	if ($('.popup-video:not([href*=".mp4"])').length) {
+		$('.popup-video:not([href*=".mp4"])').magnificPopup({
 			type: 'iframe',
 			mainClass: 'mfp-fade',
 			removalDelay: 160,

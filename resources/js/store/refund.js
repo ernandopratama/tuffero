@@ -31,6 +31,15 @@ export const refundPage = () => ({
         // Dari tombol di halaman pesanan selesai: nomor pesanan saja, dan hanya bila bentuknya wajar.
         const number = new URLSearchParams(window.location.search).get('order') ?? '';
         if (/^[A-Za-z0-9-]{1,20}$/.test(number)) this.form.order_number = number.toUpperCase();
+        // HP: aturan singkat dilipat supaya form langsung terlihat; tablet dan desktop tetap terbuka.
+        if (this.$refs.rules && window.matchMedia('(max-width: 767px)').matches) this.$refs.rules.open = false;
+    },
+
+    stepClass(key) {
+        const order = ['verify', 'form', 'done'];
+        const now = order.indexOf(this.step);
+        const at = order.indexOf(key);
+        return at === now ? 'is-on' : at < now ? 'is-done' : '';
     },
 
     get orderLine() { return fill(this.words.orderLine, { n: this.order?.order_number ?? '' }); },

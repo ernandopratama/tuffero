@@ -922,6 +922,8 @@ export const orderPage = () => mix(reviewForm(), {
 
     // Ulasan produk setelah pesanan selesai: satu per barang (form di reviewForm.js), server memeriksa status pesanan.
     get reviewItems() { return (this.order?.items || []).filter((item) => item.can_review || item.review); },
+    get pendingReviewCount() { return this.reviewItems.filter((item) => !item.review).length; },
+    get manyPendingReviews() { return this.pendingReviewCount > 1; },
     reviewTarget(sku) { return { ref: this.ref, sku, headers: this.headers() }; },
     reviewSaved() { return this.load(); },
 

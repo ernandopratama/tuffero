@@ -4,18 +4,37 @@
      Harga, jumlah, dan batas waktu dihitung server; angka di layar hanya perkiraan. Video unboxing tidak diunggah ke situs. --}}
 @section('content')
 	<script type="application/json" id="tf-refund-data">{{ $site->json(\Illuminate\Support\Arr::only($c, ['orderLine', 'windowOpen', 'windowClosed', 'reasons', 'available', 'unavailable', 'errors', 'tooMany', 'failed', 'copied'])) }}</script>
+	{{-- Tata letak (revisi 18 Des 2026): desktop dua kolom (kiri judul + aturan menempel, kanan langkah); tablet dan HP satu kolom.
+	     Aturan singkat memakai <details>: terbuka di tablet/desktop, tertutup bawaan di HP (diatur refund.js saat init). --}}
 	<main class="tf-wrap tf-shop tf-refund" x-data="refundPage">
-		<div class="tf-shop-card">
-			<p class="tf-eyebrow">{{ $c['eyebrow'] }}</p>
-			<h1 class="tf-shop-title">{{ $c['title'] }}</h1>
-			<p class="tf-shop-lead">{{ $c['lead'] }}</p>
-			<h2 class="tf-refund-h">{{ $c['rulesTitle'] }}</h2>
-			<ul class="tf-refund-rules">
-				@foreach ($c['rules'] as $rule)
-					<li>{{ $rule }}</li>
-				@endforeach
-			</ul>
-		</div>
+		<div class="tf-refund-layout">
+		<aside class="tf-refund-side">
+			<div class="tf-shop-card tf-refund-hero">
+				<span class="tf-refund-hero-ico" aria-hidden="true">{{ $site->lineIcon('receipt', 24) }}</span>
+				<p class="tf-refund-tag">{{ $c['eyebrow'] }}</p>
+				<h1 class="tf-shop-title">{{ $c['title'] }}</h1>
+				<p class="tf-shop-lead">{{ $c['lead'] }}</p>
+			</div>
+			<details class="tf-shop-card tf-refund-rulebox" x-ref="rules" open>
+				<summary>
+					<span>{{ $c['rulesTitle'] }}</span>
+					<svg class="tf-refund-chev" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+				</summary>
+				<ul class="tf-refund-rules">
+					@foreach ($c['rules'] as $i => $rule)
+						<li><span class="tf-refund-rule-ico" aria-hidden="true">{{ $site->lineIcon(['box', 'alert', 'play', 'card'][$i] ?? 'info', 18) }}</span><span>{{ $rule }}</span></li>
+					@endforeach
+				</ul>
+			</details>
+		</aside>
+
+		<div class="tf-refund-main">
+		{{-- Penanda langkah: hanya tampilan, mengikuti `step` di refund.js. --}}
+		<ol class="tf-refund-steps" aria-label="{{ $c['stepsLabel'] }}">
+			@foreach (['verify', 'form', 'done'] as $i => $key)
+				<li :class="stepClass('{{ $key }}')" :aria-current="step === '{{ $key }}' ? 'step' : null"><span class="tf-refund-step-num">{{ $i + 1 }}</span><span>{{ $c['steps'][$i] }}</span></li>
+			@endforeach
+		</ol>
 
 		{{-- Langkah 1: cari pesanan --}}
 		<template x-if="step === 'verify'">
@@ -42,7 +61,7 @@
 
 		{{-- Langkah 2: barang, masalah, dan persetujuan --}}
 		<template x-if="step === 'form'">
-			<div class="tf-refund-reveal">
+			<div class="tf-refund-reveal tf-refund-stack">
 				<div class="tf-shop-card tf-refund-bar">
 					<strong x-text="orderLine"></strong>
 					<button type="button" class="tf-shop-link" @click="change">{{ $c['change'] }}</button>
@@ -146,5 +165,7 @@
 				<button type="button" class="tf-shop-link" @click="another">{{ $c['another'] }}</button>
 			</div>
 		</template>
+		</div>
+		</div>
 	</main>
 @endsection
