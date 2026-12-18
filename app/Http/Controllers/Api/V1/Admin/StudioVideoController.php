@@ -313,6 +313,7 @@ class StudioVideoController extends VideoProductionController
 
         $data = $request->studio();
         self::checkBrand($data['brand'], $workspace, $request->user(), $access);
+        self::checkTool($data['video_tool'], $workspace);
 
         $studio = new StudioVideo($data);
         $studio->forceFill(['created_by_user_id' => $request->user()->id, 'workspace' => $workspace])->save();
@@ -373,10 +374,18 @@ class StudioVideoController extends VideoProductionController
         }
         $data = $request->studio();
         self::checkBrand($data['brand'], $studio->workspace, $request->user(), $access);
+        self::checkTool($data['video_tool'], $studio->workspace);
         $studio->update($data);
         AuditLog::record('studio_video.updated', $studio, ['tool' => $studio->video_tool, 'style' => $studio->video_style], $request->user()->id);
 
         return $this->success('Studio video updated.', ['item' => self::presentStudio($studio->refresh())]);
+    }
+
+    private static function checkTool(string $tool, string $workspace): void
+    {
+        if ($workspace !== StudioVideo::TUFFERO && in_array($tool, StudioVideo::TUFFERO_ONLY_TOOLS, true)) {
+            throw ValidationException::withMessages(['video_tool' => 'Alat ini hanya untuk video ruang Tuffero.']);
+        }
     }
 
     /**

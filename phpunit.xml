@@ -34,6 +34,8 @@
         <!-- D-205: banyak tes memajukan waktu di tengah sesi admin; batas login diuji khusus di SessionLimitsTest. -->
         <env name="SESSION_ENFORCE_LIMITS" value="false"/>
         <env name="PULSE_ENABLED" value="false"/>
+        <!-- Alat Rekaman staf mati bawaan; tes yang memerlukannya menyalakan config sendiri, jadi .env lokal tidak bocor ke tes. -->
+        <env name="STUDIO_STAFF_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
         <!-- Tes tidak boleh bergantung pada .env pengembang: saklar OTP dan kunci Turnstile dikunci ke keadaan bawaan. -->

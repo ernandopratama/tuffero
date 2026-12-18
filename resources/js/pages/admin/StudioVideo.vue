@@ -65,7 +65,8 @@ const saving = ref(false);
 const error = ref('');
 const fieldErrors = ref({});
 
-const TOOL_OPTIONS = computed(() => Object.entries(tools.value).map(([value, tool]) => ({ value, label: tool.label, hint: tool.hint, icon: TOOL_ICONS[value] ?? 'video' })));
+// Rekaman staf hanya di ruang Tuffero (StudioVideo::TUFFERO_ONLY_TOOLS); daftar `tools` utuh tetap dipakai untuk label video lama.
+const TOOL_OPTIONS = computed(() => Object.entries(tools.value).filter(([value]) => !(isAkc.value && value === 'staff')).map(([value, tool]) => ({ value, label: tool.label, hint: tool.hint, icon: TOOL_ICONS[value] ?? 'video' })));
 // Suara narasi (D-177): ElevenLabs dan Google, cewek dan cowok. Memilih Google di sini = izin memakainya.
 const VOICE_OPTIONS = computed(() => voiceOptions(voices.value, elevenlabs.value));
 const PLATFORM_OPTIONS = computed(() => Object.entries(platforms.value).map(([value, label]) => ({ value, label })));

@@ -69,6 +69,21 @@ class AkcStudioVideoTest extends TestCase
         $this->actingAs($this->staff('marketing'))->postJson(self::URL, [...self::FORM, 'workspace' => 'akc'])->assertForbidden();
     }
 
+    /** Rekaman staf hanya untuk ruang Tuffero (pemilik 18 Des 2026), saat membuat maupun mengubah video AKC. */
+    public function test_staff_recording_tool_is_tuffero_only(): void
+    {
+        config(['marketing.studio_tools.staff.enabled' => true]);
+        $akc = $this->staff('admin-akc');
+        $staffTool = ['video_tool' => 'staff', 'video_style' => null];
+        $this->actingAs($akc)->postJson(self::URL, [...self::FORM, ...$staffTool])->assertUnprocessable()->assertJsonValidationErrors('video_tool');
+        $id = $this->create($akc);
+        $this->actingAs($akc)->patchJson(self::URL."/{$id}", [...self::FORM, ...$staffTool])->assertUnprocessable()->assertJsonValidationErrors('video_tool');
+
+        $owner = $this->staff('owner');
+        $this->actingAs($owner)->postJson(self::URL, [...self::FORM, ...$staffTool, 'workspace' => 'akc'])->assertUnprocessable();
+        $this->create($owner, $staffTool);
+    }
+
     public function test_admin_akc_never_sees_tuffero_videos_even_when_shared(): void
     {
         $owner = $this->staff('owner');

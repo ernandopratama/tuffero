@@ -51,6 +51,9 @@ class StudioVideo extends Model
     /** Alat yang disunting editor Remotion lewat storyboard (D-211, D-219): hanya ini yang memakai `musik_mulai` dan `suasana`. */
     public const AUDIO_TOOLS = ['staff', 'veo'];
 
+    /** Alat yang hanya ada di ruang Tuffero: Rekaman staf tidak dipakai Studio AKC (pemilik 18 Des 2026). */
+    public const TUFFERO_ONLY_TOOLS = ['staff'];
+
     /** @return array<string, string> */
     protected function casts(): array
     {
