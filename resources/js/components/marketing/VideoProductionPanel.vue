@@ -344,7 +344,7 @@ defineExpose({ prefill, canRevise });
           <template v-if="canManage">
             <dt><label for="musik-mulai" class="text-secondary">Lagu mulai dari</label></dt>
             <dd class="flex flex-wrap items-center gap-2">
-              <input id="musik-mulai" v-model="audio.musik_mulai" type="number" min="0" max="600" step="0.1" inputmode="decimal" placeholder="0" :disabled="busy" :class="`${field} mt-0 min-h-11 w-28 py-1.5 text-body-sm`" />
+              <input id="musik-mulai" v-model="audio.musik_mulai" type="number" min="0" max="600" step="0.1" inputmode="decimal" placeholder="0" :disabled="busy" class="min-h-11 w-28 rounded-2xl border border-secondary bg-surface px-3 py-1.5 text-body-sm focus:outline-2 focus:outline-primary disabled:opacity-70" />
               <span class="text-label-sm text-secondary">detik (lewati intro lagu yang lambat)</span>
             </dd>
           </template>
@@ -377,7 +377,7 @@ defineExpose({ prefill, canRevise });
                 <summary class="flex min-h-9 cursor-pointer pointer-coarse:min-h-11 list-none items-center gap-1.5 text-label-sm text-secondary hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"><AdminIcon name="sparkles" :size="12" />Prompt klip AI<AdminIcon name="chevron-down" :size="12" class="transition-transform duration-150 group-open:rotate-180" /></summary>
                 <p class="mt-1 break-words rounded-xl bg-secondary-tint-12 px-3 py-2 text-body-sm" lang="en">{{ scene.prompt }}</p>
               </details>
-              <div v-if="canManage && audio.adegan[i]" class="grid gap-1.5 sm:grid-cols-2">
+              <div v-if="canManage && audio.adegan[i]" class="grid gap-1.5">
                 <label class="block text-label-sm text-secondary">Suasana
                   <select v-model="audio.adegan[i].suasana" :disabled="busy" :class="`${field} min-h-11 py-1.5 text-body-sm text-primary`">
                     <option value="">Tanpa suasana</option>
