@@ -644,6 +644,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/{studio}/video/revise', [StudioVideoController::class, 'reviseStudio'])->whereUlid('studio')->can('update', 'studio')->middleware('throttle:marketing-ai');
             Route::post('/{studio}/video/approve', [StudioVideoController::class, 'approveStudio'])->whereUlid('studio')->can('update', 'studio');
             Route::post('/{studio}/video/storyboard/approve', [StudioVideoController::class, 'approveStoryboard'])->whereUlid('studio')->can('update', 'studio');
+            Route::post('/{studio}/video/storyboard/audio', [StudioVideoController::class, 'storyboardAudio'])->whereUlid('studio')->can('update', 'studio');
             Route::get('/{studio}/video/jobs/{job}/storyboard/{scene}', [StudioVideoController::class, 'storyboardFrame'])->whereUlid(['studio', 'job'])->whereNumber('scene')->can('view', 'studio');
             Route::post('/{studio}/video/base', [StudioVideoController::class, 'baseStudio'])->whereUlid('studio')->can('update', 'studio');
             Route::post('/{studio}/video/jobs/{job}/cancel', [StudioVideoController::class, 'cancelStudio'])->whereUlid(['studio', 'job'])->can('update', 'studio');

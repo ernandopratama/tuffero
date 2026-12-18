@@ -170,6 +170,46 @@ class StudioVideoStoryboardTest extends TestCase
         $this->post(self::WORKER.'/'.$render->json('data.id').'/preview', ['video' => $this->mp4()], $this->worker())->assertOk();
     }
 
+    /** Audio storyboard (18 Des 2026): titik mulai lagu, suasana, dan dinamika musik dari pekerja tampil apa adanya; tim mengubahnya sebelum disetujui. */
+    public function test_storyboard_audio_from_worker_and_dashboard_reaches_render(): void
+    {
+        $creator = $this->staff('marketing');
+        $colleague = $this->staff('marketing');
+        [$id, $job] = $this->claimed($creator);
+        $board = self::STORYBOARD;
+        $board['musik_mulai'] = 12.5;
+        $board['adegan'][0] += ['suasana' => 'cuaca/es-rain-tin_roof', 'musik' => 'jeda'];
+        $board['adegan'][1]['efek'] = 'transisi/es-whoosh_1';
+        $this->post(self::WORKER."/{$job}/storyboard", ['storyboard' => json_encode($board)], $this->worker())->assertOk();
+        $shown = $this->actingAs($creator)->getJson(self::URL."/{$id}")->assertOk()->json('data.item.video.jobs.0.storyboard');
+        $this->assertEquals(12.5, $shown['musik_mulai']);
+        $this->assertSame('cuaca/es-rain-tin_roof', $shown['adegan'][0]['suasana']);
+        $this->assertSame('jeda', $shown['adegan'][0]['musik']);
+
+        // Nilai di luar daftar, angka di luar 0-600, atau jumlah adegan yang tidak cocok ditolak.
+        $url = self::URL."/{$id}/video/storyboard/audio";
+        $this->actingAs($colleague)->postJson($url, ['adegan' => [['suasana' => 'ruang/../../.env'], []]])->assertUnprocessable();
+        $this->actingAs($colleague)->postJson($url, ['adegan' => [['musik' => 'keras'], []]])->assertUnprocessable();
+        $this->actingAs($colleague)->postJson($url, ['musik_mulai' => 601, 'adegan' => [[], []]])->assertUnprocessable();
+        $this->actingAs($colleague)->postJson($url, ['adegan' => [[]]])->assertUnprocessable();
+
+        // Rekan tim mengubah audio; kosong menghapus nilai dari pekerja.
+        $this->actingAs($colleague)->postJson($url, ['musik_mulai' => 8, 'adegan' => [['suasana' => null, 'musik' => 'turun'], ['suasana' => 'ruang/es-room_tone-quiet', 'musik' => 'naik']]])
+            ->assertOk()->assertJsonPath('data.video.jobs.0.storyboard.musik_mulai', 8)
+            ->assertJsonPath('data.video.jobs.0.storyboard.adegan.0.suasana', null)
+            ->assertJsonPath('data.video.jobs.0.storyboard.adegan.1.suasana', 'ruang/es-room_tone-quiet');
+
+        $this->actingAs($creator)->postJson(self::URL."/{$id}/video/storyboard/approve")->assertOk();
+        $render = $this->postJson(self::WORKER.'/claim', [], $this->worker())->assertOk();
+        $this->assertSame(8, $render->json('data.staff_storyboard.storyboard.musik_mulai'));
+        $this->assertSame('turun', $render->json('data.staff_storyboard.storyboard.adegan.0.musik'));
+        $this->assertSame('naik', $render->json('data.staff_storyboard.storyboard.adegan.1.musik'));
+        $this->assertSame('transisi/es-whoosh_1', $render->json('data.staff_storyboard.storyboard.adegan.1.efek'));
+
+        // Setelah disetujui, audio tidak bisa diubah lagi.
+        $this->actingAs($colleague)->postJson($url, ['adegan' => [[], []]])->assertUnprocessable();
+    }
+
     public function test_invalid_storyboard_and_other_tools_are_rejected(): void
     {
         $creator = $this->staff('marketing');
@@ -180,6 +220,11 @@ class StudioVideoStoryboardTest extends TestCase
         $bad = self::STORYBOARD;
         $bad['musik'] = '../../.env';
         $this->post(self::WORKER."/{$job}/storyboard", ['storyboard' => json_encode($bad)], $this->worker())->assertUnprocessable();
+        foreach ([['musik_mulai', -1], ['musik_mulai', 601], ['adegan.0.suasana', 'hujan'], ['adegan.0.musik', 'keras']] as [$key, $value]) {
+            $bad = self::STORYBOARD;
+            data_set($bad, $key, $value);
+            $this->post(self::WORKER."/{$job}/storyboard", ['storyboard' => json_encode($bad)], $this->worker())->assertUnprocessable();
+        }
 
         // Alat lain tidak punya tahap storyboard.
         $this->post(self::WORKER."/{$job}/fail", ['error' => 'x'], $this->worker())->assertOk();

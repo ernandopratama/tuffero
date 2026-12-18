@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
+use App\Http\Controllers\Api\V1\VideoWorkerController;
 use App\Http\Requests\Admin\StudioVideoRequest;
 use App\Models\AuditLog;
 use App\Models\MarketingDraft;
@@ -452,6 +453,21 @@ class StudioVideoController extends VideoProductionController
         abort_unless((int) $studio->created_by_user_id === (int) $request->user()->id, 403, 'Storyboard disetujui oleh pembuat video.');
 
         return $this->done('Storyboard approved.', $this->videos->approveStoryboard($studio, $request->user()));
+    }
+
+    /** Titik mulai lagu dan suasana serta dinamika musik per adegan pada storyboard yang menunggu persetujuan; nilai sama dengan pekerja. */
+    public function storyboardAudio(Request $request, StudioVideo $studio): JsonResponse
+    {
+        $audio = $request->validate([
+            'musik_mulai' => ['nullable', 'numeric', 'min:0', 'max:600'],
+            'adegan' => ['present', 'array', 'max:40'],
+            'adegan.*' => ['array'],
+            ...VideoWorkerController::audioRules(),
+        ]);
+        // validated() membuang adegan tanpa kunci ({}); jumlah adegan tetap dari input, isinya hanya suasana/musik yang sudah divalidasi.
+        $audio['adegan'] = array_values($request->input('adegan'));
+
+        return $this->done('Storyboard audio saved.', $this->videos->storyboardAudio($studio, $audio, $request->user()));
     }
 
     /** Bingkai storyboard adegan ke-`scene` (mulai 1), WebP di disk privat. */

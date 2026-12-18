@@ -176,6 +176,7 @@ class VideoProductionController extends Controller
                 // Storyboard Rekaman staf (D-211): bingkai lewat URL, path server tidak dikirim.
                 'storyboard' => $job->storyboard ? [
                     'musik' => $job->storyboard['musik'] ?? null,
+                    'musik_mulai' => $job->storyboard['musik_mulai'] ?? null,
                     'catatan' => $job->storyboard['catatan'] ?? null,
                     'adegan' => array_map(fn (array $scene, int $i) => [
                         ...array_diff_key($scene, ['bingkai' => true]),
