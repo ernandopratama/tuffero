@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
+use App\Http\Controllers\Api\V1\VideoWorkerController;
 use App\Http\Requests\Admin\StudioVideoRequest;
 use App\Models\AuditLog;
 use App\Models\MarketingDraft;
@@ -312,6 +313,7 @@ class StudioVideoController extends VideoProductionController
 
         $data = $request->studio();
         self::checkBrand($data['brand'], $workspace, $request->user(), $access);
+        self::checkTool($data['video_tool'], $workspace);
 
         $studio = new StudioVideo($data);
         $studio->forceFill(['created_by_user_id' => $request->user()->id, 'workspace' => $workspace])->save();
@@ -372,10 +374,18 @@ class StudioVideoController extends VideoProductionController
         }
         $data = $request->studio();
         self::checkBrand($data['brand'], $studio->workspace, $request->user(), $access);
+        self::checkTool($data['video_tool'], $studio->workspace);
         $studio->update($data);
         AuditLog::record('studio_video.updated', $studio, ['tool' => $studio->video_tool, 'style' => $studio->video_style], $request->user()->id);
 
         return $this->success('Studio video updated.', ['item' => self::presentStudio($studio->refresh())]);
+    }
+
+    private static function checkTool(string $tool, string $workspace): void
+    {
+        if ($workspace !== StudioVideo::TUFFERO && in_array($tool, StudioVideo::TUFFERO_ONLY_TOOLS, true)) {
+            throw ValidationException::withMessages(['video_tool' => 'Alat ini hanya untuk video ruang Tuffero.']);
+        }
     }
 
     /**
@@ -454,6 +464,21 @@ class StudioVideoController extends VideoProductionController
         return $this->done('Storyboard approved.', $this->videos->approveStoryboard($studio, $request->user()));
     }
 
+    /** Titik mulai lagu dan suasana serta dinamika musik per adegan pada storyboard yang menunggu persetujuan; nilai sama dengan pekerja. */
+    public function storyboardAudio(Request $request, StudioVideo $studio): JsonResponse
+    {
+        $audio = $request->validate([
+            'musik_mulai' => ['nullable', 'numeric', 'min:0', 'max:600'],
+            'adegan' => ['present', 'array', 'max:40'],
+            'adegan.*' => ['array'],
+            ...VideoWorkerController::audioRules(),
+        ]);
+        // validated() membuang adegan tanpa kunci ({}); jumlah adegan tetap dari input, isinya hanya suasana/musik yang sudah divalidasi.
+        $audio['adegan'] = array_values($request->input('adegan'));
+
+        return $this->done('Storyboard audio saved.', $this->videos->storyboardAudio($studio, $audio, $request->user()));
+    }
+
     /** Bingkai storyboard adegan ke-`scene` (mulai 1), WebP di disk privat. */
     public function storyboardFrame(StudioVideo $studio, MarketingVideoJob $job, int $scene): Response
     {
@@ -508,6 +533,8 @@ class StudioVideoController extends VideoProductionController
             'brand' => $studio->brand,
             'aspect_ratio' => $studio->aspect_ratio,
             'narration_text' => $studio->narration_text,
+            'musik_mulai' => $studio->musik_mulai,
+            'suasana' => $studio->suasana,
             'needs_approval' => $studio->needsApproval(),
             'can_approve' => ($user = auth()->user()) ? app(StudioAccess::class)->canApprove($user, $studio) : false,
             // D-211: hanya pembuat video yang menyetujui storyboard Rekaman staf.

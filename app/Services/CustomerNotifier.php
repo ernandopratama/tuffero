@@ -28,7 +28,7 @@ use Throwable;
  * - Galat pengiriman ditangkap dan dicatat tanpa data pribadi; pembatalan, refund, atau pengiriman tetap berhasil.
  * - Satu pesan per kejadian: kunci unik `customer_notifications (event_key, channel)`, dan kejadian yang sudah tercatat di
  *   saluran mana pun tidak dikirim lagi.
- * - Saluran (lihat viaWhatsApp()): member lewat email untuk semua pesan; tamu hanya empat pesan di GUEST_MESSAGES. Tamu yang
+ * - Saluran (lihat viaWhatsApp()): member lewat email untuk semua pesan; tamu hanya lima pesan di GUEST_MESSAGES. Tamu yang
  *   nomornya lolos OTP (orders.customer_phone_verified_at) lewat WhatsApp saja (D-160), tanpa email pengganti bila WhatsApp
  *   belum siap. Tamu tanpa OTP (D-208) juga lewat WhatsApp ke nomor isian (D-232), dengan email isian checkout sebagai pengganti
  *   bila WhatsApp belum siap. Pesan tamu lainnya (hasil pembatalan, dana kembali,
@@ -113,8 +113,8 @@ class CustomerNotifier
     }
 
     /**
-     * @param  'submitted'|'approved'|'rejected'|'refunded'|'evidence_insufficient'  $stage
-     * @param  int|null  $sequence  untuk kejadian yang bisa berulang (video kurang lengkap): urutan ke berapa
+     * @param  'submitted'|'approved'|'rejected'|'refunded'|'evidence_insufficient'|'return_label'  $stage
+     * @param  int|null  $sequence  untuk kejadian yang bisa berulang (video kurang lengkap, resi retur baru): urutan ke berapa
      */
     public function refund(Refund $refund, string $stage, ?int $sequence = null): void
     {
@@ -147,8 +147,8 @@ class CustomerNotifier
         AuditLog::record('customer_notification.resent', $order, ['event' => $notification->event_key, 'message' => $notification->message], $actor->id);
     }
 
-    /** Satu-satunya pesan otomatis ke tamu (D-160, D-208). Selain ini hanya member; tamu dikabari CS secara manual. */
-    private const GUEST_MESSAGES = ['order_approved', 'order_shipped', 'cancellation_submitted', 'refund_submitted'];
+    /** Satu-satunya pesan otomatis ke tamu (D-160, D-208, resi retur D-239). Selain ini hanya member; tamu dikabari CS secara manual. */
+    private const GUEST_MESSAGES = ['order_approved', 'order_shipped', 'cancellation_submitted', 'refund_submitted', 'refund_return_label'];
 
     private function send(Order $order, string $key, string $message, ?string $reference = null): void
     {

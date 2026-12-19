@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 
 /**
  * Penilaian Saya (member): barang dari pesanan Selesai milik akun ini yang belum dinilai, dan ulasan yang sudah tayang.
+ * Bintang otomatis yang belum dikonfirmasi (D-241) tetap di daftar belum dinilai, dengan `auto_rating`.
  * Ulasan yang disembunyikan admin tidak muncul di daftar mana pun (keputusan pemilik 12 Des 2026). Menilai tetap lewat
  * POST /api/v1/orders/{ref}/reviews, yang memeriksa kepemilikan pesanan.
  */
@@ -32,7 +33,7 @@ class AccountReviewController extends Controller
             ->whereHas('variant', fn (Builder $variant) => $variant->whereHas('product'))
             ->when($done,
                 fn (Builder $query) => $query->whereHas('review', fn (Builder $review) => $review->where('is_published', true)),
-                fn (Builder $query) => $query->whereDoesntHave('review'))
+                fn (Builder $query) => $query->whereDoesntHave('review', fn (Builder $review) => $review->where('is_auto', false)))
             ->with(['order:id,public_ref,order_number,updated_at', 'variant.product.images', 'review.photos'])
             ->latest('id')
             ->paginate(10);
@@ -46,6 +47,7 @@ class AccountReviewController extends Controller
                 'product_name' => $item->product_name_snapshot,
                 'variant_name' => $item->variant_name_snapshot,
                 'photo' => ($path = $item->variant?->product?->images->first()?->path) ? '/storage/'.$path : null,
+                'auto_rating' => $item->review?->is_auto ? $item->review->rating : null,
                 'review' => $done && $item->review ? [
                     ...$item->review->only(['rating', 'body']),
                     'created_at' => $item->review->created_at?->toIso8601String(),

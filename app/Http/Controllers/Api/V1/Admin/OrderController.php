@@ -14,9 +14,8 @@ use App\Services\OrderHoldService;
 use App\Services\OrderStatusService;
 use App\Services\RepeatOrderService;
 use App\Services\RevenueService;
+use App\Support\WaybillQr;
 use App\Traits\ApiResponse;
-use BaconQrCode\Common\ErrorCorrectionLevel;
-use BaconQrCode\Encoder\Encoder;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -450,25 +449,14 @@ class OrderController extends Controller
             'recipient' => [
                 'name' => $address['recipient'] ?? $order->customer_name,
                 'phone' => $address['phone'] ?? $order->customer_phone,
-                'address' => implode(', ', array_filter([$address['street'] ?? null, $address['district'] ?? null, $address['city'] ?? null, $address['province'] ?? null])).' '.($address['postal_code'] ?? ''),
+                'address' => Order::addressLine($address).' '.($address['postal_code'] ?? ''),
             ],
             'weight_gram' => (int) $order->items->sum(fn (OrderItem $item) => $item->weight_gram_snapshot * $item->quantity),
             'website' => self::WEBSITE,
-            'qr' => $this->qrRows($order->shipment->waybill_id),
+            'qr' => WaybillQr::rows($order->shipment->waybill_id),
             'qty_total' => (int) $order->items->sum('quantity'),
             'items' => $order->items->map(fn (OrderItem $item) => ['name' => $item->product_name_snapshot, 'variant' => $item->variant_name_snapshot, 'sku' => $item->sku_snapshot, 'quantity' => $item->quantity]),
         ]);
-    }
-
-    /** QR asli (bukan gambar statis) sebagai baris "1" dan "0"; halaman label menggambarnya sebagai kotak hitam putih. Isinya nomor resi, untuk dipindai kurir. */
-    private function qrRows(string $content): array
-    {
-        $matrix = Encoder::encode($content, ErrorCorrectionLevel::M(), 'UTF-8')->getMatrix();
-
-        return array_map(
-            fn (int $y) => implode('', array_map(fn (int $x) => $matrix->get($x, $y) ? '1' : '0', range(0, $matrix->getWidth() - 1))),
-            range(0, $matrix->getHeight() - 1),
-        );
     }
 
     public function complete(Request $request, Order $order, OrderStatusService $status): JsonResponse

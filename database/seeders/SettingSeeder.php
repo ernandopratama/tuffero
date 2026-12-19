@@ -29,6 +29,7 @@ class SettingSeeder extends Seeder
         ['key' => 'refund.return_window_days', 'value' => '3', 'type' => 'int', 'group' => 'refund', 'is_public' => false],
         ['key' => 'refund.review_sla_hours', 'value' => null, 'type' => 'int', 'group' => 'refund', 'is_public' => false],
         ['key' => 'refund.payout_days_max', 'value' => '7', 'type' => 'int', 'group' => 'refund', 'is_public' => false],
+        ['key' => 'refund.return_label_enabled', 'value' => '0', 'type' => 'int', 'group' => 'refund', 'is_public' => false],
         ['key' => 'refund.terms_version', 'value' => null, 'type' => 'string', 'group' => 'refund', 'is_public' => false],
         ['key' => 'cancellation.process_days_max', 'value' => '7', 'type' => 'int', 'group' => 'cancellation', 'is_public' => false],
         ['key' => 'cancellation.auto_unpaid_enabled', 'value' => '1', 'type' => 'int', 'group' => 'cancellation', 'is_public' => false],

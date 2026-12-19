@@ -153,6 +153,33 @@ class VideoProductionService
         });
     }
 
+    /**
+     * Audio storyboard yang menunggu persetujuan (18 Des 2026): titik mulai lagu dan suasana serta dinamika musik per adegan,
+     * diubah tim sebelum pembuat menyetujui. Kosong = hapus nilainya. Persetujuan menyalin storyboard ini ke versi render.
+     *
+     * @param  array{musik_mulai?: int|float|string|null, adegan: list<array{suasana?: string|null, musik?: string|null}>}  $audio
+     */
+    public function storyboardAudio(StudioVideo $studio, array $audio, User $actor): StudioVideo
+    {
+        return DB::transaction(function () use ($studio, $audio, $actor) {
+            $studio = $this->lockDraft($studio);
+            $job = $studio->videoState() === 'storyboard' ? $this->latest($studio) : null;
+            if (! $job || count($job->storyboard['adegan'] ?? []) !== count($audio['adegan'])) {
+                throw ValidationException::withMessages(['video' => 'Storyboard sudah berubah. Muat ulang halaman.']);
+            }
+            $storyboard = $job->storyboard;
+            $storyboard['musik_mulai'] = isset($audio['musik_mulai']) ? +$audio['musik_mulai'] : null;
+            foreach ($storyboard['adegan'] as $i => $scene) {
+                $storyboard['adegan'][$i]['suasana'] = $audio['adegan'][$i]['suasana'] ?? null;
+                $storyboard['adegan'][$i]['musik'] = $audio['adegan'][$i]['musik'] ?? null;
+            }
+            $job->forceFill(['storyboard' => $storyboard])->save();
+            AuditLog::record('studio_video.storyboard_audio', $studio, ['storyboard_version' => $job->version], $actor->id);
+
+            return $studio->refresh();
+        });
+    }
+
     /** Membatalkan pekerjaan yang masih antre, berjalan, atau menunggu jawaban. Preview lama tetap tersimpan. */
     public function cancel(MarketingDraft|StudioVideo $draft, MarketingVideoJob $job, User $actor): MarketingDraft|StudioVideo
     {
@@ -473,6 +500,14 @@ class VideoProductionService
             throw ValidationException::withMessages(['storyboard' => 'Pekerjaan ini tidak sedang menyusun storyboard.']);
         }
         $job = $this->onRunning($job, function (MarketingVideoJob $job) use ($storyboard, $frames) {
+            // Audio pilihan tim di form video (18 Des 2026) jadi nilai bawaan; yang diisi pekerja tetap dipakai.
+            $subject = $job->subject();
+            if ($subject instanceof StudioVideo) {
+                $storyboard['musik_mulai'] ??= $subject->musik_mulai;
+                foreach ($storyboard['adegan'] as $i => $scene) {
+                    $storyboard['adegan'][$i]['suasana'] ??= $subject->suasana;
+                }
+            }
             $prefix = $job->subject()->videoStoragePrefix()."/storyboard-v{$job->version}";
             foreach ($storyboard['adegan'] as $i => $scene) {
                 $path = null;

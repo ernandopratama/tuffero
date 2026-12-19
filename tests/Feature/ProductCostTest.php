@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\AuditLog;
 use App\Models\InventoryStock;
 use App\Models\Order;
 use App\Models\PaymentEvent;
@@ -17,7 +16,7 @@ use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /**
- * HPP per varian (D-230): hanya staf yang berhak melihat dan mengubahnya, tidak pernah ke toko, dan disalin ke item pesanan saat checkout.
+ * HPP tidak dipakai lagi (D-240): isi lama di database tidak tampil, tidak berubah, dan tidak disalin ke pesanan.
  */
 class ProductCostTest extends TestCase
 {
@@ -67,61 +66,19 @@ class ProductCostTest extends TestCase
         return $order;
     }
 
-    public function test_store_admin_sets_cost_and_change_is_audited(): void
-    {
-        $this->saveVariant($this->staff('store-admin'), ['cost_price' => 30000])->assertOk()->assertJsonPath('data.variants.0.cost_price', 30000);
-
-        $this->assertSame(30000, $this->variant->fresh()->cost_price);
-        $this->assertTrue(AuditLog::where('action', 'variant.updated')->exists());
-
-        // Tidak dikirim = tidak diubah; kosong = dikosongkan.
-        $this->saveVariant($this->staff('store-admin'), [])->assertOk();
-        $this->assertSame(30000, $this->variant->fresh()->cost_price);
-        $this->saveVariant($this->staff('store-admin'), ['cost_price' => null])->assertOk();
-        $this->assertNull($this->variant->fresh()->cost_price);
-
-        $this->saveVariant($this->staff('store-admin'), ['cost_price' => -1])->assertUnprocessable()->assertJsonValidationErrors('cost_price');
-    }
-
-    public function test_cost_is_only_visible_to_permitted_staff_and_never_to_the_store(): void
+    public function test_stored_cost_is_never_exposed_changed_or_copied(): void
     {
         $this->variant->forceFill(['cost_price' => 30000])->save();
-        $url = "/api/v1/admin/products/{$this->variant->product->public_id}";
+        $order = $this->paidOrder();
+        $this->assertNull($order->items()->value('unit_cost_snapshot'));
 
-        foreach (['store-admin', 'owner'] as $role) {
-            $this->actingAs($this->staff($role))->getJson($url)->assertOk()->assertJsonPath('data.variants.0.cost_price', 30000);
-        }
+        $this->actingAs($this->staff('owner'))->getJson("/api/v1/admin/orders/{$order->public_ref}")->assertOk()
+            ->assertJsonPath('data.finance.net_income', 100000 + 12000 - 870) // QRIS 0,7% × 112.000 + PPN = 870
+            ->assertJsonMissingPath('data.finance.cost');
 
-        foreach (['warehouse', 'marketing'] as $role) {
-            $this->actingAs($this->staff($role))->getJson($url)->assertOk()->assertJsonMissingPath('data.variants.0.cost_price');
-        }
-
+        $this->saveVariant($this->staff('store-admin'), ['cost_price' => 1])->assertOk()->assertJsonMissingPath('data.variants.0.cost_price');
+        $this->assertSame(30000, $this->variant->fresh()->cost_price);
+        $this->assertArrayNotHasKey('cost_price', $this->variant->fresh()->toArray());
         $this->assertStringNotContainsString('cost_price', $this->getJson('/api/v1/catalog')->assertOk()->getContent());
-        $this->assertStringNotContainsString('30000', (string) json_encode($this->variant->fresh()->toArray()));
-    }
-
-    public function test_order_keeps_cost_from_checkout_and_shows_net_profit(): void
-    {
-        $this->variant->forceFill(['cost_price' => 30000])->save();
-        $order = $this->paidOrder();
-        $this->variant->forceFill(['cost_price' => 45000])->save(); // HPP naik setelah pesanan dibuat
-
-        $this->assertSame(30000, $order->items()->value('unit_cost_snapshot'));
-
-        // Subtotal 100.000, ongkir 12.000 dibayar pelanggan, belum ada resi; QRIS 0,7% × 112.000 + PPN = 870.
-        $this->actingAs($this->staff('owner'))->getJson("/api/v1/admin/orders/{$order->public_ref}")->assertOk()
-            ->assertJsonPath('data.finance.cost', 60000)
-            ->assertJsonPath('data.finance.cost_missing', 0)
-            ->assertJsonPath('data.finance.gross_profit', 100000 + 12000 - 870)
-            ->assertJsonPath('data.finance.profit', 100000 + 12000 - 870 - 60000);
-    }
-
-    public function test_order_without_cost_does_not_guess_net_profit(): void
-    {
-        $order = $this->paidOrder();
-
-        $this->actingAs($this->staff('owner'))->getJson("/api/v1/admin/orders/{$order->public_ref}")->assertOk()
-            ->assertJsonPath('data.finance.cost_missing', 1)
-            ->assertJsonPath('data.finance.profit', null);
     }
 }

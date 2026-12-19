@@ -1,4 +1,5 @@
 import api from './api';
+import { downloadLabel, printLabel } from './returnLabel';
 import { addressPicker, mix } from './addressPicker';
 import { guestCaptcha, phoneOtp } from './phoneOtp';
 import { reviewForm } from './reviewForm';
@@ -839,6 +840,33 @@ export const orderPage = () => mix(reviewForm(), {
     get hasHub() { return this.hubEvents.length > 0; },
     get hubLoading() { return this.hubState === 'loading'; },
     get hubFailed() { return this.hubState === 'failed'; },
+    // Barang retur (D-239). Kalimatnya mengikuti tahap refund lebih dulu, baru status paketnya.
+    get returnCards() {
+        const words = this.words.returns;
+        return (this.order?.returns ?? []).map((item) => {
+            const printable = item.label_ready && !!item.expires_at;
+            const stage = { submitted: 'review', awaiting_evidence: 'review', under_review: 'review', refunded: 'refunded', rejected: 'closed', cancelled: 'closed' }[item.refund_status]
+                ?? (item.received_condition === 'good' ? 'checked' : item.received_condition || item.status === 'delivered' ? 'arrived' : printable ? 'ready' : item.status === 'expired' ? 'expired' : item.label_ready ? 'transit' : 'preparing');
+            const date = item.expires_at ? wib(item.expires_at, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
+
+            return { ...item, printable, heading: words.title.replace(':ref', item.refund_number), text: words.stages[stage].replace(':date', date), feeText: item.payer === 'store' ? words.byStore : words.deducted.replace(':fee', rupiah(item.fee)) };
+        });
+    },
+    labelBusy: false,
+    async withLabel(item, action) {
+        if (this.labelBusy) return;
+        this.labelBusy = true;
+        try {
+            const { data } = await api.get(`/orders/${this.ref}/returns/${item.refund_number}/label`, this.headers());
+            await action(data.data, this.words.returns.label);
+        } catch {
+            this.$store.toast.show(this.words.returns.failed, 'error');
+        } finally {
+            this.labelBusy = false;
+        }
+    },
+    downloadReturn(item) { return this.withLabel(item, downloadLabel); },
+    printReturn(item) { return this.withLabel(item, printLabel); },
     // Foto bukti terima kurir (D-236). Lewat fetch, bukan <img src>, supaya token di fragmen URL ikut sebagai header.
     proofAlt(i) { return (this.words.proofAlt || '').replace(':n', i + 1); },
     async loadProofs() {
@@ -936,6 +964,7 @@ export const orderPage = () => mix(reviewForm(), {
             const { data, headers } = await api.get(`/orders/${this.ref}`, this.headers());
             if (headers?.date) this.skew = new Date(headers.date).getTime() - Date.now();
             this.order = data.data;
+            this.prefillAuto(this.order.items || []);
             this.loadHub();
             this.loadProofs();
         } catch (e) {

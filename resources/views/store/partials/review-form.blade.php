@@ -1,6 +1,7 @@
 {{-- Form ulasan satu barang (Alpine reviewForm.js). Butuh variabel Alpine `item`; formKey(item) membedakan form dan $r = teks review dari lang store.
      $single = false: tombol kirim per barang disembunyikan; halaman memasang satu tombol sendAllReviews() di bawah daftar. --}}
 <div class="tf-rv-form">
+	<template x-if="item.auto_rating"><p class="tf-od-muted">{{ $r['auto'] }}</p></template>
 	{{-- From Uiverse.io by SelfMadeSystem - https://uiverse.io/SelfMadeSystem/selfish-starfish-40
 	     MIT License, Copyright (c) SelfMadeSystem (SelfMadeSystem)
 	     Alpine butuh satu akar per x-for, jadi isi bintang lewat kelas is-on (n <= rating), bukan `:checked ~ label`. --}}

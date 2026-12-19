@@ -4,27 +4,31 @@ namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Refund;
+use App\Models\RefundReturn;
+use App\Services\RefundReturnService;
 use App\Services\RefundService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 /**
- * Halaman Refund admin. Izin menurut matriks D-041: refunds.view melihat, refunds.process (CS) menghubungi pelanggan, memeriksa video,
- * dan mencatat transfer, refunds.decide (Pemilik) menyetujui atau menolak.
+ * Halaman Refund admin. Izin: refunds.view melihat, refunds.process (CS) menghubungi pelanggan, memeriksa video, dan mencatat transfer,
+ * refunds.decide (Admin Toko, D-239) menyetujui atau menolak dan menerbitkan resi retur, refunds.receive (Gudang dan Admin Toko)
+ * memeriksa barang retur yang tiba.
  */
 class RefundController extends Controller
 {
     use ApiResponse;
 
-    public function __construct(private RefundService $refunds) {}
+    public function __construct(private RefundService $refunds, private RefundReturnService $returns) {}
 
     public function index(Request $request): JsonResponse
     {
         $search = $request->string('search')->trim()->toString();
         $status = $request->string('status')->trim()->toString();
 
-        $page = Refund::with('order:id,order_number,customer_name')
+        $page = Refund::with('order:id,order_number,customer_name', 'returnShipment')
             ->when($status !== '', fn ($query) => $query->where('status', $status))
             ->when($search !== '', fn ($query) => $query->where(fn ($inner) => $inner
                 ->where('refund_number', 'like', "%{$search}%")
@@ -46,10 +50,14 @@ class RefundController extends Controller
 
     public function show(Refund $refund): JsonResponse
     {
-        $refund->load('order.shipment', 'items.orderItem', 'histories.actor:id,name', 'decidedBy:id,name');
+        $refund->load('order.shipment', 'items.orderItem', 'histories.actor:id,name', 'decidedBy:id,name', 'returnShipment');
 
         return $this->success('Refund retrieved.', $this->row($refund) + [
             'description' => $refund->description,
+            'return' => ($return = $refund->returnShipment) ? [
+                ...$return->only(['courier_label', 'fee', 'payer', 'status', 'waybill_id', 'issued_at', 'expires_at', 'received_at', 'received_condition', 'received_note']),
+                'can_issue' => $refund->status === Refund::APPROVED && $return->received_at === null && in_array($return->status, RefundReturn::ISSUABLE, true),
+            ] : null,
             'contact_preference' => $refund->contact_preference,
             'requester_email' => $refund->requester_email,
             'requester_phone' => $refund->requester_phone,
@@ -118,9 +126,67 @@ class RefundController extends Controller
             'note' => ['nullable', 'string', 'max:300'],
         ], ['approved_amount.required' => 'Nilai yang disetujui wajib diisi.', 'approved_amount.min' => 'Nilai disetujui minimal Rp1.', 'note.max' => 'Catatan maksimal 300 karakter.']);
 
-        $this->refunds->approve($refund, (int) $validated['approved_amount'], (bool) ($validated['include_shipping'] ?? false), $this->clean($validated['note'] ?? null), $request->user());
+        $approved = $this->refunds->approve($refund, (int) $validated['approved_amount'], (bool) ($validated['include_shipping'] ?? false), $this->clean($validated['note'] ?? null), $request->user());
 
-        return $this->success('Refund approved.');
+        // Persetujuan sudah tersimpan; Biteship yang gagal tidak membatalkannya. Resi bisa dibuat lagi dari rincian refund.
+        $problem = null;
+        if ($approved->returnShipment) {
+            try {
+                $this->returns->issue($approved, $request->user());
+            } catch (ValidationException $e) {
+                $problem = collect($e->errors())->flatten()->first();
+            }
+        }
+
+        return $this->success('Refund approved.', ['label_problem' => $problem]);
+    }
+
+    public function returnLabel(Request $request, Refund $refund): JsonResponse
+    {
+        $this->returns->issue($refund, $request->user());
+
+        return $this->success('Return label created.');
+    }
+
+    /** Daftar barang retur untuk pemeriksa (Gudang): tanpa nominal, kontak, dan alamat pelanggan (D-041). */
+    public function returns(Request $request): JsonResponse
+    {
+        $done = $request->boolean('done');
+        $search = $request->string('search')->trim()->toString();
+
+        $page = RefundReturn::with('refund.order:id,order_number,customer_name', 'refund.items.orderItem')
+            ->when($done, fn ($query) => $query->whereNotNull('received_at'), fn ($query) => $query->whereNull('received_at')->whereHas('refund', fn ($refund) => $refund->where('status', Refund::APPROVED)))
+            ->when($search !== '', fn ($query) => $query->where(fn ($inner) => $inner
+                ->where('waybill_id', 'like', "%{$search}%")
+                ->orWhereHas('refund', fn ($refund) => $refund->where('refund_number', 'like', "%{$search}%")
+                    ->orWhereHas('order', fn ($order) => $order->where('order_number', 'like', "%{$search}%")))))
+            ->orderByRaw("status = 'delivered' DESC")->orderByDesc('id')
+            ->paginate($this->perPage($request));
+
+        return $this->success('Returns retrieved.', [
+            'items' => collect($page->items())->map(fn (RefundReturn $return) => [
+                'id' => $return->refund->public_ref,
+                'refund_number' => $return->refund->refund_number,
+                'order_number' => $return->refund->order->order_number,
+                'customer_name' => $return->refund->order->customer_name,
+                'reason_type' => $return->refund->reason_type,
+                ...$return->only(['courier_label', 'waybill_id', 'status', 'received_at', 'received_condition', 'received_note']),
+                'items' => $return->refund->items->map(fn ($line) => ['name' => $line->orderItem->product_name_snapshot, 'variant' => $line->orderItem->variant_name_snapshot, 'quantity' => $line->quantity])->values(),
+            ])->values(),
+            'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
+        ]);
+    }
+
+    public function received(Request $request, Refund $refund): JsonResponse
+    {
+        $validated = $request->validate([
+            'condition' => ['required', 'in:good,problem'],
+            'note' => ['nullable', 'required_if:condition,problem', 'string', 'max:200'],
+        ], ['condition.required' => 'Pilih hasil pemeriksaan.', 'note.required_if' => 'Tulis masalah barangnya.', 'note.max' => 'Catatan maksimal 200 karakter.']);
+
+        $this->returns->receive($refund, $validated['condition'], $this->clean($validated['note'] ?? null), $request->user());
+
+        return $this->success('Return checked.');
     }
 
     public function reject(Request $request, Refund $refund): JsonResponse
@@ -180,8 +246,10 @@ class RefundController extends Controller
             'shipping_amount' => $refund->shipping_amount,
             'customer_choice' => $refund->customer_choice,
             'refund_method' => $refund->refund_method,
-            // Total yang ditransfer: nilai barang (disetujui, atau diminta bila belum diputuskan) ditambah ongkir yang ikut.
-            'total_refund' => ($refund->approved_amount ?? $refund->requested_amount) + $refund->shipping_amount,
+            'return_fee' => $refund->return_fee,
+            // Null = tanpa pengiriman balik; true = menunggu barang diterima dan dinyatakan sesuai (D-239).
+            'awaiting_goods' => $refund->returnShipment ? ! $refund->returnShipment->isGood() : null,
+            'total_refund' => $refund->totalRefund(),
             'due_at' => $refund->due_at,
             'is_overdue' => $refund->isOverdue(),
             'created_at' => $refund->created_at,

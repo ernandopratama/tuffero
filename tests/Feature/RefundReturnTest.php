@@ -1,0 +1,344 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Mail\CustomerOrderUpdate;
+use App\Models\InventoryStock;
+use App\Models\Order;
+use App\Models\Product;
+use App\Models\Refund;
+use App\Models\RefundReturn;
+use App\Models\Setting;
+use App\Models\User;
+use App\Models\Warehouse;
+use App\Services\RefundReturnService;
+use App\Services\RevenueService;
+use App\Services\Shipping\BiteshipShippingProvider;
+use Database\Seeders\DatabaseSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Tests\TestCase;
+
+/** D-239: resi retur Biteship setelah ACC Admin Toko. Tarif uji: SiCepat Rp11.000 per kg. */
+class RefundReturnTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const EMAIL = 'budi@example.com';
+
+    private const FEE = 11000;
+
+    private User $cs;
+
+    private User $admin;
+
+    private User $warehouse;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(DatabaseSeeder::class);
+        config(['services.biteship.key' => 'test-key', 'services.biteship.webhook_secret' => 'hook-secret']);
+        Setting::where('key', 'refund.return_label_enabled')->update(['value' => '1']);
+        Warehouse::where('code', 'MLG')->update(['address' => 'Jl. Gudang 1, Malang', 'postal_code' => '65151', 'phone' => '081252507880']);
+
+        $variant = Product::create(['name' => 'Nastar', 'slug' => 'nastar', 'is_published' => true])->variants()->create(['sku' => 'NAS-01', 'name' => 'Standar', 'price' => 50000, 'weight_gram' => 500]);
+        InventoryStock::create(['warehouse_id' => Warehouse::where('code', 'MLG')->value('id'), 'product_variant_id' => $variant->id, 'quantity' => 100]);
+
+        [$this->cs, $this->admin, $this->warehouse] = array_map(function (string $role) {
+            $user = User::factory()->create(['mfa_totp_confirmed_at' => now()]);
+            $user->assignRole($role);
+
+            return $user;
+        }, ['customer-service', 'store-admin', 'warehouse']);
+    }
+
+    private function received(): Order
+    {
+        $this->postJson('/api/v1/cart/items', ['sku' => 'NAS-01', 'quantity' => 2])->assertOk();
+        $ref = $this->withHeader('Idempotency-Key', 'key-'.str()->random(20))->postJson('/api/v1/checkout', [
+            'customer_name' => 'Budi Uji', 'customer_email' => self::EMAIL, 'customer_phone' => '081234567890',
+            'address' => ['street' => 'Jl. Uji 1', 'district' => 'Klojen', 'city' => 'Malang', 'province' => 'Jawa Timur', 'postal_code' => '65111'],
+            'courier' => 'jnt', 'service' => 'ez',
+        ])->assertCreated()->json('data.public_ref');
+
+        $order = Order::where('public_ref', $ref)->firstOrFail();
+        $order->forceFill(['status' => Order::COMPLETED, 'payment_status' => 'paid', 'paid_at' => now()->subDays(3)])->save();
+        $order->shipment()->create(['provider' => 'manual', 'courier_code' => 'jnt', 'service_code' => 'ez', 'waybill_id' => 'RESI1', 'status' => 'delivered', 'shipping_fee' => 10000, 'delivered_at' => now()->subDay()]);
+
+        return $order->fresh();
+    }
+
+    private function file(Order $order, array $override = [])
+    {
+        return $this->withHeader('Idempotency-Key', 'rf-'.str()->random(16))->postJson('/api/v1/refunds', [
+            'order_number' => $order->order_number, 'contact' => self::EMAIL, 'reason_type' => 'return_unopened',
+            'description' => 'Salah pesan, produk belum dibuka.', 'contact_preference' => 'whatsapp', 'items' => [['id' => 1, 'quantity' => 1]], 'terms' => true,
+            'return_courier' => 'sicepat', 'return_service' => 'reg', 'return_fee' => self::FEE,
+            ...$override,
+        ]);
+    }
+
+    private function act(User $user, Refund $refund, string $action, array $body = [])
+    {
+        return $this->actingAs($user)->postJson("/api/v1/admin/refunds/{$refund->public_ref}/{$action}", $body);
+    }
+
+    private function fakeBiteship(int $status = 200): void
+    {
+        $n = 0;
+        Http::fake([
+            'api.biteship.com/v1/orders/*/cancel' => Http::response(['success' => true]),
+            'api.biteship.com/v1/orders' => function () use (&$n, $status) {
+                $n++;
+
+                return $status === 200
+                    ? Http::response(['success' => true, 'id' => "bt-ret-{$n}", 'status' => 'confirmed', 'courier' => ['waybill_id' => "RET-{$n}", 'routing_code' => 'MLG-01']])
+                    : Http::response(['success' => false, 'code' => 40002001, 'error' => 'Pickup not available'], $status);
+            },
+        ]);
+    }
+
+    /** Pengajuan sampai tepat sebelum keputusan. */
+    private function reviewed(array $override = []): Refund
+    {
+        $this->file($this->received(), $override)->assertCreated();
+        $refund = Refund::latest('id')->firstOrFail();
+        $this->act($this->cs, $refund, 'evidence', ['result' => 'received', 'channel' => 'whatsapp', 'note' => 'Lengkap'])->assertOk();
+
+        return $refund;
+    }
+
+    private function approved(array $override = []): Refund
+    {
+        $refund = $this->reviewed($override);
+        $this->act($this->admin, $refund, 'approve', ['approved_amount' => 50000])->assertOk()->assertJsonPath('data.label_problem', null);
+
+        return $refund->fresh();
+    }
+
+    private function webhook(string $id, string $status): void
+    {
+        $this->postJson('/api/v1/webhooks/biteship', ['event' => 'order.status', 'order_id' => $id, 'status' => $status], ['X-Biteship-Secret' => 'hook-secret'])->assertOk();
+    }
+
+    public function test_the_customer_sees_the_return_fee_first_and_the_server_recomputes_it(): void
+    {
+        $order = $this->received();
+        $base = ['order_number' => $order->order_number, 'contact' => self::EMAIL];
+
+        $lookup = $this->postJson('/api/v1/refunds/lookup', $base)->assertOk();
+        $this->assertSame(['return_unopened', 'wrong_item'], $lookup->json('data.return_reasons'));
+        $this->assertSame('Jl. Uji 1, Klojen, Malang, Jawa Timur', $lookup->json('data.pickup'));
+
+        $rates = $this->postJson('/api/v1/refunds/return-rates', $base + ['reason_type' => 'return_unopened', 'items' => [['id' => 1, 'quantity' => 1]]])->assertOk()->json('data');
+        $this->assertSame(['customer', 50000], [$rates['payer'], $rates['value']]);
+        $this->assertSame(self::FEE, collect($rates['rates'])->firstWhere('courier', 'sicepat')['fee']);
+        $this->postJson('/api/v1/refunds/return-rates', ['contact' => 'orang.lain@example.com'] + $base + ['reason_type' => 'return_unopened', 'items' => [['id' => 1, 'quantity' => 1]]])->assertJsonValidationErrors(['order' => 'not_found']);
+        $this->postJson('/api/v1/refunds/return-rates', $base + ['reason_type' => 'damaged', 'items' => [['id' => 1, 'quantity' => 1]]])->assertJsonValidationErrors(['return' => 'return_not_needed']);
+
+        $this->file($order, ['return_courier' => null])->assertJsonValidationErrors(['return' => 'return_courier_required']);
+        $this->file($order, ['return_service' => 'palsu'])->assertJsonValidationErrors(['return' => 'return_courier_required']);
+        $this->file($order, ['return_fee' => 1])->assertJsonValidationErrors(['return' => 'return_fee_changed']);
+        $this->assertSame(0, Refund::count());
+
+        $this->file($order)->assertCreated();
+        $return = RefundReturn::firstOrFail();
+        $this->assertSame([self::FEE, 'customer', 500, 'pending', null], [$return->fee, $return->payer, $return->weight_gram, $return->status, $return->waybill_id]);
+    }
+
+    public function test_a_return_fee_at_or_above_the_item_value_is_refused(): void
+    {
+        $order = $this->received();
+        $order->items()->update(['unit_price' => 5500, 'line_total' => self::FEE]);
+
+        $this->file($order, ['items' => [['id' => 1, 'quantity' => 2]]])->assertJsonValidationErrors(['return' => 'return_fee_too_high']);
+        // Salah kirim ditanggung Tuffero, jadi nilai barang tidak membatasi.
+        $this->file($order, ['reason_type' => 'wrong_item'])->assertCreated();
+        $this->assertSame('store', RefundReturn::firstOrFail()->payer);
+    }
+
+    public function test_the_label_appears_only_after_approval_and_only_for_the_order_owner(): void
+    {
+        Mail::fake();
+        $this->fakeBiteship();
+        $refund = $this->reviewed();
+        $url = "/api/v1/orders/{$refund->order->public_ref}";
+        $label = "{$url}/returns/{$refund->refund_number}/label";
+
+        $this->postJson('/api/v1/orders/lookup', ['order_number' => $refund->order->order_number, 'contact' => self::EMAIL])->assertOk();
+        $this->getJson($url)->assertOk()->assertJsonPath('data.returns.0.label_ready', false);
+        $this->getJson($label)->assertNotFound();
+        Http::assertNothingSent();
+
+        $this->act($this->admin, $refund, 'approve', ['approved_amount' => 50000])->assertOk();
+        Http::assertSent(fn (Request $r) => $r['reference_id'] === $refund->refund_number && $r['origin_postal_code'] === 65111 && $r['destination_postal_code'] === 65151
+            && $r['origin_contact_phone'] === '081234567890' && $r['destination_address'] === 'Jl. Gudang 1, Malang' && $r['courier_company'] === 'sicepat' && $r['origin_collection_method'] === 'pickup');
+
+        $this->getJson($url)->assertOk()->assertJsonPath('data.returns.0.label_ready', true);
+        $data = $this->getJson($label)->assertOk()->json('data');
+        $this->assertSame(['RET-1', 'Budi Uji', 'Tuffero Bakery'], [$data['waybill_id'], $data['sender']['name'], $data['recipient']['name']]);
+        // Tamu tetap dikabari lewat email, tanpa tautan bertoken.
+        Mail::assertQueued(CustomerOrderUpdate::class, fn ($mail) => $mail->messageKey === 'refund_return_label');
+
+        $this->flushSession();
+        $this->app['auth']->forgetGuards();
+        $this->getJson($label)->assertNotFound();
+    }
+
+    public function test_the_money_waits_for_the_goods_and_the_return_fee_is_deducted(): void
+    {
+        $this->fakeBiteship();
+        $refund = $this->approved();
+        $this->assertSame([self::FEE, 50000 - self::FEE], [$refund->return_fee, $refund->totalRefund()]);
+
+        $attention = fn (User $user) => collect($this->actingAs($user)->getJson('/api/v1/admin/dashboard')->json('data.attention'))->pluck('count', 'key');
+        $this->assertFalse($attention($this->cs)->has('refund_payout'));
+        $this->act($this->cs, $refund, 'refunded', ['reference' => 'TRF-1'])->assertJsonValidationErrors('refund');
+        $this->act($this->cs, $refund, 'received', ['condition' => 'good'])->assertForbidden();
+
+        $this->webhook('bt-ret-1', 'picked');
+        $this->webhook('bt-ret-1', 'delivered');
+        $this->webhook('bt-ret-1', 'delivered');
+        $this->assertSame(1, $this->warehouse->notifications()->where('data->event', 'refund_return_arrived')->count());
+        $this->assertSame(1, $attention($this->warehouse)['refund_return_check']);
+
+        $row = $this->actingAs($this->warehouse)->getJson('/api/v1/admin/refund-returns')->assertOk();
+        $this->assertSame('RET-1', $row->json('data.items.0.waybill_id'));
+        foreach (['50000', '39000', '081234567890', self::EMAIL, 'Jl. Uji'] as $private) {
+            $this->assertStringNotContainsString($private, $row->getContent());
+        }
+
+        $this->travel(5)->days();
+        $this->flushSession();
+        $this->act($this->warehouse, $refund, 'received', ['condition' => 'good'])->assertOk();
+        $this->assertEqualsWithDelta(now()->addDays(7)->timestamp, $refund->fresh()->due_at->timestamp, 5);
+        $this->act($this->warehouse, $refund, 'received', ['condition' => 'problem', 'note' => 'x'])->assertUnprocessable();
+        $this->assertSame(1, $attention($this->cs)['refund_payout']);
+
+        $this->act($this->cs, $refund, 'refunded', ['reference' => 'TRF-1'])->assertOk();
+        $range = [now()->subHour(), now()->addHour()];
+        $this->assertSame(50000 - self::FEE, app(RevenueService::class)->claimRefunds($range)['return']);
+        // Pelanggan menanggung ongkir: biaya toko tetap Rp50.000 (dana Rp39.000 + kurir Rp11.000).
+        $finance = app(RevenueService::class)->orderBreakdown($refund->order);
+        $this->assertContains(50000 - self::FEE, $finance);
+        $this->assertContains(10000 + self::FEE, $finance);
+    }
+
+    public function test_damaged_goods_lock_the_money_until_the_store_admin_decides(): void
+    {
+        $this->fakeBiteship();
+        $refund = $this->approved();
+
+        $this->act($this->warehouse, $refund, 'received', ['condition' => 'problem'])->assertJsonValidationErrors('note');
+        $this->act($this->warehouse, $refund, 'received', ['condition' => 'problem', 'note' => 'Segel sudah terbuka'])->assertOk();
+        $this->act($this->cs, $refund, 'refunded', ['reference' => 'TRF-1'])->assertUnprocessable();
+        $this->act($this->cs, $refund, 'cancel', ['note' => 'x'])->assertUnprocessable();
+        $this->act($this->warehouse, $refund, 'received', ['condition' => 'good'])->assertUnprocessable();
+
+        $this->act($this->admin, $refund, 'reject', ['reason' => 'Segel sudah terbuka'])->assertOk();
+        $this->assertSame(Refund::REJECTED, $refund->fresh()->status);
+        Http::assertNotSent(fn (Request $r) => str_ends_with($r->url(), '/cancel'));
+
+        $other = $this->approved();
+        $this->act($this->warehouse, $other, 'received', ['condition' => 'problem', 'note' => 'Kardus penyok'])->assertOk();
+        $this->act($this->admin, $other, 'received', ['condition' => 'good', 'note' => 'Produk aman'])->assertOk();
+        $this->act($this->cs, $other, 'refunded', ['reference' => 'TRF-2'])->assertOk();
+    }
+
+    public function test_a_failed_label_keeps_the_approval_and_can_be_issued_again_once(): void
+    {
+        $this->fakeBiteship(400);
+        $refund = $this->reviewed();
+        $problem = $this->act($this->admin, $refund, 'approve', ['approved_amount' => 50000])->assertOk()->json('data.label_problem');
+        $this->assertStringContainsString('Pickup not available', $problem);
+        $this->assertSame([Refund::APPROVED, 'pending'], [$refund->fresh()->status, $refund->returnShipment->status]);
+
+        Http::swap(new Factory);
+        $this->fakeBiteship();
+        $this->act($this->cs, $refund, 'return-label')->assertForbidden();
+        $this->act($this->admin, $refund, 'return-label')->assertOk();
+        $this->act($this->admin, $refund, 'return-label')->assertUnprocessable();
+        Http::assertSentCount(1);
+    }
+
+    public function test_an_unused_label_expires_and_the_next_one_gets_a_new_reference(): void
+    {
+        $this->fakeBiteship();
+        $refund = $this->approved();
+        $service = app(RefundReturnService::class);
+
+        $this->assertSame(0, $service->expireDue());
+        $this->travel(4)->days();
+        $this->assertSame(1, $service->expireDue());
+        $this->assertSame(0, $service->expireDue());
+        $return = $refund->returnShipment()->first();
+        $this->assertSame(['expired', null, false], [$return->status, $return->waybill_id, $return->labelReady()]);
+
+        $this->flushSession();
+        $this->act($this->admin, $refund, 'return-label')->assertOk();
+        Http::assertSent(fn (Request $r) => ($r['reference_id'] ?? null) === $refund->refund_number.'-2');
+        // Kabar terlambat tentang resi lama tidak mengubah resi baru.
+        $this->webhook('bt-ret-1', 'delivered');
+        $this->assertSame('confirmed', $return->fresh()->status);
+
+        // Sudah diambil kurir: tidak kedaluwarsa dan tidak bisa ditutup di tengah jalan.
+        $this->webhook('bt-ret-2', 'picked');
+        $this->travel(4)->days();
+        $this->flushSession();
+        $this->assertSame(0, $service->expireDue());
+        $this->act($this->admin, $refund, 'reject', ['reason' => 'x'])->assertUnprocessable();
+    }
+
+    public function test_cancelling_before_pickup_cancels_the_courier_order(): void
+    {
+        $this->fakeBiteship();
+        $refund = $this->approved();
+
+        $this->act($this->cs, $refund, 'cancel', ['note' => 'Pelanggan batal retur'])->assertOk();
+        $this->assertSame([Refund::CANCELLED, 'cancelled'], [$refund->fresh()->status, $refund->returnShipment()->first()->status]);
+        Http::assertSent(fn (Request $r) => str_ends_with($r->url(), '/v1/orders/bt-ret-1/cancel'));
+        $this->act($this->admin, $refund, 'return-label')->assertUnprocessable();
+    }
+
+    public function test_problems_without_goods_coming_back_and_the_switch_off_keep_the_old_flow(): void
+    {
+        Http::fake();
+        $damaged = $this->reviewed(['reason_type' => 'damaged']);
+        $this->act($this->admin, $damaged, 'approve', ['approved_amount' => 50000])->assertOk();
+        $this->act($this->cs, $damaged, 'refunded', ['reference' => 'TRF-1'])->assertOk();
+
+        Setting::where('key', 'refund.return_label_enabled')->update(['value' => '0']);
+        $refund = $this->reviewed(['return_courier' => null, 'return_service' => null, 'return_fee' => null]);
+        $this->act($this->admin, $refund, 'approve', ['approved_amount' => 50000])->assertOk();
+        $this->act($this->cs, $refund, 'refunded', ['reference' => 'TRF-2'])->assertOk();
+        $this->assertSame([0, 0], [RefundReturn::count(), $refund->fresh()->return_fee]);
+        Http::assertNothingSent();
+    }
+
+    public function test_approval_must_leave_money_after_the_return_fee(): void
+    {
+        $this->fakeBiteship();
+        $refund = $this->reviewed();
+
+        $this->act($this->admin, $refund, 'approve', ['approved_amount' => self::FEE])->assertJsonValidationErrors('approved_amount');
+        Http::assertNothingSent();
+    }
+
+    public function test_return_rates_swap_the_route_and_hide_services_without_pickup(): void
+    {
+        Http::fake(['*/v1/rates/couriers' => Http::response(['success' => true, 'pricing' => [
+            ['courier_code' => 'jnt', 'courier_service_code' => 'ez', 'price' => 9000, 'available_collection_method' => ['drop_off']],
+            ['courier_code' => 'sicepat', 'courier_service_code' => 'reg', 'price' => 8000, 'available_collection_method' => ['pickup']],
+        ]])]);
+
+        $provider = new BiteshipShippingProvider;
+        $this->assertSame(['sicepat'], array_column($provider->rates(['postal_code' => '40111'], 500, true), 'courier'));
+        Http::assertSent(fn (Request $r) => $r['origin_postal_code'] === 40111 && $r['destination_postal_code'] === 65151);
+        $this->assertCount(2, $provider->rates(['postal_code' => '40111'], 500));
+    }
+}

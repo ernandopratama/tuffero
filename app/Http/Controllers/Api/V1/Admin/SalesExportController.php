@@ -76,15 +76,6 @@ class SalesExportController extends Controller
 
         $writer->getCurrentSheet()->setName('Penjualan');
 
-        // Sheet kedua di luar template impor (D-231): sheet pertama tetap persis 49 kolom.
-        $sheet = $writer->addNewSheetAndMakeItCurrent();
-        $sheet->setName('HPP dan laba');
-        $sheet->setSheetView((new SheetView)->withFreezeRow(2));
-        $writer->addRow(new Row(array_map(fn (string $title) => Cell::fromValue($title, $headerStyle), SalesExportService::COST_HEADERS)));
-        foreach ($export->costRows($range) as $values) {
-            $writer->addRow(new Row(array_map(fn ($value) => is_string($value) && $value !== '' ? new StringCell($value) : Cell::fromValue($value), $values)));
-        }
-
         $writer->close();
 
         AuditLog::record('report.sales_export', $request->user(), ['from' => $from, 'to' => $to, 'rows' => $count], $request->user()->id);

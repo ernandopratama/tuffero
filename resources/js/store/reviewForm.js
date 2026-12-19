@@ -33,6 +33,10 @@ export const reviewForm = () => ({
     reviewError: '',
     reviewErrorSku: '',
     formKey(item) { return item.sku; },
+    // Bintang otomatis yang belum dikonfirmasi (auto_rating) mengisi form; isian pelanggan yang sedang berjalan tidak ditimpa.
+    prefillAuto(items) {
+        items.filter((item) => item.auto_rating && !this.drafts[this.formKey(item)]).forEach((item) => this.setDraft(this.formKey(item), { rating: item.auto_rating }));
+    },
     rateOf(sku) { return this.drafts[sku]?.rating || 0; },
     bodyOf(sku) { return this.drafts[sku]?.body || ''; },
     photosOf(sku) { return this.drafts[sku]?.photos || []; },

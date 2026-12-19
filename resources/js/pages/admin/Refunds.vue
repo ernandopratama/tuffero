@@ -11,7 +11,7 @@ import { useDataTable } from '../../composables/useDataTable';
 import { formatDate } from '../../utils/datetime';
 import { REFUND_REASON, REFUND_STATUS_TONE, refundStatusLabel, rupiah } from '../../utils/orderLabels';
 
-// Refund barang bermasalah dan retur produk utuh. Alur: CS menghubungi pelanggan dan memeriksa video, Pemilik memutuskan,
+// Refund barang bermasalah dan retur produk utuh. Alur: CS menghubungi pelanggan dan memeriksa video, Admin Toko memutuskan,
 // CS mencatat transfer manual. Sistem tidak menyetujui apa pun dan tidak memindahkan uang.
 const COLUMNS = [
     { key: 'refund_number', label: 'Pengajuan' },
@@ -28,7 +28,7 @@ const TABS = [
     { value: 'submitted', label: 'Perlu diproses' },
     { value: 'awaiting_evidence', label: 'Menunggu video' },
     { value: 'under_review', label: 'Menunggu keputusan' },
-    { value: 'approved', label: 'Menunggu dana' },
+    { value: 'approved', label: 'Disetujui' },
     { value: 'refunded', label: 'Selesai' },
     { value: 'rejected', label: 'Ditolak' },
     { value: 'cancelled', label: 'Dibatalkan' },
@@ -47,7 +47,7 @@ const press = 'transition-[transform,translate,scale,background-color,color] dur
 
 <template>
   <div class="flex flex-wrap items-end justify-between gap-space-md">
-    <PageHeader title="Refund" description="CS menghubungi pelanggan dan memeriksa video unboxing, Pemilik memutuskan, CS mencatat transfer manual. Sistem tidak menyetujui apa pun dan tidak memindahkan uang." />
+    <PageHeader title="Refund" description="CS menghubungi pelanggan dan memeriksa video unboxing, Admin Toko memutuskan, CS mencatat transfer manual. Sistem tidak menyetujui apa pun dan tidak memindahkan uang." />
     <TableToolbar v-model="search" placeholder="Cari nomor refund, pesanan, atau nama" />
   </div>
 
@@ -58,6 +58,7 @@ const press = 'transition-[transform,translate,scale,background-color,color] dur
       <li><strong class="text-primary">Retur produk utuh:</strong> paling lambat 3 hari kalender setelah paket diterima, konfirmasi ke CS dulu, produk utuh dan belum dibuka (D-097).</li>
       <li><strong class="text-primary">Barang rusak, salah kirim, kurang, tidak layak:</strong> paling lambat 7 hari setelah diterima (D-043).</li>
       <li><strong class="text-primary">Video unboxing wajib:</strong> jelas mulai dari nomor resi, paket masih tersegel, sampai produk di dalamnya.</li>
+      <li><strong class="text-primary">Barang dikirim balik</strong> hanya untuk retur utuh (ongkir dipotong dari dana) dan salah kirim (ongkir Tuffero), bila resi retur dinyalakan di Pengaturan. Dana menunggu barang diperiksa (D-239).</li>
       <li><strong class="text-primary">Proses sampai dana diterima:</strong> paling lama 7 hari sejak pengajuan. Lewat batas, sistem hanya menandai.</li>
     </ul>
   </details>
@@ -107,11 +108,13 @@ const press = 'transition-[transform,translate,scale,background-color,color] dur
     </template>
     <template #cell-requested_amount="{ row }">
       <span class="block whitespace-nowrap text-label-md tabular-nums">{{ rupiah(row.total_refund) }}</span>
-      <span v-if="row.shipping_amount > 0" class="block whitespace-nowrap text-label-sm text-secondary">termasuk ongkir</span>
+      <span v-if="row.return_fee > 0" class="block whitespace-nowrap text-label-sm text-secondary">dipotong ongkir retur</span>
+      <span v-else-if="row.shipping_amount > 0" class="block whitespace-nowrap text-label-sm text-secondary">termasuk ongkir</span>
       <span v-else-if="row.approved_amount !== null && row.approved_amount !== row.requested_amount" class="block whitespace-nowrap text-label-sm text-secondary">diminta {{ rupiah(row.requested_amount) }}</span>
     </template>
     <template #cell-status="{ row }">
       <StatusBadge :tone="toneOf(row)">{{ refundStatusLabel(row.status, row.refund_method) }}</StatusBadge>
+      <span v-if="row.awaiting_goods && row.status === 'approved'" class="mt-1 block text-label-sm text-secondary">Menunggu barang retur</span>
       <span v-if="row.is_overdue" class="mt-1 block text-label-sm text-error">Lewat batas proses</span>
     </template>
     <template #cell-actions="{ row }">

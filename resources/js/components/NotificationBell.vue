@@ -18,6 +18,7 @@ const KINDS = {
     video: { label: 'video', route: () => 'AdminGallery' },
     cancellation: { label: 'pembatalan', route: () => 'AdminCancellations' },
     refund: { label: 'refund', route: () => 'AdminRefunds' },
+    refund_return: { label: 'barang retur', route: () => 'AdminRefundReturns' },
     stock: { label: 'stok', route: () => 'AdminStock' },
     security: { label: 'keamanan', route: () => 'AdminProfile' },
     system: { label: 'kesehatan sistem', route: () => 'AdminSystem' },
@@ -34,13 +35,13 @@ const KINDS = {
 
 // Ikon petak di kiri tiap notifikasi, supaya jenisnya terbaca sekilas tanpa membaca judul.
 const ICONS = {
-    order: 'receipt', voucher: 'ticket', content: 'megaphone', video: 'video', cancellation: 'x', refund: 'wallet',
+    order: 'receipt', voucher: 'ticket', content: 'megaphone', video: 'video', cancellation: 'x', refund: 'wallet', refund_return: 'box',
     stock: 'box', security: 'shield', system: 'alert', access: 'users', audit: 'document', approval: 'check',
     privacy: 'eye', draft: 'edit', studio: 'video', akc: 'sparkles', akc_research: 'search', customer_block: 'user',
 };
 // Warna petak per kelompok jenis (bukan per jenis), supaya mata cepat memilah: uang, toko, tim, kreatif, peringatan.
 const TONES_BY_KIND = {
-    order: 'shop', stock: 'shop', voucher: 'money', refund: 'money', cancellation: 'money',
+    order: 'shop', stock: 'shop', refund_return: 'shop', voucher: 'money', refund: 'money', cancellation: 'money',
     security: 'alert', system: 'alert',
     access: 'team', audit: 'team', approval: 'team', privacy: 'team', customer_block: 'team',
     content: 'creative', video: 'creative', draft: 'creative', studio: 'creative', akc: 'creative', akc_research: 'creative',

@@ -6,13 +6,17 @@ use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\OrderCancellationRequest;
 use App\Models\OrderItem;
+use App\Models\Refund;
+use App\Models\RefundReturn;
 use App\Models\Setting;
+use App\Models\Warehouse;
 use App\Services\CancellationService;
 use App\Services\ConnectionChannels;
 use App\Services\DokuService;
 use App\Services\PaymentGateways;
 use App\Services\ProductReviewService;
 use App\Services\Shipping\BiteshipTracker;
+use App\Support\WaybillQr;
 use App\Traits\ApiResponse;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -75,6 +79,15 @@ class OrderController extends Controller
                 ->sortBy('id')
                 ->unique('to_status')
                 ->mapWithKeys(fn ($history) => [$history->to_status => $history->created_at]),
+            // Pengiriman balik barang (D-239): statusnya, dan resi yang bisa diunduh setelah ACC Admin Toko.
+            'returns' => $order->refunds()->has('returnShipment')->with('returnShipment')->latest('id')->get()->map(fn (Refund $refund) => [
+                'refund_number' => $refund->refund_number,
+                'refund_status' => $refund->status,
+                ...$refund->returnShipment->only(['courier_label', 'payer', 'fee', 'status', 'received_condition']),
+                'waybill_id' => $refund->returnShipment->labelReady() ? $refund->returnShipment->waybill_id : null,
+                'label_ready' => $refund->status === Refund::APPROVED && $refund->returnShipment->labelReady(),
+                'expires_at' => in_array($refund->returnShipment->status, RefundReturn::WAITING_PICKUP, true) ? $refund->returnShipment->expires_at : null,
+            ]),
             'can_cancel_now' => $cancelNow,
             // Form pengajuan hanya untuk pesanan dibayar yang belum dikirim; belum dibayar memakai tombol batal langsung.
             'can_cancel' => $order->canBeCancelled() && ! $order->isUnpaid() && ! $cancellation?->isOpen(),
@@ -94,7 +107,9 @@ class OrderController extends Controller
                 'quantity' => $item->quantity,
                 'line_total' => $item->line_total,
                 'photo' => ($path = $item->variant?->product?->images->first()?->path) ? '/storage/'.$path : null,
-                'can_review' => $order->status === Order::COMPLETED && $item->variant?->product_id !== null && $item->review === null,
+                'can_review' => $order->status === Order::COMPLETED && $item->variant?->product_id !== null && ($item->review === null || $item->review->is_auto),
+                // Bintang otomatis yang belum dikonfirmasi (D-241): mengisi form, belum tayang.
+                'auto_rating' => $item->review?->is_auto ? $item->review->rating : null,
                 // Ulasan yang disembunyikan admin tidak tampil lagi, juga bagi penulisnya.
                 'review' => $item->review?->is_published ? [...$item->review->only(['rating', 'body']), 'photos' => $item->review->photos->map->present()->values()] : null,
             ]),
@@ -128,16 +143,12 @@ class OrderController extends Controller
         }
 
         // Cek awal supaya foto ulasan ganda tidak diproses; kunci unik order_item_id tetap penjaga terakhir.
-        if ($item->review !== null) {
+        if ($item->review !== null && ! $item->review->is_auto) {
             return $this->error('Item already reviewed.', [], 422);
         }
 
-        // Nama depan + inisial nama belakang ("Budi Uji" menjadi "Budi U.") supaya identitas pembeli tidak tampil penuh.
-        [$first, $last] = array_pad(preg_split('/\s+/', trim($order->customer_name), 2), 2, null);
-        $author = $last ? $first.' '.mb_strtoupper(mb_substr($last, 0, 1)).'.' : $first;
-
         try {
-            $reviews->create($item, $productId, $author, (int) $validated['rating'], filled($validated['body'] ?? null) ? trim($validated['body']) : null, $request->file('photos', []));
+            $reviews->create($item, $productId, ProductReviewService::authorName($order->customer_name), (int) $validated['rating'], filled($validated['body'] ?? null) ? trim($validated['body']) : null, $request->file('photos', []));
         } catch (UniqueConstraintViolationException) {
             return $this->error('Item already reviewed.', [], 422);
         }
@@ -185,6 +196,35 @@ class OrderController extends Controller
         abort_unless(is_string($path) && Storage::disk('local')->exists($path), 404);
 
         return Storage::disk('local')->response($path, "bukti-terima-{$order->order_number}-".($index + 1).'.webp', ['Content-Type' => 'image/webp', 'Cache-Control' => 'private, max-age=600', 'X-Content-Type-Options' => 'nosniff']);
+    }
+
+    /** Data resi retur untuk pemilik pesanan (D-239): akses sama dengan halaman pesanan. Gambar labelnya dibuat di browser. */
+    public function returnLabel(Request $request, string $ref, string $number): JsonResponse
+    {
+        $order = Order::where('public_ref', $ref)->first();
+        $refund = $order && $this->canAccess($request, $order) ? $order->refunds()->where('refund_number', $number)->where('status', Refund::APPROVED)->with('returnShipment', 'items.orderItem')->first() : null;
+        $return = $refund?->returnShipment;
+
+        if (! $return || ! $return->labelReady()) {
+            return $this->error('Label not found.', [], 404);
+        }
+
+        $warehouse = Warehouse::findOrFail($order->warehouse_id);
+        $address = $return->pickup_address;
+
+        return $this->success('Return label retrieved.', [
+            'refund_number' => $refund->refund_number,
+            'order_number' => $order->order_number,
+            'courier' => $return->courier_label,
+            'service' => strtoupper($return->service_code),
+            'routing_code' => $return->routing_code,
+            'waybill_id' => $return->waybill_id,
+            'qr' => WaybillQr::rows($return->waybill_id),
+            'weight_gram' => $return->weight_gram,
+            'sender' => ['name' => $address['recipient'] ?? $order->customer_name, 'phone' => $address['phone'] ?? $order->customer_phone, 'address' => Order::addressLine($address).' '.($address['postal_code'] ?? '')],
+            'recipient' => ['name' => 'Tuffero Bakery', 'phone' => $warehouse->phone, 'address' => trim($warehouse->address.' '.$warehouse->postal_code)],
+            'items' => $refund->items->map(fn ($line) => ['name' => trim($line->orderItem->product_name_snapshot.' '.$line->orderItem->variant_name_snapshot), 'quantity' => $line->quantity])->values(),
+        ])->header('Cache-Control', 'private, no-store');
     }
 
     public function requestCancellation(Request $request, string $ref, CancellationService $cancellations): JsonResponse

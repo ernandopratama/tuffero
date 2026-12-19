@@ -6,6 +6,7 @@ import TidyText from '../TidyText.vue';
 import WorkerQuestionCard from './WorkerQuestionCard.vue';
 import api from '../../utils/api';
 import { apiError } from '../../utils/apiError';
+import { DINAMIKA, SUASANA } from '../../utils/storyboardAudio';
 
 // Produksi video dari draf yang sudah disetujui (D-166). Laptop editor mengerjakan antrean dan melapor tahapnya; Marketing
 // meninjau preview, meminta revisi lewat prompt, lalu menyetujui. Setelah final siap, caption dibuat lewat Generator Caption.
@@ -85,6 +86,18 @@ const clipTime = (s) => (s == null ? '' : ` dari detik ${Number(s).toLocaleStrin
 const sceneNotes = ref({});
 const notedScenes = computed(() => Object.entries(sceneNotes.value).filter(([, v]) => v.trim()).map(([i, v]) => `Adegan ${Number(i) + 1}: ${v.trim()}`));
 watch(() => storyboardJob.value?.id, () => (sceneNotes.value = {}));
+// Audio storyboard (18 Des 2026): titik mulai lagu, suasana latar, dan dinamika musik per adegan, diubah tim sebelum disetujui.
+const audioOf = (job) => ({
+    musik_mulai: job?.storyboard?.musik_mulai ?? '',
+    adegan: (job?.storyboard?.adegan ?? []).map((scene) => ({ suasana: scene.suasana ?? '', musik: scene.musik ?? '' })),
+});
+const audio = ref(audioOf(null));
+watch(() => storyboardJob.value?.id, () => (audio.value = audioOf(storyboardJob.value)), { immediate: true });
+const audioDirty = computed(() => JSON.stringify(audio.value) !== JSON.stringify(audioOf(storyboardJob.value)));
+const audioPayload = () => ({
+    musik_mulai: audio.value.musik_mulai === '' || audio.value.musik_mulai === null ? null : Number(audio.value.musik_mulai),
+    adegan: audio.value.adegan.map((scene) => ({ suasana: scene.suasana || null, musik: scene.musik || null })),
+});
 // Pemakaian AI Claude Code per versi (D-169): perkiraan setara harga API dalam USD, bukan tagihan bila memakai langganan.
 const usd = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const compact = new Intl.NumberFormat('id-ID', { notation: 'compact', maximumFractionDigits: 1 });
@@ -120,7 +133,12 @@ const base = computed(() => props.apiBase ?? `/admin/marketing-drafts/${props.dr
 const canStart = computed(() => props.ready ?? props.draft.storyboard_status === 'ready');
 const start = () => run(() => api.post(`${base.value}/start`, {}, { toast: 'Video masuk antrean. Laptop editor akan mengambilnya.' }));
 const approve = () => run(() => api.post(`${base.value}/approve`, {}, { toast: 'Hasil disetujui. Render final masuk antrean.' }));
-const approveStoryboard = () => run(() => api.post(`${base.value}/storyboard/approve`, {}, { toast: 'Storyboard disetujui. Laptop editor akan merender video.' }));
+const saveAudio = () => run(() => api.post(`${base.value}/storyboard/audio`, audioPayload(), { toast: 'Audio storyboard disimpan.' }));
+// Perubahan audio yang belum disimpan ikut disimpan dulu, supaya render memakai yang terlihat di layar.
+const approveStoryboard = () => run(async () => {
+    if (audioDirty.value) await api.post(`${base.value}/storyboard/audio`, audioPayload());
+    await api.post(`${base.value}/storyboard/approve`, {}, { toast: 'Storyboard disetujui. Laptop editor akan merender video.' });
+});
 const selectVersion = (version) => run(() => api.post(`${base.value}/base`, { version }, { toast: version ? `Kembali ke versi ${version}.` : 'Kembali ke versi terakhir.' }));
 const cancel = (job) => run(() => api.post(`${base.value}/jobs/${job.id}/cancel`, {}, { toast: 'Pekerjaan dibatalkan.' }));
 const regenerateCaption = () => run(() => api.post(`${base.value}/caption`, {}, { toast: 'Caption dibuat ulang.' }));
@@ -304,8 +322,16 @@ defineExpose({ prefill, canRevise });
           <button v-if="canApproveStoryboard" type="button" :disabled="busy" :class="btnPrimary" @click="approveStoryboard"><AdminIcon name="check" :size="16" />{{ busy ? 'Menyimpan...' : 'Setujui storyboard' }}</button>
         </div>
         <p v-if="!canApproveStoryboard" class="rounded-2xl bg-info-surface px-4 py-3 text-body-sm text-info">Storyboard disetujui oleh pembuat video{{ creator ? ` (${creator})` : '' }}.{{ canManage ? ' Anda tetap bisa menulis catatan revisi.' : '' }}</p>
-        <dl v-if="storyboardJob.storyboard.musik || storyboardJob.storyboard.catatan" class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-2xl bg-surface p-3 text-body-sm">
+        <dl v-if="storyboardJob.storyboard.musik || storyboardJob.storyboard.catatan || canManage || storyboardJob.storyboard.musik_mulai != null" class="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3 gap-y-1 rounded-2xl bg-surface p-3 text-body-sm">
           <template v-if="storyboardJob.storyboard.musik"><dt class="text-secondary">Musik</dt><dd class="break-words capitalize">{{ soundName(storyboardJob.storyboard.musik) }}</dd></template>
+          <template v-if="canManage">
+            <dt><label for="musik-mulai" class="text-secondary">Lagu mulai dari</label></dt>
+            <dd class="flex flex-wrap items-center gap-2">
+              <input id="musik-mulai" v-model="audio.musik_mulai" type="number" min="0" max="600" step="0.1" inputmode="decimal" placeholder="0" :disabled="busy" class="min-h-11 w-28 rounded-2xl border border-secondary bg-surface px-3 py-1.5 text-body-sm focus:outline-2 focus:outline-primary disabled:opacity-70" />
+              <span class="text-label-sm text-secondary">detik (lewati intro lagu yang lambat)</span>
+            </dd>
+          </template>
+          <template v-else-if="storyboardJob.storyboard.musik_mulai != null"><dt class="text-secondary">Lagu mulai dari</dt><dd>detik {{ storyboardJob.storyboard.musik_mulai }}</dd></template>
           <template v-if="storyboardJob.storyboard.catatan"><dt class="text-secondary">Catatan</dt><dd class="whitespace-pre-line break-words">{{ storyboardJob.storyboard.catatan }}</dd></template>
         </dl>
         <ol class="grid gap-3 sm:grid-cols-2">
@@ -323,6 +349,10 @@ defineExpose({ prefill, canRevise });
                 <li v-if="scene.gerak && scene.gerak !== 'diam'" class="rounded-full bg-accent-tint-12 px-2 py-0.5">{{ GERAK[scene.gerak] ?? scene.gerak }}</li>
                 <li v-if="scene.transisi" class="rounded-full bg-accent-tint-12 px-2 py-0.5">{{ TRANSISI[scene.transisi] ?? scene.transisi }}</li>
                 <li v-if="scene.efek" class="rounded-full bg-accent-tint-12 px-2 py-0.5 capitalize">{{ soundName(scene.efek) }}</li>
+                <template v-if="!canManage">
+                  <li v-if="scene.suasana" class="rounded-full bg-accent-tint-12 px-2 py-0.5">{{ SUASANA[scene.suasana] ?? scene.suasana }}</li>
+                  <li v-if="scene.musik" class="rounded-full bg-accent-tint-12 px-2 py-0.5">{{ DINAMIKA[scene.musik] ?? scene.musik }}</li>
+                </template>
                 <li v-if="scene.layar" class="break-all rounded-full bg-accent-tint-12 px-2 py-0.5">Layar HP: {{ scene.layar }}</li>
               </ul>
               <p v-if="scene.alasan" class="break-words text-label-sm text-secondary">{{ scene.alasan }}</p>
@@ -330,6 +360,20 @@ defineExpose({ prefill, canRevise });
                 <summary class="flex min-h-9 cursor-pointer pointer-coarse:min-h-11 list-none items-center gap-1.5 text-label-sm text-secondary hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"><AdminIcon name="sparkles" :size="12" />Prompt klip AI<AdminIcon name="chevron-down" :size="12" class="transition-transform duration-150 group-open:rotate-180" /></summary>
                 <p class="mt-1 break-words rounded-xl bg-secondary-tint-12 px-3 py-2 text-body-sm" lang="en">{{ scene.prompt }}</p>
               </details>
+              <div v-if="canManage && audio.adegan[i]" class="grid gap-1.5">
+                <label class="block text-label-sm text-secondary">Suasana
+                  <select v-model="audio.adegan[i].suasana" :disabled="busy" :class="`${field} min-h-11 py-1.5 text-body-sm text-primary`">
+                    <option value="">Tanpa suasana</option>
+                    <option v-for="(label, key) in SUASANA" :key="key" :value="key">{{ label }}</option>
+                  </select>
+                </label>
+                <label class="block text-label-sm text-secondary">Musik
+                  <select v-model="audio.adegan[i].musik" :disabled="busy" :class="`${field} min-h-11 py-1.5 text-body-sm text-primary`">
+                    <option value="">Biasa</option>
+                    <option v-for="(label, key) in DINAMIKA" :key="key" :value="key">{{ label }}</option>
+                  </select>
+                </label>
+              </div>
               <label v-if="canManage" class="block">
                 <span class="sr-only">Catatan revisi adegan {{ i + 1 }}</span>
                 <input v-model="sceneNotes[i]" type="text" maxlength="200" :disabled="busy" placeholder="Catatan (opsional)" :class="`${field} min-h-11 py-1.5 text-body-sm`" />
@@ -337,6 +381,10 @@ defineExpose({ prefill, canRevise });
             </div>
           </li>
         </ol>
+        <div v-if="canManage && audioDirty" class="flex flex-wrap items-center gap-3">
+          <button type="button" :disabled="busy" :class="btn" @click="saveAudio"><AdminIcon name="volume" :size="16" />{{ busy ? 'Menyimpan...' : 'Simpan audio' }}</button>
+          <span class="text-body-sm text-secondary">Perubahan audio belum disimpan{{ canApproveStoryboard ? ', atau ikut tersimpan saat storyboard disetujui' : '' }}.</span>
+        </div>
       </div>
 
       <!-- Prompt revisi / jawaban -->

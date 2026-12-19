@@ -91,6 +91,11 @@ return [
             'status' => 'Refund request :ref for order :order was approved.',
             'next' => 'Customer service will contact you through official Tuffero channels to complete the refund.',
         ],
+        'refund_return_label' => [
+            'subject' => 'Return label :ref is ready to print',
+            'status' => 'Return :ref was approved. The return label is ready to download.',
+            'next' => 'Open Check Order, enter your order number and phone number, then download or print the return label and attach it to the parcel. The courier picks it up at the order delivery address. The label is valid for 3 days.',
+        ],
         'refund_rejected' => [
             'subject' => 'Refund :ref was not approved',
             'status' => 'Refund request :ref for order :order was not approved.',

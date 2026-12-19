@@ -130,7 +130,8 @@ class VideoWorkerController extends Controller
             'frames.*' => ['file', 'mimes:jpg,jpeg,png', 'max:2048'],
         ]);
         $storyboard = validator(json_decode($request->input('storyboard'), true) ?? [], [
-            'musik' => ['nullable', 'string', 'max:120', 'regex:/^[a-z0-9-]+(\/[a-z0-9-]+)*$/'],
+            'musik' => ['nullable', 'string', 'max:120', 'regex:/^[a-z0-9_-]+(\/[a-z0-9_-]+)*$/'],
+            'musik_mulai' => ['nullable', 'numeric', 'min:0', 'max:600'],
             'catatan' => ['nullable', 'string', 'max:1000'],
             'adegan' => ['required', 'array', 'min:1', 'max:40'],
             'adegan.*.teks' => ['required', 'string', 'max:600'],
@@ -140,7 +141,8 @@ class VideoWorkerController extends Controller
             'adegan.*.teks_layar' => ['nullable', 'string', 'max:80'],
             'adegan.*.gerak' => ['nullable', Rule::in(self::GERAK)],
             'adegan.*.transisi' => ['nullable', Rule::in(self::TRANSISI)],
-            'adegan.*.efek' => ['nullable', 'string', 'max:120', 'regex:/^[a-z0-9-]+(\/[a-z0-9-]+)*$/'],
+            'adegan.*.efek' => ['nullable', 'string', 'max:120', 'regex:/^[a-z0-9_-]+(\/[a-z0-9_-]+)*$/'],
+            ...self::audioRules(),
             'adegan.*.alasan' => ['nullable', 'string', 'max:300'],
             'adegan.*.prompt' => ['nullable', 'string', 'max:1500'],
             // Video panduan: screenshot bahan yang tampil di bingkai HP (tanpa zoom), dan titik ketuknya (pecahan lebar, tinggi).
@@ -161,6 +163,29 @@ class VideoWorkerController extends Controller
 
     public const TRANSISI = ['potong', 'crossfade'];
 
+    /** Suara latar per adegan (18 Des 2026): kunci berkas `pustaka-audio/suasana/` di pekerja, tanpa ekstensi. */
+    public const SUASANA = [
+        'ruang/es-room_tone-quiet', 'ruang/es-fridge-hum', 'ruang/es-cafe-busy', 'ruang/es-city-street', 'ruang/es-city-distant',
+        'cuaca/es-rain-window', 'cuaca/es-rain-roof', 'cuaca/es-rain-tin_roof', 'cuaca/es-rain-street', 'cuaca/es-wind-trees', 'cuaca/es-wind-open',
+        'alam/es-night-crickets', 'alam/es-forest-morning', 'alam/es-stream-brook',
+    ];
+
+    /** Dinamika musik per adegan: naik (klimaks/ajakan), turun (bagian tenang), jeda (musik hampir diam 0,6 dtk di awal adegan). */
+    public const DINAMIKA = ['naik', 'turun', 'jeda'];
+
+    /**
+     * Aturan suasana dan dinamika musik per adegan; dipakai juga saat pembuat video mengubahnya di dashboard.
+     *
+     * @return array<string, mixed>
+     */
+    public static function audioRules(): array
+    {
+        return [
+            'adegan.*.suasana' => ['nullable', Rule::in(self::SUASANA)],
+            'adegan.*.musik' => ['nullable', Rule::in(self::DINAMIKA)],
+        ];
+    }
+
     /**
      * Hanya kolom yang dikenal, supaya JSON dari pekerja tidak membawa kunci lain ke database.
      *
@@ -169,10 +194,11 @@ class VideoWorkerController extends Controller
      */
     private static function storyboardFields(array $data): array
     {
-        $keys = ['teks', 'bahan', 'mulai_klip', 'detik', 'teks_layar', 'gerak', 'transisi', 'efek', 'alasan', 'prompt', 'layar', 'fokus', 'kotak'];
+        $keys = ['teks', 'bahan', 'mulai_klip', 'detik', 'teks_layar', 'gerak', 'transisi', 'efek', 'suasana', 'musik', 'alasan', 'prompt', 'layar', 'fokus', 'kotak'];
 
         return [
             'musik' => $data['musik'] ?? null,
+            'musik_mulai' => $data['musik_mulai'] ?? null,
             'catatan' => $data['catatan'] ?? null,
             'adegan' => array_map(fn (array $scene) => array_intersect_key($scene, array_flip($keys)), array_values($data['adegan'])),
         ];
@@ -318,6 +344,9 @@ class VideoWorkerController extends Controller
             // D-205: pekerja menempel logo MLT NEWS bicara di pojok kiri atas; hanya ruang AKC.
             'mlt_logo' => $studio->workspace === StudioVideo::AKC && $studio->mlt_logo,
             'music_note' => $source?->music_note,
+            // Audio pilihan tim (18 Des 2026, Rekaman staf dan Veo): diisikan ke storyboard bila pekerja tidak mengisinya.
+            'musik_mulai' => $studio->musik_mulai,
+            'suasana' => $studio->suasana,
             // Storyboard draf asal (pintu dari Draf Konten), bila sudah siap.
             'storyboard' => $source && $source->storyboard_status === MarketingDraft::STORYBOARD_READY ? $source->storyboard : null,
             'narration' => $studio->narration,

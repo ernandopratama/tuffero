@@ -1,0 +1,58 @@
+<?php
+
+namespace App\Models;
+
+use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+/**
+ * Pengiriman balik barang retur (D-239). Aturannya ada di RefundReturnService.
+ *
+ * @property array<string, mixed> $pickup_address
+ * @property CarbonInterface|null $issued_at
+ * @property CarbonInterface|null $expires_at
+ * @property CarbonInterface|null $received_at
+ */
+class RefundReturn extends Model
+{
+    public const PENDING = 'pending';
+
+    public const EXPIRED = 'expired';
+
+    /** Belum ada resi yang berlaku: Admin Toko boleh menerbitkan (lagi). */
+    public const ISSUABLE = [self::PENDING, self::EXPIRED, 'cancelled', 'rejected', 'courier_not_found'];
+
+    /** Resi berlaku dan paket belum diambil kurir: masih bisa dibatalkan atau kedaluwarsa. */
+    public const WAITING_PICKUP = ['confirmed', 'scheduled', 'allocated', 'picking_up'];
+
+    protected $guarded = [];
+
+    /** @return array<string, string> */
+    protected function casts(): array
+    {
+        return [
+            'pickup_address' => 'array',
+            'issued_at' => 'datetime',
+            'expires_at' => 'datetime',
+            'received_at' => 'datetime',
+        ];
+    }
+
+    /** Resi bisa diunduh pelanggan: masih berlaku, sudah bernomor, dan barang belum diterima gudang. */
+    public function labelReady(): bool
+    {
+        return filled($this->waybill_id) && $this->received_at === null && ! in_array($this->status, self::ISSUABLE, true);
+    }
+
+    public function isGood(): bool
+    {
+        return $this->received_condition === 'good';
+    }
+
+    /** @return BelongsTo<Refund, $this> */
+    public function refund(): BelongsTo
+    {
+        return $this->belongsTo(Refund::class);
+    }
+}

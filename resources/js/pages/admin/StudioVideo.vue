@@ -9,6 +9,7 @@ import PageHeader from '../../components/ui/PageHeader.vue';
 import SegmentedControl from '../../components/ui/SegmentedControl.vue';
 import ElevenLabsBalance from '../../components/marketing/ElevenLabsBalance.vue';
 import { firstOpenVoice, voiceOptions } from '../../utils/voices';
+import { SUASANA } from '../../utils/storyboardAudio';
 import TrashButton from '../../components/ui/TrashButton.vue';
 import StudioShareDialog from '../../components/marketing/StudioShareDialog.vue';
 import api from '../../utils/api';
@@ -56,7 +57,7 @@ const items = ref([]);
 const loading = ref(true);
 const loadError = ref('');
 
-const blank = () => ({ title: '', prompt: '', video_tool: 'lemo', video_style: '', narration: 'yes', narration_language: 'id', narration_text: '', voice: '', platform: 'instagram', workspace: '', mlt_logo: true, brand: brandRequired.value ? 'tuffero' : '', aspect_ratio: '9:16' });
+const blank = () => ({ title: '', prompt: '', video_tool: 'lemo', video_style: '', narration: 'yes', narration_language: 'id', narration_text: '', voice: '', platform: 'instagram', workspace: '', mlt_logo: true, brand: brandRequired.value ? 'tuffero' : '', aspect_ratio: '9:16', musik_mulai: '', suasana: '' });
 const form = reactive(blank());
 const formEl = ref(null);
 const editingId = ref(null);
@@ -64,12 +65,15 @@ const saving = ref(false);
 const error = ref('');
 const fieldErrors = ref({});
 
-const TOOL_OPTIONS = computed(() => Object.entries(tools.value).map(([value, tool]) => ({ value, label: tool.label, hint: tool.hint, icon: TOOL_ICONS[value] ?? 'video' })));
+// Rekaman staf hanya di ruang Tuffero (StudioVideo::TUFFERO_ONLY_TOOLS); daftar `tools` utuh tetap dipakai untuk label video lama.
+const TOOL_OPTIONS = computed(() => Object.entries(tools.value).filter(([value]) => !(isAkc.value && value === 'staff')).map(([value, tool]) => ({ value, label: tool.label, hint: tool.hint, icon: TOOL_ICONS[value] ?? 'video' })));
 // Suara narasi (D-177): ElevenLabs dan Google, cewek dan cowok. Memilih Google di sini = izin memakainya.
 const VOICE_OPTIONS = computed(() => voiceOptions(voices.value, elevenlabs.value));
 const PLATFORM_OPTIONS = computed(() => Object.entries(platforms.value).map(([value, label]) => ({ value, label })));
 const RATIO_OPTIONS = computed(() => Object.entries(aspectRatios.value).map(([value, label]) => ({ value, label })));
 const isStaff = computed(() => form.video_tool === 'staff');
+// Audio (18 Des 2026): hanya alat yang disunting editor lewat storyboard (Rekaman staf, Veo); sama dengan StudioVideo::AUDIO_TOOLS.
+const hasAudio = computed(() => ['staff', 'veo'].includes(form.video_tool));
 const styles = computed(() => tools.value[form.video_tool]?.styles ?? {});
 const hasStyles = computed(() => Object.keys(styles.value).length > 0);
 const promptLeft = computed(() => promptMax.value - form.prompt.length);
@@ -120,7 +124,7 @@ function edit(item) {
     Object.assign(form, {
         title: item.title, prompt: item.prompt, video_tool: item.video_tool, video_style: item.video_style ?? '',
         narration: item.narration ? 'yes' : 'no', narration_language: item.narration_language, voice: item.voice ?? voiceDefault.value, platform: item.platform, workspace: item.workspace, mlt_logo: item.mlt_logo ?? true,
-        brand: item.brand ?? '', aspect_ratio: item.aspect_ratio ?? '9:16', narration_text: item.narration_text ?? '',
+        brand: item.brand ?? '', aspect_ratio: item.aspect_ratio ?? '9:16', narration_text: item.narration_text ?? '', musik_mulai: item.musik_mulai ?? '', suasana: item.suasana ?? '',
     });
     editingId.value = item.id;
     error.value = '';
@@ -137,7 +141,8 @@ async function save() {
     error.value = '';
     fieldErrors.value = {};
     const narration = form.narration === 'yes';
-    const body = { ...form, workspace: form.workspace || null, narration, narration_language: narration ? form.narration_language : null, voice: narration ? form.voice || null : null, video_style: hasStyles.value ? form.video_style || null : null, brand: isAkc.value ? null : form.brand || null, narration_text: narration ? form.narration_text || null : null };
+    const body = { ...form, workspace: form.workspace || null, narration, narration_language: narration ? form.narration_language : null, voice: narration ? form.voice || null : null, video_style: hasStyles.value ? form.video_style || null : null, brand: isAkc.value ? null : form.brand || null, narration_text: narration ? form.narration_text || null : null,
+        musik_mulai: hasAudio.value && form.musik_mulai !== '' && form.musik_mulai !== null ? Number(form.musik_mulai) : null, suasana: hasAudio.value ? form.suasana || null : null };
     try {
         const { data } = editingId.value
             ? await api.patch(`/admin/studio-videos/${editingId.value}`, body, { toast: 'Isian video disimpan.' })
@@ -216,7 +221,7 @@ onMounted(async () => {
         </label>
         <label class="block text-label-md">
           Prompt
-          <textarea v-model="form.prompt" rows="9" required :maxlength="promptMax" placeholder="Jelaskan isi video: topik, alur, suasana, warna, dan pesan akhirnya. Contoh: Jelaskan cara kerja roket untuk anak SD dalam 30 detik, warna cerah, akhiri dengan fakta lucu." :class="`${field} resize-y`"></textarea>
+          <textarea v-model="form.prompt" rows="9" required :maxlength="promptMax" placeholder="Tulis seperti brief untuk editor:&#10;• Tujuan dan penonton: untuk siapa, dan setelah menonton mereka harus paham atau melakukan apa.&#10;• Alur dan durasi: pembuka 3 detik yang memancing, isi 2-4 poin, penutup dengan ajakan.&#10;• Tampilan: suasana, warna, tokoh atau produk yang wajib muncul.&#10;• Fakta: angka, harga, atau klaim yang boleh dipakai, beserta sumbernya.&#10;• Hindari: hal yang tidak boleh muncul atau diucapkan.&#10;Contoh: Untuk anak SD, 30 detik. Buka dengan “Kenapa roket bisa terbang?”, 3 langkah sederhana dengan tokoh astronot kecil, warna cerah, tutup dengan fakta lucu. Hindari istilah teknis." :class="`${field} min-h-56 max-h-[70dvh] resize-y [field-sizing:content]`"></textarea>
           <span class="mt-1 block text-right text-label-sm font-normal tabular-nums text-secondary">{{ promptLeft }} karakter tersisa</span>
           <span v-if="fieldErrors.prompt" class="block text-body-sm font-normal text-error">{{ fieldErrors.prompt[0] }}</span>
         </label>
@@ -286,6 +291,25 @@ onMounted(async () => {
           <ElevenLabsBalance :balance="elevenlabs" :provider="voices[form.voice]?.provider ?? ''" />
           <span v-if="fieldErrors.voice" class="block text-body-sm text-error">{{ fieldErrors.voice[0] }}</span>
         </fieldset>
+
+        <!-- Audio (18 Des 2026): bawaan storyboard; suasana dan musik per adegan diatur lagi saat meninjau storyboard. -->
+        <div v-if="hasAudio" class="grid gap-space-md sm:grid-cols-2 lg:grid-cols-1">
+          <label class="block min-w-0 text-label-md">
+            Suasana latar <span class="font-normal text-secondary">(opsional)</span>
+            <select v-model="form.suasana" :class="field">
+              <option value="">Tanpa suasana</option>
+              <option v-for="(label, key) in SUASANA" :key="key" :value="key">{{ label }}</option>
+            </select>
+            <span class="mt-1 block text-body-sm font-normal text-secondary">Bunyi pelan di bawah musik untuk semua adegan. Bisa diubah per adegan di storyboard.</span>
+            <span v-if="fieldErrors.suasana" class="block text-body-sm font-normal text-error">{{ fieldErrors.suasana[0] }}</span>
+          </label>
+          <label class="block min-w-0 text-label-md">
+            Lagu mulai dari detik <span class="font-normal text-secondary">(opsional)</span>
+            <input v-model="form.musik_mulai" type="number" min="0" max="600" step="0.1" inputmode="decimal" placeholder="0" :class="field" />
+            <span class="mt-1 block text-body-sm font-normal text-secondary">Lewati intro lagu yang lambat. Kosongkan bila dipilih laptop editor.</span>
+            <span v-if="fieldErrors.musik_mulai" class="block text-body-sm font-normal text-error">{{ fieldErrors.musik_mulai[0] }}</span>
+          </label>
+        </div>
 
         <fieldset class="space-y-2">
           <legend class="text-label-md">Platform caption</legend>

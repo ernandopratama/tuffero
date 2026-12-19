@@ -91,6 +91,12 @@ return [
             'status' => 'Pengajuan refund :ref untuk pesanan :order disetujui.',
             'next' => 'CS menghubungi Anda lewat kontak resmi Tuffero untuk menyelesaikan pengembalian.',
         ],
+        // D-239: resi Biteship untuk mengirim balik barang; tautannya Cek Pesanan, tanpa token.
+        'refund_return_label' => [
+            'subject' => 'Resi retur :ref siap dicetak',
+            'status' => 'Retur :ref disetujui. Resi pengembalian sudah bisa diunduh.',
+            'next' => 'Buka Cek Pesanan, masukkan nomor pesanan dan nomor HP Anda, lalu unduh atau cetak resi retur dan tempel di paket. Kurir menjemput di alamat pengiriman pesanan. Resi berlaku 3 hari.',
+        ],
         'refund_rejected' => [
             'subject' => 'Refund :ref tidak disetujui',
             'status' => 'Pengajuan refund :ref untuk pesanan :order tidak disetujui.',

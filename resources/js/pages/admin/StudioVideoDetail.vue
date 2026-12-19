@@ -11,6 +11,7 @@ import AppModal from '../../components/ui/AppModal.vue';
 import PageHeader from '../../components/ui/PageHeader.vue';
 import api from '../../utils/api';
 import { apiError } from '../../utils/apiError';
+import { SUASANA } from '../../utils/storyboardAudio';
 
 // Detail satu Studio Video (D-167): produksi (preview, revisi dengan lampiran acuan, setujui, final, caption, unduh) di kolom
 // utama; prompt, bahan, dan info di samping. Alamatnya sendiri supaya bisa dibuka langsung dan tombol Kembali di HP berfungsi.
@@ -180,6 +181,8 @@ async function confirmDelete() {
             <dt class="text-secondary">Caption</dt><dd>{{ platforms[item.platform] ?? item.platform }}</dd>
             <template v-if="item.brand"><dt class="text-secondary">Brand</dt><dd>{{ brands[item.brand] ?? item.brand }}</dd></template>
             <dt class="text-secondary">Format</dt><dd>{{ item.aspect_ratio }}</dd>
+            <template v-if="item.suasana"><dt class="text-secondary">Suasana</dt><dd>{{ SUASANA[item.suasana] ?? item.suasana }}</dd></template>
+            <template v-if="item.musik_mulai != null"><dt class="text-secondary">Lagu mulai</dt><dd>detik {{ item.musik_mulai }}</dd></template>
             <template v-if="item.source_draft?.id"><dt class="text-secondary">Dari draf</dt><dd><RouterLink :to="{ name: 'AdminMarketingDrafts', query: { draf: item.source_draft.id } }" class="underline underline-offset-2">#{{ item.source_draft.number }}</RouterLink></dd></template>
             <template v-if="item.workspace === 'akc'"><dt class="text-secondary">Logo MLT</dt><dd>{{ item.mlt_logo ? 'Tampil di pojok kiri atas' : 'Tidak ditampilkan' }}</dd></template>
           </dl>
