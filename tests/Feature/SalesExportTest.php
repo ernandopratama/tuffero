@@ -7,7 +7,6 @@ use App\Models\InventoryStock;
 use App\Models\Order;
 use App\Models\PaymentEvent;
 use App\Models\Product;
-use App\Models\ProductVariant;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\OrderStatusService;
@@ -63,9 +62,9 @@ class SalesExportTest extends TestCase
 
     /**
      * @param  array<string, string>  $query
-     * @return list<list<mixed>> semua baris satu sheet (1 = template impor, 2 = HPP dan laba), termasuk judul
+     * @return list<list<mixed>> semua baris berkas, termasuk judul
      */
-    private function export(User $user, array $query = ['from' => '2026-11-01', 'to' => '2026-11-30'], int $sheetIndex = 1): array
+    private function export(User $user, array $query = ['from' => '2026-11-01', 'to' => '2026-11-30']): array
     {
         $response = $this->actingAs($user)->get('/api/v1/admin/reports/sales-export?'.http_build_query($query))->assertOk();
         $path = $response->baseResponse->getFile()->getPathname();
@@ -73,10 +72,7 @@ class SalesExportTest extends TestCase
         $reader = new Reader;
         $reader->open($path);
         $rows = [];
-        foreach ($reader->getSheetIterator() as $i => $sheet) {
-            if ($i !== $sheetIndex) {
-                continue;
-            }
+        foreach ($reader->getSheetIterator() as $sheet) {
             foreach ($sheet->getRowIterator() as $row) {
                 $rows[] = $row->toArray();
             }
@@ -105,6 +101,7 @@ class SalesExportTest extends TestCase
         $this->paidOrder();
         $rows = $this->export($this->staff('owner'));
 
+        $this->assertCount(2, $rows); // satu sheet: judul dan satu item (D-240)
         $this->assertCount(49, SalesExportService::HEADERS);
         $this->assertSame(SalesExportService::HEADERS, array_slice($rows[0], 0, 49));
         $this->assertSame('*Nama Kontak', $rows[0][0]);
@@ -113,24 +110,6 @@ class SalesExportTest extends TestCase
         $this->assertSame('*Status Dibayar (Ya / Tidak / Bertahap)', $rows[0][36]);
         $this->assertSame('Kode Akun Pembayaran', $rows[0][40]);
         $this->assertSame('ID Kontak', $rows[0][48]);
-    }
-
-    public function test_cost_sheet_uses_checkout_cost_and_leaves_unknown_cost_empty(): void
-    {
-        ProductVariant::where('sku', 'NAS-01')->update(['cost_price' => 30000]);
-        $this->paidOrder('Ani Uji', 'bank_transfer', '2026-11-10 07:05:09');
-        ProductVariant::where('sku', 'NAS-01')->update(['cost_price' => null]); // pesanan kedua tanpa HPP
-        $this->paidOrder('Budi Uji', 'bank_transfer', '2026-11-11 07:05:09');
-
-        $rows = $this->export($this->staff('owner'), sheetIndex: 2);
-
-        $this->assertSame(SalesExportService::COST_HEADERS, $rows[0]);
-        $this->assertCount(3, $rows);
-        // 2 × Rp50.000 = Rp100.000; HPP 2 × Rp30.000 = Rp60.000.
-        $this->assertSame(['10/11/2026', 'NAS-01', 2, 50000, 30000, 100000, 60000, 40000, 40.0], [$rows[1][0], $rows[1][2], $rows[1][5], $rows[1][6], $rows[1][7], $rows[1][8], $rows[1][9], $rows[1][10], (float) $rows[1][11]]);
-        $this->assertSame(['', '', '', ''], [$rows[2][7], $rows[2][9], $rows[2][10], $rows[2][11]]);
-        // Sheet pertama tetap template impor 49 kolom.
-        $this->assertCount(49, $this->export($this->staff('owner'))[0]);
     }
 
     public function test_header_row_is_blue_frozen_and_columns_fit_the_titles(): void

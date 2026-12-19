@@ -96,8 +96,8 @@ class RevenueService
 
     /**
      * Rincian keuangan satu pesanan untuk detail pesanan admin. Perkiraan, bukan angka pencairan: biaya Midtrans dari tarif di
-     * SalesExportService, ongkir ke kurir = tarif saat checkout (harga yang dipotong Biteship tidak disimpan), dan HPP dari salinan item
-     * pesanan (kosong untuk pesanan sebelum D-230 atau varian yang HPP-nya belum diisi).
+     * SalesExportService, ongkir ke kurir = tarif saat checkout (harga yang dipotong Biteship tidak disimpan). HPP tidak
+     * dihitung (D-240): `net_income` berangkat dari harga jual produk, jadi bukan laba setelah modal barang.
      * Null untuk pesanan yang belum dibayar. Pesanan batal (D-131) dikembalikan dengan `cancelled` supaya tampil sebagai di luar data keuangan.
      *
      * @return array<string, int|string|bool|null>|null
@@ -117,11 +117,7 @@ class RevenueService
         $refunded = (int) $order->refunds()->where('status', Refund::REFUNDED)->where('customer_choice', 'refund')
             ->sum(DB::raw('COALESCE(approved_amount, 0) + shipping_amount'));
 
-        // HPP dari salinan saat checkout (D-230). Item tanpa HPP membuat laba bersih tidak dihitung, bukan dianggap nol.
-        $items = $order->items()->get(['quantity', 'unit_cost_snapshot']);
-        $costMissing = $items->whereNull('unit_cost_snapshot')->count();
-        $cost = (int) $items->sum(fn ($item) => (int) $item->unit_cost_snapshot * $item->quantity);
-        $grossProfit = $netSales - $refunded + $shippingPaid - $courierCost - ($fee['amount'] ?? 0);
+        $netIncome = $netSales - $refunded + $shippingPaid - $courierCost - ($fee['amount'] ?? 0);
 
         return [
             'cancelled' => $order->cancelled_at !== null,
@@ -134,10 +130,7 @@ class RevenueService
             'shipped' => $order->shipment !== null && $order->shipment->status !== 'cancelled',
             'payment_type' => $paid?->payment_type,
             'payment_fee' => $fee['amount'] ?? null,
-            'gross_profit' => $grossProfit,
-            'cost' => $cost,
-            'cost_missing' => $costMissing,
-            'profit' => $costMissing === 0 ? $grossProfit - $cost : null,
+            'net_income' => $netIncome,
         ];
     }
 }

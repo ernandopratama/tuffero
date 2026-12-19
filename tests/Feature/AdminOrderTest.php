@@ -463,7 +463,7 @@ class AdminOrderTest extends TestCase
             ->assertJsonPath('data.finance.shipping_paid', 10000)
             ->assertJsonPath('data.finance.courier_cost', 0)
             ->assertJsonPath('data.finance.payment_fee', 777) // 0,7% × 100.000 + PPN 11%
-            ->assertJsonPath('data.finance.gross_profit', 90000 + 10000 - 777);
+            ->assertJsonPath('data.finance.net_income', 90000 + 10000 - 777);
 
         $this->actingAs($this->staff('store-admin'))->postJson("/api/v1/admin/orders/{$order->public_ref}/process")->assertOk();
         $this->postJson("/api/v1/admin/orders/{$order->public_ref}/ship", ['waybill_id' => 'JT123'])->assertOk();
@@ -471,7 +471,7 @@ class AdminOrderTest extends TestCase
         $this->actingAs($owner)->getJson("/api/v1/admin/orders/{$order->public_ref}")->assertOk()
             ->assertJsonPath('data.finance.shipped', true)
             ->assertJsonPath('data.finance.courier_cost', 12000) // tarif penuh ke kurir, subsidi ditanggung toko
-            ->assertJsonPath('data.finance.gross_profit', 90000 + 10000 - 12000 - 777);
+            ->assertJsonPath('data.finance.net_income', 90000 + 10000 - 12000 - 777);
     }
 
     public function test_finance_breakdown_is_only_for_full_report_roles_and_paid_orders(): void

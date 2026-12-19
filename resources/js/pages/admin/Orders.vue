@@ -391,14 +391,9 @@ async function refresh() {
             <dt class="text-secondary">Biaya Midtrans <span class="block text-body-sm">{{ detail.finance.payment_fee === null ? `Tarif ${PAY_METHOD[detail.finance.payment_type] || detail.finance.payment_type || 'metode ini'} belum ada, tidak dihitung` : `Perkiraan ${PAY_METHOD[detail.finance.payment_type] || detail.finance.payment_type}, cek laporan settlement` }}</span></dt>
             <dd class="whitespace-nowrap">{{ detail.finance.payment_fee === null ? '-' : rupiah(-detail.finance.payment_fee) }}</dd>
           </div>
-          <div class="flex justify-between gap-space-md border-t border-border pt-1 text-label-md"><dt>Laba kotor sebelum HPP</dt><dd class="whitespace-nowrap" :class="detail.finance.gross_profit < 0 ? 'text-error' : ''">{{ rupiah(detail.finance.gross_profit) }}</dd></div>
-          <div class="flex justify-between gap-space-md">
-            <dt class="text-secondary">HPP (modal barang) <span v-if="detail.finance.cost_missing" class="block text-body-sm">{{ detail.finance.cost_missing }} item belum punya HPP saat dipesan</span></dt>
-            <dd class="whitespace-nowrap">{{ detail.finance.cost_missing ? '-' : rupiah(-detail.finance.cost) }}</dd>
-          </div>
-          <div class="flex justify-between gap-space-md border-t border-border pt-1 text-label-md"><dt>Laba bersih</dt><dd class="whitespace-nowrap" :class="detail.finance.profit < 0 ? 'text-error' : ''">{{ detail.finance.profit === null ? 'Belum bisa dihitung' : rupiah(detail.finance.profit) }}</dd></div>
+          <div class="flex justify-between gap-space-md border-t border-border pt-1 text-label-md"><dt>Pendapatan bersih</dt><dd class="whitespace-nowrap" :class="detail.finance.net_income < 0 ? 'text-error' : ''">{{ rupiah(detail.finance.net_income) }}</dd></div>
         </dl>
-        <p v-if="detail.finance.cost_missing" class="mt-space-sm text-body-sm text-secondary">Isi HPP di halaman Produk. HPP disalin saat pesanan dibuat, jadi pesanan ini tetap tanpa HPP; pesanan baru memakai HPP terbaru.</p>
+        <p class="mt-space-sm text-body-sm text-secondary">Dihitung dari harga jual produk, belum dikurangi modal barang.</p>
       </section>
       <CustomerHistory :url="`/admin/orders/${detail.id}/customer-history`" @navigate="dialog.close()" />
       <section v-if="detail.cancellations.length" class="rounded-2xl border border-border p-4">

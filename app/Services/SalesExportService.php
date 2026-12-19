@@ -153,45 +153,6 @@ class SalesExportService
         }
     }
 
-    /** Sheet kedua "HPP dan laba" (D-231): di luar template impor, satu baris per item, HPP dari salinan saat checkout (D-230). */
-    public const COST_HEADERS = ['Tanggal Bayar', 'Nomor Pesanan', 'SKU', 'Produk', 'Varian', 'Jumlah', 'Harga Satuan', 'HPP per Satuan', 'Penjualan (sebelum voucher)', 'Total HPP', 'Laba Kotor Barang', 'Margin %'];
-
-    /**
-     * Baris sheet HPP. HPP kosong (pesanan sebelum D-230 atau varian tanpa HPP) dibiarkan kosong, laba dan margin juga, supaya tidak terbaca nol.
-     *
-     * @param  array{0: CarbonInterface, 1: CarbonInterface}  $range
-     * @return Generator<int, list<string|int|float|null>>
-     */
-    public function costRows(array $range): Generator
-    {
-        $last = 0;
-
-        while (true) {
-            $orders = $this->query($range)->where('id', '>', $last)->with('items')->orderBy('id')->limit(200)->get();
-
-            if ($orders->isEmpty()) {
-                return;
-            }
-
-            foreach ($orders as $order) {
-                foreach ($order->items as $item) {
-                    $sales = (int) $item->line_total;
-                    $cost = $item->unit_cost_snapshot === null ? null : (int) $item->unit_cost_snapshot * (int) $item->quantity;
-
-                    yield [
-                        $order->paid_at?->copy()->setTimezone(self::TZ)->format('d/m/Y'), $order->order_number, $item->sku_snapshot,
-                        $item->product_name_snapshot, $item->variant_name_snapshot, (int) $item->quantity, (int) $item->unit_price,
-                        $item->unit_cost_snapshot === null ? null : (int) $item->unit_cost_snapshot, $sales, $cost,
-                        $cost === null ? null : $sales - $cost,
-                        $cost === null || $sales === 0 ? null : round(($sales - $cost) / $sales * 100, 1),
-                    ];
-                }
-            }
-
-            $last = (int) $orders->last()->id;
-        }
-    }
-
     /**
      * @param  array{0: CarbonInterface, 1: CarbonInterface}  $range
      * @return Builder<Order>

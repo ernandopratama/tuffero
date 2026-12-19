@@ -170,8 +170,6 @@ class ProductController extends Controller
     private function present(Product $product): array
     {
         $product->load(['variants.discounts', 'images']);
-        // HPP hanya untuk yang mengisinya (Admin Toko, Super Admin) dan pemegang laporan lengkap (Pemilik), D-230.
-        $showCost = (bool) request()->user()?->canAny(['products.manage', 'reports.view']);
 
         return [
             'id' => $product->public_id,
@@ -190,7 +188,7 @@ class ProductController extends Controller
             'variants' => $product->variants->sortBy('id')->values()->map(fn (ProductVariant $variant) => ['id' => $variant->public_id] + $variant->only([
                 'sku', 'name', 'name_en', 'price', 'compare_at_price', 'weight_gram', 'net_weight_gram',
                 'length_cm', 'width_cm', 'height_cm', 'shelf_life_days', 'max_order_quantity', 'low_stock_threshold', 'is_active',
-            ]) + ($showCost ? ['cost_price' => $variant->cost_price] : []) + ['discounts' => $variant->discounts->whereNull('campaign_id')->sortByDesc('id')->values()->map(fn ($discount) => ['id' => $discount->public_id] + $discount->only([
+            ]) + ['discounts' => $variant->discounts->whereNull('campaign_id')->sortByDesc('id')->values()->map(fn ($discount) => ['id' => $discount->public_id] + $discount->only([
                 'audience', 'type', 'value', 'starts_at', 'ends_at', 'is_active',
             ]))]),
             'images' => $product->images->map(fn (ProductImage $image) => [
