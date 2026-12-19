@@ -84,7 +84,7 @@ return [
         'refund_submitted' => [
             'subject' => 'Pengajuan refund :ref diterima',
             'status' => 'Pengajuan refund :ref untuk pesanan :order sudah kami terima.',
-            'next' => 'Kirim video unboxing ke WhatsApp atau email admin Tuffero dengan menyebut nomor :ref. CS akan menghubungi Anda.',
+            'next' => 'Bila video unboxing belum diunggah di form, kirim ke WhatsApp atau email admin Tuffero dengan menyebut nomor :ref. CS akan menghubungi Anda.',
         ],
         'refund_approved' => [
             'subject' => 'Refund :ref disetujui',

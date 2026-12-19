@@ -35,6 +35,7 @@ use App\Http\Controllers\Api\V1\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Api\V1\Admin\OrderReviewController;
 use App\Http\Controllers\Api\V1\Admin\PrivacyRequestController;
 use App\Http\Controllers\Api\V1\Admin\ProductController;
+use App\Http\Controllers\Api\V1\Admin\ProductImportController;
 use App\Http\Controllers\Api\V1\Admin\ProductReviewController;
 use App\Http\Controllers\Api\V1\Admin\ProfileController;
 use App\Http\Controllers\Api\V1\Admin\PromoContentController;
@@ -167,6 +168,8 @@ Route::prefix('v1')->group(function () {
         Route::post('/refunds/lookup', [StoreRefundController::class, 'lookup'])->middleware('throttle:order-lookup');
         Route::post('/refunds/return-rates', [StoreRefundController::class, 'returnRates'])->middleware(['throttle:order-lookup', 'throttle:shipping-rates']);
         Route::post('/refunds', [StoreRefundController::class, 'store'])->middleware('throttle:checkout');
+        Route::post('/refunds/{ref}/evidence', [StoreRefundController::class, 'evidence'])->whereUuid('ref')->middleware('throttle:20,1,refund-evidence');
+        Route::patch('/refunds/{ref}/contact', [StoreRefundController::class, 'contact'])->whereUuid('ref')->middleware('throttle:20,1,refund-contact');
         Route::get('/chat/faqs', [ChatController::class, 'faqs'])->middleware('throttle:60,1');
         Route::post('/chat/ask', [ChatController::class, 'ask'])->middleware('throttle:chat-ai');
         Route::post('/chat/order-status', [ChatController::class, 'orderStatus'])->middleware('throttle:order-lookup');
@@ -465,6 +468,7 @@ Route::prefix('v1')->group(function () {
         Route::middleware(['permission:products.manage', 'mfa.enrolled'])->group(function () {
             Route::post('/products', [ProductController::class, 'store']);
             Route::post('/products/bulk', [ProductController::class, 'bulk']);
+            Route::post('/products/import', ProductImportController::class)->middleware('throttle:20,1');
             Route::patch('/products/{product}', [ProductController::class, 'update']);
             Route::post('/products/{product}/translate', [ProductController::class, 'translate'])->middleware('throttle:20,1');
             Route::post('/products/{product}/variants', [ProductController::class, 'storeVariant']);
@@ -550,6 +554,7 @@ Route::prefix('v1')->group(function () {
         Route::middleware('permission:refunds.view')->group(function () {
             Route::get('/refunds', [AdminRefundController::class, 'index']);
             Route::get('/refunds/{refund}', [AdminRefundController::class, 'show']);
+            Route::get('/refunds/{refund}/evidence/{index}', [AdminRefundController::class, 'evidenceFile'])->whereNumber('index');
             Route::get('/refunds/{refund}/comments', [CommentController::class, 'index']);
             Route::post('/refunds/{refund}/comments', [CommentController::class, 'store'])->middleware(['permission:comments.create', 'mfa.enrolled']);
         });

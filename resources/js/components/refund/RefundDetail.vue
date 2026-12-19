@@ -13,7 +13,7 @@ import { REFUND_CHOICE, REFUND_REASON, REFUND_STATUS, REFUND_STATUS_TONE, RETURN
 import { useAuthStore } from '../../stores/auth';
 
 // Rincian satu pengajuan refund: alur 4 langkah, data pengaju, barang, hasil pemeriksaan video, riwayat, dan tindakan menurut izin.
-// Sistem tidak memindahkan uang dan tidak menyimpan nomor rekening atau video; semua itu dilakukan manual (D-031).
+// Sistem tidak memindahkan uang dan tidak menyimpan nomor rekening; itu dilakukan manual (D-031). Bukti yang diunggah pelanggan di form tampil di sini (D-244).
 const emit = defineEmits(['changed']);
 const auth = useAuthStore();
 const dialog = ref(null);
@@ -54,6 +54,7 @@ const closable = computed(() => open.value || waitingGoods.value);
 const tone = computed(() => REFUND_STATUS_TONE[detail.value?.status] || 'neutral');
 const closed = computed(() => ['rejected', 'cancelled'].includes(detail.value?.status));
 const open = computed(() => ['submitted', 'awaiting_evidence', 'under_review'].includes(detail.value?.status));
+const CHANNEL = { website: 'form website', whatsapp: 'WhatsApp', email: 'email' };
 const allChecked = computed(() => form.checks.every(Boolean));
 const isReturn = computed(() => detail.value?.reason_type === 'return_unopened');
 
@@ -97,7 +98,7 @@ async function load(id = detail.value?.id) {
     try {
         const { data } = await api.get(`/admin/refunds/${id}`);
         detail.value = data.data;
-        form.channel = data.data.contact_preference;
+        form.channel = data.data.evidence_files.length ? 'website' : data.data.contact_preference;
         form.amount = data.data.requested_amount;
         form.shipping = false;
         form.choice = data.data.customer_choice;
@@ -245,12 +246,20 @@ defineExpose({ show });
 
       <!-- video unboxing -->
       <section class="rounded-2xl border border-border p-4" aria-labelledby="rf-evidence">
-        <h3 id="rf-evidence" class="flex items-center gap-2 text-label-md"><AdminIcon name="video" :size="16" />Video unboxing</h3>
+        <h3 id="rf-evidence" class="flex items-center gap-2 text-label-md"><AdminIcon name="video" :size="16" />Foto dan video bukti</h3>
         <p class="mt-1 text-body-sm">
-          <template v-if="detail.evidence_status === 'received'">Lengkap, diterima lewat {{ detail.evidence_channel === 'email' ? 'email' : 'WhatsApp' }} {{ timeAgo(detail.evidence_received_at) }}. {{ detail.evidence_note }}</template>
-          <template v-else-if="detail.evidence_status === 'insufficient'">Kurang lengkap ({{ detail.evidence_channel === 'email' ? 'email' : 'WhatsApp' }}): {{ detail.evidence_note }}</template>
-          <template v-else>Belum diterima. Pelanggan mengirim ke WhatsApp atau email toko dengan menyebut {{ detail.refund_number }}. Video tidak diunggah ke sistem.</template>
+          <template v-if="detail.evidence_status === 'received'">Lengkap, diterima lewat {{ CHANNEL[detail.evidence_channel] }} {{ timeAgo(detail.evidence_received_at) }}. {{ detail.evidence_note }}</template>
+          <template v-else-if="detail.evidence_status === 'insufficient'">Kurang lengkap ({{ CHANNEL[detail.evidence_channel] }}): {{ detail.evidence_note }}</template>
+          <template v-else-if="detail.evidence_files.length">{{ detail.evidence_files.length }} berkas diunggah pelanggan, belum diperiksa.</template>
+          <template v-else>Belum diterima. Pelanggan tidak mengunggah bukti di form; minta lewat WhatsApp atau email dengan menyebut {{ detail.refund_number }}.</template>
         </p>
+        <ul v-if="detail.evidence_files.length" class="mt-3 grid gap-3 sm:grid-cols-2">
+          <li v-for="(file, i) in detail.evidence_files" :key="file.url" class="min-w-0">
+            <video v-if="file.video" :src="file.url" controls preload="metadata" playsinline class="aspect-video w-full rounded-xl border border-border bg-black" :aria-label="`Video bukti ${i + 1}`"></video>
+            <a v-else :href="file.url" target="_blank" rel="noopener" class="block overflow-hidden rounded-xl border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"><img :src="file.url" :alt="`Foto bukti ${i + 1}`" loading="lazy" class="aspect-video w-full object-cover"></a>
+            <a v-if="file.video" :href="file.url" :download="`${detail.refund_number}-bukti-${i + 1}`" class="inline-flex min-h-10 items-center text-label-md underline underline-offset-4">Unduh video {{ i + 1 }} (bila tidak bisa diputar)</a>
+          </li>
+        </ul>
       </section>
 
       <!-- pengiriman balik barang (D-239) -->
@@ -303,7 +312,7 @@ defineExpose({ show });
               <label v-for="(item, i) in CHECKLIST" :key="item" class="mt-1 flex min-h-10 cursor-pointer items-center gap-2 text-body-sm"><input v-model="form.checks[i]" type="checkbox" class="size-4 accent-[var(--color-primary)]">{{ item }}</label>
             </fieldset>
             <div class="grid gap-3 sm:grid-cols-[10rem_1fr]">
-              <label class="block text-label-md">Diterima lewat<select v-model="form.channel" :class="field"><option value="whatsapp">WhatsApp</option><option value="email">Email</option></select></label>
+              <label class="block text-label-md">Diterima lewat<select v-model="form.channel" :class="field"><option value="website">Form website</option><option value="whatsapp">WhatsApp</option><option value="email">Email</option></select></label>
               <label class="block text-label-md">Catatan (wajib)<input v-model="form.note" required maxlength="200" placeholder="Contoh: resi terlihat, segel utuh, kue hancur" :class="field"></label>
             </div>
             <div class="flex flex-wrap gap-2">

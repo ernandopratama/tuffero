@@ -10,14 +10,16 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Notifications\StaffEvent;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Refund barang bermasalah (D-043, D-044) dan retur produk utuh (D-097). Sistem tidak pernah menyetujui apa pun otomatis dan
- * tidak memindahkan uang: transfer manual di luar sistem (D-031), nomor rekening tidak disimpan, video unboxing dikirim ke
- * WhatsApp atau email admin (hanya status penerimaannya yang dicatat di sini).
+ * tidak memindahkan uang: transfer manual di luar sistem (D-031), nomor rekening tidak disimpan. Foto dan video
+ * bukti diunggah di form (disk privat, D-244) atau dikirim ke WhatsApp atau email admin.
  *
  * Alur: submitted (CS menghubungi pelanggan) -> awaiting_evidence (CS memeriksa video) -> under_review (Admin Toko memutuskan, D-239)
  * -> approved (CS mencatat transfer) -> refunded. Ditolak atau dibatalkan dari tahap mana pun sebelum disetujui; pengajuan dengan
@@ -32,7 +34,17 @@ class RefundService
 
     private const DEFAULT_PAYOUT_DAYS = 7;
 
-    public function __construct(private StaffNotifier $notifier, private CustomerBlockService $blocks, private CustomerNotifier $customers, private RefundReturnService $returns) {}
+    /** Bukti per pengajuan (D-244): foto disimpan ulang sebagai WebP, video disimpan apa adanya. */
+    public const EVIDENCE_MAX_FILES = 5;
+
+    public const EVIDENCE_TYPES = ['image/jpeg' => 'webp', 'image/png' => 'webp', 'video/mp4' => 'mp4', 'video/quicktime' => 'mov'];
+
+    /** Bukti dihapus sekian hari setelah pengajuan selesai, ditolak, atau dibatalkan (D-244). */
+    public const EVIDENCE_KEEP_DAYS = 75;
+
+    private const EVIDENCE_MAX_BYTES = 90 * 1024 * 1024;
+
+    public function __construct(private StaffNotifier $notifier, private CustomerBlockService $blocks, private CustomerNotifier $customers, private RefundReturnService $returns, private ImageService $images) {}
 
     // ---------- pelanggan ----------
 
@@ -122,6 +134,67 @@ class RefundService
         }, 3);
     }
 
+    /** Batas satu berkas bukti: 90 MB (di bawah batas 100 MB server), atau batas PHP bila lebih kecil. */
+    public static function evidenceMaxBytes(): int
+    {
+        return (int) min(self::EVIDENCE_MAX_BYTES, UploadedFile::getMaxFilesize());
+    }
+
+    /** Menambah satu foto atau video bukti selama CS belum menyatakan buktinya lengkap. */
+    public function addEvidence(Refund $refund, UploadedFile $file): Refund
+    {
+        $extension = self::EVIDENCE_TYPES[(string) $file->getMimeType()] ?? throw ValidationException::withMessages(['file' => 'evidence_type']);
+        $path = 'refund-evidence/'.bin2hex(random_bytes(20)).'.'.$extension;
+
+        $stored = $extension === 'webp'
+            ? Storage::disk('local')->put($path, $this->images->toWebp($file))
+            : Storage::disk('local')->putFileAs(dirname($path), $file, basename($path));
+
+        if (! $stored) {
+            throw new \RuntimeException('Bukti refund gagal disimpan.');
+        }
+
+        try {
+            return DB::transaction(function () use ($refund, $path, $extension, $file) {
+                $locked = Refund::whereKey($refund->id)->lockForUpdate()->firstOrFail();
+                $files = $locked->evidence_files ?? [];
+
+                if (! in_array($locked->status, [Refund::SUBMITTED, Refund::AWAITING_EVIDENCE], true)) {
+                    throw ValidationException::withMessages(['file' => 'evidence_closed']);
+                }
+
+                if (count($files) >= self::EVIDENCE_MAX_FILES) {
+                    throw ValidationException::withMessages(['file' => 'evidence_max']);
+                }
+
+                $locked->forceFill(['evidence_files' => [...$files, ['path' => $path, 'mime' => $extension === 'webp' ? 'image/webp' : (string) $file->getMimeType()]]])->save();
+
+                return $locked;
+            });
+        } catch (\Throwable $e) {
+            Storage::disk('local')->delete($path);
+
+            throw $e;
+        }
+    }
+
+    /** Tugas harian: hapus bukti pengajuan yang sudah tertutup lewat masa simpan, dihitung dari perubahan terakhirnya. */
+    public function pruneEvidence(): int
+    {
+        return Refund::whereNotNull('evidence_files')
+            ->whereIn('status', [Refund::REFUNDED, Refund::REJECTED, Refund::CANCELLED])
+            ->where('updated_at', '<', now()->subDays(self::EVIDENCE_KEEP_DAYS))
+            ->get()->each(fn (Refund $refund) => $this->forgetEvidence($refund))->count();
+    }
+
+    /** Hapus semua berkas bukti (masa simpan habis atau permintaan hapus data); berkasnya dihapus setelah commit. */
+    public function forgetEvidence(Refund $refund): void
+    {
+        $paths = array_column($refund->evidence_files ?? [], 'path');
+        $refund->forceFill(['evidence_files' => null])->save();
+        DB::afterCommit(fn () => rescue(fn () => Storage::disk('local')->delete($paths), report: false));
+    }
+
     /**
      * Pilihan kurir pengembalian untuk barang dan masalah yang dipilih (D-239).
      *
@@ -179,7 +252,7 @@ class RefundService
 
     /**
      * Hasil pemeriksaan video unboxing. Lengkap: lanjut ke Admin Toko. Kurang lengkap: tetap menunggu, catatan menjelaskan kekurangannya.
-     * Videonya sendiri tidak disimpan di sistem.
+     * Video yang dikirim lewat WhatsApp atau email tidak disimpan di sistem.
      */
     public function recordEvidence(Refund $refund, string $result, string $channel, string $note, User $actor): Refund
     {
@@ -420,6 +493,7 @@ class RefundService
                 'id' => $number,
                 'name' => $item->product_name_snapshot,
                 'variant' => $item->variant_name_snapshot,
+                'photo' => ($path = $item->variant?->product?->images->first()?->path) ? '/storage/'.$path : null,
                 'unit_price' => $item->unit_price,
                 // Yang dibayar untuk seluruh baris ini setelah bagian potongan voucher; nilai refund = lantai(paid_total x jumlah / dipesan).
                 'paid_total' => $item->line_total - ($discounts[$item->id] ?? 0),
@@ -437,7 +511,7 @@ class RefundService
      */
     private function numbered(Order $order): Collection
     {
-        return $order->items()->orderBy('id')->get()->values()->mapWithKeys(fn (OrderItem $item, int $index) => [$index + 1 => $item]);
+        return $order->items()->with('variant.product.images')->orderBy('id')->get()->values()->mapWithKeys(fn (OrderItem $item, int $index) => [$index + 1 => $item]);
     }
 
     /** @return array{open: bool, closes_at: string} */

@@ -84,7 +84,7 @@ return [
         'refund_submitted' => [
             'subject' => 'Refund request :ref received',
             'status' => 'We have received refund request :ref for order :order.',
-            'next' => 'Send your unboxing video to the Tuffero admin WhatsApp or email and mention number :ref. Customer service will contact you.',
+            'next' => 'If you have not uploaded your unboxing video in the form, send it to the Tuffero admin WhatsApp or email and mention number :ref. Customer service will contact you.',
         ],
         'refund_approved' => [
             'subject' => 'Refund :ref approved',

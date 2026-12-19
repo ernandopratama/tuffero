@@ -18,8 +18,9 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
  * @property CarbonInterface|null $contacted_at
  * @property CarbonInterface|null $decided_at
  * @property CarbonInterface|null $refunded_at
+ * @property list<array{path: string, mime: string}>|null $evidence_files
  */
-#[Hidden(['idempotency_key', 'ip_address', 'user_agent'])]
+#[Hidden(['idempotency_key', 'ip_address', 'user_agent', 'evidence_files'])]
 class Refund extends Model
 {
     /** Rute admin `{refund}` memakai UUID `public_ref`, bukan ID angka (D-143). Bukan token akses. */
@@ -71,6 +72,7 @@ class Refund extends Model
             'decided_at' => 'datetime',
             'refunded_at' => 'datetime',
             'evidence_received_at' => 'datetime',
+            'evidence_files' => 'array',
         ];
     }
 

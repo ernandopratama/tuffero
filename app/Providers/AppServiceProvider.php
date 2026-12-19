@@ -41,6 +41,7 @@ use Illuminate\Support\ServiceProvider;
 use Illuminate\Support\Str;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
+use Symfony\Component\HttpFoundation\Response;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -157,7 +158,8 @@ class AppServiceProvider extends ServiceProvider
             $key = is_string($number) ? Str::upper($number) : '';
 
             return [
-                Limit::perMinutes(15, 5)->by("pair|{$key}|".$request->ip()),
+                // Hanya percobaan gagal: pemilik yang datanya cocok boleh membuka form retur berkali-kali (D-243).
+                Limit::perMinutes(15, 5)->by("pair|{$key}|".$request->ip())->after(fn (Response $response) => ! $response->isSuccessful()),
                 Limit::perMinutes(15, 20)->by("number|{$key}"),
                 Limit::perMinute(10)->by('ip|'.$request->ip()),
             ];

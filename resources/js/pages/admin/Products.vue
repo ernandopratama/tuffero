@@ -14,6 +14,7 @@ import { apiError } from '../../utils/apiError';
 import { useAuthStore } from '../../stores/auth';
 import PageHeader from '../../components/ui/PageHeader.vue';
 import AddButton from '../../components/ui/AddButton.vue';
+import ProductImport from '../../components/ProductImport.vue';
 
 const auth = useAuthStore();
 const router = useRouter();
@@ -173,6 +174,7 @@ onMounted(async () => {
         <FilterSelect v-model="filter.status" label="Status" :options="STATUS" />
         <FilterSelect v-model="filter.category_id" label="Kategori" :options="categoryOptions" />
       </TableToolbar>
+      <ProductImport v-if="canManage" @done="load" />
       <AddButton v-if="auth.can('products.manage')" label="Tambah produk" @click="openForm" />
     </div>
   </div>

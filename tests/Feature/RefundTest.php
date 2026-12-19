@@ -15,11 +15,14 @@ use App\Models\ReplyTemplate;
 use App\Models\Setting;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Services\RefundService;
 use Carbon\Carbon;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\ReplyTemplateSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
@@ -143,6 +146,162 @@ class RefundTest extends TestCase
         $wrongContact->assertUnprocessable()->assertJsonValidationErrors('order');
         $this->assertSame($wrongContact->json('errors'), $unknownOrder->json('errors'));
         $this->assertSame($wrongContact->json('message'), $unknownOrder->json('message'));
+    }
+
+    public function test_only_failed_lookups_use_up_the_limit_per_order(): void
+    {
+        $order = $this->received();
+        $lookup = fn (string $contact) => $this->postJson('/api/v1/refunds/lookup', ['order_number' => $order->order_number, 'contact' => $contact]);
+
+        foreach (range(1, 4) as $n) {
+            $lookup(self::EMAIL)->assertOk();
+        }
+        foreach (range(1, 5) as $n) {
+            $lookup("tebak{$n}@example.com")->assertUnprocessable();
+        }
+
+        // Batas per IP (10 per menit) dilewati dulu, supaya yang diuji batas per nomor pesanan. Data yang benar pun ikut ditolak.
+        $this->travel(2)->minutes();
+        $lookup('tebak6@example.com')->assertTooManyRequests();
+        $lookup(self::EMAIL)->assertTooManyRequests();
+
+        $this->travel(14)->minutes();
+        $lookup(self::EMAIL)->assertOk();
+    }
+
+    /** Berkas sungguhan, bukan UploadedFile::fake(): yang palsu menebak jenis dari nama, jadi pemeriksaan isi tidak teruji. */
+    private function file(string $name, string $content): UploadedFile
+    {
+        $path = tempnam(sys_get_temp_dir(), 'rf');
+        file_put_contents($path, $content);
+        $this->beforeApplicationDestroyed(fn () => @unlink($path));
+
+        return new UploadedFile($path, $name, null, null, true);
+    }
+
+    private function video(): UploadedFile
+    {
+        return $this->file('unboxing.mp4', "\x00\x00\x00\x20ftypisom\x00\x00\x02\x00isomiso2avc1mp41".str_repeat("\x00", 64));
+    }
+
+    private function upload(string $ref, UploadedFile $file)
+    {
+        return $this->post("/api/v1/refunds/{$ref}/evidence", ['file' => $file], ['Accept' => 'application/json']);
+    }
+
+    public function test_the_customer_uploads_evidence_that_only_refund_staff_can_open(): void
+    {
+        Storage::fake('local');
+        $refund = $this->filed($this->received());
+
+        $this->upload($refund->public_ref, UploadedFile::fake()->image('kue.jpg', 800, 600))->assertCreated();
+        $this->upload($refund->public_ref, $this->video())->assertCreated()->assertJsonPath('data.count', 2);
+
+        $files = $refund->fresh()->evidence_files;
+        $this->assertSame(['image/webp', 'video/mp4'], array_column($files, 'mime'));
+        Storage::disk('local')->assertExists(array_column($files, 'path'));
+
+        $url = "/api/v1/admin/refunds/{$refund->public_ref}";
+        $this->getJson("{$url}/evidence/0")->assertUnauthorized();
+        $this->actingAs(User::factory()->create())->getJson("{$url}/evidence/0")->assertForbidden();
+
+        $this->actingAs($this->staff('customer-service'))->getJson($url)->assertOk()
+            ->assertJsonPath('data.evidence_files.1', ['url' => "{$url}/evidence/1", 'video' => true])
+            ->assertDontSee('refund-evidence');
+        $this->get("{$url}/evidence/1", ['Range' => 'bytes=0-3'])->assertStatus(206)->assertHeader('Content-Type', 'video/mp4');
+        $this->get("{$url}/evidence/2")->assertNotFound();
+
+        app(RefundService::class)->forgetEvidence($refund->fresh());
+        Storage::disk('local')->assertMissing(array_column($files, 'path'));
+        $this->assertNull($refund->fresh()->evidence_files);
+    }
+
+    public function test_evidence_upload_needs_the_session_that_filed_the_refund(): void
+    {
+        Storage::fake('local');
+        $refund = $this->filed($this->received());
+        $this->flushSession();
+
+        $this->upload($refund->public_ref, $this->video())->assertNotFound();
+        $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
+    public function test_the_contact_channel_is_chosen_after_filing_by_the_same_session_only(): void
+    {
+        $order = $this->received();
+        $body = array_diff_key($this->body($order), ['contact_preference' => 1]);
+        $ref = $this->withHeader('Idempotency-Key', 'rf-tanpa-pilihan')->postJson('/api/v1/refunds', $body)->assertCreated()->json('data.public_ref');
+        $refund = Refund::where('public_ref', $ref)->firstOrFail();
+        $this->assertSame('whatsapp', $refund->contact_preference);
+
+        $this->patchJson("/api/v1/refunds/{$ref}/contact", ['contact_preference' => 'sms'])->assertUnprocessable();
+        $this->patchJson("/api/v1/refunds/{$ref}/contact", ['contact_preference' => 'email'])->assertOk();
+        $this->assertSame('email', $refund->fresh()->contact_preference);
+
+        $this->flushSession();
+        $this->patchJson("/api/v1/refunds/{$ref}/contact", ['contact_preference' => 'whatsapp'])->assertNotFound();
+        $this->assertSame('email', $refund->fresh()->contact_preference);
+    }
+
+    public function test_the_order_page_shows_every_refund_without_internal_notes(): void
+    {
+        $order = $this->received(2);
+        $refund = $this->filed($order);
+        $url = "/api/v1/orders/{$order->public_ref}";
+
+        $this->flushSession();
+        $this->getJson($url)->assertJsonMissing(['refund_number' => $refund->refund_number]);
+
+        $this->postJson('/api/v1/orders/lookup', ['order_number' => $order->order_number, 'contact' => self::EMAIL])->assertOk();
+        $refund->forceFill(['status' => Refund::AWAITING_EVIDENCE])->save();
+        $this->getJson($url)->assertJsonPath('data.returns.0.needs_evidence', false);
+        $refund->forceFill(['evidence_status' => 'insufficient'])->save();
+        $this->getJson($url)->assertJsonPath('data.returns.0.needs_evidence', true);
+        $refund->forceFill(['status' => Refund::REJECTED, 'rejection_reason' => 'Catatan internal', 'evidence_note' => 'Catatan video'])->save();
+        $response = $this->getJson($url)->assertOk()
+            ->assertJsonPath('data.returns.0.refund_number', $refund->refund_number)
+            ->assertJsonPath('data.returns.0.refund_status', Refund::REJECTED)
+            ->assertJsonPath('data.returns.0.has_shipment', false)
+            ->assertJsonCount(1, 'data.returns.0.items');
+        $this->assertStringNotContainsString('Catatan', $response->getContent());
+    }
+
+    public function test_evidence_is_deleted_75_days_after_the_request_is_closed(): void
+    {
+        Storage::fake('local');
+        $refund = $this->filed($this->received());
+        $this->upload($refund->public_ref, $this->video())->assertCreated();
+
+        $this->travel(RefundService::EVIDENCE_KEEP_DAYS + 1)->days();
+        $this->assertSame(0, app(RefundService::class)->pruneEvidence(), 'Pengajuan yang belum selesai tidak disentuh.');
+
+        $refund->refresh()->forceFill(['status' => Refund::REFUNDED])->save();
+        $this->travel(RefundService::EVIDENCE_KEEP_DAYS - 1)->days();
+        $this->assertSame(0, app(RefundService::class)->pruneEvidence());
+
+        $this->travel(2)->days();
+        $this->assertSame(1, app(RefundService::class)->pruneEvidence());
+        $this->assertNull($refund->fresh()->evidence_files);
+        $this->assertSame([], Storage::disk('local')->allFiles());
+    }
+
+    public function test_evidence_rejects_other_files_too_many_files_and_closed_requests(): void
+    {
+        Storage::fake('local');
+        $refund = $this->filed($this->received());
+
+        // Isi berkas yang diperiksa, bukan namanya.
+        $this->upload($refund->public_ref, $this->file('video.mp4', '<?php echo 1;'))->assertUnprocessable()->assertJsonValidationErrors(['file' => 'evidence_type']);
+
+        foreach (range(1, RefundService::EVIDENCE_MAX_FILES) as $n) {
+            $this->upload($refund->public_ref, $this->video())->assertCreated();
+        }
+        $this->upload($refund->public_ref, $this->video())->assertUnprocessable()->assertJsonValidationErrors(['file' => 'evidence_max']);
+        $this->assertCount(RefundService::EVIDENCE_MAX_FILES, Storage::disk('local')->allFiles());
+
+        $refund->forceFill(['status' => Refund::UNDER_REVIEW])->save();
+        $this->upload($refund->public_ref, $this->video())->assertUnprocessable()->assertJsonValidationErrors(['file' => 'evidence_closed']);
+        $this->assertCount(RefundService::EVIDENCE_MAX_FILES, Storage::disk('local')->allFiles());
     }
 
     public function test_lookup_returns_claimable_items_and_both_windows_for_the_owner(): void
@@ -549,8 +708,8 @@ class RefundTest extends TestCase
         $this->assertSame(['submitted'], $refund->histories()->pluck('to_status')->all());
 
         $this->assertSame($refund->refund_number, $response->json('data.refund_number'));
-        $this->assertStringStartsWith('https://wa.me/', $response->json('data.contact_url'));
-        $this->assertStringContainsString(rawurlencode($refund->refund_number), $response->json('data.contact_url'));
+        $this->assertStringStartsWith('https://wa.me/', $response->json('data.contact_urls.whatsapp'));
+        $this->assertStringContainsString(rawurlencode($refund->refund_number), $response->json('data.contact_urls.whatsapp'));
         $this->assertContains('refund_submitted', $cs->notifications->pluck('data.event')->all());
     }
 

@@ -57,7 +57,8 @@ class RefundController extends Controller
             'contact' => ['required', 'string', 'max:190'],
             'reason_type' => ['required', Rule::in(Refund::REASONS)],
             'description' => ['required', 'string', 'min:10', 'max:1000'],
-            'contact_preference' => ['required', Rule::in(['whatsapp', 'email'])],
+            // Dipilih setelah pengajuan tersimpan (langkah 3, D-244); sebelum itu dianggap WhatsApp.
+            'contact_preference' => ['sometimes', Rule::in(['whatsapp', 'email'])],
             'items' => ['required', 'array', 'min:1', 'max:30'],
             'items.*.id' => ['required', 'integer'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:999'],
@@ -72,33 +73,70 @@ class RefundController extends Controller
             'terms.accepted' => 'terms_required', 'reason_type.required' => 'reason_required',
         ]);
 
+        $validated['contact_preference'] ??= 'whatsapp';
         $validated['description'] = trim(strip_tags($validated['description']));
 
         ['refund' => $refund, 'created' => $created] = $refunds->submit($validated, $key, $request->ip(), $request->userAgent());
+
+        // Kontak pemilik baru saja dicocokkan: hanya sesi ini yang boleh menambah bukti.
+        $request->session()->put("refund_evidence.{$refund->public_ref}", true);
 
         return $this->success('Refund requested.', [
             'refund_number' => $refund->refund_number,
             'public_ref' => $refund->public_ref,
             'reason_type' => $refund->reason_type,
             'requested_amount' => $refund->requested_amount,
-            'contact_url' => $this->contactUrl($refund),
+            'contact_urls' => $this->contactUrls($refund),
         ], $created ? 201 : 200);
     }
 
-    /** Tautan WhatsApp atau email admin yang sudah memuat nomor refund, untuk mengirim video unboxing. */
-    private function contactUrl(Refund $refund): ?string
+    /** Satu foto atau video bukti (D-244), diunggah per berkas supaya yang gagal bisa diulang tanpa mengajukan lagi. */
+    public function evidence(Request $request, string $ref, RefundService $refunds): JsonResponse
     {
-        $email = $refund->contact_preference === 'email';
-        $value = Setting::where('key', $email ? 'contact.admin_email' : 'contact.whatsapp_number')->value('value');
+        $refund = $this->owned($request, $ref);
 
-        if (! $value) {
-            return null;
-        }
+        $request->validate(
+            ['file' => ['required', 'file', 'mimetypes:'.implode(',', array_keys(RefundService::EVIDENCE_TYPES)), 'max:'.intdiv(RefundService::evidenceMaxBytes(), 1024)]],
+            ['file.mimetypes' => 'evidence_type', 'file.max' => 'evidence_size', 'file.uploaded' => 'evidence_size'],
+        );
 
-        $text = "Pengajuan refund {$refund->refund_number}. Video unboxing terlampir.";
+        $refund = $refunds->addEvidence($refund, $request->file('file'));
 
-        return $email
-            ? 'mailto:'.$value.'?subject='.rawurlencode($text)
-            : 'https://wa.me/'.preg_replace('/\D/', '', $value).'?text='.rawurlencode($text);
+        return $this->success('Evidence uploaded.', ['count' => count($refund->evidence_files ?? []), 'contact_urls' => $this->contactUrls($refund)], 201);
+    }
+
+    /** Jalur CS yang dipilih pelanggan di langkah 3; CS memakainya untuk menghubungi balik. */
+    public function contact(Request $request, string $ref): JsonResponse
+    {
+        $validated = $request->validate(['contact_preference' => ['required', Rule::in(['whatsapp', 'email'])]]);
+        $this->owned($request, $ref)->update($validated);
+
+        return $this->success('Contact preference saved.');
+    }
+
+    /** Hanya sesi yang mengajukan refund ini; selain itu 404. */
+    private function owned(Request $request, string $ref): Refund
+    {
+        abort_unless($request->session()->get("refund_evidence.{$ref}") === true, 404);
+
+        return Refund::where('public_ref', $ref)->firstOrFail();
+    }
+
+    /**
+     * Tautan WhatsApp dan email admin yang sudah memuat nomor refund; null bila kontaknya belum diisi di Pengaturan.
+     *
+     * @return array{whatsapp: string|null, email: string|null}
+     */
+    private function contactUrls(Refund $refund): array
+    {
+        $contacts = Setting::whereIn('key', ['contact.admin_email', 'contact.whatsapp_number'])->pluck('value', 'key');
+        $text = rawurlencode("Pengajuan refund {$refund->refund_number}. ".($refund->evidence_files ? 'Bukti sudah diunggah di website.' : 'Video unboxing terlampir.'));
+        $phone = preg_replace('/\D/', '', (string) ($contacts['contact.whatsapp_number'] ?? ''));
+        $email = (string) ($contacts['contact.admin_email'] ?? '');
+
+        return [
+            'whatsapp' => $phone !== '' ? "https://wa.me/{$phone}?text={$text}" : null,
+            'email' => $email !== '' ? "mailto:{$email}?subject={$text}" : null,
+        ];
     }
 }
