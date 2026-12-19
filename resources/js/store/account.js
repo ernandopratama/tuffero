@@ -362,6 +362,7 @@ export const accountReviewsPage = () => mix(reviewForm(), {
         try {
             const { data } = await api.get(`/account/reviews?status=${this.tab}&page=${page}`);
             this.items = data.data.items;
+            this.prefillAuto(this.items);
             this.meta = data.data.meta;
             // Halaman terakhir bisa kosong setelah barang terakhirnya dinilai.
             if (!this.items.length && page > 1) return this.load(page - 1);

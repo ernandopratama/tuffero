@@ -12,8 +12,11 @@ use App\Models\PrivacyRequest;
 use App\Models\Product;
 use App\Models\ProductReview;
 use App\Models\ProductReviewPhoto;
+use App\Models\Refund;
+use App\Models\Setting;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Services\PrivacyService;
 use App\Services\StoreCatalogService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -384,5 +387,88 @@ class ProductReviewTest extends TestCase
         Mail::assertQueued(CustomerOrderUpdate::class, fn (CustomerOrderUpdate $mail) => $mail->hasTo('tamu@example.com') && $mail->messageKey === 'review_reminder');
         $this->assertEqualsCanonicalizing(["order:{$member->order_number}:review_reminder", "order:{$guest->order_number}:review_reminder"], CustomerNotification::pluck('event_key')->all());
         $this->assertSame(['mail'], CustomerNotification::distinct()->pluck('channel')->all());
+    }
+
+    // ---------- Bintang 5 otomatis 3 hari setelah Selesai (D-241) ----------
+
+    private function autoRate(int $expected): void
+    {
+        Setting::where('key', 'reviews.auto_since')->update(['value' => now()->subDays(8)->toDateTimeString()]);
+        $this->artisan('reviews:auto-rate')->expectsOutputToContain("{$expected} penilaian otomatis dibuat")->assertSuccessful();
+    }
+
+    private function refund(Order $order, string $status): void
+    {
+        $order->refunds()->forceCreate([
+            'public_ref' => (string) str()->uuid(), 'refund_number' => 'RF-'.str()->random(8), 'idempotency_key' => str()->random(20), 'reason_type' => 'damaged', 'contact_preference' => 'email', 'terms_version' => '1', 'terms_accepted_at' => now(),
+            'description' => 'Rusak', 'requester_email' => 'budi@example.com', 'requested_amount' => 50000, 'status' => $status, 'due_at' => now()->addDays(7),
+        ]);
+    }
+
+    public function test_auto_rating_is_created_once_after_three_days_and_skips_the_excluded_orders(): void
+    {
+        $due = $this->completedOrder(null, '', now()->subDays(4));
+        $rejected = $this->completedOrder(null, '', now()->subDays(4));
+        $this->refund($rejected, Refund::REJECTED);
+
+        $this->completedOrder(null, '', now()->subDays(2));
+        $this->completedOrder(null, '', now()->subDays(9)); // Selesai sebelum rilis.
+        $this->refund($this->completedOrder(null, '', now()->subDays(4)), Refund::SUBMITTED);
+        $this->completedOrder(null, '', now()->subDays(4))->update(['customer_name' => PrivacyService::ERASED_NAME]);
+        $reviewed = $this->completedOrder(null, '', now()->subDays(4));
+        ProductReview::create(['product_id' => $this->product->id, 'order_item_id' => $reviewed->items()->value('id'), 'author_name' => 'Budi U.', 'rating' => 2]);
+
+        $this->autoRate(2);
+        $this->autoRate(0);
+
+        $auto = ProductReview::where('is_auto', true)->get();
+        $this->assertEqualsCanonicalizing([$due->items()->value('id'), $rejected->items()->value('id')], $auto->pluck('order_item_id')->all());
+        $this->assertSame([5], $auto->pluck('rating')->unique()->all());
+        $this->assertSame(['Budi U.'], $auto->pluck('author_name')->unique()->all());
+        $this->assertSame(2, ProductReview::where('order_item_id', $reviewed->items()->value('id'))->sole()->rating);
+    }
+
+    public function test_auto_rating_stays_out_of_the_store_until_the_customer_sends_it_once(): void
+    {
+        $customer = $this->member();
+        $order = $this->completedOrder($customer, 'budi@example.com', now()->subDays(4));
+        $this->autoRate(1);
+
+        $this->assertSame([], app(StoreCatalogService::class)->ratings([$this->product->id]));
+        $this->get('/produk/nas-01')->assertOk()->assertDontSee('Budi U.');
+        $this->get('/produk/nas-01/ulasan')->assertOk()->assertDontSee('Budi U.');
+
+        $this->actingAs($customer)->getJson('/api/v1/account/orders')->assertJsonPath('data.items.0.can_review', true);
+        $this->actingAs($customer)->getJson('/api/v1/account/reviews?status=pending')->assertJsonPath('data.meta.total', 1)->assertJsonPath('data.items.0.auto_rating', 5);
+        $this->actingAs($customer)->getJson('/api/v1/account/reviews?status=done')->assertJsonPath('data.meta.total', 0);
+        $this->actingAs($customer)->getJson("/api/v1/orders/{$order->public_ref}")
+            ->assertJsonPath('data.items.0.can_review', true)->assertJsonPath('data.items.0.auto_rating', 5)->assertJsonPath('data.items.0.review', null);
+
+        $url = "/api/v1/orders/{$order->public_ref}/reviews";
+        $this->actingAs($customer)->postJson($url, ['sku' => 'NAS-01', 'rating' => 3, 'body' => 'Cukup.'])->assertCreated();
+        $this->actingAs($customer)->postJson($url, ['sku' => 'NAS-01', 'rating' => 1])->assertUnprocessable();
+
+        $review = ProductReview::sole();
+        $this->assertSame([3, 'Cukup.', true, false], [$review->rating, $review->body, $review->is_published, $review->is_auto]);
+        $this->assertSame([$this->product->id => ['avg' => 3.0, 'count' => 1]], app(StoreCatalogService::class)->ratings([$this->product->id]));
+        $this->actingAs($customer)->getJson('/api/v1/account/reviews?status=done')->assertJsonPath('data.meta.total', 1);
+    }
+
+    public function test_staff_see_auto_ratings_labelled_but_cannot_publish_change_or_delete_them(): void
+    {
+        $this->completedOrder(null, '', now()->subDays(4));
+        $this->autoRate(1);
+        ProductReview::create(['product_id' => $this->product->id, 'author_name' => 'Sari P.', 'rating' => 4, 'is_published' => false]);
+        $review = ProductReview::where('is_auto', true)->sole();
+
+        $this->actingAs($this->staff('super-admin'));
+        $this->getJson('/api/v1/admin/product-reviews?is_published=auto')->assertJsonPath('data.meta.total', 1)->assertJsonPath('data.items.0.is_auto', true)->assertJsonPath('data.items.0.author_name', 'Budi U.');
+        $this->getJson('/api/v1/admin/product-reviews?is_published=0')->assertJsonPath('data.meta.total', 1)->assertJsonPath('data.items.0.is_auto', false);
+
+        $url = "/api/v1/admin/product-reviews/{$review->public_id}";
+        $this->patchJson("{$url}/visibility", ['is_published' => true])->assertUnprocessable();
+        $this->patchJson($url, ['author_name' => 'X', 'rating' => 5, 'is_published' => true])->assertUnprocessable();
+        $this->deleteJson($url)->assertUnprocessable();
+        $this->assertFalse($review->fresh()->is_published);
     }
 }

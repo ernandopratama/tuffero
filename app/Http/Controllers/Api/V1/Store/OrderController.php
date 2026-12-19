@@ -94,7 +94,9 @@ class OrderController extends Controller
                 'quantity' => $item->quantity,
                 'line_total' => $item->line_total,
                 'photo' => ($path = $item->variant?->product?->images->first()?->path) ? '/storage/'.$path : null,
-                'can_review' => $order->status === Order::COMPLETED && $item->variant?->product_id !== null && $item->review === null,
+                'can_review' => $order->status === Order::COMPLETED && $item->variant?->product_id !== null && ($item->review === null || $item->review->is_auto),
+                // Bintang otomatis yang belum dikonfirmasi (D-241): mengisi form, belum tayang.
+                'auto_rating' => $item->review?->is_auto ? $item->review->rating : null,
                 // Ulasan yang disembunyikan admin tidak tampil lagi, juga bagi penulisnya.
                 'review' => $item->review?->is_published ? [...$item->review->only(['rating', 'body']), 'photos' => $item->review->photos->map->present()->values()] : null,
             ]),
@@ -128,16 +130,12 @@ class OrderController extends Controller
         }
 
         // Cek awal supaya foto ulasan ganda tidak diproses; kunci unik order_item_id tetap penjaga terakhir.
-        if ($item->review !== null) {
+        if ($item->review !== null && ! $item->review->is_auto) {
             return $this->error('Item already reviewed.', [], 422);
         }
 
-        // Nama depan + inisial nama belakang ("Budi Uji" menjadi "Budi U.") supaya identitas pembeli tidak tampil penuh.
-        [$first, $last] = array_pad(preg_split('/\s+/', trim($order->customer_name), 2), 2, null);
-        $author = $last ? $first.' '.mb_strtoupper(mb_substr($last, 0, 1)).'.' : $first;
-
         try {
-            $reviews->create($item, $productId, $author, (int) $validated['rating'], filled($validated['body'] ?? null) ? trim($validated['body']) : null, $request->file('photos', []));
+            $reviews->create($item, $productId, ProductReviewService::authorName($order->customer_name), (int) $validated['rating'], filled($validated['body'] ?? null) ? trim($validated['body']) : null, $request->file('photos', []));
         } catch (UniqueConstraintViolationException) {
             return $this->error('Item already reviewed.', [], 422);
         }

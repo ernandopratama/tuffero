@@ -12,6 +12,7 @@ use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Ulasan produk dari pembeli. Semua peran bisa melihat (product_reviews.view); sembunyikan dan tampilkan Admin Toko dan Super Admin
@@ -21,7 +22,7 @@ class ProductReviewController extends Controller
 {
     use ApiResponse;
 
-    private const FIELDS = ['author_name', 'rating', 'body', 'is_published', 'created_at'];
+    private const FIELDS = ['author_name', 'rating', 'body', 'is_published', 'is_auto', 'created_at'];
 
     /** @return array<string, mixed> */
     private function present(ProductReview $review): array
@@ -39,7 +40,9 @@ class ProductReviewController extends Controller
                 ->orWhere('body', 'like', "%{$search}%")
                 ->orWhereHas('product', fn ($product) => $product->where('name', 'like', "%{$search}%"))))
             ->when(in_array($request->query('rating'), ['1', '2', '3', '4', '5'], true), fn ($query) => $query->where('rating', (int) $request->query('rating')))
-            ->when($request->query('is_published') !== null && $request->query('is_published') !== '', fn ($query) => $query->where('is_published', $request->boolean('is_published')))
+            // `auto` = bintang otomatis yang belum dikonfirmasi pelanggan (D-241), dipisah dari ulasan yang disembunyikan staf.
+            ->when($request->query('is_published') === 'auto', fn ($query) => $query->where('is_auto', true))
+            ->when(! in_array($request->query('is_published'), [null, '', 'auto'], true), fn ($query) => $query->where('is_auto', false)->where('is_published', $request->boolean('is_published')))
             ->orderByDesc('id')
             ->paginate($this->perPage($request));
 
@@ -47,6 +50,14 @@ class ProductReviewController extends Controller
             'items' => $page->getCollection()->map(fn (ProductReview $review) => $this->present($review))->values(),
             'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
         ]);
+    }
+
+    /** Penilaian otomatis baru boleh tayang setelah dikirim pelanggannya sendiri (D-241); staf tidak bisa menayangkan, mengubah, atau menghapusnya. */
+    private function refuseAuto(ProductReview $review): void
+    {
+        if ($review->is_auto) {
+            throw ValidationException::withMessages(['review' => 'Penilaian otomatis ini belum dikonfirmasi pelanggan, jadi belum bisa diubah.']);
+        }
     }
 
     public function store(ProductReviewRequest $request): JsonResponse
@@ -67,6 +78,7 @@ class ProductReviewController extends Controller
 
     public function update(ProductReviewRequest $request, ProductReview $productReview): JsonResponse
     {
+        $this->refuseAuto($productReview);
         DB::transaction(fn () => AuditLog::saveWithAudit($productReview, $request->validated(), 'product_review.updated', $request->user()));
 
         return $this->success('Product review updated.', $this->present($productReview->refresh()));
@@ -75,6 +87,7 @@ class ProductReviewController extends Controller
     /** Sembunyikan atau tampilkan lagi; isi ulasan tidak berubah. */
     public function visibility(Request $request, ProductReview $productReview): JsonResponse
     {
+        $this->refuseAuto($productReview);
         $published = (bool) $request->validate(['is_published' => ['required', 'boolean']])['is_published'];
 
         if ($productReview->is_published !== $published) {
@@ -89,6 +102,7 @@ class ProductReviewController extends Controller
 
     public function destroy(Request $request, ProductReview $productReview, ProductReviewService $reviews): JsonResponse
     {
+        $this->refuseAuto($productReview);
         $reviews->delete($productReview, $request->user());
 
         return $this->success('Product review deleted.');

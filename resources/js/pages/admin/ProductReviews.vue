@@ -127,7 +127,7 @@ async function confirmDelete() {
   <div class="mt-space-md flex justify-end">
     <TableToolbar v-model="search" placeholder="Cari pengulas, produk, atau isi ulasan">
       <FilterSelect v-model="filter.rating" label="Rating" :options="RATINGS" />
-      <FilterSelect v-model="filter.is_published" label="Status" :options="{ 1: 'Tayang', 0: 'Disembunyikan' }" />
+      <FilterSelect v-model="filter.is_published" label="Status" :options="{ 1: 'Tayang', 0: 'Disembunyikan', auto: 'Penilaian otomatis' }" />
     </TableToolbar>
   </div>
 
@@ -164,11 +164,13 @@ async function confirmDelete() {
     </template>
     <template #cell-status="{ row }">
       <span class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-label-sm" :class="row.is_published ? 'bg-success-surface text-success' : 'bg-secondary-tint-12 text-secondary'">
-        <i class="size-1.5 rounded-full" :class="row.is_published ? 'bg-success' : 'bg-secondary'" aria-hidden="true"></i>{{ row.is_published ? 'Tayang' : 'Disembunyikan' }}
+        <i class="size-1.5 rounded-full" :class="row.is_published ? 'bg-success' : 'bg-secondary'" aria-hidden="true"></i>{{ row.is_auto ? 'Penilaian otomatis' : row.is_published ? 'Tayang' : 'Disembunyikan' }}
       </span>
+      <p v-if="row.is_auto" class="mt-1 text-body-sm text-secondary">Belum dikonfirmasi pelanggan, tidak tampil di toko</p>
     </template>
     <template #cell-actions="{ row }">
-      <div class="flex items-center justify-center gap-1 max-lg:justify-start">
+      <span v-if="row.is_auto" class="text-secondary">-</span>
+      <div v-else class="flex items-center justify-center gap-1 max-lg:justify-start">
         <IconAction v-if="canModerate" :icon="row.is_published ? 'eye-off' : 'eye'" :label="row.is_published ? 'Sembunyikan' : 'Tampilkan'" :subject="row.author_name" :disabled="toggling === row.id" @click="toggleVisibility(row)" />
         <IconAction v-if="canManage" icon="edit" label="Ubah" :subject="row.author_name" @click="open(row)" />
         <IconAction v-if="canManage" icon="trash" tone="danger" label="Hapus" :subject="row.author_name" @click="askDelete(row)" />

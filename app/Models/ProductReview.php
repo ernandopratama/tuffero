@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * @property-read Product|null $product Produk yang sudah dihapus (soft delete) tidak ikut dimuat.
  */
-#[Fillable(['product_id', 'order_item_id', 'author_name', 'rating', 'body', 'is_published'])]
+#[Fillable(['product_id', 'order_item_id', 'author_name', 'rating', 'body', 'is_published', 'is_auto'])]
 class ProductReview extends Model
 {
     use HasPublicId;
@@ -19,7 +19,7 @@ class ProductReview extends Model
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['rating' => 'integer', 'is_published' => 'boolean'];
+        return ['rating' => 'integer', 'is_published' => 'boolean', 'is_auto' => 'boolean'];
     }
 
     /** @return HasMany<ProductReviewPhoto, $this> */

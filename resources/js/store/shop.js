@@ -964,6 +964,7 @@ export const orderPage = () => mix(reviewForm(), {
             this.cancelError = this.words.cancelErrors[key] || (e.response?.status === 429 ? this.words.tooMany : this.words.cancelFailed);
             // Galat ada di bawah formulir panjang: gulir ke sana supaya terlihat di HP.
             this.$nextTick(() => this.$refs.cancelDialog?.querySelector('.tf-cx-error')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+            this.prefillAuto(this.order.items || []);
         } finally {
             this.cancelBusy = false;
         }

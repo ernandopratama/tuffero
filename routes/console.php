@@ -161,6 +161,12 @@ Schedule::command('reviews:remind')->hourly()->withoutOverlapping();
 Artisan::command('marketing:remind', function (MarketingReminderService $reminders) {
     $this->info($reminders->remind().' jenis pengingat draf konten dikirim.');
 })->purpose('Notify the marketing team about approved drafts due tomorrow and the owner about drafts waiting too long (once per day)');
+Artisan::command('reviews:auto-rate', function (ProductReviewService $reviews) {
+    $this->info($reviews->autoRateDue().' penilaian otomatis dibuat.');
+})->purpose('Create unpublished 5-star ratings 3 days after completion for items the customer has not reviewed (D-241)');
+
+Schedule::command('reviews:auto-rate')->hourly()->withoutOverlapping();
+
 
 // 08.00 WIB; hari dihitung menurut jam toko. Pengingat Telegram untuk grup tim dikirim Hermes (D-079), bukan Laravel.
 Schedule::command('marketing:remind')->dailyAt('08:00')->timezone('Asia/Jakarta')->withoutOverlapping();

@@ -48,7 +48,7 @@ class AccountController extends Controller
     {
         abort_if($request->user()->getRoleNames()->isNotEmpty(), 403);
 
-        $page = $request->user()->orders()->withSum('items', 'quantity')->withCount(['items as unreviewed_count' => fn ($query) => $query->whereDoesntHave('review')])->with(['cancellationRequests' => fn ($query) => $query->latest('id')])->latest('id')->paginate(10);
+        $page = $request->user()->orders()->withSum('items', 'quantity')->withCount(['items as unreviewed_count' => fn ($query) => $query->whereDoesntHave('review', fn ($review) => $review->where('is_auto', false))])->with(['cancellationRequests' => fn ($query) => $query->latest('id')])->latest('id')->paginate(10);
 
         return $this->success('Orders retrieved.', [
             'items' => $page->getCollection()->map(fn (Order $order) => [
