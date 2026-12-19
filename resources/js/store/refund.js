@@ -1,12 +1,16 @@
 import api from './api';
 import { pageData } from './site';
+import { shrinkPhoto } from './reviewForm';
+
+const SHRINK_ABOVE = 5 * 1024 * 1024;
 
 const rupiah = (n) => `Rp${Number(n).toLocaleString('id-ID')}`;
 const fill = (text, values) => Object.entries(values).reduce((out, [key, value]) => out.replace(`{${key}}`, value), text);
 
 // Form ajukan refund atau retur (D-031, D-097), tanpa akun: kepemilikan dibuktikan nomor pesanan dan email atau HP.
 // Tiga langkah: cari pesanan, pilih barang dan masalah, lalu konfirmasi dengan tombol hubungi CS. Harga, jumlah, dan batas waktu
-// dihitung ulang server; angka di layar hanya perkiraan. Video unboxing tidak diunggah ke situs.
+// dihitung ulang server; angka di layar hanya perkiraan. Foto dan video bukti diunggah
+// satu per satu setelah pengajuan tersimpan (D-244), jadi unggahan yang gagal tidak menggagalkan pengajuan.
 export const refundPage = () => ({
     words: {},
     locale: 'id-ID',
@@ -16,7 +20,6 @@ export const refundPage = () => ({
     lines: [],
     reason: '',
     description: '',
-    pref: 'whatsapp',
     terms: false,
     busy: false,
     notFound: false,
@@ -30,13 +33,25 @@ export const refundPage = () => ({
     courier: '',
     quoteBusy: false,
     quoteError: '',
+    // Bukti (D-244): { id, file, url (pratinjau foto), name, size, error, sent }.
+    files: [],
+    fileError: '',
+    uploading: '',
 
     init() {
         this.words = pageData('tf-refund-data');
         this.locale = document.documentElement.lang === 'en' ? 'en-GB' : 'id-ID';
-        // Dari tombol di halaman pesanan selesai: nomor pesanan saja, dan hanya bila bentuknya wajar.
+        // Dari tombol di halaman pesanan selesai: nomor pesanan di URL, hanya bila bentuknya wajar.
         const number = new URLSearchParams(window.location.search).get('order') ?? '';
         if (/^[A-Za-z0-9-]{1,20}$/.test(number)) this.form.order_number = number.toUpperCase();
+        // Email titipan dari tombol itu: dipakai sekali, dan hanya untuk pesanan yang sama.
+        try {
+            const saved = JSON.parse(sessionStorage.getItem('tf-refund-contact'));
+            sessionStorage.removeItem('tf-refund-contact');
+            if (saved?.order === this.form.order_number) this.form.contact = saved.contact;
+        } catch { /* penyimpanan diblokir: kontak diisi manual */ }
+        // Pemilik sudah terbukti di halaman pesanan: langsung ke langkah 2. Bila gagal, langkah 1 tetap tampil dengan isian dan galatnya.
+        if (this.form.order_number && this.form.contact) this.find();
         // HP: aturan singkat dilipat supaya form langsung terlihat; tablet dan desktop tetap terbuka.
         if (this.$refs.rules && window.matchMedia('(max-width: 767px)').matches) this.$refs.rules.open = false;
     },
@@ -93,8 +108,72 @@ export const refundPage = () => ({
     availableText(line) { return line.available > 0 ? fill(this.words.available, { n: line.available, m: line.ordered }) : this.words.unavailable; },
     unitText(line) { return rupiah(line.unit_price); },
     lineValue(line) { return Math.max(1, Math.floor((line.paid_total * line.qty) / line.ordered)); },
-    dec(line) { if (line.qty > 0) line.qty -= 1; },
+    toggle(line) { line.qty = line.qty > 0 ? 0 : 1; },
+    // Tombol kurang berhenti di 1; membatalkan barang lewat kotak centangnya.
+    dec(line) { if (line.qty > 1) line.qty -= 1; },
     inc(line) { if (line.qty < line.available) line.qty += 1; },
+
+    get canAddFile() { return this.files.length < this.words.evidence.max; },
+    get sentCount() { return this.files.filter((item) => item.sent).length; },
+    get unsent() { return this.files.filter((item) => !item.sent); },
+    get hasUnsent() { return this.unsent.length > 0; },
+    get unsentText() { return fill(this.words.evidence.unsent, { n: this.unsent.length }); },
+    get fileCount() { return fill(this.words.evidence.count, { n: this.files.length, max: this.words.evidence.max }); },
+    get doneText() { return this.sentCount && !this.hasUnsent ? fill(this.words.evidence.done, { n: this.sentCount }) : this.words.doneText; },
+    get submitText() { return this.uploading || (this.busy ? this.words.evidence.sending : this.words.submit); },
+    removeLabel(item) { return fill(this.words.evidence.remove, { name: item.name }); },
+
+    // Pemeriksaan di browser hanya untuk pesan cepat; server memeriksa isi, ukuran, dan jumlah berkas lagi.
+    async addFiles(event) {
+        const picked = Array.from(event.target.files || []);
+        event.target.value = '';
+        this.fileError = '';
+        for (let file of picked) {
+            if (!this.canAddFile) { this.fileError = this.words.evidence.errors.evidence_max; break; }
+            const photo = ['image/jpeg', 'image/png'].includes(file.type);
+            if (!photo && !['video/mp4', 'video/quicktime'].includes(file.type)) { this.fileError = this.words.evidence.errors.evidence_type; continue; }
+            if (photo && file.size > SHRINK_ABOVE) file = await shrinkPhoto(file);
+            if (file.size > this.words.evidence.maxBytes) { this.fileError = this.words.evidence.errors.evidence_size; continue; }
+            this.files.push({ id: crypto.randomUUID(), file, url: photo ? URL.createObjectURL(file) : '', name: file.name, size: `${Math.max(0.1, file.size / 1048576).toLocaleString(this.locale, { maximumFractionDigits: 1 })} MB`, error: '', sent: false });
+        }
+    },
+    removeFile(item) {
+        if (item.url) URL.revokeObjectURL(item.url);
+        this.files = this.files.filter((other) => other.id !== item.id);
+        this.fileError = '';
+    },
+    clearFiles() {
+        this.files.forEach((item) => { if (item.url) URL.revokeObjectURL(item.url); });
+        this.files = [];
+        this.fileError = '';
+    },
+
+    // Yang sudah terkirim dilewati, jadi tombol coba lagi hanya mengirim sisanya.
+    async upload(refund) {
+        const queue = [...this.unsent];
+        for (const [i, item] of queue.entries()) {
+            this.uploading = fill(this.words.evidence.progress, { n: i + 1, total: queue.length });
+            item.error = '';
+            const body = new FormData();
+            body.append('file', item.file);
+            try {
+                const { data } = await api.post(`/refunds/${refund.public_ref}/evidence`, body);
+                item.sent = true;
+                refund.contact_urls = data.data.contact_urls;
+            } catch (e) {
+                const status = e.response?.status;
+                const code = status === 413 ? 'evidence_size' : e.response?.data?.errors?.file?.[0];
+                item.error = this.words.evidence.errors[code] || (status === 429 ? this.words.tooMany : this.words.evidence.errors.failed);
+            }
+        }
+        this.uploading = '';
+    },
+    async retryUpload() {
+        if (this.busy) return;
+        this.busy = true;
+        await this.upload(this.done);
+        this.busy = false;
+    },
 
     async loadRates() {
         if (this.quoteDisabled) return;
@@ -138,6 +217,7 @@ export const refundPage = () => ({
 
     change() {
         this.step = 'verify';
+        this.clearFiles();
         this.order = null;
         this.lines = [];
         this.error = '';
@@ -155,17 +235,15 @@ export const refundPage = () => ({
                 ...this.form,
                 reason_type: this.reason,
                 description: this.description,
-                contact_preference: this.pref,
                 terms: this.terms,
                 items: this.selected.map((line) => ({ id: line.id, quantity: line.qty })),
                 ...(this.needsReturn ? { return_courier: this.rate.courier, return_service: this.rate.service, return_fee: this.rate.fee } : {}),
             }, { 'Idempotency-Key': this.key });
+            await this.upload(data.data);
             this.done = data.data;
             this.step = 'done';
             this.key = null;
             window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-            // Langsung diarahkan ke CS; bila pop-up diblokir, tombol Hubungi CS tetap tampil.
-            if (data.data.contact_url) window.open(data.data.contact_url, '_blank', 'noopener,noreferrer');
         } catch (e) {
             const errors = e.response?.data?.errors ?? {};
             const code = [errors.order?.[0], errors.items?.[0], errors.description?.[0], errors.terms?.[0], errors.reason_type?.[0], errors.return?.[0]].find(Boolean);
@@ -176,6 +254,9 @@ export const refundPage = () => ({
             this.busy = false;
         }
     },
+
+    // Tautannya dibuka browser; pilihan hanya dicatat supaya CS tahu jalur balasannya. Gagal mencatat tidak menghalangi pelanggan.
+    pickContact(channel) { api.patch(`/refunds/${this.done.public_ref}/contact`, { contact_preference: channel }).catch(() => {}); },
 
     async copyNumber() {
         await navigator.clipboard.writeText(this.done.refund_number);
@@ -189,6 +270,7 @@ export const refundPage = () => ({
         this.reason = '';
         this.description = '';
         this.terms = false;
+        this.clearFiles();
         this.find();
     },
 });

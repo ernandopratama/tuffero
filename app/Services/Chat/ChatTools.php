@@ -95,7 +95,7 @@ class ChatTools
             return ['found' => false, 'error' => 'missing_or_invalid_input'];
         }
 
-        // Sama dengan batas Cek Pesanan (order-lookup): per pasangan nomor dan IP, per nomor, dan per IP.
+        // Seperti batas Cek Pesanan (order-lookup): per pasangan nomor dan IP, per nomor, dan per IP. Di sini yang berhasil ikut dihitung.
         $keys = [
             ["chat-ai-order-pair|{$number}|{$this->ip}", 5, 900],
             ["chat-ai-order-number|{$number}", 20, 900],

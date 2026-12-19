@@ -10,7 +10,7 @@ const TYPES = ['image/jpeg', 'image/png'];
 const MAX_SIDE = 2048;
 
 // Perkecil foto ke sisi terpanjang 2048 px sebagai JPEG; bila gagal (browser lama, gambar rusak) berkas asli dikembalikan.
-async function shrinkPhoto(file) {
+export async function shrinkPhoto(file) {
     try {
         const bitmap = await createImageBitmap(file);
         const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));

@@ -32,7 +32,7 @@ class PrivacyService
 
     public const ERASED_NAME = 'Pelanggan terhapus';
 
-    public function __construct(private StaffNotifier $notifier, private ProductReviewService $reviews, private AppleSignIn $apple, private DeliveryProofService $proofs) {}
+    public function __construct(private StaffNotifier $notifier, private ProductReviewService $reviews, private AppleSignIn $apple, private DeliveryProofService $proofs, private RefundService $refunds) {}
 
     public function request(User $customer, string $type, string $channel, ?string $note, ?User $recordedBy = null): PrivacyRequest
     {
@@ -131,6 +131,8 @@ class PrivacyService
             VoucherClaim::where('user_id', $customer->id)->delete();
             // Foto bukti terima kurir bisa memperlihatkan penerima dan rumahnya: berkas dihapus setelah commit (D-234).
             Shipment::whereIn('order_id', $ids)->whereNotNull('delivery_proofs')->get()->each(fn (Shipment $shipment) => $this->proofs->forget($shipment));
+            // Foto dan video bukti refund bisa memperlihatkan alamat di label paket (D-244).
+            Refund::whereIn('order_id', $ids)->whereNotNull('evidence_files')->get()->each(fn (Refund $refund) => $this->refunds->forgetEvidence($refund));
 
             $request->update(['status' => PrivacyRequest::COMPLETED, 'decided_by_user_id' => $actor->id, 'completed_at' => now()]);
             AuditLog::record('privacy.erased', $request, ['orders_anonymized' => $ids->count()], $actor->id);

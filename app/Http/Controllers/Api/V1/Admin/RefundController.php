@@ -10,7 +10,9 @@ use App\Services\RefundService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /**
  * Halaman Refund admin. Izin: refunds.view melihat, refunds.process (CS) menghubungi pelanggan, memeriksa video, dan mencatat transfer,
@@ -65,6 +67,7 @@ class RefundController extends Controller
             'evidence_channel' => $refund->evidence_channel,
             'evidence_received_at' => $refund->evidence_received_at,
             'evidence_note' => $refund->evidence_note,
+            'evidence_files' => collect($refund->evidence_files ?? [])->map(fn (array $file, int $i) => ['url' => "/api/v1/admin/refunds/{$refund->public_ref}/evidence/{$i}", 'video' => str_starts_with($file['mime'], 'video/')])->all(),
             'rejection_reason' => $refund->rejection_reason,
             'admin_note' => $refund->admin_note,
             'refund_reference' => $refund->refund_reference,
@@ -105,11 +108,20 @@ class RefundController extends Controller
         return $this->success('Refund updated.');
     }
 
+    /** Satu foto atau video bukti dari pelanggan (D-244). Mendukung Range supaya video bisa diputar dan digeser di Safari. */
+    public function evidenceFile(Refund $refund, int $index): BinaryFileResponse
+    {
+        $file = ($refund->evidence_files ?? [])[$index] ?? null;
+        abort_unless($file && Storage::disk('local')->exists($file['path']), 404);
+
+        return response()->file(Storage::disk('local')->path($file['path']), ['Content-Type' => $file['mime'], 'Cache-Control' => 'private, max-age=600', 'X-Content-Type-Options' => 'nosniff']);
+    }
+
     public function evidence(Request $request, Refund $refund): JsonResponse
     {
         $validated = $request->validate([
             'result' => ['required', 'in:received,insufficient'],
-            'channel' => ['required', 'in:whatsapp,email'],
+            'channel' => ['required', 'in:whatsapp,email,website'],
             'note' => ['required', 'string', 'max:200'],
         ], ['note.required' => 'Catatan pemeriksaan video wajib diisi.', 'note.max' => 'Catatan maksimal 200 karakter.']);
 

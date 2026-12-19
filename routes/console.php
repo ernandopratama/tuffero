@@ -24,6 +24,7 @@ use App\Services\MfaService;
 use App\Services\OrderExpiryService;
 use App\Services\ProductReviewService;
 use App\Services\RefundReturnService;
+use App\Services\RefundService;
 use App\Services\ServerMetrics;
 use App\Services\Shipping\DeliveryProofService;
 use App\Services\Social\SocialConnectionService;
@@ -154,6 +155,8 @@ Artisan::command('cancellations:remind', function (CancellationService $cancella
 // D-239: resi retur yang tidak diambil kurir dibatalkan di Biteship, lalu Admin Toko bisa menerbitkan yang baru.
 Schedule::call(fn () => app(RefundReturnService::class)->expireDue())->name('refund-returns:expire')->hourly()->withoutOverlapping();
 Schedule::command('cancellations:remind')->hourly()->withoutOverlapping();
+// D-244: foto dan video bukti refund dihapus 75 hari setelah pengajuan tertutup.
+Schedule::call(fn () => app(RefundService::class)->pruneEvidence())->name('refund-evidence:prune')->daily()->withoutOverlapping();
 
 Artisan::command('reviews:remind', function (ProductReviewService $reviews) {
     $this->info($reviews->remindDue().' pengingat ulasan dikirim.');

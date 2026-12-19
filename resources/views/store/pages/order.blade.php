@@ -410,8 +410,8 @@
 							<div class="tf-od-stack">
 								<a href="{{ $site->route('products') }}" class="tf-btn tf-btn-block">{{ $c['shop'] }}</a>
 								<a href="{{ $site->route('contact') }}" class="tf-od-ghost is-block">{{ $site->lineIcon('headset', 18) }} {{ $c['contactUs'] }}</a>
-								{{-- Hanya nomor pesanan yang dibawa; email atau HP tetap diketik pelanggan sebagai bukti pemilik. Batas waktu diperiksa form refund. --}}
-								<a :href="refundUrl" class="tf-od-ghost is-block">{{ $site->lineIcon('receipt', 18) }} {{ $c['refundCta'] }}</a>
+								{{-- Email pemesan ikut terisi di form: pembuka halaman ini sudah terbukti berhak melihat pesanannya. Batas waktu diperiksa form refund. --}}
+								<a :href="refundUrl" class="tf-od-ghost is-block" @click="rememberRefundContact">{{ $site->lineIcon('receipt', 18) }} {{ $c['refundCta'] }}</a>
 								<a href="{{ $site->route('products') }}" class="tf-od-link">{{ $c['browse'] }}</a>
 							</div>
 						</aside>

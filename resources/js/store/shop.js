@@ -801,8 +801,12 @@ export const orderPage = () => mix(reviewForm(), {
     get contactEmail() { return this.order?.cancellation?.contact?.email || ''; },
     // Master koneksi bisa mematikan kedua saluran: kartu hubungi CS disembunyikan, nomor pengajuan tetap tampil.
     get hasContact() { return !!(this.contactWhatsapp || this.contactEmail); },
-    // Tombol retur/refund pesanan selesai: hanya nomor pesanan yang dibawa, email atau HP tetap diketik pelanggan.
+    // Tombol retur/refund pesanan selesai: URL hanya membawa nomor pesanan; email diisi otomatis lewat rememberRefundContact.
     get refundUrl() { return this.order ? `/ajukan-refund?order=${encodeURIComponent(this.order.order_number)}` : '/ajukan-refund'; },
+    // Email pemesan dititipkan lewat tab ini, bukan URL, supaya data pribadi tidak masuk riwayat dan log server.
+    rememberRefundContact() {
+        try { sessionStorage.setItem('tf-refund-contact', JSON.stringify({ order: this.order.order_number, contact: this.order.customer_email })); } catch { /* penyimpanan diblokir: kontak diisi manual */ }
+    },
     get doneTitleText() { return this.words.doneTitle.replace(':name', this.order.customer_name); },
     get createdText() { return wib(this.order.created_at, { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }); },
     // Baris alamat tanpa nama dan nomor penerima (sudah tampil di recipientText).
@@ -840,16 +844,18 @@ export const orderPage = () => mix(reviewForm(), {
     get hasHub() { return this.hubEvents.length > 0; },
     get hubLoading() { return this.hubState === 'loading'; },
     get hubFailed() { return this.hubState === 'failed'; },
-    // Barang retur (D-239). Kalimatnya mengikuti tahap refund lebih dulu, baru status paketnya.
+    // Pengajuan refund (D-245) dan barang retur (D-239). Kalimatnya mengikuti tahap refund lebih dulu, baru status paketnya.
     get returnCards() {
         const words = this.words.returns;
         return (this.order?.returns ?? []).map((item) => {
             const printable = item.label_ready && !!item.expires_at;
-            const stage = { submitted: 'review', awaiting_evidence: 'review', under_review: 'review', refunded: 'refunded', rejected: 'closed', cancelled: 'closed' }[item.refund_status]
-                ?? (item.received_condition === 'good' ? 'checked' : item.received_condition || item.status === 'delivered' ? 'arrived' : printable ? 'ready' : item.status === 'expired' ? 'expired' : item.label_ready ? 'transit' : 'preparing');
+            const review = item.has_shipment ? 'review' : 'claimReview';
+            const paid = { resend: 'resent', voucher: 'voucher' }[item.refund_method] ?? 'refunded';
+            const stage = { submitted: review, awaiting_evidence: item.needs_evidence ? 'evidence' : review, under_review: review, refunded: paid, rejected: 'rejected', cancelled: 'closed' }[item.refund_status]
+                ?? (!item.has_shipment ? 'approved' : item.received_condition === 'good' ? 'checked' : item.received_condition || item.status === 'delivered' ? 'arrived' : printable ? 'ready' : item.status === 'expired' ? 'expired' : item.label_ready ? 'transit' : 'preparing');
             const date = item.expires_at ? wib(item.expires_at, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
 
-            return { ...item, printable, heading: words.title.replace(':ref', item.refund_number), text: words.stages[stage].replace(':date', date), feeText: item.payer === 'store' ? words.byStore : words.deducted.replace(':fee', rupiah(item.fee)) };
+            return { ...item, printable, heading: (item.has_shipment ? words.title : words.claimTitle).replace(':ref', item.refund_number), itemsText: item.items.join(', '), filedText: wib(item.filed_at, { day: 'numeric', month: 'long', year: 'numeric' }).replace(' WIB', ''), text: words.stages[stage].replace(':date', date), feeText: !item.has_shipment ? '' : item.payer === 'store' ? words.byStore : words.deducted.replace(':fee', rupiah(item.fee)) };
         });
     },
     labelBusy: false,

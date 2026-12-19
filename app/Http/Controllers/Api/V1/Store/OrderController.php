@@ -79,14 +79,22 @@ class OrderController extends Controller
                 ->sortBy('id')
                 ->unique('to_status')
                 ->mapWithKeys(fn ($history) => [$history->to_status => $history->created_at]),
-            // Pengiriman balik barang (D-239): statusnya, dan resi yang bisa diunduh setelah ACC Admin Toko.
-            'returns' => $order->refunds()->has('returnShipment')->with('returnShipment')->latest('id')->get()->map(fn (Refund $refund) => [
+            // Semua pengajuan refund (D-245). Pengiriman balik barang (D-239) hanya ada bila dikirim dengan resi Tuffero: statusnya, dan resi yang bisa diunduh setelah ACC Admin Toko.
+            'returns' => $order->refunds()->with(['returnShipment', 'items.orderItem'])->latest('id')->get()->map(fn (Refund $refund) => [
                 'refund_number' => $refund->refund_number,
                 'refund_status' => $refund->status,
-                ...$refund->returnShipment->only(['courier_label', 'payer', 'fee', 'status', 'received_condition']),
-                'waybill_id' => $refund->returnShipment->labelReady() ? $refund->returnShipment->waybill_id : null,
-                'label_ready' => $refund->status === Refund::APPROVED && $refund->returnShipment->labelReady(),
-                'expires_at' => in_array($refund->returnShipment->status, RefundReturn::WAITING_PICKUP, true) ? $refund->returnShipment->expires_at : null,
+                'refund_method' => $refund->refund_method,
+                // Status awaiting_evidence juga dipakai saat CS baru menghubungi pelanggan, jadi kekurangannya disebut terpisah.
+                'needs_evidence' => $refund->status === Refund::AWAITING_EVIDENCE && $refund->evidence_status === 'insufficient',
+                'filed_at' => $refund->created_at,
+                'items' => $refund->items->map(fn ($line) => trim($line->orderItem->product_name_snapshot.' '.$line->orderItem->variant_name_snapshot).' × '.$line->quantity),
+                'has_shipment' => $refund->returnShipment !== null,
+                ...($refund->returnShipment ? [
+                    ...$refund->returnShipment->only(['courier_label', 'payer', 'fee', 'status', 'received_condition']),
+                    'waybill_id' => $refund->returnShipment->labelReady() ? $refund->returnShipment->waybill_id : null,
+                    'label_ready' => $refund->status === Refund::APPROVED && $refund->returnShipment->labelReady(),
+                    'expires_at' => in_array($refund->returnShipment->status, RefundReturn::WAITING_PICKUP, true) ? $refund->returnShipment->expires_at : null,
+                ] : []),
             ]),
             'can_cancel_now' => $cancelNow,
             // Form pengajuan hanya untuk pesanan dibayar yang belum dikirim; belum dibayar memakai tombol batal langsung.
