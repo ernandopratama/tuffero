@@ -89,6 +89,8 @@ class StaffEventNotificationTest extends TestCase
 
     public function test_cancellation_chain_notifies_the_next_role_at_each_step(): void
     {
+        // Notifikasi diurutkan menurut created_at (per detik); pergantian detik di tengah tes membalik urutannya.
+        $this->freezeTime();
         $cs = $this->staff('customer-service');
         $storeAdmin = $this->staff('store-admin');
         $owner = $this->staff('owner');
