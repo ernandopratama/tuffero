@@ -6,6 +6,7 @@ use App\Models\Order;
 use App\Models\OrderCancellationRequest;
 use App\Models\PaymentEvent;
 use App\Models\Refund;
+use App\Models\RefundReturn;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 
@@ -69,8 +70,8 @@ class RevenueService
     public function claimRefunds(array $range): array
     {
         $row = Refund::where('status', Refund::REFUNDED)->where('customer_choice', 'refund')->whereBetween('refunded_at', $range)
-            ->selectRaw('COALESCE(SUM(CASE WHEN reason_type = ? THEN COALESCE(approved_amount, 0) + shipping_amount ELSE 0 END), 0) AS return_sum', [Refund::RETURN_REASON])
-            ->selectRaw('COALESCE(SUM(CASE WHEN reason_type <> ? THEN COALESCE(approved_amount, 0) + shipping_amount ELSE 0 END), 0) AS claim_sum', [Refund::RETURN_REASON])
+            ->selectRaw('COALESCE(SUM(CASE WHEN reason_type = ? THEN COALESCE(approved_amount, 0) + shipping_amount - return_fee ELSE 0 END), 0) AS return_sum', [Refund::RETURN_REASON])
+            ->selectRaw('COALESCE(SUM(CASE WHEN reason_type <> ? THEN COALESCE(approved_amount, 0) + shipping_amount - return_fee ELSE 0 END), 0) AS claim_sum', [Refund::RETURN_REASON])
             ->selectRaw('COALESCE(SUM(CASE WHEN reason_type = ? THEN 1 ELSE 0 END), 0) AS return_n', [Refund::RETURN_REASON])
             ->selectRaw('COUNT(*) AS total_n')
             ->toBase()->first();
@@ -114,8 +115,10 @@ class RevenueService
         $shippingPaid = (int) $order->shipping_fee - (int) $order->shipping_discount;
         // Ongkir baru menjadi biaya setelah resi dibuat; order kurir yang dibatalkan tidak dihitung.
         $courierCost = $order->shipment && $order->shipment->status !== 'cancelled' ? (int) $order->shipment->shipping_fee : 0;
+        // Biaya kurir barang retur (D-239) tetap dipotong Biteship walau pelanggan yang menanggung: potongannya sudah mengurangi dana refund.
+        $courierCost += (int) RefundReturn::whereIn('refund_id', $order->refunds()->select('refunds.id'))->whereNotNull('provider_order_id')->sum('fee');
         $refunded = (int) $order->refunds()->where('status', Refund::REFUNDED)->where('customer_choice', 'refund')
-            ->sum(DB::raw('COALESCE(approved_amount, 0) + shipping_amount'));
+            ->sum(DB::raw('COALESCE(approved_amount, 0) + shipping_amount - return_fee'));
 
         $netIncome = $netSales - $refunded + $shippingPaid - $courierCost - ($fee['amount'] ?? 0);
 

@@ -9,7 +9,7 @@ import AppModal from '../ui/AppModal.vue';
 import api from '../../utils/api';
 import { apiError } from '../../utils/apiError';
 import { formatDate, timeAgo } from '../../utils/datetime';
-import { REFUND_CHOICE, REFUND_REASON, REFUND_STATUS, REFUND_STATUS_TONE, TONE_CLASS, refundStatusLabel, rupiah } from '../../utils/orderLabels';
+import { REFUND_CHOICE, REFUND_REASON, REFUND_STATUS, REFUND_STATUS_TONE, RETURN_STATUS, TONE_CLASS, refundStatusLabel, rupiah } from '../../utils/orderLabels';
 import { useAuthStore } from '../../stores/auth';
 
 // Rincian satu pengajuan refund: alur 4 langkah, data pengaju, barang, hasil pemeriksaan video, riwayat, dan tindakan menurut izin.
@@ -23,6 +23,8 @@ const loading = ref(false);
 const loadError = ref('');
 const busy = ref(false);
 const actionError = ref('');
+// Refund sudah disetujui, tetapi Biteship menolak membuat resi: alasannya tampil di panel retur.
+const labelProblem = ref('');
 const mode = ref(null);
 
 const form = reactive({ choice: 'refund', result: 'received', channel: 'whatsapp', checks: [false, false, false, false], note: '', amount: 0, shipping: false, reason: '', reference: '' });
@@ -34,7 +36,6 @@ const CHECKLIST = [
     'Isi paket dan kondisi produk terlihat jelas',
     'Video utuh, tidak terpotong',
 ];
-const STEPS = ['Diajukan', 'Video', 'Keputusan', 'Dana'];
 const CURRENT_STEP = { submitted: 1, awaiting_evidence: 1, under_review: 2, approved: 3, refunded: 4 };
 const DOT = { ok: 'bg-success', warn: 'bg-warning', info: 'bg-info', bad: 'bg-error', neutral: 'bg-secondary' };
 const press = 'transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
@@ -42,6 +43,14 @@ const field = 'mt-1 w-full rounded-2xl border border-secondary bg-surface px-3 p
 
 const canProcess = computed(() => auth.can('refunds.process'));
 const canDecide = computed(() => auth.can('refunds.decide'));
+const canReceive = computed(() => auth.can('refunds.receive'));
+// Pengiriman balik barang (D-239). Dana baru bisa diselesaikan setelah barang diperiksa dan sesuai.
+const shipBack = computed(() => detail.value?.return ?? null);
+const waitingGoods = computed(() => detail.value?.status === 'approved' && detail.value.awaiting_goods === true);
+const goodsProblem = computed(() => shipBack.value?.received_condition === 'problem');
+const canCheck = computed(() => waitingGoods.value && canReceive.value && (!shipBack.value.received_at || (goodsProblem.value && canDecide.value)));
+// Setelah disetujui, pengajuan retur masih bisa ditutup selama barangnya belum dinyatakan sesuai; server menolak bila paket di jalan.
+const closable = computed(() => open.value || waitingGoods.value);
 const tone = computed(() => REFUND_STATUS_TONE[detail.value?.status] || 'neutral');
 const closed = computed(() => ['rejected', 'cancelled'].includes(detail.value?.status));
 const open = computed(() => ['submitted', 'awaiting_evidence', 'under_review'].includes(detail.value?.status));
@@ -49,9 +58,11 @@ const allChecked = computed(() => form.checks.every(Boolean));
 const isReturn = computed(() => detail.value?.reason_type === 'return_unopened');
 
 const steps = computed(() => {
-    const current = CURRENT_STEP[detail.value?.status] ?? 0;
+    let current = CURRENT_STEP[detail.value?.status] ?? 0;
+    const labels = shipBack.value ? ['Diajukan', 'Video', 'Keputusan', 'Barang', 'Dana'] : ['Diajukan', 'Video', 'Keputusan', 'Dana'];
+    if (shipBack.value && (current === 4 || (current === 3 && !waitingGoods.value))) current += 1;
 
-    return STEPS.map((label, i) => ({ label, state: i < current ? 'done' : i === current ? 'now' : 'next' }));
+    return labels.map((label, i) => ({ label, state: i < current ? 'done' : i === current ? 'now' : 'next' }));
 });
 
 // Sisa waktu proses sampai dana diterima pelanggan (7 hari sejak pengajuan, D-043). Hanya penanda.
@@ -75,6 +86,7 @@ const contactLink = computed(() => {
 async function show(id) {
     detail.value = null;
     loadError.value = '';
+    labelProblem.value = '';
     mode.value = null;
     dialog.value.showModal();
     await load(id);
@@ -106,7 +118,8 @@ async function act(path, body, toast) {
     busy.value = true;
     actionError.value = '';
     try {
-        await api.post(`/admin/refunds/${detail.value.id}/${path}`, body, { toast });
+        const { data } = await api.post(`/admin/refunds/${detail.value.id}/${path}`, body, { toast });
+        labelProblem.value = '';
         mode.value = null;
         form.note = '';
         form.reason = '';
@@ -115,6 +128,8 @@ async function act(path, body, toast) {
         form.checks = [false, false, false, false];
         await load();
         emit('changed');
+
+        return data.data;
     } catch (e) {
         const { message, fields } = apiError(e);
         actionError.value = Object.values(fields)[0]?.[0] || message;
@@ -124,11 +139,16 @@ async function act(path, body, toast) {
 }
 
 const contacted = () => act('contacted', { note: form.note || null }, 'Pelanggan ditandai sudah dihubungi.');
-const evidence = (result) => act('evidence', { result, channel: form.channel, note: form.note }, result === 'received' ? 'Video lengkap, diteruskan ke Pemilik.' : 'Video ditandai kurang lengkap.');
-const approve = () => act('approve', { approved_amount: Number(form.amount), include_shipping: form.shipping, note: form.note || null }, 'Refund disetujui.');
+const evidence = (result) => act('evidence', { result, channel: form.channel, note: form.note }, result === 'received' ? 'Video lengkap, diteruskan ke Admin Toko.' : 'Video ditandai kurang lengkap.');
+const approve = async () => {
+    const data = await act('approve', { approved_amount: Number(form.amount), include_shipping: form.shipping, note: form.note || null }, 'Refund disetujui.');
+    if (data?.label_problem) labelProblem.value = data.label_problem;
+};
+const issueLabel = () => act('return-label', {}, 'Resi retur dibuat.');
+const received = (condition) => act('received', { condition, note: form.note || null }, condition === 'good' ? 'Barang sesuai, refund siap diselesaikan.' : 'Barang ditandai bermasalah.');
 const reject = () => act('reject', { reason: form.reason }, 'Refund ditolak.');
 const cancel = () => act('cancel', { note: form.note }, 'Pengajuan dibatalkan.');
-// Pilihan pelanggan (dicatat CS setelah video lengkap): dana kembali, kirim ulang, atau voucher. Pemilik tetap memutuskan.
+// Pilihan pelanggan (dicatat CS setelah video lengkap): dana kembali, kirim ulang, atau voucher. Admin Toko tetap memutuskan.
 const saveChoice = () => act('choice', { choice: form.choice, note: form.note || null }, 'Pilihan pelanggan dicatat.');
 
 // Cara menyelesaikan menurut pilihan pelanggan: kata tombol dan isian referensi menyesuaikan.
@@ -165,8 +185,8 @@ defineExpose({ show });
         <span v-if="sla" class="text-label-md" :class="sla.late ? 'text-error' : 'text-secondary'">{{ sla.text }}</span>
       </div>
 
-      <!-- alur: diajukan, video, keputusan, dana -->
-      <ol v-if="!closed" class="grid grid-cols-4 gap-2" aria-label="Tahapan refund">
+      <!-- alur: diajukan, video, keputusan, (barang bila dikirim balik), dana -->
+      <ol v-if="!closed" :class="['grid gap-2', shipBack ? 'grid-cols-5' : 'grid-cols-4']" aria-label="Tahapan refund">
         <li v-for="(step, i) in steps" :key="step.label" class="flex min-w-0 flex-col items-center gap-1.5 break-words text-center" :aria-current="step.state === 'now' ? 'step' : undefined">
           <span
             class="flex size-8 items-center justify-center rounded-full border text-label-md transition-colors duration-150 ease-out"
@@ -216,9 +236,10 @@ defineExpose({ show });
             <dt class="text-secondary">Diminta</dt><dd class="tabular-nums">{{ rupiah(detail.requested_amount) }}</dd>
             <template v-if="detail.approved_amount !== null"><dt class="text-secondary">Disetujui (barang)</dt><dd class="text-label-md tabular-nums">{{ rupiah(detail.approved_amount) }}</dd></template>
             <template v-if="detail.shipping_amount > 0"><dt class="text-secondary">Ongkir ikut dikembalikan</dt><dd class="text-label-md tabular-nums">{{ rupiah(detail.shipping_amount) }}</dd></template>
+            <template v-if="detail.return_fee > 0"><dt class="text-secondary">Ongkir retur (ditanggung pelanggan)</dt><dd class="text-label-md tabular-nums">-{{ rupiah(detail.return_fee) }}</dd></template>
             <template v-if="detail.approved_amount !== null"><dt class="font-semibold">Total ditransfer</dt><dd class="text-label-md font-semibold tabular-nums">{{ rupiah(detail.total_refund) }}</dd></template>
           </dl>
-          <p class="text-label-sm text-secondary">Nilai = yang dibayar pelanggan untuk barang ini, setelah bagian potongan voucher. Ongkir ({{ rupiah(detail.order_shipping_fee) }}) ikut dikembalikan hanya bila kesalahan ada di Tuffero (salah kirim atau barang kurang), dipilih Pemilik, dan sekali per pesanan. Pemilik bisa menyetujui nilai barang lebih kecil, tidak lebih besar.</p>
+          <p class="text-label-sm text-secondary">Nilai = yang dibayar pelanggan untuk barang ini, setelah bagian potongan voucher. Ongkir ({{ rupiah(detail.order_shipping_fee) }}) ikut dikembalikan hanya bila kesalahan ada di Tuffero (salah kirim atau barang kurang), dipilih Admin Toko, dan sekali per pesanan. Admin Toko bisa menyetujui nilai barang lebih kecil, tidak lebih besar.</p>
         </section>
       </div>
 
@@ -232,6 +253,22 @@ defineExpose({ show });
         </p>
       </section>
 
+      <!-- pengiriman balik barang (D-239) -->
+      <section v-if="shipBack" class="space-y-2 rounded-2xl border border-border p-4" aria-labelledby="rf-return">
+        <h3 id="rf-return" class="flex items-center gap-2 text-label-md"><AdminIcon name="truck" :size="16" />Pengiriman balik barang</h3>
+        <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-body-sm">
+          <dt class="text-secondary">Kurir</dt><dd>{{ shipBack.courier_label }}</dd>
+          <dt class="text-secondary">Ongkir</dt><dd>{{ rupiah(shipBack.fee) }}, {{ shipBack.payer === 'customer' ? 'dipotong dari dana pelanggan' : 'ditanggung Tuffero' }}</dd>
+          <dt class="text-secondary">Status paket</dt><dd>{{ RETURN_STATUS[shipBack.status] || shipBack.status }}</dd>
+          <template v-if="shipBack.waybill_id"><dt class="text-secondary">Resi</dt><dd class="break-all font-mono">{{ shipBack.waybill_id }}</dd></template>
+          <template v-if="shipBack.expires_at && !shipBack.received_at"><dt class="text-secondary">Berlaku sampai</dt><dd>{{ formatDate(shipBack.expires_at) }}</dd></template>
+          <template v-if="shipBack.received_at"><dt class="text-secondary">Hasil periksa</dt><dd :class="goodsProblem ? 'text-error' : 'text-success'">{{ goodsProblem ? 'Bermasalah' : 'Sesuai' }}, {{ formatDate(shipBack.received_at) }}. {{ shipBack.received_note }}</dd></template>
+        </dl>
+        <p v-if="labelProblem" role="alert" class="rounded-xl bg-error-surface p-3 text-body-sm text-on-error-surface">Refund sudah disetujui, tetapi resi belum terbuat: {{ labelProblem }}</p>
+        <p v-if="open" class="text-label-sm text-secondary">Resi dibuat otomatis setelah pengajuan disetujui, lalu pelanggan mengunduhnya di halaman Cek Pesanan.</p>
+        <p v-else-if="waitingGoods && !shipBack.can_issue && !shipBack.received_at && !shipBack.waybill_id" class="text-label-sm text-secondary">Order kurir sudah dibuat. Nomor resi menyusul dari Biteship.</p>
+      </section>
+
       <!-- tindakan menurut status dan izin -->
       <section v-if="open || detail.status === 'approved'" class="space-y-3 rounded-2xl bg-background/70 p-4" aria-labelledby="rf-actions">
         <h3 id="rf-actions" class="text-label-md">Tindakan</h3>
@@ -240,11 +277,16 @@ defineExpose({ show });
           <button v-if="detail.status === 'submitted' && canProcess" type="button" :disabled="busy" :class="`inline-flex min-h-10 items-center gap-1.5 rounded-full bg-accent px-4 text-label-md hover:bg-accent-hover ${press}`" @click="choose('contacted')"><AdminIcon name="chat" :size="16" />Sudah hubungi pelanggan</button>
           <button v-if="['submitted', 'awaiting_evidence'].includes(detail.status) && canProcess" type="button" :disabled="busy" :class="`inline-flex min-h-10 items-center gap-1.5 rounded-full px-4 text-label-md ${detail.status === 'submitted' ? 'border border-secondary hover:bg-accent-tint-15' : 'bg-accent hover:bg-accent-hover'} ${press}`" @click="choose('evidence')"><AdminIcon name="video" :size="16" />Periksa video</button>
           <button v-if="detail.status === 'under_review' && canDecide" type="button" :disabled="busy" :class="`inline-flex min-h-10 items-center gap-1.5 rounded-full bg-accent px-4 text-label-md hover:bg-accent-hover ${press}`" @click="choose('approve')"><AdminIcon name="check" :size="16" />Setujui</button>
-          <button v-if="detail.status === 'approved' && canProcess" type="button" :disabled="busy" :class="`inline-flex min-h-10 items-center gap-1.5 rounded-full bg-accent px-4 text-label-md hover:bg-accent-hover ${press}`" @click="choose('refunded')"><AdminIcon name="wallet" :size="16" />{{ finish.button }}</button>
+          <button v-if="detail.status === 'approved' && canProcess && !waitingGoods" type="button" :disabled="busy" :class="`inline-flex min-h-10 items-center gap-1.5 rounded-full bg-accent px-4 text-label-md hover:bg-accent-hover ${press}`" @click="choose('refunded')"><AdminIcon name="wallet" :size="16" />{{ finish.button }}</button>
+          <button v-if="waitingGoods && shipBack.can_issue && canDecide" type="button" :disabled="busy" :class="`inline-flex min-h-10 items-center gap-1.5 rounded-full bg-accent px-4 text-label-md hover:bg-accent-hover ${press}`" @click="issueLabel"><AdminIcon name="truck" :size="16" />{{ busy ? 'Membuat...' : 'Buat resi retur' }}</button>
+          <button v-if="canCheck" type="button" :disabled="busy" :class="`inline-flex min-h-10 items-center gap-1.5 rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 ${press}`" @click="choose('received')"><AdminIcon name="box" :size="16" />Periksa barang</button>
           <button v-if="['under_review', 'approved'].includes(detail.status) && canProcess" type="button" :disabled="busy" :class="`inline-flex min-h-10 items-center gap-1.5 rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 ${press}`" @click="choose('choice')"><AdminIcon name="chat" :size="16" />Catat pilihan pelanggan</button>
-          <button v-if="open && canDecide" type="button" :disabled="busy" :class="`inline-flex min-h-10 items-center gap-1.5 rounded-full border border-error px-4 text-label-md text-error hover:bg-error-surface ${press}`" @click="choose('reject')"><AdminIcon name="x" :size="16" />Tolak</button>
-          <button v-if="open && canProcess" type="button" :disabled="busy" :class="`inline-flex min-h-10 items-center rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 ${press}`" @click="choose('cancel')">Batalkan pengajuan</button>
+          <button v-if="closable && canDecide" type="button" :disabled="busy" :class="`inline-flex min-h-10 items-center gap-1.5 rounded-full border border-error px-4 text-label-md text-error hover:bg-error-surface ${press}`" @click="choose('reject')"><AdminIcon name="x" :size="16" />Tolak</button>
+          <button v-if="closable && canProcess" type="button" :disabled="busy" :class="`inline-flex min-h-10 items-center rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 ${press}`" @click="choose('cancel')">Batalkan pengajuan</button>
         </div>
+        <p v-if="waitingGoods && canProcess" class="text-body-sm text-secondary">{{ goodsProblem ? 'Barang bermasalah. Dana terkunci sampai Admin Toko memutuskan.' : 'Dana terkunci sampai barang retur diterima dan diperiksa.' }}</p>
+        <p v-if="detail.status === 'approved' && !waitingGoods && !canProcess" class="text-body-sm text-secondary">Menunggu Customer Service mencatat penyelesaian dana.</p>
+        <p v-if="actionError && !mode" role="alert" class="flex items-center gap-1 text-body-sm text-error"><AdminIcon name="alert" :size="14" />{{ actionError }}</p>
         <p v-if="!(canProcess || canDecide)" class="text-body-sm text-secondary">Akun ini hanya boleh melihat.</p>
 
         <!-- panel isian per tindakan: satu terbuka sekali waktu -->
@@ -265,7 +307,7 @@ defineExpose({ show });
               <label class="block text-label-md">Catatan (wajib)<input v-model="form.note" required maxlength="200" placeholder="Contoh: resi terlihat, segel utuh, kue hancur" :class="field"></label>
             </div>
             <div class="flex flex-wrap gap-2">
-              <button type="button" :disabled="busy || !allChecked || !form.note.trim()" :class="`inline-flex min-h-10 items-center gap-1.5 rounded-full bg-accent px-4 text-label-md hover:bg-accent-hover ${press}`" @click="evidence('received')"><AdminIcon name="check" :size="16" />Video lengkap, teruskan ke Pemilik</button>
+              <button type="button" :disabled="busy || !allChecked || !form.note.trim()" :class="`inline-flex min-h-10 items-center gap-1.5 rounded-full bg-accent px-4 text-label-md hover:bg-accent-hover ${press}`" @click="evidence('received')"><AdminIcon name="check" :size="16" />Video lengkap, teruskan ke Admin Toko</button>
               <button type="button" :disabled="busy || !form.note.trim()" :class="`inline-flex min-h-10 items-center rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 ${press}`" @click="evidence('insufficient')">Video kurang lengkap</button>
             </div>
             <p v-if="!allChecked" class="text-label-sm text-secondary">"Video lengkap" aktif setelah keempat poin dicentang. Bila ada yang kurang, pilih "Video kurang lengkap" dan tulis kekurangannya.</p>
@@ -278,7 +320,17 @@ defineExpose({ show });
             </div>
             <label v-if="detail.shipping_eligible" class="flex min-h-10 cursor-pointer items-center gap-2 text-body-sm"><input v-model="form.shipping" type="checkbox" class="size-4 accent-[var(--color-primary)]">Ikut kembalikan ongkir {{ rupiah(detail.order_shipping_fee) }} (kesalahan ada di Tuffero)</label>
             <p v-else class="text-label-sm text-secondary">Ongkir tidak ikut: hanya untuk salah kirim atau barang kurang, dan sekali per pesanan.</p>
+            <p v-if="shipBack" class="text-label-sm text-secondary">Resi {{ shipBack.courier_label }} dibuat di Biteship saat disetujui.{{ shipBack.payer === 'customer' ? ` Dana pelanggan dipotong ongkir retur ${rupiah(shipBack.fee)}.` : '' }}</p>
             <button type="button" :disabled="busy" :class="`inline-flex min-h-10 items-center gap-1.5 rounded-full bg-accent px-4 text-label-md hover:bg-accent-hover ${press}`" @click="approve"><AdminIcon name="check" :size="16" />{{ busy ? 'Menyimpan...' : 'Setujui refund' }}</button>
+          </template>
+
+          <template v-else-if="mode === 'received'">
+            <p class="text-body-sm">Cocokkan jumlah dan kondisi barang dengan daftar di atas. "Sesuai" membuka penyelesaian dana; "Bermasalah" menguncinya sampai Admin Toko memutuskan.</p>
+            <label class="block text-label-md">Catatan (wajib bila bermasalah)<input v-model="form.note" maxlength="200" :class="field"></label>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" :disabled="busy" :class="`inline-flex min-h-10 items-center gap-1.5 rounded-full bg-accent px-4 text-label-md hover:bg-accent-hover ${press}`" @click="received('good')"><AdminIcon name="check" :size="16" />Barang sesuai</button>
+              <button v-if="!goodsProblem" type="button" :disabled="busy || !form.note.trim()" :class="`inline-flex min-h-10 items-center gap-1.5 rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 ${press}`" @click="received('problem')">Barang bermasalah</button>
+            </div>
           </template>
 
           <template v-else-if="mode === 'reject'">
@@ -292,7 +344,7 @@ defineExpose({ show });
           </template>
 
           <template v-else-if="mode === 'choice'">
-            <p class="text-body-sm">Setelah video dinyatakan lengkap, CS dapat menawarkan kirim ulang atau voucher sebagai pengganti. Pelanggan yang memilih; Pemilik tetap memutuskan. Ongkir hanya untuk pengembalian dana.</p>
+            <p class="text-body-sm">Setelah video dinyatakan lengkap, CS dapat menawarkan kirim ulang atau voucher sebagai pengganti. Pelanggan yang memilih; Admin Toko tetap memutuskan. Ongkir hanya untuk pengembalian dana.</p>
             <div class="grid gap-3 sm:grid-cols-2">
               <label class="block text-label-md">Pilihan pelanggan<select v-model="form.choice" :class="field"><option v-for="(label, value) in REFUND_CHOICE" :key="value" :value="value">{{ label }}</option></select></label>
               <label class="block text-label-md">Catatan (opsional)<input v-model="form.note" maxlength="300" :class="field"></label>
@@ -301,8 +353,8 @@ defineExpose({ show });
           </template>
 
           <template v-else-if="mode === 'refunded'">
-            <p v-if="detail.customer_choice === 'refund'" class="text-body-sm">Transfer <strong>{{ rupiah(detail.total_refund) }}</strong>{{ detail.shipping_amount > 0 ? ' (termasuk ongkir)' : '' }} secara manual ke rekening atas nama pemesan (minta datanya lewat {{ detail.contact_preference === 'email' ? 'email' : 'WhatsApp' }}). Tandai hanya setelah dana dikirim. Tindakan ini tidak bisa dibatalkan dari dashboard.</p>
-            <p v-else class="text-body-sm">Pelanggan memilih <strong>{{ REFUND_CHOICE[detail.customer_choice].toLowerCase() }}</strong> senilai {{ rupiah(detail.approved_amount) }}, tanpa transfer dana. Tandai hanya setelah diberikan. Tindakan ini tidak bisa dibatalkan dari dashboard.</p>
+            <p v-if="detail.customer_choice === 'refund'" class="text-body-sm">Transfer <strong>{{ rupiah(detail.total_refund) }}</strong>{{ detail.shipping_amount > 0 ? ' (termasuk ongkir)' : '' }}{{ detail.return_fee > 0 ? ' (sudah dipotong ongkir retur)' : '' }} secara manual ke rekening atas nama pemesan (minta datanya lewat {{ detail.contact_preference === 'email' ? 'email' : 'WhatsApp' }}). Tandai hanya setelah dana dikirim. Tindakan ini tidak bisa dibatalkan dari dashboard.</p>
+            <p v-else class="text-body-sm">Pelanggan memilih <strong>{{ REFUND_CHOICE[detail.customer_choice].toLowerCase() }}</strong> senilai {{ rupiah(detail.approved_amount - detail.return_fee) }}, tanpa transfer dana. Tandai hanya setelah diberikan. Tindakan ini tidak bisa dibatalkan dari dashboard.</p>
             <div class="grid gap-3 sm:grid-cols-2">
               <label class="block text-label-md">{{ finish.field }}<input v-model="form.reference" required maxlength="100" :placeholder="finish.placeholder" :class="field"><span class="mt-1 block text-label-sm font-normal text-secondary">{{ finish.hint }}</span></label>
               <label class="block text-label-md">Catatan (opsional)<input v-model="form.note" maxlength="300" :class="field"></label>
@@ -314,7 +366,7 @@ defineExpose({ show });
         </form>
       </section>
 
-      <p v-if="detail.status === 'refunded'" class="flex items-start gap-2 rounded-2xl bg-success-surface p-3 text-body-sm text-success"><AdminIcon name="check" :size="16" class="mt-0.5 shrink-0" />{{ detail.refund_method === 'manual_transfer' ? `Dana ${rupiah(detail.total_refund)} dikembalikan` : detail.refund_method === 'resend' ? `Kirim ulang senilai ${rupiah(detail.approved_amount)} dikirim` : `Voucher senilai ${rupiah(detail.approved_amount)} diberikan` }} {{ formatDate(detail.refunded_at) }}. Referensi: {{ detail.refund_reference }}.</p>
+      <p v-if="detail.status === 'refunded'" class="flex items-start gap-2 rounded-2xl bg-success-surface p-3 text-body-sm text-success"><AdminIcon name="check" :size="16" class="mt-0.5 shrink-0" />{{ detail.refund_method === 'manual_transfer' ? `Dana ${rupiah(detail.total_refund)} dikembalikan` : detail.refund_method === 'resend' ? `Kirim ulang senilai ${rupiah(detail.approved_amount - detail.return_fee)} dikirim` : `Voucher senilai ${rupiah(detail.approved_amount - detail.return_fee)} diberikan` }} {{ formatDate(detail.refunded_at) }}. Referensi: {{ detail.refund_reference }}.</p>
 
       <ReplyPicker :url="`/admin/refunds/${detail.id}/reply-templates`" />
       <FollowUps :url="`/admin/refunds/${detail.id}/follow-ups`" />

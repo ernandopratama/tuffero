@@ -151,6 +151,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/orders/{ref}', [OrderController::class, 'show'])->whereUuid('ref');
             Route::get('/orders/{ref}/tracking', [OrderController::class, 'tracking'])->whereUuid('ref');
             Route::get('/orders/{ref}/delivery-proofs/{index}', [OrderController::class, 'deliveryProof'])->whereUuid('ref')->whereNumber('index');
+            Route::get('/orders/{ref}/returns/{number}/label', [OrderController::class, 'returnLabel'])->whereUuid('ref')->where('number', 'RF[0-9]{4}-[0-9]{6}');
         });
         // Tiap panggilan bisa memotong saldo Biteship (D-075), jadi dibatasi lebih ketat daripada rute keranjang.
         Route::post('/shipping/rates', [CheckoutController::class, 'rates'])->middleware('throttle:shipping-rates');
@@ -164,6 +165,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/phone-otp/verify', [PhoneOtpController::class, 'verify'])->middleware(['ip.block', 'throttle:phone-otp']);
         Route::post('/orders/lookup', [OrderController::class, 'lookup'])->middleware('throttle:order-lookup');
         Route::post('/refunds/lookup', [StoreRefundController::class, 'lookup'])->middleware('throttle:order-lookup');
+        Route::post('/refunds/return-rates', [StoreRefundController::class, 'returnRates'])->middleware(['throttle:order-lookup', 'throttle:shipping-rates']);
         Route::post('/refunds', [StoreRefundController::class, 'store'])->middleware('throttle:checkout');
         Route::get('/chat/faqs', [ChatController::class, 'faqs'])->middleware('throttle:60,1');
         Route::post('/chat/ask', [ChatController::class, 'ask'])->middleware('throttle:chat-ai');
@@ -551,6 +553,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/refunds/{refund}/comments', [CommentController::class, 'index']);
             Route::post('/refunds/{refund}/comments', [CommentController::class, 'store'])->middleware(['permission:comments.create', 'mfa.enrolled']);
         });
+        Route::get('/refund-returns', [AdminRefundController::class, 'returns'])->middleware('permission:refunds.receive');
         Route::middleware('mfa.enrolled')->prefix('refunds/{refund}')->group(function () {
             Route::post('/contacted', [AdminRefundController::class, 'contacted'])->middleware('permission:refunds.process');
             Route::post('/evidence', [AdminRefundController::class, 'evidence'])->middleware('permission:refunds.process');
@@ -558,6 +561,9 @@ Route::prefix('v1')->group(function () {
             Route::post('/refunded', [AdminRefundController::class, 'refunded'])->middleware('permission:refunds.process');
             Route::post('/cancel', [AdminRefundController::class, 'cancel'])->middleware('permission:refunds.process');
             Route::post('/approve', [AdminRefundController::class, 'approve'])->middleware('permission:refunds.decide');
+            // D-239: resi retur dibuat ulang bila gagal atau kedaluwarsa; barang diperiksa Gudang atau Admin Toko.
+            Route::post('/return-label', [AdminRefundController::class, 'returnLabel'])->middleware(['permission:refunds.decide', 'throttle:10,1']);
+            Route::post('/received', [AdminRefundController::class, 'received'])->middleware('permission:refunds.receive');
             Route::post('/reject', [AdminRefundController::class, 'reject'])->middleware('permission:refunds.decide');
         });
 

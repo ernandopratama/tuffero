@@ -21,7 +21,8 @@ class RolePermissionSeeder extends Seeder
             'audit.view', 'reports.view', 'reports.export', 'products.view', 'vouchers.view', 'content.view', 'stock.view',
             'customers.view', 'customers.deactivate', 'customer_blocks.view', 'customer_blocks.approve',
             'orders.view', 'orders.review_alert', 'cancellations.view', 'shipments.view', 'payments.view',
-            'refunds.view', 'refunds.decide', 'comments.create', 'news.view', 'marketing_drafts.approve',
+            // D-239: Pemilik hanya melihat refund; keputusannya di Admin Toko.
+            'refunds.view', 'comments.create', 'news.view', 'marketing_drafts.approve',
             // D-167: Studio Video, video bebas yang tidak harus tentang Tuffero. Hanya Pemilik (dan Super Admin lewat semua izin).
             'studio.manage',
             // D-210: menyetujui video brand buatan Marketing di Studio Video sebelum render final.
@@ -43,6 +44,8 @@ class RolePermissionSeeder extends Seeder
             'orders.hold_manage',
             // D-134: semua izin Gudang juga dimiliki Admin Toko (role Gudang akan dilebur ke Admin Toko; mengubah D-084).
             'orders.view_fulfillment', 'stock.adjust',
+            // D-239: Admin Toko memutuskan semua refund dan boleh memeriksa barang retur.
+            'refunds.view', 'refunds.decide', 'refunds.receive',
             'payments.view', 'settings.manage_contact', 'reviews.manage', 'faqs.manage', 'terms.manage', 'comments.create', 'news.view',
             // D-150 (revisi 23 Nov 2026): Admin Toko dan Marketing mengisi metrik performa konten; Pemilik hanya melihat.
             'content_metrics.manage', 'social_metrics.manage',
@@ -51,7 +54,7 @@ class RolePermissionSeeder extends Seeder
             'marketing_trends.manage',
             // D-210: menyetujui video brand buatan Marketing di Studio Video.
             'studio.approve',
-            // 7 Des 2026: Pencarian cepat juga untuk Admin Toko; hasilnya tetap dibatasi izin lihat (tanpa refund).
+            // 7 Des 2026: Pencarian cepat juga untuk Admin Toko; hasilnya tetap dibatasi izin lihat.
             'search.quick',
             // 12 Des 2026: menyembunyikan dan menampilkan ulasan produk; tambah, ubah, hapus tetap hanya Super Admin.
             'product_reviews.moderate',
@@ -66,6 +69,8 @@ class RolePermissionSeeder extends Seeder
         'warehouse' => [
             'products.view', 'stock.view', 'stock.adjust', 'orders.view_fulfillment', 'orders.update_status',
             'shipments.view', 'shipments.manage', 'warehouses.manage', 'comments.create', 'news.view',
+            // D-239: memeriksa barang retur yang tiba, tanpa melihat nominal atau kontak pelanggan.
+            'refunds.receive',
         ],
         'marketing' => [
             'reports.view_summary', 'products.view', 'vouchers.view', 'vouchers.manage',

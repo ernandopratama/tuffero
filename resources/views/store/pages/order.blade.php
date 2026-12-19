@@ -4,7 +4,12 @@
      menunggu bayar = FigCraft "11 Pembayaran" (Snap, D-096), Snap gagal = "11c", kedaluwarsa = "11b",
      dibayar/diproses/dikirim = "05 Status Pesanan", selesai = "06 Pesanan Selesai". --}}
 @section('content')
-	<script type="application/json" id="tf-order-data">{{ $site->json(['ref' => $ref, 'words' => ['status' => $c['status'], 'cancelStatus' => $c['cancel']['status'], 'cancelErrors' => $c['cancel']['errors'], 'tooMany' => $c['cancel']['tooMany'], 'review' => $c['review'], 'cancelDone' => $c['cancel']['done'], 'cancelHold' => $c['cancel']['hold'],'cancelFailed' => $c['cancel']['failed'], 'cancelNowErrors' => $c['cancel']['now']['errors'], 'cancelNowFailed' => $c['cancel']['now']['failed'], 'payFailed' => $c['payFailed'], 'payExpired' => $c['payExpired'], ...\Illuminate\Support\Arr::only($c, ['payEyebrow', 'payBefore', 'reviewDue', 'how', 'products', 'shippingWith', 'expiredText', 'failedText', 'heading', 'carrierHeading', 'carrierStage', 'carrierEnd', 'thanks', 'stageLabel', 'stageState', 'itemsCount', 'doneTitle', 'itemsBadge', 'stillPending', 'checking', 'paidCheck', 'copy', 'copied', 'stages', 'link', 'proofAlt']), 'track' => $c['track']], 'pay' => $pay]) }}</script>
+	{{-- Cetak resi retur (D-239): hanya gambar label, selebar 100 mm, supaya pas di kertas A4 maupun printer label. --}}
+	<style nonce="{{ Vite::cspNonce() }}" media="print">
+		body:has(> .tf-print-label) > *:not(.tf-print-label){ display: none !important; }
+		.tf-print-label{ display: block; width: 100mm; height: auto; margin: 0; }
+	</style>
+	<script type="application/json" id="tf-order-data">{{ $site->json(['ref' => $ref, 'words' => ['status' => $c['status'], 'cancelStatus' => $c['cancel']['status'], 'cancelErrors' => $c['cancel']['errors'], 'tooMany' => $c['cancel']['tooMany'], 'review' => $c['review'], 'cancelDone' => $c['cancel']['done'], 'cancelHold' => $c['cancel']['hold'],'cancelFailed' => $c['cancel']['failed'], 'cancelNowErrors' => $c['cancel']['now']['errors'], 'cancelNowFailed' => $c['cancel']['now']['failed'], 'payFailed' => $c['payFailed'], 'payExpired' => $c['payExpired'], ...\Illuminate\Support\Arr::only($c, ['payEyebrow', 'payBefore', 'reviewDue', 'how', 'products', 'shippingWith', 'expiredText', 'failedText', 'heading', 'carrierHeading', 'carrierStage', 'carrierEnd', 'thanks', 'stageLabel', 'stageState', 'itemsCount', 'doneTitle', 'itemsBadge', 'stillPending', 'checking', 'paidCheck', 'copy', 'copied', 'stages', 'link', 'proofAlt', 'returns']), 'track' => $c['track']], 'pay' => $pay]) }}</script>
 	<main class="tf-co tf-od" x-data="orderPage">
 		<template x-if="showFlow">
 			<div>@include('store.partials.flow-steps', ['steps' => $c['flow'], 'label' => $c['flowLabel'], 'variant' => 'inline'])</div>
@@ -308,6 +313,7 @@
 									</div>
 								</div>
 							</section>
+							@include('store.partials.order-returns')
 							{{-- Pembatalan: tombol yang membuka modal, sama dengan halaman pembayaran. --}}
 							<template x-if="order.can_cancel"><div class="tf-od-actions is-start">@include('store.partials.order-cancel-button')</div></template>
 							@include('store.partials.order-cancel', ['withForm' => false])
@@ -341,6 +347,7 @@
 						</div>
 					</section>
 
+					@include('store.partials.order-returns')
 					<template x-if="reviewItems.length">
 						<section class="tf-od-card tf-od-rate" aria-labelledby="od-rate-title">
 							<h2 class="tf-od-h2 is-ruled" id="od-rate-title">{{ $c['review']['title'] }}</h2>

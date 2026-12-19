@@ -57,6 +57,7 @@ class PermissionCatalog
         'refunds.view' => ['Pembayaran dan refund', 'Lihat refund'],
         'refunds.process' => ['Pembayaran dan refund', 'Proses refund'],
         'refunds.decide' => ['Pembayaran dan refund', 'Putuskan refund'],
+        'refunds.receive' => ['Pembayaran dan refund', 'Periksa barang retur'],
 
         'customers.view' => ['Pelanggan', 'Lihat pelanggan'],
         'customers.deactivate' => ['Pelanggan', 'Nonaktifkan atau hapus pelanggan'],

@@ -148,6 +148,16 @@ class Order extends Model
         return $this->hasMany(OrderCancellationRequest::class);
     }
 
+    /**
+     * Jalan, kecamatan, kota, provinsi dalam satu baris, tanpa kode pos, nama, dan telepon.
+     *
+     * @param  array<string, mixed>|null  $address
+     */
+    public static function addressLine(?array $address): string
+    {
+        return implode(', ', array_filter([$address['street'] ?? null, $address['district'] ?? null, $address['city'] ?? null, $address['province'] ?? null]));
+    }
+
     /** @return HasMany<Refund, $this> */
     public function refunds(): HasMany
     {

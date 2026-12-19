@@ -29,6 +29,21 @@ class RefundController extends Controller
         return $this->success('Order found.', $refunds->lookup($validated['order_number'], $validated['contact']));
     }
 
+    /** Kurir dan ongkir untuk mengirim balik barang (D-239). Dipanggil lewat tombol, karena tiap panggilan bisa memotong saldo Biteship. */
+    public function returnRates(Request $request, RefundService $refunds): JsonResponse
+    {
+        $validated = $request->validate([
+            'order_number' => ['required', 'string', 'max:20'],
+            'contact' => ['required', 'string', 'max:190'],
+            'reason_type' => ['required', Rule::in(Refund::REASONS)],
+            'items' => ['required', 'array', 'min:1', 'max:30'],
+            'items.*.id' => ['required', 'integer'],
+            'items.*.quantity' => ['required', 'integer', 'min:1', 'max:999'],
+        ]);
+
+        return $this->success('Return rates retrieved.', $refunds->returnRates($validated));
+    }
+
     public function store(Request $request, RefundService $refunds): JsonResponse
     {
         $key = (string) $request->header('Idempotency-Key');
@@ -47,6 +62,10 @@ class RefundController extends Controller
             'items.*.id' => ['required', 'integer'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:999'],
             'terms' => ['accepted'],
+            // Kurir pengembalian (D-239). `return_fee` hanya pembanding: ongkir selalu dihitung ulang server.
+            'return_courier' => ['nullable', 'string', 'max:20'],
+            'return_service' => ['nullable', 'string', 'max:30'],
+            'return_fee' => ['nullable', 'integer', 'min:0'],
         ], [
             'description.required' => 'description_required', 'description.min' => 'description_short', 'description.max' => 'description_long',
             'items.required' => 'items_invalid', 'items.min' => 'items_invalid', 'items.*.quantity.min' => 'items_invalid',

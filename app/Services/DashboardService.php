@@ -16,6 +16,7 @@ use App\Models\ProductReview;
 use App\Models\ProductVariant;
 use App\Models\PromoContent;
 use App\Models\Refund;
+use App\Models\RefundReturn;
 use App\Models\Setting;
 use App\Models\Shipment;
 use App\Models\User;
@@ -49,8 +50,8 @@ class DashboardService
     /** @var array<string, array{kpis: list<string>, chart: string, gauge: string, lists: list<string>}> */
     private const LAYOUT = [
         'super-admin' => ['kpis' => ['orders_today', 'staff_active', 'attention_total'], 'chart' => 'orders_monthly', 'gauge' => 'mfa', 'lists' => ['audit_recent', 'attention', 'integrations', 'top_products']],
-        'owner' => ['kpis' => ['revenue_month', 'orders_month', 'cancel_open', 'attention_total'], 'chart' => 'revenue_monthly', 'gauge' => 'cancel_on_time', 'lists' => ['cancel_decided', 'refund_decide_queue', 'draft_review_queue', 'akc_review_queue', 'attention', 'top_products', 'stock_alerts', 'audit_recent']],
-        'store-admin' => ['kpis' => ['to_process', 'low_stock', 'vouchers_active', 'attention_total'], 'chart' => 'orders_daily', 'gauge' => 'shipped_today', 'lists' => ['cancel_acc_queue', 'stock_alerts', 'top_products']],
+        'owner' => ['kpis' => ['revenue_month', 'orders_month', 'cancel_open', 'attention_total'], 'chart' => 'revenue_monthly', 'gauge' => 'cancel_on_time', 'lists' => ['cancel_decided', 'draft_review_queue', 'akc_review_queue', 'attention', 'top_products', 'stock_alerts', 'audit_recent']],
+        'store-admin' => ['kpis' => ['to_process', 'low_stock', 'vouchers_active', 'attention_total'], 'chart' => 'orders_daily', 'gauge' => 'shipped_today', 'lists' => ['cancel_acc_queue', 'refund_decide_queue', 'stock_alerts', 'top_products']],
         'customer-service' => ['kpis' => ['cancel_validate_pending', 'refund_pending', 'cancel_overdue', 'attention_total'], 'chart' => 'cancel_weekly', 'gauge' => 'cancel_on_time', 'lists' => ['cancel_validate_queue', 'refund_queue', 'followup_due', 'shipment_problems', 'low_reviews', 'orders_recent']],
         'warehouse' => ['kpis' => ['to_pack', 'awaiting_waybill', 'low_stock', 'attention_total'], 'chart' => 'stock_monthly', 'gauge' => 'packed_today', 'lists' => ['pack_queue', 'stock_alerts', 'stock_activity']],
         'marketing' => ['kpis' => ['vouchers_active', 'content_published', 'products_published', 'attention_total'], 'chart' => 'sales_summary', 'gauge' => 'voucher_quota', 'lists' => ['vouchers', 'contents', 'top_products']],
@@ -292,10 +293,10 @@ class DashboardService
             $add('refund_mark', $this->refundPendingCount(), ':n dana pembatalan perlu ditandai sudah dikembalikan', 'warn', 'AdminCancellations');
         }
 
-        // Refund barang bermasalah dan retur (D-031, D-097): CS memproses dan mencatat transfer, Pemilik memutuskan.
+        // Refund barang bermasalah dan retur (D-031, D-097): CS memproses dan mencatat transfer, Admin Toko memutuskan (D-239).
         if ($user->can('refunds.process')) {
             $add('refund_process', Refund::whereIn('status', [Refund::SUBMITTED, Refund::AWAITING_EVIDENCE])->count(), ':n pengajuan refund perlu diproses (hubungi pelanggan atau periksa video)', 'warn', 'AdminRefunds');
-            $add('refund_payout', Refund::where('status', Refund::APPROVED)->count(), ':n refund disetujui, menunggu diselesaikan (transfer, kirim ulang, atau voucher)', 'warn', 'AdminRefunds');
+            $add('refund_payout', Refund::payable()->count(), ':n refund disetujui, menunggu diselesaikan (transfer, kirim ulang, atau voucher)', 'warn', 'AdminRefunds');
         }
 
         if ($user->can('akc.approve')) {
@@ -304,6 +305,14 @@ class DashboardService
 
         if ($user->can('refunds.decide')) {
             $add('refund_decide', Refund::where('status', Refund::UNDER_REVIEW)->count(), ':n refund menunggu keputusan Anda', 'warn', 'AdminRefunds');
+            // D-239: disetujui, tetapi resinya gagal, batal, atau kedaluwarsa, atau barangnya dinyatakan bermasalah.
+            $add('refund_return_problem', Refund::where('status', Refund::APPROVED)->whereHas('returnShipment', fn (Builder $return) => $return
+                ->where('received_condition', 'problem')
+                ->orWhere(fn (Builder $open) => $open->whereNull('received_at')->whereIn('status', RefundReturn::ISSUABLE)))->count(), ':n retur perlu tindakan Anda (resi belum ada atau barang bermasalah)', 'bad', 'AdminRefunds');
+        }
+
+        if ($user->can('refunds.receive')) {
+            $add('refund_return_check', RefundReturn::where('status', 'delivered')->whereNull('received_at')->whereHas('refund', fn (Builder $refund) => $refund->where('status', Refund::APPROVED))->count(), ':n barang retur tiba dan perlu diperiksa', 'warn', 'AdminRefundReturns');
         }
 
         // Draf konten AI Marketing yang menunggu keputusan (D-062, D-079): Pemilik dan Super Admin memutuskan.
@@ -426,11 +435,11 @@ class DashboardService
     {
         $statuses = [
             ...($shown('refund_process') ? [Refund::SUBMITTED, Refund::AWAITING_EVIDENCE] : []),
-            ...($shown('refund_payout') ? [Refund::APPROVED] : []),
             ...($shown('refund_decide') ? [Refund::UNDER_REVIEW] : []),
         ];
 
-        return $statuses === [] ? 0 : Refund::whereIn('status', $statuses)->where('due_at', '<', $this->now)->count();
+        return ($statuses === [] ? 0 : Refund::whereIn('status', $statuses)->where('due_at', '<', $this->now)->count())
+            + ($shown('refund_payout') ? Refund::payable()->where('due_at', '<', $this->now)->count() : 0);
     }
 
     /** @param list<array{text: string}> $attention */
@@ -493,7 +502,7 @@ class DashboardService
             ] : null,
             'refund_pending' => $user->can('refunds.process') ? [
                 'key' => $key, 'label' => 'Refund perlu diproses', 'value' => $this->refundToProcessQuery()->count(), 'format' => 'number', 'icon' => 'undo', 'tone' => 'bad', 'delta' => null,
-                'foot' => Refund::where('status', Refund::APPROVED)->count().' dana menunggu dikembalikan', 'spark' => null,
+                'foot' => Refund::payable()->count().' dana menunggu dikembalikan', 'spark' => null,
             ] : null,
             'cancel_overdue' => $user->canAny(['orders.cancel_request', 'orders.cancel', 'cancellations.view']) ? [
                 'key' => $key, 'label' => 'Lewat batas proses', 'value' => $this->overdueQuery()->count(), 'format' => 'number', 'icon' => 'clock', 'tone' => 'bad', 'delta' => null,
@@ -777,7 +786,7 @@ class DashboardService
     /** @return Builder<Refund> */
     private function refundToProcessQuery(): Builder
     {
-        return Refund::whereIn('status', [Refund::SUBMITTED, Refund::AWAITING_EVIDENCE, Refund::APPROVED]);
+        return Refund::where(fn (Builder $query) => $query->whereIn('status', [Refund::SUBMITTED, Refund::AWAITING_EVIDENCE])->orWhere(fn (Builder $paid) => $paid->payable()));
     }
 
     /** Status paket Biteship yang bermasalah dan label tampilannya (sama dengan yang diberitahukan ke staf, D-082). */
@@ -852,7 +861,7 @@ class DashboardService
         return $this->listData($key, 'Antrean refund', null, $rows, 'Tidak ada refund yang menunggu.');
     }
 
-    /** Refund yang menunggu keputusan Pemilik (`refunds.decide`), yang paling mendekati batas dulu. */
+    /** Refund yang menunggu keputusan Admin Toko (`refunds.decide`), yang paling mendekati batas dulu. */
     private function refundDecideQueue(string $key): array
     {
         $rows = Refund::with('order:id,order_number')->where('status', Refund::UNDER_REVIEW)->orderBy('due_at')->limit(3)->get()->map(fn (Refund $r) => [

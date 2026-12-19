@@ -123,6 +123,7 @@ class PrivacyService
             }
 
             $ids = $orders->pluck('id');
+            DB::table('refund_returns')->whereIn('refund_id', DB::table('refunds')->whereIn('order_id', $ids)->select('id'))->update(['pickup_address' => json_encode(['street' => '[dihapus atas permintaan pelanggan]'])]);
             DB::table('refunds')->whereIn('order_id', $ids)->update(['requester_email' => 'terhapus@invalid.tuffero', 'requester_phone' => null, 'description' => '[dihapus atas permintaan pelanggan]', 'ip_address' => null, 'user_agent' => null]);
             DB::table('voucher_redemptions')->whereIn('order_id', $ids)->update(['customer_phone' => '0']);
             // Ulasan produk pelanggan ini (bintang, teks, foto) dihapus seluruhnya; berkas foto dihapus setelah commit (12 Des 2026).

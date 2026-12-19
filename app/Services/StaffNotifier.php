@@ -40,8 +40,11 @@ class StaffNotifier
         'cancellation_store_approved' => ['Pembatalan pesanan dibayar disetujui Admin Toko', ['owner']],
         'refund_pending' => ['Dana perlu dikembalikan', ['store-admin']],
         'refund_submitted' => ['Pengajuan refund baru', ['customer-service']],
-        'refund_review' => ['Refund menunggu keputusan Pemilik', ['owner']],
+        'refund_review' => ['Refund menunggu keputusan Admin Toko', ['store-admin']],
         'refund_approved' => ['Refund disetujui, dana menunggu dikembalikan', ['customer-service']],
+        // D-239: pengiriman balik barang retur.
+        'refund_return_arrived' => ['Barang retur tiba dan perlu diperiksa', ['warehouse', 'store-admin']],
+        'refund_return_problem' => ['Pengiriman atau barang retur bermasalah', ['store-admin', 'customer-service']],
         'cancellation_overdue' => ['Pembatalan lewat batas proses', ['customer-service', 'store-admin']],
         'draft_submitted' => ['Draf konten menunggu keputusan Pemilik', ['owner']],
         'draft_decided' => ['Draf konten disetujui atau ditolak', ['marketing']],

@@ -24,6 +24,12 @@ export const refundPage = () => ({
     done: null,
     copied: false,
     key: null,
+    // Kurir pengembalian (D-239). `quoteKey` mencatat barang dan masalah yang dihitung; bila berubah, tarif lama tidak dipakai lagi.
+    quote: null,
+    quoteKey: '',
+    courier: '',
+    quoteBusy: false,
+    quoteError: '',
 
     init() {
         this.words = pageData('tf-refund-data');
@@ -60,10 +66,24 @@ export const refundPage = () => ({
     // Nilai refund = yang dibayar untuk barang itu (setelah bagian potongan voucher), dibulatkan ke bawah seperti di server.
     get total() { return this.selected.reduce((sum, line) => sum + this.lineValue(line), 0); },
     get hasDiscount() { return !!this.order?.has_discount; },
-    get totalText() { return rupiah(this.total); },
+    get needsReturn() { return !!this.order?.return_reasons?.includes(this.reason); },
+    get returnKey() { return JSON.stringify([this.reason, this.selected.map((line) => [line.id, line.qty])]); },
+    get quoted() { return !!this.quote && this.quoteKey === this.returnKey; },
+    get quoteDisabled() { return this.quoteBusy || !this.selected.length || !this.windowOpen; },
+    get rateOptions() {
+        return (this.quoted ? this.quote.rates : []).map((rate) => ({ ...rate, key: `${rate.courier}:${rate.service}`, price: rupiah(rate.fee), note: rate.allowed ? '' : this.words.return.tooHigh }));
+    },
+    get noRates() { return this.quoted && !this.quote.rates.some((rate) => rate.allowed); },
+    get rate() { return this.rateOptions.find((rate) => rate.key === this.courier && rate.allowed) ?? null; },
+    get payerNote() { return this.reason === 'wrong_item' ? this.words.return.byStore : this.words.return.byCustomer; },
+    // Salah kirim ditanggung Tuffero, jadi dana refund tidak dipotong.
+    get returnFee() { return this.needsReturn && this.rate && this.quote.payer === 'customer' ? this.rate.fee : 0; },
+    get returnFeeText() { return `-${rupiah(this.returnFee)}`; },
+    get itemsText() { return rupiah(this.total); },
+    get totalText() { return rupiah(this.total - this.returnFee); },
     get descriptionCount() { return `${this.description.length}/1000`; },
     get canSubmit() {
-        return !this.busy && this.selected.length > 0 && !!this.reason && this.windowOpen && this.description.trim().length >= 10 && this.terms;
+        return !this.busy && this.selected.length > 0 && !!this.reason && this.windowOpen && this.description.trim().length >= 10 && this.terms && (!this.needsReturn || !!this.rate);
     },
     get submitDisabled() { return !this.canSubmit; },
     get reasonOptions() {
@@ -76,6 +96,24 @@ export const refundPage = () => ({
     dec(line) { if (line.qty > 0) line.qty -= 1; },
     inc(line) { if (line.qty < line.available) line.qty += 1; },
 
+    async loadRates() {
+        if (this.quoteDisabled) return;
+        const key = this.returnKey;
+        this.quoteBusy = true;
+        this.quoteError = '';
+        this.courier = '';
+        try {
+            const { data } = await api.post('/refunds/return-rates', { ...this.form, reason_type: this.reason, items: this.selected.map((line) => ({ id: line.id, quantity: line.qty })) });
+            this.quote = data.data;
+            this.quoteKey = key;
+        } catch (e) {
+            this.quote = null;
+            this.quoteError = e.response?.status === 429 ? this.words.tooMany : this.words.return.failed;
+        } finally {
+            this.quoteBusy = false;
+        }
+    },
+
     async find() {
         if (this.busy) return;
         this.busy = true;
@@ -86,6 +124,8 @@ export const refundPage = () => ({
             this.order = data.data;
             this.lines = data.data.items.map((item) => ({ ...item, qty: 0 }));
             this.reason = '';
+            this.quote = null;
+            this.courier = '';
             this.step = 'form';
         } catch (e) {
             const status = e.response?.status;
@@ -118,6 +158,7 @@ export const refundPage = () => ({
                 contact_preference: this.pref,
                 terms: this.terms,
                 items: this.selected.map((line) => ({ id: line.id, quantity: line.qty })),
+                ...(this.needsReturn ? { return_courier: this.rate.courier, return_service: this.rate.service, return_fee: this.rate.fee } : {}),
             }, { 'Idempotency-Key': this.key });
             this.done = data.data;
             this.step = 'done';
@@ -127,7 +168,9 @@ export const refundPage = () => ({
             if (data.data.contact_url) window.open(data.data.contact_url, '_blank', 'noopener,noreferrer');
         } catch (e) {
             const errors = e.response?.data?.errors ?? {};
-            const code = [errors.order?.[0], errors.items?.[0], errors.description?.[0], errors.terms?.[0], errors.reason_type?.[0]].find(Boolean);
+            const code = [errors.order?.[0], errors.items?.[0], errors.description?.[0], errors.terms?.[0], errors.reason_type?.[0], errors.return?.[0]].find(Boolean);
+            // Tarif kurir berubah sejak dilihat: pelanggan melihat dan memilih lagi.
+            if (errors.return) { this.quote = null; this.courier = ''; }
             this.error = this.words.errors[code] || (e.response?.status === 429 ? this.words.tooMany : this.words.failed);
         } finally {
             this.busy = false;

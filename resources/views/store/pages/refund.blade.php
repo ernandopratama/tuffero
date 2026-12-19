@@ -3,7 +3,7 @@
 {{-- Ajukan refund atau retur (D-031, D-097). Tiga langkah dalam satu halaman: cari pesanan, pilih barang dan masalah, konfirmasi.
      Harga, jumlah, dan batas waktu dihitung server; angka di layar hanya perkiraan. Video unboxing tidak diunggah ke situs. --}}
 @section('content')
-	<script type="application/json" id="tf-refund-data">{{ $site->json(\Illuminate\Support\Arr::only($c, ['orderLine', 'windowOpen', 'windowClosed', 'reasons', 'available', 'unavailable', 'errors', 'tooMany', 'failed', 'copied'])) }}</script>
+	<script type="application/json" id="tf-refund-data">{{ $site->json(\Illuminate\Support\Arr::only($c, ['orderLine', 'windowOpen', 'windowClosed', 'reasons', 'available', 'unavailable', 'errors', 'tooMany', 'failed', 'copied', 'return'])) }}</script>
 	{{-- Tata letak (revisi 18 Des 2026): desktop dua kolom (kiri judul + aturan menempel, kanan langkah); tablet dan HP satu kolom.
 	     Aturan singkat memakai <details>: terbuka di tablet/desktop, tertutup bawaan di HP (diatur refund.js saat init). --}}
 	<main class="tf-wrap tf-shop tf-refund" x-data="refundPage">
@@ -118,6 +118,31 @@
 							</div>
 						</div>
 
+						{{-- Barang dikirim balik (D-239): tarif dimuat lewat tombol, karena tiap cek ongkir memakai kuota Biteship. --}}
+						<template x-if="needsReturn">
+							<div class="tf-shop-card">
+								<h2>{{ $c['return']['title'] }}</h2>
+								<p class="tf-shop-note" x-text="payerNote"></p>
+								<p class="tf-shop-note"><strong>{{ $c['return']['pickup'] }}</strong> <span x-text="order.pickup"></span></p>
+								<button type="button" class="tf-btn tf-btn-block tf-refund-quote" x-show="!quoted" @click="loadRates" :disabled="quoteDisabled" :aria-busy="quoteBusy">{{ $c['return']['check'] }}</button>
+								<p class="tf-shop-note" x-show="!selected.length">{{ $c['return']['pickItems'] }}</p>
+								<template x-if="quoteError"><p class="tf-auth-notice" role="alert" x-text="quoteError"></p></template>
+								<template x-if="noRates"><p class="tf-auth-notice" role="alert">{{ $c['return']['none'] }}</p></template>
+								<fieldset class="tf-refund-set" x-show="rateOptions.length">
+									<legend class="tf-shop-note">{{ $c['return']['choose'] }}</legend>
+									<div class="tf-shop-rates">
+										<template x-for="option in rateOptions" :key="option.key">
+											<label :class="courier === option.key ? 'is-on' : ''" :aria-disabled="!option.allowed">
+												<input type="radio" name="return_courier" :value="option.key" x-model="courier" :disabled="!option.allowed">
+												<span><span x-text="option.label"></span><small class="tf-refund-rate-note" x-show="option.note" x-text="option.note"></small></span>
+												<strong x-text="option.price"></strong>
+											</label>
+										</template>
+									</div>
+								</fieldset>
+							</div>
+						</template>
+
 						<div class="tf-shop-card">
 							<fieldset class="tf-refund-set">
 								<legend><h2>{{ $c['contactPref'] }}</h2></legend>
@@ -132,6 +157,12 @@
 								<span>{{ $c['termsLabel'] }} <a href="{{ $site->route('contact') }}#syarat" target="_blank" rel="noopener">{{ $c['termsLink'] }}</a> {{ $c['termsTail'] }}</span>
 							</label>
 
+							<template x-if="returnFee">
+								<dl class="tf-refund-break">
+									<div><dt>{{ $c['return']['items'] }}</dt><dd x-text="itemsText"></dd></div>
+									<div><dt>{{ $c['return']['fee'] }}</dt><dd x-text="returnFeeText"></dd></div>
+								</dl>
+							</template>
 							<div class="tf-refund-total">
 								<div><strong>{{ $c['estimate'] }}</strong><span>{{ $c['estimateNote'] }}</span></div>
 								<b x-text="totalText"></b>
@@ -161,6 +192,7 @@
 					@foreach ($c['next'] as $step)
 						<li>{{ $step }}</li>
 					@endforeach
+					<li x-show="needsReturn">{{ $c['return']['next'] }}</li>
 				</ol>
 				<button type="button" class="tf-shop-link" @click="another">{{ $c['another'] }}</button>
 			</div>

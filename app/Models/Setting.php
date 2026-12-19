@@ -25,6 +25,8 @@ class Setting extends Model
         'refund.return_window_days' => ['required', 'integer', 'min:1', 'max:30'],
         'refund.review_sla_hours' => ['nullable', 'integer', 'min:1', 'max:8760'],
         'refund.payout_days_max' => ['required', 'integer', 'min:1', 'max:90'],
+        // D-239: resi retur Biteship untuk pelanggan.
+        'refund.return_label_enabled' => ['required', 'integer', 'in:0,1'],
         'refund.terms_version' => ['nullable', 'string', 'max:50'],
         'cancellation.process_days_max' => ['required', 'integer', 'min:1', 'max:90'],
         'cancellation.auto_unpaid_enabled' => ['required', 'integer', 'in:0,1'],

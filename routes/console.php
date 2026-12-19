@@ -23,6 +23,7 @@ use App\Services\MarketingReminderService;
 use App\Services\MfaService;
 use App\Services\OrderExpiryService;
 use App\Services\ProductReviewService;
+use App\Services\RefundReturnService;
 use App\Services\ServerMetrics;
 use App\Services\Shipping\DeliveryProofService;
 use App\Services\Social\SocialConnectionService;
@@ -150,6 +151,8 @@ Artisan::command('cancellations:remind', function (CancellationService $cancella
     $this->info($cancellations->remindOverdue().' pengingat pembatalan dikirim.');
 })->purpose('Notify staff about cancellation requests past their process deadline (once per request)');
 
+// D-239: resi retur yang tidak diambil kurir dibatalkan di Biteship, lalu Admin Toko bisa menerbitkan yang baru.
+Schedule::call(fn () => app(RefundReturnService::class)->expireDue())->name('refund-returns:expire')->hourly()->withoutOverlapping();
 Schedule::command('cancellations:remind')->hourly()->withoutOverlapping();
 
 Artisan::command('reviews:remind', function (ProductReviewService $reviews) {
@@ -158,15 +161,15 @@ Artisan::command('reviews:remind', function (ProductReviewService $reviews) {
 
 Schedule::command('reviews:remind')->hourly()->withoutOverlapping();
 
-Artisan::command('marketing:remind', function (MarketingReminderService $reminders) {
-    $this->info($reminders->remind().' jenis pengingat draf konten dikirim.');
-})->purpose('Notify the marketing team about approved drafts due tomorrow and the owner about drafts waiting too long (once per day)');
 Artisan::command('reviews:auto-rate', function (ProductReviewService $reviews) {
     $this->info($reviews->autoRateDue().' penilaian otomatis dibuat.');
 })->purpose('Create unpublished 5-star ratings 3 days after completion for items the customer has not reviewed (D-241)');
 
 Schedule::command('reviews:auto-rate')->hourly()->withoutOverlapping();
 
+Artisan::command('marketing:remind', function (MarketingReminderService $reminders) {
+    $this->info($reminders->remind().' jenis pengingat draf konten dikirim.');
+})->purpose('Notify the marketing team about approved drafts due tomorrow and the owner about drafts waiting too long (once per day)');
 
 // 08.00 WIB; hari dihitung menurut jam toko. Pengingat Telegram untuk grup tim dikirim Hermes (D-079), bukan Laravel.
 Schedule::command('marketing:remind')->dailyAt('08:00')->timezone('Asia/Jakarta')->withoutOverlapping();

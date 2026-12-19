@@ -97,7 +97,9 @@ class AdminDashboardTest extends TestCase
             'super-admin' => 4,
             'customer-service' => 6,
             // D-188: ditambah antrean cerita AKC yang menunggu persetujuan.
-            'owner' => 8,
+            'owner' => 7,
+            // D-239: antrean keputusan refund pindah dari Pemilik ke Admin Toko.
+            'store-admin' => 4,
             default => 3,
         }, $data['lists']);
         $this->assertIsString($data['summary']);
@@ -217,8 +219,9 @@ class AdminDashboardTest extends TestCase
         $this->assertSame('Caption Lebaran', $queue['rows'][0]['title']);
         $this->assertSame(1, collect($owner['attention'])->firstWhere('key', 'draft_review')['count']);
 
-        $refunds = collect($owner['lists'])->firstWhere('key', 'refund_decide_queue');
-        $this->assertSame([], $refunds['rows']);
+        // D-239: antrean keputusan refund milik Admin Toko, bukan Pemilik.
+        $this->assertNull(collect($owner['lists'])->firstWhere('key', 'refund_decide_queue'));
+        $this->assertSame([], collect($this->dashboard('store-admin')['lists'])->firstWhere('key', 'refund_decide_queue')['rows']);
 
         foreach (['marketing', 'customer-service', 'warehouse', 'store-admin'] as $role) {
             $data = $this->dashboard($role);
@@ -530,14 +533,15 @@ class AdminDashboardTest extends TestCase
         $order = $this->paidOrder();
         $this->refund($order, Refund::UNDER_REVIEW, now()->subDay());
 
-        // Pemilik melihat tahap "menunggu keputusan": refund lewat batas itu hanya dihitung sekali (1, bukan 2).
-        $owner = $this->dashboard('owner');
-        $counts = collect($owner['attention'])->keyBy('key');
+        // Admin Toko (D-239) melihat tahap "menunggu keputusan": refund lewat batas itu hanya dihitung sekali (1, bukan 2).
+        $storeAdmin = $this->dashboard('store-admin');
+        $counts = collect($storeAdmin['attention'])->keyBy('key');
         $this->assertSame(1, $counts['refund_decide']['count']);
         $this->assertSame(1, $counts['refund_overdue']['count']);
         $this->assertTrue($counts['refund_overdue']['overlap']);
         $this->assertSame(1, $counts['refund_overdue']['covered']);
-        $this->assertSame($counts->sum('count') - 1, $this->kpi($owner, 'attention_total')['value']);
+        // Tumpang tindih kedua: pesanan dibayar yang tampil di dua peringatan Admin Toko.
+        $this->assertSame($counts->sum('count') - 2, $this->kpi($storeAdmin, 'attention_total')['value']);
 
         // CS memproses tetapi tidak memutuskan: refund under_review lewat batas tidak tampil di tahap CS, jadi tetap dihitung (tidak ditutupi).
         $cs = $this->dashboard('customer-service');
@@ -771,7 +775,7 @@ class AdminDashboardTest extends TestCase
 
         $this->getJson('/api/v1/admin/dashboard')->assertOk();
 
-        // Cache pemeriksaan dimatikan di uji (TestCase); angka ini sudah termasuk pemeriksaan sistem, keamanan, pesanan macet, integrasi, dan refund, ditambah satu hitungan cerita AKC (D-188) dan satu rata-rata CPU/memori server (D-213).
-        $this->assertLessThan(93, $queries);
+        // Cache pemeriksaan dimatikan di uji (TestCase); angka ini sudah termasuk pemeriksaan sistem, keamanan, pesanan macet, integrasi, dan refund, ditambah satu hitungan cerita AKC (D-188) dan satu rata-rata CPU/memori server (D-213), dan dua hitungan barang retur (D-239).
+        $this->assertLessThan(95, $queries);
     }
 }

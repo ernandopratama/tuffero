@@ -9,7 +9,7 @@ use Illuminate\Validation\ValidationException;
  */
 class UnavailableShippingProvider implements ShippingProvider
 {
-    public function rates(array $address, int $weightGram): array
+    public function rates(array $address, int $weightGram, bool $toWarehouse = false): array
     {
         throw ValidationException::withMessages(['shipping' => 'shipping_unavailable']);
     }

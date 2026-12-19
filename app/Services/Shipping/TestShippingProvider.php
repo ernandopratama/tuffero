@@ -7,7 +7,7 @@ namespace App\Services\Shipping;
  */
 class TestShippingProvider implements ShippingProvider
 {
-    public function rates(array $address, int $weightGram): array
+    public function rates(array $address, int $weightGram, bool $toWarehouse = false): array
     {
         $kilograms = (int) max(1, ceil($weightGram / 1000));
 

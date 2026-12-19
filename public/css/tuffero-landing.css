@@ -4220,3 +4220,20 @@ body{ padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inse
 	.tf-cat-price strong{ font-size: 15px; line-height: 22px; }
 	.tf-card-cart{ margin-top: 8px; }
 }
+
+/* Retur barang (D-239): pilihan kurir di form refund dan kartu resi di halaman pesanan. */
+.tf-refund-quote, .tf-refund .tf-shop-card > fieldset.tf-refund-set:not(:first-child){ margin-top: 16px; }
+.tf-refund-rate-note{ display: block; font-size: 13px; line-height: 18px; color: var(--tf-brown); }
+.tf-refund-break{ display: grid; gap: 6px; margin: 20px 0 0; font: 500 15px/22px var(--tf-sans); color: var(--tf-ink); }
+.tf-refund-break div, .tf-od-return dl div{ display: flex; justify-content: space-between; gap: 16px; }
+.tf-refund-break dt, .tf-refund-break dd, .tf-od-return dt, .tf-od-return dd{ margin: 0; font-weight: 500; }
+.tf-od-return{ display: grid; gap: 8px; margin-top: 16px; padding: 16px; border: 1px solid var(--tf-line); border-radius: 8px; background: #fff; }
+.tf-od-return > .tf-od-strong{ display: flex; align-items: center; gap: 8px; color: var(--tf-ink); }
+.tf-od-return dl{ display: grid; gap: 6px; margin: 4px 0 0; font: 500 14px/20px var(--tf-sans); color: var(--tf-ink); }
+.tf-od-return dt{ flex: none; color: var(--tf-brown); }
+.tf-od-return dd{ min-width: 0; text-align: right; overflow-wrap: anywhere; }
+.tf-od-return-code{ font-variant-numeric: tabular-nums; }
+.tf-od-return-actions{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 8px; }
+.tf-od-return-actions > *{ width: 100%; min-width: 0; min-height: 48px; }
+@media (min-width: 768px){ .tf-od-return{ padding: 24px; } }
+@media (max-width: 479px){ .tf-od-return-actions{ grid-template-columns: minmax(0, 1fr); } }

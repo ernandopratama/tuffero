@@ -16,8 +16,11 @@ class BiteshipShippingProvider implements ShippingProvider
 {
     private const COURIERS = 'jnt,sicepat';
 
-    public function rates(array $address, int $weightGram): array
+    public function rates(array $address, int $weightGram, bool $toWarehouse = false): array
     {
+        $warehouse = (int) Warehouse::originPostalCode();
+        $customer = (int) $address['postal_code'];
+
         try {
             $response = Http::baseUrl((string) config('services.biteship.base_url'))
                 ->withHeaders(['Authorization' => (string) config('services.biteship.key')])
@@ -25,8 +28,8 @@ class BiteshipShippingProvider implements ShippingProvider
                 ->timeout(10)
                 ->connectTimeout(5)
                 ->post('/v1/rates/couriers', [
-                    'origin_postal_code' => (int) Warehouse::originPostalCode(),
-                    'destination_postal_code' => (int) $address['postal_code'],
+                    'origin_postal_code' => $toWarehouse ? $customer : $warehouse,
+                    'destination_postal_code' => $toWarehouse ? $warehouse : $customer,
                     'couriers' => self::COURIERS,
                     // shortcut: satu paket gabungan tanpa nilai barang, ganti dengan item asli saat order Biteship dibuat.
                     'items' => [['name' => 'Paket Tuffero', 'value' => 0, 'weight' => max(1, $weightGram), 'quantity' => 1]],
@@ -45,6 +48,8 @@ class BiteshipShippingProvider implements ShippingProvider
 
         return collect($response->json('pricing', []))
             ->filter(fn ($rate) => is_array($rate) && isset($rate['courier_code'], $rate['courier_service_code'], $rate['price']))
+            // Retur dijemput di alamat pelanggan; layanan yang hanya menerima antar ke konter tidak ditawarkan.
+            ->when($toWarehouse, fn ($rates) => $rates->filter(fn (array $rate) => in_array('pickup', (array) ($rate['available_collection_method'] ?? ['pickup']), true)))
             ->map(fn (array $rate) => [
                 'courier' => (string) $rate['courier_code'],
                 'service' => (string) $rate['courier_service_code'],

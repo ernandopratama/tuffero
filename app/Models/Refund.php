@@ -4,9 +4,11 @@ namespace App\Models;
 
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 /**
@@ -54,7 +56,7 @@ class Refund extends Model
 
     public const RETURN_REASON = 'return_unopened';
 
-    /** Jenis masalah yang kesalahannya ada di Tuffero, sehingga ongkir yang dibayar pelanggan ikut dikembalikan bila Pemilik memilihnya. */
+    /** Jenis masalah yang kesalahannya ada di Tuffero, sehingga ongkir yang dibayar pelanggan ikut dikembalikan bila pemutus refund memilihnya. */
     public const SHIPPING_REASONS = ['wrong_item', 'missing_item'];
 
     protected $guarded = [];
@@ -81,6 +83,42 @@ class Refund extends Model
     public function isOverdue(): bool
     {
         return in_array($this->status, [...self::OPEN, self::APPROVED], true) && $this->due_at->isPast();
+    }
+
+    /** Yang diterima pelanggan: nilai barang (disetujui, atau diminta bila belum diputuskan) + ongkir pesanan yang ikut - ongkir retur (D-239). */
+    public function totalRefund(): int
+    {
+        return ($this->approved_amount ?? $this->requested_amount) + $this->shipping_amount - $this->return_fee;
+    }
+
+    /**
+     * Disetujui dan boleh diselesaikan CS: tanpa pengiriman balik, atau barangnya sudah diperiksa dan sesuai (D-239).
+     *
+     * @param  Builder<Refund>  $query
+     */
+    public function scopePayable(Builder $query): void
+    {
+        $query->where('status', self::APPROVED)->whereDoesntHave('returnShipment', fn (Builder $return) => $return->whereNull('received_condition')->orWhere('received_condition', '<>', 'good'));
+    }
+
+    /** Satu baris riwayat pengajuan, lewat relasi pesanan supaya order_id terisi; refund_id menandainya milik pengajuan. */
+    public function logHistory(?string $from, string $to, string $source, ?int $actorId, ?string $reason): void
+    {
+        $this->order->histories()->create([
+            'refund_id' => $this->id,
+            'status_type' => 'refund',
+            'from_status' => $from,
+            'to_status' => $to,
+            'source' => $source,
+            'actor_user_id' => $actorId,
+            'reason' => $reason !== null ? mb_substr($reason, 0, 255) : null,
+        ]);
+    }
+
+    /** @return HasOne<RefundReturn, $this> */
+    public function returnShipment(): HasOne
+    {
+        return $this->hasOne(RefundReturn::class);
     }
 
     /** @return BelongsTo<Order, $this> */

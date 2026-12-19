@@ -162,6 +162,12 @@ const routes = [
                 meta: { permission: 'refunds.view' },
             },
             {
+                path: 'retur-masuk',
+                name: 'AdminRefundReturns',
+                component: () => import('./pages/admin/RefundReturns.vue'),
+                meta: { permission: 'refunds.receive' },
+            },
+            {
                 path: 'voucher',
                 name: 'AdminVouchers',
                 component: () => import('./pages/admin/Vouchers.vue'),

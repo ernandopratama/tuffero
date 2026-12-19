@@ -19,8 +19,9 @@ use Illuminate\Validation\ValidationException;
  * tidak memindahkan uang: transfer manual di luar sistem (D-031), nomor rekening tidak disimpan, video unboxing dikirim ke
  * WhatsApp atau email admin (hanya status penerimaannya yang dicatat di sini).
  *
- * Alur: submitted (CS menghubungi pelanggan) -> awaiting_evidence (CS memeriksa video) -> under_review (Pemilik memutuskan)
- * -> approved (CS mencatat transfer) -> refunded. Ditolak atau dibatalkan dari tahap mana pun sebelum disetujui.
+ * Alur: submitted (CS menghubungi pelanggan) -> awaiting_evidence (CS memeriksa video) -> under_review (Admin Toko memutuskan, D-239)
+ * -> approved (CS mencatat transfer) -> refunded. Ditolak atau dibatalkan dari tahap mana pun sebelum disetujui; pengajuan dengan
+ * pengiriman balik (RefundReturnService) juga bisa ditolak setelah disetujui selama dananya belum dikembalikan.
  */
 class RefundService
 {
@@ -31,7 +32,7 @@ class RefundService
 
     private const DEFAULT_PAYOUT_DAYS = 7;
 
-    public function __construct(private StaffNotifier $notifier, private CustomerBlockService $blocks, private CustomerNotifier $customers) {}
+    public function __construct(private StaffNotifier $notifier, private CustomerBlockService $blocks, private CustomerNotifier $customers, private RefundReturnService $returns) {}
 
     // ---------- pelanggan ----------
 
@@ -58,7 +59,12 @@ class RefundService
      */
     public function submit(array $data, string $idempotencyKey, ?string $ip, ?string $userAgent): array
     {
-        return DB::transaction(function () use ($data, $idempotencyKey, $ip, $userAgent) {
+        // Tarif kurir diambil sebelum transaksi supaya kunci pesanan tidak menunggu Biteship.
+        $return = $this->returns->requires($data['reason_type']) && ! Refund::where('idempotency_key', $idempotencyKey)->exists()
+            ? $this->returnFor($data, fn (Order $order, int $weight, int $value) => $this->returns->quote($order, $data['reason_type'], $weight, $value, $data))
+            : null;
+
+        return DB::transaction(function () use ($data, $idempotencyKey, $ip, $userAgent, $return) {
             $found = Order::findForContact($data['order_number'], $data['contact']);
 
             if (! $found) {
@@ -97,18 +103,67 @@ class RefundService
                 'terms_version' => (string) (Setting::where('key', 'refund.terms_version')->value('value') ?: 'draf'),
                 'terms_accepted_at' => now(),
                 'status' => Refund::SUBMITTED,
-                'due_at' => now()->addDays((int) (Setting::where('key', 'refund.payout_days_max')->value('value') ?: self::DEFAULT_PAYOUT_DAYS)),
+                'due_at' => now()->addDays(self::payoutDays()),
                 'ip_address' => $ip,
                 'user_agent' => $userAgent ? mb_substr($userAgent, 0, 255) : null,
             ]);
 
             $refund->items()->createMany($lines);
+
+            if ($return) {
+                $refund->returnShipment()->create($return);
+            }
+
             $this->history($refund, null, Refund::SUBMITTED, 'customer', null, null);
             $this->notify(['customer-service'], 'refund_submitted', $refund, "Pengajuan refund {$refund->refund_number} menunggu diproses", $this->reasonLabel($refund->reason_type));
             $this->customers->refund($refund, 'submitted');
 
             return ['refund' => $refund, 'created' => true];
         }, 3);
+    }
+
+    /**
+     * Pilihan kurir pengembalian untuk barang dan masalah yang dipilih (D-239).
+     *
+     * @param  array{order_number: string, contact: string, reason_type: string, items: list<array{id: int, quantity: int}>}  $data
+     * @return array{payer: string, value: int, rates: list<array<string, mixed>>}
+     */
+    public function returnRates(array $data): array
+    {
+        if (! $this->returns->requires($data['reason_type'])) {
+            throw ValidationException::withMessages(['return' => 'return_not_needed']);
+        }
+
+        return $this->returnFor($data, fn (Order $order, int $weight, int $value) => $this->returns->rates($order, $data['reason_type'], $weight, $value));
+    }
+
+    /**
+     * Memeriksa pemilik, batas waktu, dan barang, lalu menghitung berat dan nilainya dari database.
+     *
+     * @param  array<string, mixed>  $data
+     *
+     * @template T of array
+     *
+     * @param  callable(Order, int, int): T  $use
+     * @return T
+     */
+    private function returnFor(array $data, callable $use): array
+    {
+        $order = Order::findForContact($data['order_number'], $data['contact']);
+
+        if (! $order) {
+            throw ValidationException::withMessages(['order' => 'not_found']);
+        }
+
+        if ($problem = $this->problem($order, $data['reason_type'])) {
+            throw ValidationException::withMessages(['order' => $problem]);
+        }
+
+        $lines = $this->lines($order, $data['items']);
+        $weights = $order->items()->pluck('weight_gram_snapshot', 'id');
+        $weight = array_sum(array_map(fn (array $line) => (int) $weights[$line['order_item_id']] * $line['quantity'], $lines));
+
+        return $use($order, max(1, $weight), array_sum(array_column($lines, 'line_amount')));
     }
 
     // ---------- admin ----------
@@ -123,7 +178,7 @@ class RefundService
     }
 
     /**
-     * Hasil pemeriksaan video unboxing. Lengkap: lanjut ke Pemilik. Kurang lengkap: tetap menunggu, catatan menjelaskan kekurangannya.
+     * Hasil pemeriksaan video unboxing. Lengkap: lanjut ke Admin Toko. Kurang lengkap: tetap menunggu, catatan menjelaskan kekurangannya.
      * Videonya sendiri tidak disimpan di sistem.
      */
     public function recordEvidence(Refund $refund, string $result, string $channel, string $note, User $actor): Refund
@@ -145,7 +200,7 @@ class RefundService
             $this->history($locked, $from, $to, 'admin', $actor->id, ($complete ? 'Video lengkap. ' : 'Video kurang lengkap. ').$note);
 
             if ($complete) {
-                $this->notify(['owner'], 'refund_review', $locked, "Refund {$locked->refund_number} menunggu keputusan Pemilik", $this->reasonLabel($locked->reason_type));
+                $this->notify(['store-admin'], 'refund_review', $locked, "Refund {$locked->refund_number} menunggu keputusan Anda", $this->reasonLabel($locked->reason_type));
             } else {
                 // Catatan staf tidak ikut dikirim; pelanggan hanya diminta melengkapi video. Bisa berulang, jadi kuncinya bernomor urut.
                 $this->customers->refund($locked, 'evidence_insufficient', $locked->order->histories()->where('refund_id', $locked->id)->count());
@@ -154,9 +209,10 @@ class RefundService
     }
 
     /**
-     * Pemilik menyetujui dengan nilai barang yang boleh lebih kecil dari yang diminta, tidak pernah lebih besar. Ongkir yang dibayar pelanggan
-     * ikut dikembalikan hanya bila Pemilik memilihnya, kesalahan ada di Tuffero (salah kirim atau barang kurang), dan ongkir pesanan itu
-     * belum dikembalikan di pengajuan lain.
+     * Admin Toko menyetujui dengan nilai barang yang boleh lebih kecil dari yang diminta, tidak pernah lebih besar. Ongkir yang dibayar pelanggan
+     * ikut dikembalikan hanya bila Admin Toko memilihnya, kesalahan ada di Tuffero (salah kirim atau barang kurang), dan ongkir pesanan itu
+     * belum dikembalikan di pengajuan lain. Ongkir retur yang ditanggung pelanggan dipotong di sini (D-239); resinya dibuat sesudahnya
+     * lewat RefundReturnService::issue.
      */
     public function approve(Refund $refund, int $amount, bool $includeShipping, ?string $note, User $actor): Refund
     {
@@ -167,6 +223,13 @@ class RefundService
 
             if ($amount < 1 || $amount > $locked->requested_amount) {
                 throw ValidationException::withMessages(['approved_amount' => 'Nilai disetujui harus antara Rp1 dan jumlah yang diminta.']);
+            }
+
+            $return = $locked->returnShipment;
+            $returnFee = $return?->payer === 'customer' ? $return->fee : 0;
+
+            if ($amount <= $returnFee) {
+                throw ValidationException::withMessages(['approved_amount' => 'Nilai disetujui harus lebih besar dari ongkir retur Rp'.number_format($returnFee, 0, ',', '.').' yang dipotong.']);
             }
 
             $shipping = 0;
@@ -182,18 +245,25 @@ class RefundService
                 $shipping = (int) $locked->order->shipping_fee - (int) $locked->order->shipping_discount;
             }
 
-            $locked->forceFill(['status' => Refund::APPROVED, 'approved_amount' => $amount, 'shipping_amount' => $shipping, 'decided_by_user_id' => $actor->id, 'decided_at' => now(), 'admin_note' => $note ?: $locked->admin_note])->save();
+            $locked->forceFill(['status' => Refund::APPROVED, 'approved_amount' => $amount, 'shipping_amount' => $shipping, 'return_fee' => $returnFee, 'decided_by_user_id' => $actor->id, 'decided_at' => now(), 'admin_note' => $note ?: $locked->admin_note])->save();
             $this->history($locked, Refund::UNDER_REVIEW, Refund::APPROVED, 'admin', $actor->id, trim(($shipping ? 'Termasuk ongkir. ' : '').($note ?? '')));
-            $this->notify(['customer-service'], 'refund_approved', $locked, "Refund {$locked->refund_number} disetujui, dana menunggu dikembalikan", 'Hubungi pelanggan untuk data rekening, lalu transfer manual');
+            // Dengan pengiriman balik, CS baru dikabari setelah barang diperiksa dan pelanggan dikabari saat resinya ada.
+            if (! $return) {
+                $this->notify(['customer-service'], 'refund_approved', $locked, "Refund {$locked->refund_number} disetujui, dana menunggu dikembalikan", 'Hubungi pelanggan untuk data rekening, lalu transfer manual');
+                $this->customers->refund($locked, 'approved');
+            } else {
+                // Batas sementara selama barang di perjalanan; dihitung ulang penuh saat barang diterima gudang (D-239).
+                $locked->forceFill(['due_at' => now()->addDays(RefundReturnService::LABEL_DAYS + self::payoutDays())])->save();
+            }
+
             // D-122: retur produk utuh yang disetujui bisa melengkapi hitungan berturut-turut dan memblokir pembelian baru.
             $this->blocks->evaluate($locked);
-            $this->customers->refund($locked, 'approved');
         });
     }
 
     /**
      * CS mencatat pilihan pelanggan setelah video dinyatakan lengkap: dana kembali, kirim ulang, atau voucher pengganti. Pelanggan yang
-     * memilih; Pemilik tetap memutuskan. Ongkir hanya untuk pengembalian dana, jadi tidak bisa diganti bila ongkir sudah ikut disetujui.
+     * memilih; Admin Toko tetap memutuskan. Ongkir hanya untuk pengembalian dana, jadi tidak bisa diganti bila ongkir sudah ikut disetujui.
      */
     public function choose(Refund $refund, string $choice, ?string $note, User $actor): Refund
     {
@@ -209,8 +279,9 @@ class RefundService
 
     public function reject(Refund $refund, string $reason, User $actor): Refund
     {
-        return $this->step($refund, Refund::OPEN, function (Refund $locked) use ($reason, $actor) {
+        return $this->step($refund, $this->closable($refund), function (Refund $locked) use ($reason, $actor) {
             $from = $locked->status;
+            $this->returns->close($locked, 'Pengajuan retur ditolak');
             $locked->forceFill(['status' => Refund::REJECTED, 'rejection_reason' => $reason, 'decided_by_user_id' => $actor->id, 'decided_at' => now()])->save();
             $this->history($locked, $from, Refund::REJECTED, 'admin', $actor->id, $reason);
             // Alasan yang ditulis staf tidak ikut dikirim (bisa berisi catatan internal).
@@ -221,8 +292,14 @@ class RefundService
     /** Dibatalkan oleh CS, misalnya pelanggan menarik pengajuan. Barang yang tadinya diklaim bebas lagi. */
     public function cancel(Refund $refund, string $note, User $actor): Refund
     {
-        return $this->step($refund, Refund::OPEN, function (Refund $locked) use ($note, $actor) {
+        return $this->step($refund, $this->closable($refund), function (Refund $locked) use ($note, $actor) {
             $from = $locked->status;
+
+            if ($locked->returnShipment?->received_at) {
+                throw ValidationException::withMessages(['refund' => 'Barang retur sudah diterima gudang. Minta Admin Toko memutuskan.']);
+            }
+
+            $this->returns->close($locked, 'Pengajuan retur dibatalkan');
             $locked->forceFill(['status' => Refund::CANCELLED, 'admin_note' => $note])->save();
             $this->history($locked, $from, Refund::CANCELLED, 'admin', $actor->id, $note);
         });
@@ -235,6 +312,10 @@ class RefundService
     public function markRefunded(Refund $refund, string $reference, ?string $note, User $actor): Refund
     {
         return $this->step($refund, [Refund::APPROVED], function (Refund $locked) use ($reference, $note, $actor) {
+            if ($locked->returnShipment && ! $locked->returnShipment->isGood()) {
+                throw ValidationException::withMessages(['refund' => 'Barang retur belum diterima dan diperiksa gudang.']);
+            }
+
             $locked->forceFill([
                 'status' => Refund::REFUNDED, 'refund_method' => ['refund' => 'manual_transfer', 'resend' => 'resend', 'voucher' => 'voucher'][$locked->customer_choice] ?? 'manual_transfer', 'refund_reference' => $reference,
                 'refunded_at' => now(), 'refunded_by_user_id' => $actor->id, 'admin_note' => $note ?: $locked->admin_note,
@@ -245,6 +326,22 @@ class RefundService
     }
 
     // ---------- aturan ----------
+
+    /** Batas hari sampai dana diterima pelanggan (D-043). */
+    public static function payoutDays(): int
+    {
+        return (int) (Setting::where('key', 'refund.payout_days_max')->value('value') ?: self::DEFAULT_PAYOUT_DAYS);
+    }
+
+    /**
+     * Tahap yang masih bisa ditolak atau dibatalkan. Yang sudah disetujui hanya bila ada pengiriman balik: dananya belum keluar.
+     *
+     * @return list<string>
+     */
+    private function closable(Refund $refund): array
+    {
+        return $refund->returnShipment()->exists() ? [...Refund::OPEN, Refund::APPROVED] : Refund::OPEN;
+    }
 
     /**
      * Kapan barang diterima: dari tracking Biteship (delivered_at), atau saat pesanan ditandai selesai bila tidak ada.
@@ -310,6 +407,9 @@ class RefundService
         return [
             'order_number' => $order->order_number,
             'has_discount' => $order->discount_total > 0,
+            // Jenis masalah yang barangnya dikirim balik memakai resi dari Tuffero (D-239); kosong selama saklarnya mati.
+            'return_reasons' => $this->returns->enabled() ? array_keys(RefundReturnService::PAYERS) : [],
+            'pickup' => $this->returns->enabled() ? Order::addressLine($order->shipping_address) : null,
             'received_at' => $received?->toIso8601String(),
             'windows' => $received ? [
                 'claim' => $this->window($received, 'damaged'),
@@ -464,16 +564,7 @@ class RefundService
 
     private function history(Refund $refund, ?string $from, string $to, string $source, ?int $actorId, ?string $reason): void
     {
-        // Lewat relasi pesanan supaya order_id terisi; refund_id menandai riwayat ini milik pengajuan, bukan pesanan.
-        $refund->order->histories()->create([
-            'refund_id' => $refund->id,
-            'status_type' => 'refund',
-            'from_status' => $from,
-            'to_status' => $to,
-            'source' => $source,
-            'actor_user_id' => $actorId,
-            'reason' => $reason !== null ? mb_substr($reason, 0, 255) : null,
-        ]);
+        $refund->logHistory($from, $to, $source, $actorId, $reason);
     }
 
     /** @param list<string> $roles */
