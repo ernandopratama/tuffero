@@ -35,6 +35,7 @@ use App\Http\Controllers\Api\V1\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Api\V1\Admin\OrderReviewController;
 use App\Http\Controllers\Api\V1\Admin\PrivacyRequestController;
 use App\Http\Controllers\Api\V1\Admin\ProductController;
+use App\Http\Controllers\Api\V1\Admin\ProductImportController;
 use App\Http\Controllers\Api\V1\Admin\ProductReviewController;
 use App\Http\Controllers\Api\V1\Admin\ProfileController;
 use App\Http\Controllers\Api\V1\Admin\PromoContentController;
@@ -467,6 +468,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/products/bulk', [ProductController::class, 'bulk']);
             Route::patch('/products/{product}', [ProductController::class, 'update']);
             Route::post('/products/{product}/translate', [ProductController::class, 'translate'])->middleware('throttle:20,1');
+            Route::post('/products/import', ProductImportController::class)->middleware('throttle:20,1');
             Route::post('/products/{product}/variants', [ProductController::class, 'storeVariant']);
             Route::patch('/variants/{variant}', [ProductController::class, 'updateVariant']);
             Route::post('/variants/{variant}/discounts', [DiscountController::class, 'store']);
