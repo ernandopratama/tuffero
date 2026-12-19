@@ -219,6 +219,7 @@ export const ACTIONS = {
     'studio_video.video_revised': 'Video Studio: revisi diminta',
     'studio_video.video_approved': 'Video Studio: preview disetujui',
     'studio_video.storyboard_approved': 'Video Studio: storyboard disetujui',
+    'studio_video.storyboard_audio': 'Video Studio: audio storyboard diubah',
     'studio_video.video_cancelled': 'Video Studio: produksi dibatalkan',
     'studio_video.video_base_selected': 'Video Studio: versi dasar dipilih',
     'studio_video.video_final_uploaded': 'Video Studio: hasil final diunggah',
