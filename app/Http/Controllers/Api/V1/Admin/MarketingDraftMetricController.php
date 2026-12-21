@@ -72,7 +72,7 @@ class MarketingDraftMetricController extends Controller
         return [
             'items' => $items->map(fn (MarketingDraftMetric $metric) => [
                 'id' => $metric->public_id,
-                ...$metric->only(['platform', 'post_url', 'measured_on', ...MarketingDraftMetric::COUNTS, ...MarketingDraftMetric::OPTIONAL_COUNTS]),
+                ...$metric->only(['platform', 'post_url', 'measured_on', 'source', ...MarketingDraftMetric::COUNTS, ...MarketingDraftMetric::OPTIONAL_COUNTS]),
                 'recorder' => $metric->recorder?->name,
                 'updated_at' => $metric->updated_at,
             ])->values(),

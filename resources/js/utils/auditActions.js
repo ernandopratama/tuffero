@@ -151,6 +151,7 @@ export const ACTIONS = {
     'social_metric.deleted': 'Metrik akun dihapus',
     'social_metric.test_data_deleted': 'Data uji metrik dihapus',
     'social_metric.imported': 'Metrik akun diambil dari API',
+    'marketing_draft.metric_imported': 'Metrik konten diambil dari API',
     'social_connection.connected': 'Akun media sosial dihubungkan',
     'social_connection.disconnected': 'Akun media sosial diputuskan',
     // D-188: Alur Kisah Cerita (@alurkisahcerita).

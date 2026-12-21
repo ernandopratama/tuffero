@@ -3,6 +3,8 @@
 namespace App\Services\Social;
 
 use App\Models\AuditLog;
+use App\Models\MarketingDraft;
+use App\Models\MarketingDraftMetric;
 use App\Models\SocialAccountMetric;
 use App\Models\SocialConnection;
 use App\Models\User;
@@ -91,7 +93,8 @@ class SocialConnectionService
      * Sinkron harian: perbarui token bila hampir kedaluwarsa, lalu catat angka akun untuk `$day`. Galat satu platform
      * tidak menghentikan platform lain.
      *
-     * @return array<string, string> hasil per platform: `saved`, `skipped` (sudah ada catatan), atau pesan galat
+     * @return array<string, string> hasil per platform: `saved` atau `skipped` (sudah ada catatan) untuk angka akun, ditambah
+     *                               ringkasan video untuk TikTok, atau pesan galat
      */
     public function syncAll(CarbonImmutable $day): array
     {
@@ -122,6 +125,16 @@ class SocialConnectionService
             ])->save();
         }
 
+        $result = $this->syncAccount($connection, $client, $day);
+        if ($client instanceof TikTokClient) {
+            $result .= '; '.$this->syncTikTokVideos($connection, $client);
+        }
+
+        return $result;
+    }
+
+    private function syncAccount(SocialConnection $connection, SocialPlatformClient $client, CarbonImmutable $day): string
+    {
         $date = $day->toDateString();
         // Catatan manual (atau sinkron sebelumnya) untuk hari yang sama dibiarkan: data yang diisi tim tidak ditimpa.
         $exists = SocialAccountMetric::query()->real()->where(['platform' => $connection->platform, 'period_days' => 1, 'period_end' => $date])->exists();
@@ -138,5 +151,53 @@ class SocialConnectionService
         });
 
         return 'saved';
+    }
+
+    /** Video yang diunggah dalam rentang ini terus diperbarui angkanya (hari). */
+    public const VIDEO_DAYS = 90;
+
+    /**
+     * Angka per video TikTok untuk Performa Konten (D-248): video dicocokkan ke draf lewat ID video di tautan posting
+     * yang sudah dicatat tim (`/video/{id}`). Satu catatan per draf per hari (tanggal baca, WIB), `source` = `api`,
+     * `saves` kosong. Catatan hari itu yang sudah ada (manual atau API) tidak ditimpa.
+     *
+     * shortcut: tautan pendek vm.tiktok.com / vt.tiktok.com tidak memuat ID video, jadi tidak cocok; tim perlu memakai
+     * tautan lengkap sampai pengalihan tautan pendek dibuat.
+     */
+    private function syncTikTokVideos(SocialConnection $connection, TikTokClient $client): string
+    {
+        $drafts = [];
+        MarketingDraftMetric::query()->where('platform', 'tiktok')
+            ->whereHas('draft', fn ($q) => $q->where('status', MarketingDraft::POSTED))
+            ->orderBy('measured_on')->get(['marketing_draft_id', 'post_url'])
+            ->each(function (MarketingDraftMetric $metric) use (&$drafts) {
+                if (preg_match('~/video/(\d+)~', $metric->post_url, $m)) {
+                    $drafts[$m[1]][$metric->marketing_draft_id] = $metric->post_url;
+                }
+            });
+
+        $today = now('Asia/Jakarta')->toDateString();
+        $saved = $unmatched = 0;
+        foreach ($client->videos($connection->access_token, CarbonImmutable::now('Asia/Jakarta')->subDays(self::VIDEO_DAYS)) as $video) {
+            if (! isset($drafts[$video['id']])) {
+                $unmatched++;
+
+                continue;
+            }
+            foreach ($drafts[$video['id']] as $draftId => $postUrl) {
+                $exists = MarketingDraftMetric::query()->where(['marketing_draft_id' => $draftId, 'platform' => 'tiktok', 'measured_on' => $today])->exists();
+                if ($exists) {
+                    continue;
+                }
+                DB::transaction(function () use ($draftId, $postUrl, $today, $video) {
+                    $metric = new MarketingDraftMetric(['platform' => 'tiktok', 'post_url' => $postUrl, 'measured_on' => $today, 'views' => $video['views'], 'likes' => $video['likes'], 'comments' => $video['comments'], 'shares' => $video['shares'], 'saves' => null]);
+                    $metric->forceFill(['marketing_draft_id' => $draftId, 'source' => MarketingDraftMetric::API])->save();
+                    AuditLog::record('marketing_draft.metric_imported', $metric->draft, ['metric_id' => $metric->id, 'platform' => 'tiktok', 'measured_on' => $today]);
+                });
+                $saved++;
+            }
+        }
+
+        return "video: {$saved} dicatat, {$unmatched} tanpa draf";
     }
 }

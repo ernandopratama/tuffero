@@ -3,9 +3,13 @@
 namespace Tests\Feature;
 
 use App\Models\AuditLog;
+use App\Models\MarketingDraft;
+use App\Models\MarketingDraftMetric;
 use App\Models\SocialAccountMetric;
 use App\Models\SocialConnection;
 use App\Models\User;
+use App\Services\MarketingDraftService;
+use App\Services\MarketingMetricService;
 use App\Services\Social\SocialConnectionService;
 use Carbon\CarbonImmutable;
 use Database\Seeders\DatabaseSeeder;
@@ -173,6 +177,7 @@ class SocialConnectionTest extends TestCase
         Http::fake([
             'open.tiktokapis.com/v2/oauth/token/' => Http::response(['access_token' => 'new', 'refresh_token' => 'refresh-2', 'expires_in' => 86400, 'refresh_expires_in' => 31536000, 'open_id' => 'open-1']),
             'open.tiktokapis.com/v2/user/info/*' => Http::response(['data' => ['user' => ['open_id' => 'open-1', 'follower_count' => 258100, 'likes_count' => 900000]], 'error' => ['code' => 'ok']]),
+            'open.tiktokapis.com/v2/video/list/*' => Http::response(['data' => ['videos' => [], 'has_more' => false], 'error' => ['code' => 'ok']]),
         ]);
 
         app(SocialConnectionService::class)->syncAll(CarbonImmutable::parse('2026-12-11', 'Asia/Jakarta'));
@@ -182,5 +187,44 @@ class SocialConnectionTest extends TestCase
         $metric = SocialAccountMetric::firstOrFail();
         $this->assertSame([258100, 900000, null], [$metric->followers_total, $metric->account_likes_total, $metric->views]);
         Http::assertSent(fn ($request) => str_contains($request->url(), 'user/info') && $request->hasHeader('Authorization', 'Bearer new'));
+    }
+
+    public function test_tiktok_videos_fill_content_metrics_for_matching_drafts_only(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-21 06:00', 'Asia/Jakarta'));
+        $user = $this->staff();
+        $draft = app(MarketingDraftService::class)->create(['type' => 'video_script', 'title' => 'Nastar', 'body' => 'x'], null, MarketingDraft::MANUAL);
+        $draft->forceFill(['status' => MarketingDraft::POSTED])->save();
+        $manual = new MarketingDraftMetric(['platform' => 'tiktok', 'post_url' => 'https://www.tiktok.com/@tuffero/video/7123?lang=id', 'measured_on' => '2026-12-19', 'views' => 100, 'likes' => 5, 'shares' => 1, 'comments' => 1, 'saves' => 2]);
+        $manual->marketing_draft_id = $draft->id;
+        $manual->save();
+
+        SocialConnection::create(['platform' => 'tiktok', 'account_id' => 'open-1', 'access_token' => 'tok', 'refresh_token' => 'r', 'token_expires_at' => now()->addDays(2), 'status' => 'active']);
+        $recent = now()->subDays(3)->timestamp;
+        Http::fake([
+            'open.tiktokapis.com/v2/user/info/*' => Http::response(['data' => ['user' => ['follower_count' => 258100]], 'error' => ['code' => 'ok']]),
+            'open.tiktokapis.com/v2/video/list/*' => Http::response(['data' => ['videos' => [
+                ['id' => '7123', 'create_time' => $recent, 'view_count' => 1500, 'like_count' => 80, 'comment_count' => 6, 'share_count' => 9],
+                ['id' => '7999', 'create_time' => $recent, 'view_count' => 50, 'like_count' => 1, 'comment_count' => 0, 'share_count' => 0],
+                ['id' => '1000', 'create_time' => now()->subDays(200)->timestamp, 'view_count' => 1, 'like_count' => 0, 'comment_count' => 0, 'share_count' => 0],
+            ], 'has_more' => true, 'cursor' => 5], 'error' => ['code' => 'ok']]),
+        ]);
+
+        $result = app(SocialConnectionService::class)->syncAll(CarbonImmutable::parse('2026-12-20', 'Asia/Jakarta'));
+
+        $this->assertSame('saved; video: 1 dicatat, 1 tanpa draf', $result['tiktok']);
+        $api = MarketingDraftMetric::where('source', 'api')->firstOrFail();
+        $this->assertSame([$draft->id, '2026-12-21', 1500, 80, 6, 9, null, 'https://www.tiktok.com/@tuffero/video/7123?lang=id'], [$api->marketing_draft_id, $api->measured_on, $api->views, $api->likes, $api->comments, $api->shares, $api->saves, $api->post_url]);
+        $this->assertTrue(AuditLog::where('action', 'marketing_draft.metric_imported')->exists());
+        // Video lama menghentikan halaman; halaman berikutnya tidak diminta.
+        Http::assertSentCount(2);
+
+        // Jalan kedua di hari yang sama tidak menggandakan catatan.
+        app(SocialConnectionService::class)->syncAll(CarbonImmutable::parse('2026-12-20', 'Asia/Jakarta'));
+        $this->assertSame(2, MarketingDraftMetric::count());
+
+        // Dikoreksi tim: menjadi catatan manual dengan angka disimpan.
+        app(MarketingMetricService::class)->update($draft, $api, ['views' => 1500, 'likes' => 80, 'shares' => 9, 'comments' => 6, 'saves' => 12], $user);
+        $this->assertSame(['manual', 12], [$api->fresh()->source, $api->fresh()->saves]);
     }
 }

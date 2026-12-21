@@ -41,7 +41,8 @@ class MarketingMetricService
         $this->ensurePosted($draft);
 
         return DB::transaction(function () use ($draft, $metric, $data, $actor) {
-            $this->saveOrDuplicate($metric->fill($data));
+            // Catatan API yang dikoreksi tim menjadi catatan manual (angka disimpan juga diisi tim).
+            $this->saveOrDuplicate($metric->fill($data)->forceFill(['source' => MarketingDraftMetric::MANUAL]));
             AuditLog::record('marketing_draft.metric_updated', $draft, ['metric_id' => $metric->id, 'platform' => $metric->platform, 'measured_on' => $metric->measured_on], $actor->id);
 
             return $metric;

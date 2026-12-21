@@ -8,11 +8,14 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * Catatan metrik harian konten tayang (input manual tim marketing). Angka kumulatif sampai tanggal ukur,
- * disalin dari insight TikTok atau Instagram; server tidak pernah mengambil data dari platform.
+ * Catatan metrik harian konten tayang. Angka kumulatif sampai tanggal ukur, disalin tim dari insight TikTok atau
+ * Instagram (`source` = `manual`) atau diambil dari API resmi TikTok (`source` = `api`, D-248; `saves` kosong karena
+ * Display API tidak memberinya).
  * `measured_on` sengaja tanpa cast tanggal: disimpan dan dibandingkan sebagai `Y-m-d` (indeks unik per hari).
  *
  * @property string $measured_on
+ * @property string $source
+ * @property int|null $saves
  */
 #[Fillable(['platform', 'post_url', 'measured_on', 'views', 'likes', 'shares', 'comments', 'saves', 'reach', 'new_followers'])]
 class MarketingDraftMetric extends Model
@@ -20,6 +23,10 @@ class MarketingDraftMetric extends Model
     use HasPublicId;
 
     public const PLATFORMS = ['tiktok' => 'TikTok', 'instagram' => 'Instagram'];
+
+    public const MANUAL = 'manual';
+
+    public const API = 'api';
 
     /** Angka wajib; `reach` dan `new_followers` boleh kosong karena tidak selalu tersedia per posting. */
     public const COUNTS = ['views', 'likes', 'shares', 'comments', 'saves'];
