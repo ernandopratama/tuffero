@@ -44,6 +44,8 @@ class SiteLockTest extends TestCase
     public function test_locked_store_pages_and_store_api_need_the_password(): void
     {
         $this->lock();
+        // Halaman S&K dan privasi tetap terbuka untuk reviewer app media sosial (D-248).
+        $this->get('/kontak')->assertOk();
 
         foreach (['/', '/produk', '/masuk', '/sitemap.xml', '/tidak-ada', '/auth/google', '/index.php/produk'] as $path) {
             $this->get($path)->assertRedirect('/akses?'.http_build_query(['next' => $path]))->assertHeader('X-Robots-Tag', 'noindex, nofollow');

@@ -24,6 +24,8 @@ class EnsureSiteUnlocked
         '.well-known/assetlinks.json', '.well-known/apple-app-site-association',
         // Manifest PWA toko (D-144): browser mengambilnya tanpa cookie, jadi tim tidak bisa memasang PWA toko selama terkunci. Isinya nama, ikon, warna.
         'manifest.webmanifest',
+        // S&K dan Kebijakan Privasi (`/kontak#syarat`, `#privasi`) wajib bisa dibuka reviewer app TikTok/Instagram (D-248).
+        'kontak',
     ];
 
     public function handle(Request $request, Closure $next): Response
