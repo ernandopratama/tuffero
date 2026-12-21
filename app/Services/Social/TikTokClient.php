@@ -81,6 +81,46 @@ class TikTokClient implements SocialPlatformClient
     }
 
     /**
+     * Video publik akun sendiri yang diunggah sejak `$since`, terbaru dulu (Display API `video.list`, 20 per halaman).
+     *
+     * @return list<array{id: string, views: int, likes: int, comments: int, shares: int}>
+     */
+    public function videos(string $accessToken, CarbonImmutable $since): array
+    {
+        $out = [];
+        $cursor = null;
+        // shortcut: berhenti di 10 halaman (200 video); naikkan bila Tuffero mengunggah lebih dari itu dalam rentang.
+        for ($page = 0; $page < 10; $page++) {
+            $data = $this->json(fn () => Http::withToken($accessToken)
+                ->withQueryParameters(['fields' => 'id,create_time,view_count,like_count,comment_count,share_count'])
+                ->post('https://open.tiktokapis.com/v2/video/list/', array_filter(['max_count' => 20, 'cursor' => $cursor], fn ($v) => $v !== null)));
+            $code = $data['error']['code'] ?? 'ok';
+            if ($code !== 'ok') {
+                throw new SocialPlatformException('TikTok: '.$code, $code === 'access_token_invalid');
+            }
+
+            foreach ($data['data']['videos'] ?? [] as $video) {
+                if ((int) ($video['create_time'] ?? 0) < $since->timestamp) {
+                    return $out;
+                }
+                $out[] = [
+                    'id' => (string) $video['id'],
+                    'views' => (int) ($video['view_count'] ?? 0),
+                    'likes' => (int) ($video['like_count'] ?? 0),
+                    'comments' => (int) ($video['comment_count'] ?? 0),
+                    'shares' => (int) ($video['share_count'] ?? 0),
+                ];
+            }
+            if (empty($data['data']['has_more'])) {
+                break;
+            }
+            $cursor = $data['data']['cursor'] ?? null;
+        }
+
+        return $out;
+    }
+
+    /**
      * @param  array<string, string>  $params
      * @return array{access_token: string, refresh_token?: string, open_id?: string, expires_in?: int, refresh_expires_in?: int, scope?: string}
      */

@@ -212,7 +212,7 @@ watch(() => props.draft.id, async () => {
         <tbody>
           <tr v-for="row in rows" :key="row.id" class="border-t border-border" :class="editingId === row.id ? 'bg-accent-tint-12' : ''">
             <td class="whitespace-nowrap px-3 py-2">{{ dayLabel(row.measured_on) }}</td>
-            <td class="px-3 py-2">{{ PLATFORMS[row.platform] }}</td>
+            <td class="whitespace-nowrap px-3 py-2">{{ PLATFORMS[row.platform] }}<span v-if="row.source === 'api'" class="ml-2 rounded-full bg-info-surface px-2 py-0.5 text-label-sm text-info" title="Diambil otomatis dari API TikTok; angka disimpan tidak tersedia">API</span></td>
             <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums">{{ fmt(row.views) }}<span v-if="row.viewsChange !== null" class="block text-label-sm" :class="row.viewsChange < 0 ? 'text-error' : 'text-success'">{{ signed(row.viewsChange) }}</span></td>
             <td v-for="count in COUNTS.slice(1)" :key="count.key" class="px-3 py-2 text-right tabular-nums">{{ fmt(row[count.key]) }}</td>
             <td v-if="canEdit" class="px-1 py-1">
