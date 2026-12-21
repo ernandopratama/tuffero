@@ -86,9 +86,11 @@ class MarketingDraftTest extends TestCase
         $marketing = $this->staff('marketing');
         $id = $this->actingAs($marketing)->postJson(self::URL, $this->payload())->json('data.id');
 
+        $this->actingAs($marketing)->postJson(self::URL."/{$id}/move", ['action' => 'submit', 'post_url' => 'https://www.tiktok.com/@a/video/1'])->assertUnprocessable()->assertJsonValidationErrors('post_url');
         $this->actingAs($marketing)->postJson(self::URL."/{$id}/move", ['action' => 'submit'])->assertOk()->assertJsonPath('data.status', 'in_review');
         $this->actingAs($this->staff('owner'))->postJson(self::URL."/{$id}/decide", ['decision' => 'approve', 'note' => 'Bagus'])->assertOk()->assertJsonPath('data.status', 'approved');
-        $this->actingAs($marketing)->postJson(self::URL."/{$id}/move", ['action' => 'post'])->assertOk()->assertJsonPath('data.status', 'posted');
+        $this->actingAs($marketing)->postJson(self::URL."/{$id}/move", ['action' => 'post', 'post_url' => 'https://evil.test/video/1'])->assertUnprocessable()->assertJsonValidationErrors('post_url');
+        $this->actingAs($marketing)->postJson(self::URL."/{$id}/move", ['action' => 'post', 'post_url' => 'https://www.tiktok.com/@tuffero/video/77'])->assertOk()->assertJsonPath('data.status', 'posted')->assertJsonPath('data.post_url', 'https://www.tiktok.com/@tuffero/video/77');
 
         $this->assertNotNull(MarketingDraft::where('public_id', $id)->first()->posted_at);
         foreach (['submit', 'approved', 'post'] as $suffix) {

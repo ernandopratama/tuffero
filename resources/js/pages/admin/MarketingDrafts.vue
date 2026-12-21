@@ -131,6 +131,9 @@ async function generate() {
 const dialog = ref(null);
 const deleteDialog = ref(null);
 const decideDialog = ref(null);
+const postDialog = ref(null);
+const toPost = ref(null);
+const postUrl = ref('');
 const editing = ref(null);
 const toDelete = ref(null);
 const toDecide = ref(null);
@@ -364,6 +367,28 @@ async function move(row, action) {
     }
 }
 
+function askPost(row) {
+    toPost.value = row;
+    postUrl.value = '';
+    formError.value = '';
+    postDialog.value.showModal();
+}
+
+// D-248: tautan posting dipakai sync harian untuk mengambil angka per video TikTok.
+async function confirmPost() {
+    busy.value = true;
+    formError.value = '';
+    try {
+        await api.post(`/admin/marketing-drafts/${toPost.value.id}/move`, { action: 'post', post_url: postUrl.value || null });
+        postDialog.value.close();
+        await load(true);
+    } catch (e) {
+        formError.value = apiError(e).message;
+    } finally {
+        busy.value = false;
+    }
+}
+
 function askDecide(row, kind) {
     toDecide.value = row;
     decision.value = kind;
@@ -513,7 +538,7 @@ onBeforeUnmount(() => {
             <button v-if="canApprove && row.status === 'in_review'" type="button" :disabled="busy" :class="btnPrimary" @click="askDecide(row, 'approve')">Setujui</button>
             <button v-if="canApprove && row.status === 'in_review'" type="button" :disabled="busy" :class="btn" @click="askDecide(row, 'reject')">Tolak</button>
             <router-link v-if="canManage && row.type === 'video_script'" :to="{ name: 'AdminCaptionGenerator', query: { draf: row.id } }" :class="btn"><AdminIcon name="sparkles" :size="16" />Buat caption</router-link>
-            <button v-if="canManage && row.status === 'approved' && row.type !== 'trend_report'" type="button" :disabled="busy" :class="btnPrimary" @click="move(row, 'post')">Tandai sudah diposting</button>
+            <button v-if="canManage && row.status === 'approved' && row.type !== 'trend_report'" type="button" :disabled="busy" :class="btnPrimary" @click="askPost(row)">Tandai sudah diposting</button>
           </div>
           <div class="flex items-center gap-1">
             <IconAction v-if="canEdit(row)" icon="trash" tone="danger" label="Hapus" :subject="row.title" @click="askDelete(row)" />
@@ -817,6 +842,21 @@ onBeforeUnmount(() => {
     <template #footer>
       <button type="button" :disabled="busy" :class="btn" @click="decideDialog.close()">Batal</button>
       <button type="button" :disabled="busy" :class="btnPrimary" @click="confirmDecide"><AdminIcon name="check" :size="16" />{{ busy ? 'Menyimpan...' : (decision === 'approve' ? 'Setujui' : 'Tolak') }}</button>
+    </template>
+  </AppModal>
+
+  <AppModal ref="postDialog" variant="update" size="md" title="Tandai sudah diposting?" :subtitle="draftLabel(toPost)">
+    <p v-if="formError" role="alert" class="mb-3 rounded-2xl bg-error-surface px-4 py-3 text-body-sm text-on-error-surface">{{ formError }}</p>
+    <form id="post-form" @submit.prevent="confirmPost">
+      <label class="block text-label-md">
+        Tautan posting <span class="font-normal text-secondary">(opsional)</span>
+        <input v-model.trim="postUrl" type="url" inputmode="url" maxlength="500" placeholder="https://www.tiktok.com/@akun/video/..." :class="field">
+      </label>
+      <p class="mt-2 text-body-sm text-secondary">Tautan lengkap video TikTok membuat views, likes, komentar, dan shares masuk otomatis ke Performa Konten setiap pagi.</p>
+    </form>
+    <template #footer>
+      <button type="button" :disabled="busy" :class="btn" @click="postDialog.close()">Batal</button>
+      <button form="post-form" :disabled="busy" :class="btnPrimary"><AdminIcon name="check" :size="16" />{{ busy ? 'Menyimpan...' : 'Tandai diposting' }}</button>
     </template>
   </AppModal>
 

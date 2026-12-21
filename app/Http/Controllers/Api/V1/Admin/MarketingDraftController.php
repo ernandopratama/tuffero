@@ -8,6 +8,7 @@ use App\Http\Requests\Admin\MarketingGenerateRequest;
 use App\Models\MarketingDraft;
 use App\Models\MarketingDraftNote;
 use App\Models\MarketingDraftReference;
+use App\Rules\AllowedVideoUrl;
 use App\Services\Marketing\MarketingModelException;
 use App\Services\MarketingDraftService;
 use App\Services\MarketingGenerator;
@@ -87,10 +88,14 @@ class MarketingDraftController extends Controller
 
     public function move(Request $request, MarketingDraft $draft): JsonResponse
     {
-        $action = $request->validate(['action' => ['required', Rule::in(['submit', 'withdraw', 'post'])]])['action'];
+        $data = $request->validate([
+            'action' => ['required', Rule::in(['submit', 'withdraw', 'post'])],
+            // Tautan posting opsional saat ditandai diposting (D-248).
+            'post_url' => ['nullable', 'string', 'max:500', 'prohibited_unless:action,post', new AllowedVideoUrl],
+        ]);
         $this->authorizeTypes($request, $draft->type);
 
-        return $this->success('Draft moved.', $this->present($this->drafts->move($draft, $action, $request->user())));
+        return $this->success('Draft moved.', $this->present($this->drafts->move($draft, $data['action'], $request->user(), $data['post_url'] ?? null)));
     }
 
     public function decide(Request $request, MarketingDraft $draft): JsonResponse
@@ -211,6 +216,7 @@ class MarketingDraftController extends Controller
             'submitted_at' => $draft->submitted_at,
             'reviewed_at' => $draft->reviewed_at,
             'posted_at' => $draft->posted_at,
+            'post_url' => $draft->post_url,
             'creator' => $draft->creator?->name,
             'reviewer' => $draft->reviewer?->name,
         ];
