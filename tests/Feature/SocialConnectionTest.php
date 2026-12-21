@@ -33,7 +33,7 @@ class SocialConnectionTest extends TestCase
         Queue::fake();
         Http::preventStrayRequests();
         config([
-            'services.instagram' => ['client_id' => 'ig-app', 'client_secret' => 'ig-secret', 'redirect' => null, 'graph_version' => 'v27.0'],
+            'services.instagram' => ['client_id' => 'meta-app', 'client_secret' => 'meta-secret', 'config_id' => 'cfg-1', 'redirect' => null, 'graph_version' => 'v27.0'],
             'services.tiktok' => ['client_key' => 'tt-app', 'client_secret' => 'tt-secret', 'redirect' => null],
         ]);
     }
@@ -49,11 +49,9 @@ class SocialConnectionTest extends TestCase
     private function fakeInstagram(): void
     {
         Http::fake([
-            'api.instagram.com/oauth/access_token' => Http::response(['access_token' => 'short-token', 'user_id' => 111]),
-            'graph.instagram.com/access_token*' => Http::response(['access_token' => 'long-token-rahasia', 'expires_in' => 5184000]),
-            'graph.instagram.com/refresh_access_token*' => Http::response(['access_token' => 'long-token-baru', 'expires_in' => 5184000]),
-            'graph.instagram.com/v27.0/me*' => Http::response(['user_id' => '17841', 'username' => 'tuffero', 'followers_count' => 44400]),
-            'graph.instagram.com/v27.0/17841/insights*' => function ($request) {
+            'graph.facebook.com/v27.0/oauth/access_token*' => Http::response(['access_token' => 'long-token-rahasia', 'token_type' => 'bearer']),
+            'graph.facebook.com/v27.0/me/assigned_instagram_accounts*' => Http::response(['data' => [['id' => '17841', 'username' => 'tuffero']]]),
+            'graph.facebook.com/v27.0/17841/insights*' => function ($request) {
                 return str_contains($request->url(), 'follows_and_unfollows')
                     ? Http::response(['data' => [['name' => 'follows_and_unfollows', 'total_value' => ['breakdowns' => [['results' => [['dimension_values' => ['FOLLOWER'], 'value' => 30], ['dimension_values' => ['NON_FOLLOWER'], 'value' => 4]]]]]]]])
                     : Http::response(['data' => [
@@ -63,13 +61,14 @@ class SocialConnectionTest extends TestCase
                         ['name' => 'total_interactions', 'total_value' => ['value' => 480]],
                     ]]);
             },
+            'graph.facebook.com/v27.0/17841*' => Http::response(['id' => '17841', 'followers_count' => 44400]),
         ]);
     }
 
     private function connectInstagram(User $user): void
     {
         $redirect = $this->actingAs($user)->get(self::URL.'/instagram/connect')->assertRedirect()->headers->get('Location');
-        $this->assertStringStartsWith('https://www.instagram.com/oauth/authorize?', $redirect);
+        $this->assertStringStartsWith('https://www.facebook.com/dialog/oauth?', $redirect);
         parse_str((string) parse_url($redirect, PHP_URL_QUERY), $query);
 
         $this->actingAs($user)->get(self::URL.'/instagram/callback?code=abc&state='.$query['state'])->assertRedirect('/admin/performa-akun?sosial=terhubung&platform=instagram');
@@ -126,7 +125,7 @@ class SocialConnectionTest extends TestCase
         $connection = SocialConnection::firstOrFail();
         $this->assertSame('long-token-rahasia', $connection->access_token);
         $this->assertSame('tuffero', $connection->username);
-        $this->assertTrue($connection->token_expires_at->isAfter(now()->addDays(59)));
+        $this->assertNull($connection->token_expires_at); // SUAT "tidak pernah kedaluwarsa"
         $raw = DB::table('social_connections')->value('access_token');
         $this->assertStringNotContainsString('long-token-rahasia', $raw);
         $this->assertTrue(AuditLog::where('action', 'social_connection.connected')->where('actor_user_id', $user->id)->exists());

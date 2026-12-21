@@ -161,9 +161,11 @@ return [
     // Masuk pelanggan dengan Google (D-051). Kosong berarti tombol Google menampilkan "belum tersedia".
     // API resmi akun media sosial Tuffero (OQ-31, D-216), hanya membaca insight akun sendiri. Kosong = tombol Hubungkan
     // menampilkan "belum diatur". Redirect bawaan: /api/v1/admin/social-connections/{platform}/callback di APP_URL.
+    // Instagram lewat Unified Login (D-249): App ID/Secret Meta dan ID konfigurasi login dari dasbor Meta.
     'instagram' => [
         'client_id' => env('INSTAGRAM_CLIENT_ID'),
         'client_secret' => env('INSTAGRAM_CLIENT_SECRET'),
+        'config_id' => env('INSTAGRAM_CONFIG_ID'),
         'redirect' => env('INSTAGRAM_REDIRECT_URI'),
         'graph_version' => env('INSTAGRAM_GRAPH_VERSION', 'v27.0'),
     ],

@@ -8,76 +8,72 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
 /**
- * Instagram API with Instagram Login (tanpa Facebook Page), akun Professional milik Tuffero. Scope hanya
- * `instagram_business_basic` dan `instagram_business_manage_insights`: membaca, tidak bisa memposting.
+ * Instagram API with Unified Login (D-249): login lewat dialog Facebook dengan konfigurasi (`config_id`) yang hanya
+ * meminta `instagram_basic` dan `instagram_manage_insights`, lalu token pengguna sistem (SUAT) dipakai ke
+ * graph.facebook.com. Membaca saja, tidak bisa memposting. Kredensial = App ID dan App Secret Meta (bukan Instagram).
  *
- * shortcut: alamat endpoint dan bentuk respons mengikuti dokumentasi Meta per 12 Des 2026, belum diuji dengan akun asli;
- * cek ulang saat app Meta dibuat (lihat docs/integrations/SOCIAL_API_SETUP.md).
+ * shortcut: alamat endpoint dan bentuk respons mengikuti dokumentasi Meta per 21 Des 2026, belum diuji dengan akun asli;
+ * cek ulang saat pertama menghubungkan (lihat docs/integrations/SOCIAL_API_SETUP.md).
  */
 class InstagramClient implements SocialPlatformClient
 {
-    private const SCOPES = 'instagram_business_basic,instagram_business_manage_insights';
+    private const SCOPES = 'instagram_basic,instagram_manage_insights';
 
     /** Metrik akun harian yang dipetakan ke kolom D-151. `profile_links_taps` sengaja tidak dipakai (bukan tap tautan bio). */
     private const METRICS = ['views' => 'views', 'reach' => 'accounts_reached', 'accounts_engaged' => 'accounts_engaged', 'total_interactions' => 'interactions'];
 
     public function configured(): bool
     {
-        return filled(config('services.instagram.client_id')) && filled(config('services.instagram.client_secret'));
+        return filled(config('services.instagram.client_id')) && filled(config('services.instagram.client_secret')) && filled(config('services.instagram.config_id'));
     }
 
     public function authorizeUrl(string $state, string $redirectUri): string
     {
-        return 'https://www.instagram.com/oauth/authorize?'.http_build_query([
+        // Izin diatur di konfigurasi login Meta (config_id), bukan lewat parameter scope.
+        return 'https://www.facebook.com/dialog/oauth?'.http_build_query([
             'client_id' => config('services.instagram.client_id'),
+            'config_id' => config('services.instagram.config_id'),
             'redirect_uri' => $redirectUri,
             'response_type' => 'code',
-            'scope' => self::SCOPES,
             'state' => $state,
         ]);
     }
 
     public function exchangeCode(string $code, string $redirectUri): array
     {
-        $short = $this->json(fn () => Http::asForm()->post('https://api.instagram.com/oauth/access_token', [
+        $data = $this->json(fn () => Http::get($this->graph('oauth/access_token'), [
             'client_id' => config('services.instagram.client_id'),
             'client_secret' => config('services.instagram.client_secret'),
-            'grant_type' => 'authorization_code',
             'redirect_uri' => $redirectUri,
             'code' => $code,
         ]));
-        // Token pendek berlaku 1 jam; tukar ke token panjang 60 hari.
-        $long = $this->json(fn () => Http::get('https://graph.instagram.com/access_token', [
-            'grant_type' => 'ig_exchange_token',
-            'client_secret' => config('services.instagram.client_secret'),
-            'access_token' => $short['access_token'] ?? '',
-        ]));
-        $token = (string) ($long['access_token'] ?? '');
-        $me = $this->json(fn () => Http::get($this->graph('me'), ['fields' => 'user_id,username', 'access_token' => $token]));
+        $token = (string) ($data['access_token'] ?? '');
+        // `/me` pada token SUAT adalah pengguna sistem; akun Instagram ada di daftar aset yang diberikan.
+        $accounts = $token === '' ? [] : $this->json(fn () => Http::get($this->graph('me/assigned_instagram_accounts'), ['fields' => 'id,username', 'access_token' => $token]));
+        $account = $accounts['data'][0] ?? null;
 
-        if ($token === '' || empty($me['user_id'])) {
+        if ($token === '' || empty($account['id'])) {
             throw new SocialPlatformException('Instagram: respons token tidak lengkap');
         }
 
         return [
-            'account_id' => (string) $me['user_id'],
-            'username' => isset($me['username']) ? (string) $me['username'] : null,
+            'account_id' => (string) $account['id'],
+            'username' => isset($account['username']) ? (string) $account['username'] : null,
             'access_token' => $token,
             'refresh_token' => null,
-            'expires_in' => isset($long['expires_in']) ? (int) $long['expires_in'] : null,
+            'expires_in' => empty($data['expires_in']) ? null : (int) $data['expires_in'],
             'refresh_expires_in' => null,
             'scopes' => self::SCOPES,
         ];
     }
 
+    /**
+     * shortcut: SUAT dibuat "tidak pernah kedaluwarsa" di konfigurasi, jadi tidak ada yang diperbarui; bila konfigurasi
+     * diganti ke token berbatas waktu, bangun pembaruan lewat System User Access Token Management API.
+     */
     public function refresh(string $accessToken, ?string $refreshToken): array
     {
-        $data = $this->json(fn () => Http::get('https://graph.instagram.com/refresh_access_token', ['grant_type' => 'ig_refresh_token', 'access_token' => $accessToken]));
-        if (empty($data['access_token'])) {
-            throw new SocialPlatformException('Instagram: respons refresh tidak lengkap');
-        }
-
-        return ['access_token' => (string) $data['access_token'], 'refresh_token' => null, 'expires_in' => isset($data['expires_in']) ? (int) $data['expires_in'] : null, 'refresh_expires_in' => null];
+        return ['access_token' => $accessToken, 'refresh_token' => null, 'expires_in' => null, 'refresh_expires_in' => null];
     }
 
     public function refreshBeforeHours(): int
@@ -90,9 +86,9 @@ class InstagramClient implements SocialPlatformClient
         $range = ['period' => 'day', 'metric_type' => 'total_value', 'since' => $day->startOfDay()->timestamp, 'until' => $day->addDay()->startOfDay()->timestamp, 'access_token' => $accessToken];
         $out = [];
 
-        $me = $this->json(fn () => Http::get($this->graph('me'), ['fields' => 'followers_count', 'access_token' => $accessToken]));
-        if (isset($me['followers_count'])) {
-            $out['followers_total'] = (int) $me['followers_count'];
+        $account = $this->json(fn () => Http::get($this->graph($accountId), ['fields' => 'followers_count', 'access_token' => $accessToken]));
+        if (isset($account['followers_count'])) {
+            $out['followers_total'] = (int) $account['followers_count'];
         }
 
         $insights = $this->json(fn () => Http::get($this->graph($accountId.'/insights'), ['metric' => implode(',', array_keys(self::METRICS)), ...$range]));
@@ -123,7 +119,7 @@ class InstagramClient implements SocialPlatformClient
 
     private function graph(string $path): string
     {
-        return 'https://graph.instagram.com/'.config('services.instagram.graph_version').'/'.$path;
+        return 'https://graph.facebook.com/'.config('services.instagram.graph_version').'/'.$path;
     }
 
     /**
