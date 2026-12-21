@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property CarbonInterface|null $scheduled_on
  * @property CarbonInterface|null $submitted_at
  * @property CarbonInterface|null $reviewed_at
+ * @property string|null $post_url
  * @property CarbonInterface|null $posted_at
  * @property array<string, mixed>|null $storyboard
  * @property CarbonInterface|null $final_uploaded_at

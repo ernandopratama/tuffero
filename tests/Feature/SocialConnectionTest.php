@@ -195,6 +195,9 @@ class SocialConnectionTest extends TestCase
         $user = $this->staff();
         $draft = app(MarketingDraftService::class)->create(['type' => 'video_script', 'title' => 'Nastar', 'body' => 'x'], null, MarketingDraft::MANUAL);
         $draft->forceFill(['status' => MarketingDraft::POSTED])->save();
+        // Draf kedua hanya punya tautan dari "Tandai diposting" (D-248), tanpa catatan manual.
+        $linked = app(MarketingDraftService::class)->create(['type' => 'video_script', 'title' => 'Pia', 'body' => 'x'], null, MarketingDraft::MANUAL);
+        $linked->forceFill(['status' => MarketingDraft::POSTED, 'post_url' => 'https://www.tiktok.com/@tuffero/video/7999'])->save();
         $manual = new MarketingDraftMetric(['platform' => 'tiktok', 'post_url' => 'https://www.tiktok.com/@tuffero/video/7123?lang=id', 'measured_on' => '2026-12-19', 'views' => 100, 'likes' => 5, 'shares' => 1, 'comments' => 1, 'saves' => 2]);
         $manual->marketing_draft_id = $draft->id;
         $manual->save();
@@ -212,8 +215,9 @@ class SocialConnectionTest extends TestCase
 
         $result = app(SocialConnectionService::class)->syncAll(CarbonImmutable::parse('2026-12-20', 'Asia/Jakarta'));
 
-        $this->assertSame('saved; video: 1 dicatat, 1 tanpa draf', $result['tiktok']);
-        $api = MarketingDraftMetric::where('source', 'api')->firstOrFail();
+        $this->assertSame('saved; video: 2 dicatat, 0 tanpa draf', $result['tiktok']);
+        $this->assertSame(50, MarketingDraftMetric::where('marketing_draft_id', $linked->id)->value('views'));
+        $api = MarketingDraftMetric::where('source', 'api')->where('marketing_draft_id', $draft->id)->firstOrFail();
         $this->assertSame([$draft->id, '2026-12-21', 1500, 80, 6, 9, null, 'https://www.tiktok.com/@tuffero/video/7123?lang=id'], [$api->marketing_draft_id, $api->measured_on, $api->views, $api->likes, $api->comments, $api->shares, $api->saves, $api->post_url]);
         $this->assertTrue(AuditLog::where('action', 'marketing_draft.metric_imported')->exists());
         // Video lama menghentikan halaman; halaman berikutnya tidak diminta.
@@ -221,7 +225,7 @@ class SocialConnectionTest extends TestCase
 
         // Jalan kedua di hari yang sama tidak menggandakan catatan.
         app(SocialConnectionService::class)->syncAll(CarbonImmutable::parse('2026-12-20', 'Asia/Jakarta'));
-        $this->assertSame(2, MarketingDraftMetric::count());
+        $this->assertSame(3, MarketingDraftMetric::count());
 
         // Dikoreksi tim: menjadi catatan manual dengan angka disimpan.
         app(MarketingMetricService::class)->update($draft, $api, ['views' => 1500, 'likes' => 80, 'shares' => 9, 'comments' => 6, 'saves' => 12], $user);

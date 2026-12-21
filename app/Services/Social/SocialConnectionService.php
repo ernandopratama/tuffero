@@ -167,6 +167,13 @@ class SocialConnectionService
     private function syncTikTokVideos(SocialConnection $connection, TikTokClient $client): string
     {
         $drafts = [];
+        // Tautan yang diisi saat draf ditandai diposting, lalu tautan di catatan manual.
+        MarketingDraft::query()->where('status', MarketingDraft::POSTED)->whereNotNull('post_url')->get(['id', 'post_url'])
+            ->each(function (MarketingDraft $draft) use (&$drafts) {
+                if (str_contains((string) $draft->post_url, 'tiktok.com') && preg_match('~/video/(\d+)~', (string) $draft->post_url, $m)) {
+                    $drafts[$m[1]][$draft->id] = $draft->post_url;
+                }
+            });
         MarketingDraftMetric::query()->where('platform', 'tiktok')
             ->whereHas('draft', fn ($q) => $q->where('status', MarketingDraft::POSTED))
             ->orderBy('measured_on')->get(['marketing_draft_id', 'post_url'])

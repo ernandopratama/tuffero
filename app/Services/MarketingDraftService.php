@@ -176,11 +176,11 @@ class MarketingDraftService
         });
     }
 
-    public function move(MarketingDraft $draft, string $action, User $actor): MarketingDraft
+    public function move(MarketingDraft $draft, string $action, User $actor, ?string $postUrl = null): MarketingDraft
     {
         [$from, $to] = self::MOVES[$action];
 
-        return DB::transaction(function () use ($draft, $action, $from, $to, $actor) {
+        return DB::transaction(function () use ($draft, $action, $from, $to, $actor, $postUrl) {
             $draft = MarketingDraft::lockForUpdate()->findOrFail($draft->id);
             $this->guard($draft, $from, 'Status draf sudah berubah. Muat ulang halaman.');
 
@@ -198,7 +198,7 @@ class MarketingDraftService
                 $fields += ['submitted_at' => now(), 'reviewed_by_user_id' => null, 'reviewed_at' => null, 'review_note' => null];
             }
             if ($action === 'post') {
-                $fields += ['posted_at' => now()];
+                $fields += ['posted_at' => now(), 'post_url' => $postUrl];
             }
 
             $draft->forceFill($fields)->save();
