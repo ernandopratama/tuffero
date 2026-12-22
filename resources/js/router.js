@@ -159,13 +159,38 @@ const routes = [
                 path: 'refund',
                 name: 'AdminRefunds',
                 component: () => import('./pages/admin/Refunds.vue'),
-                meta: { permission: 'refunds.view' },
+                meta: { permission: 'refunds.view', kind: 'refund' },
+            },
+            {
+                path: 'refund/:number(RF\\d{4}-\\d{6})',
+                name: 'AdminRefundDetail',
+                component: () => import('./pages/admin/RefundDetail.vue'),
+                meta: { permission: 'refunds.view', menu: 'AdminRefunds' },
+            },
+            // D-249: pengajuan dengan pilihan kirim ulang, tukar, atau voucher. Halaman sama, menu dan tahap akhir berbeda.
+            {
+                path: 'retur-tukar',
+                name: 'AdminReplacements',
+                component: () => import('./pages/admin/Refunds.vue'),
+                meta: { permission: 'refunds.view', kind: 'replacement' },
+            },
+            {
+                path: 'retur-tukar/:number(RF\\d{4}-\\d{6})',
+                name: 'AdminReplacementDetail',
+                component: () => import('./pages/admin/RefundDetail.vue'),
+                meta: { permission: 'refunds.view', menu: 'AdminReplacements' },
             },
             {
                 path: 'retur-masuk',
                 name: 'AdminRefundReturns',
                 component: () => import('./pages/admin/RefundReturns.vue'),
                 meta: { permission: 'refunds.receive' },
+            },
+            {
+                path: 'retur-masuk/:number(RF\\d{4}-\\d{6})',
+                name: 'AdminRefundReturnDetail',
+                component: () => import('./pages/admin/RefundReturnDetail.vue'),
+                meta: { permission: 'refunds.receive', menu: 'AdminRefundReturns' },
             },
             {
                 path: 'voucher',

@@ -1,9 +1,9 @@
 @extends('store.layouts.app', ['legacy' => false])
 
-{{-- Ajukan refund atau retur (D-031, D-097). Tiga langkah dalam satu halaman: cari pesanan, pilih barang dan masalah, konfirmasi.
+{{-- Ajukan refund atau retur (D-031, D-246). Tiga langkah dalam satu halaman: cari pesanan, pilih barang dan masalah, konfirmasi.
      Harga, jumlah, dan batas waktu dihitung server; angka di layar hanya perkiraan. Foto dan video bukti diunggah di langkah 2 (D-244). --}}
 @section('content')
-	<script type="application/json" id="tf-refund-data">{{ $site->json([...\Illuminate\Support\Arr::only($c, ['orderLine', 'windowOpen', 'windowClosed', 'reasons', 'available', 'unavailable', 'errors', 'tooMany', 'failed', 'copied', 'return', 'submit', 'doneText']), 'evidence' => [...$c['evidence'], 'max' => \App\Services\RefundService::EVIDENCE_MAX_FILES, 'maxBytes' => \App\Services\RefundService::evidenceMaxBytes()]]) }}</script>
+	<script type="application/json" id="tf-refund-data">{{ $site->json([...\Illuminate\Support\Arr::only($c, ['orderLine', 'windowOpen', 'windowClosed', 'reasons', 'choices', 'choiceAfterReturn', 'available', 'unavailable', 'errors', 'tooMany', 'failed', 'copied', 'return', 'submit', 'doneText']), 'evidence' => [...$c['evidence'], 'max' => \App\Services\RefundService::EVIDENCE_MAX_FILES, 'maxBytes' => \App\Services\RefundService::evidenceMaxBytes()]]) }}</script>
 	{{-- Tata letak (revisi 18 Des 2026): desktop dua kolom (kiri judul + aturan menempel, kanan langkah); tablet dan HP satu kolom.
 	     Aturan singkat memakai <details>: terbuka di tablet/desktop, tertutup bawaan di HP (diatur refund.js saat init). --}}
 	<main class="tf-wrap tf-shop tf-refund" x-data="refundPage">
@@ -114,6 +114,21 @@
 								</div>
 							</fieldset>
 							<p class="tf-shop-note" x-show="deadlineText" x-text="deadlineText"></p>
+							<button type="button" class="tf-shop-link" x-show="needsPacking" @click="openPacking">{{ $c['packing']['again'] }}</button>
+
+							{{-- Penyelesaian yang diminta pelanggan (D-246); pilihan per jenis masalah dari server. --}}
+							<fieldset class="tf-refund-set" x-show="choiceOptions.length">
+								<legend><h2>{{ $c['choiceTitle'] }}</h2></legend>
+								<div class="tf-shop-rates">
+									<template x-for="option in choiceOptions" :key="option.value">
+										<label :class="choice === option.value ? 'is-on' : ''">
+											<input type="radio" name="customer_choice" :value="option.value" x-model="choice">
+											<span x-text="option.label"></span>
+										</label>
+									</template>
+								</div>
+								<p class="tf-shop-note">{{ $c['choiceHint'] }} <span x-show="needsReturn">{{ $c['choiceAfterReturn'] }}</span></p>
+							</fieldset>
 
 							<div class="tf-auth-field">
 								<label for="rf-description">{{ $c['descriptionLabel'] }}</label>
@@ -122,16 +137,30 @@
 							</div>
 						</div>
 
-						{{-- Foto dan video bukti (D-244). Tidak wajib di form: video yang terlalu besar tetap bisa dikirim lewat WhatsApp atau email. --}}
+						{{-- Foto dan video bukti (D-244), wajib minimal 1 berkas (D-246). Video yang terlalu besar bisa dikecilkan atau dikirim ke CS. --}}
 						<div class="tf-shop-card">
 							<div class="tf-refund-evhead"><h2>{{ $c['evidence']['title'] }}</h2><span class="tf-refund-evcount" x-text="fileCount"></span></div>
 							<p class="tf-shop-note">{{ $c['evidence']['hint'] }}</p>
 							@include('store.partials.refund-files')
-							<label class="tf-refund-drop" x-show="canAddFile && !busy">
-								<input type="file" accept="image/jpeg,image/png,video/mp4,video/quicktime" multiple class="visually-hidden" @change="addFiles($event)">
-								<span class="tf-refund-drop-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></span>
-								<span class="tf-refund-drop-text"><strong>{{ $c['evidence']['add'] }}</strong><small>{{ str_replace('{mb}', (string) intdiv(\App\Services\RefundService::evidenceMaxBytes(), 1048576), $c['evidence']['limits']) }}</small></span>
-							</label>
+							{{-- Kamera langsung lewat atribut capture (HP); di desktop tombolnya membuka pemilih berkas biasa. --}}
+							<div class="tf-refund-drops" x-show="canAddFile && !busy">
+								<label class="tf-refund-drop is-cam">
+									<input type="file" accept="image/*" capture="environment" class="visually-hidden" @change="addFiles($event)">
+									<span class="tf-refund-drop-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></span>
+									<span class="tf-refund-drop-text"><strong>{{ $c['evidence']['camera'] }}</strong></span>
+								</label>
+								<label class="tf-refund-drop is-cam">
+									<input type="file" accept="video/*" capture="environment" class="visually-hidden" @change="addFiles($event)">
+									<span class="tf-refund-drop-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></svg></span>
+									<span class="tf-refund-drop-text"><strong>{{ $c['evidence']['record'] }}</strong></span>
+								</label>
+								<label class="tf-refund-drop is-wide">
+									<input type="file" accept="image/jpeg,image/png,video/mp4,video/quicktime" multiple class="visually-hidden" @change="addFiles($event)">
+									<span class="tf-refund-drop-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V4"/><path d="m7.5 8.5 4.5-4.5 4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></span>
+									<span class="tf-refund-drop-text"><strong>{{ $c['evidence']['add'] }}</strong><small>{{ str_replace('{mb}', (string) intdiv(\App\Services\RefundService::evidenceMaxBytes(), 1048576), $c['evidence']['limits']) }}</small></span>
+								</label>
+							</div>
+							<p class="tf-shop-note">{{ $c['evidence']['bigHint'] }}</p>
 							<template x-if="fileError"><p class="tf-auth-notice" role="alert" x-text="fileError"></p></template>
 						</div>
 
@@ -178,6 +207,7 @@
 							</div>
 
 							<template x-if="error"><p class="tf-auth-notice" role="alert" x-text="error"></p></template>
+							<p class="tf-shop-note" x-show="!files.length">{{ $c['evidence']['required'] }}</p>
 							<button type="submit" class="tf-btn tf-btn-block tf-refund-submit" :disabled="submitDisabled" :aria-busy="busy" x-text="submitText">{{ $c['submit'] }}</button>
 							<p class="tf-shop-note" role="status" x-show="uploading">{{ $c['evidence']['keepOpen'] }}</p>
 						</div>
@@ -229,5 +259,35 @@
 		</template>
 		</div>
 		</div>
+
+		{{-- Petunjuk kirim balik barang rusak atau tidak layak konsumsi (D-246): wajib dicentang sebelum mengajukan. Ditutup tanpa
+		     centang = jenis masalah dikosongkan. Gaya modal memakai .tf-cmodal yang sama dengan modal pembatalan pesanan. --}}
+		<dialog x-ref="packingDialog" class="tf-cmodal" aria-labelledby="rf-pack-title" aria-describedby="rf-pack-lead" @click="packingBackdrop" @close="packingClosed">
+			<form class="tf-cmodal-sheet" @submit.prevent="confirmPacking">
+				<header>
+					<span class="tf-cmodal-icon" aria-hidden="true">{{ $site->lineIcon('alert', 22) }}</span>
+					<div>
+						<h2 id="rf-pack-title">{{ $c['packing']['title'] }}</h2>
+						<p id="rf-pack-lead">{{ $c['packing']['lead'] }}</p>
+					</div>
+					<button type="button" class="tf-voucher-close" aria-label="{{ $c['packing']['close'] }}" @click="closePacking">&times;</button>
+				</header>
+				<div class="tf-cmodal-body">
+					<ul class="tf-refund-packing">
+						@foreach ($c['packing']['points'] as $point)
+							<li>{{ $point }}</li>
+						@endforeach
+					</ul>
+					<label class="tf-refund-terms">
+						<input type="checkbox" x-model="packingCheck">
+						<span>{{ $c['packing']['ack'] }}</span>
+					</label>
+				</div>
+				<footer>
+					<button type="button" class="tf-od-outline" @click="closePacking">{{ $c['packing']['cancel'] }}</button>
+					<button type="submit" class="tf-btn" :disabled="!packingCheck">{{ $c['packing']['confirm'] }}</button>
+				</footer>
+			</form>
+		</dialog>
 	</main>
 @endsection

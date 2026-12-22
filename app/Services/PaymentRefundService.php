@@ -6,10 +6,12 @@ use App\Models\AuditLog;
 use App\Models\Order;
 use App\Models\OrderCancellationRequest as CancellationRequest;
 use App\Models\PaymentEvent;
+use App\Models\Refund;
 use App\Models\Setting;
 use App\Models\User;
 use App\Notifications\StaffEvent;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Refund otomatis lewat Midtrans untuk pembatalan pesanan terbayar yang sudah di-ACC Admin Toko (D-138 tahap 4). Bawaan MATI
@@ -86,6 +88,71 @@ class PaymentRefundService
             $order->histories()->create(['status_type' => 'order', 'from_status' => Order::CANCELLED, 'to_status' => Order::REFUNDED, 'source' => 'midtrans_refund', 'actor_user_id' => $actor?->id]);
             AuditLog::record('refund.auto_done', $order, $context, $actor?->id);
             $this->customers->cancellation($locked, 'refunded');
+
+            return 'done';
+        });
+    }
+
+    // ---------- refund per barang (D-246) ----------
+
+    /** Saklar terpisah dari pembatalan: `refund.auto_refund_enabled`, bawaan mati. */
+    public static function itemEnabled(): bool
+    {
+        return (string) (Setting::where('key', 'refund.auto_refund_enabled')->value('value') ?? '0') === '1';
+    }
+
+    /**
+     * Tombol "Kembalikan lewat Midtrans" tampil: saklar menyala, pengajuan disetujui dengan pilihan dana kembali, barang yang dikirim
+     * balik (bila ada) sudah diperiksa sesuai, belum pernah berhasil, dan metode bayar pesanan punya Refund API.
+     */
+    public function availableForRefund(Refund $refund): bool
+    {
+        return self::itemEnabled() && $refund->status === Refund::APPROVED && $refund->customer_choice === 'refund' && $refund->auto_refund_status !== 'done'
+            && $refund->goodsBackProblem(true) === null && $this->eligible($refund->order);
+    }
+
+    /**
+     * Mengembalikan dana satu pengajuan refund lewat Midtrans, sebesar yang diterima pelanggan (nilai disetujui + ongkir yang ikut - ongkir
+     * retur), dihitung dari database. Kunci baris menahan klik ganda dan tanda manual bersamaan; `refund_key` = nomor refund membuat
+     * percobaan ulang aman di sisi Midtrans. Hanya lewat tombol staf, tanpa percobaan ulang di latar belakang. Gagal = CS transfer manual.
+     *
+     * @return string `skipped` (tidak berlaku), `done`, atau `failed`
+     */
+    public function attemptRefund(Refund $refund, User $actor, bool $goodsConfirmed = false): string
+    {
+        return DB::transaction(function () use ($refund, $actor, $goodsConfirmed) {
+            $locked = Refund::whereKey($refund->id)->lockForUpdate()->firstOrFail();
+            $order = Order::whereKey($locked->order_id)->lockForUpdate()->firstOrFail();
+
+            if (! $this->availableForRefund($locked)) {
+                return 'skipped';
+            }
+
+            if ($problem = $locked->goodsBackProblem($goodsConfirmed)) {
+                throw ValidationException::withMessages(['refund' => $problem]);
+            }
+
+            $amount = $locked->totalRefund();
+            $event = $this->paidEvent($order);
+            $result = $this->midtrans->reverse($order, $locked->refund_number, "Refund {$locked->refund_number}", false, $amount);
+            $context = ['refund' => $locked->refund_number, 'order' => $order->order_number, 'amount' => $amount, 'payment_type' => $event?->payment_type];
+
+            if (! $result['ok']) {
+                $locked->forceFill(['auto_refund_status' => 'failed', 'auto_refund_error' => mb_substr($result['message'], 0, 190), 'auto_refund_at' => now()])->save();
+                AuditLog::record('refund.item_auto_failed', $locked, [...$context, 'error' => $result['message']], $actor->id);
+                $this->notifier->toRoles(['customer-service'], new StaffEvent('refund_approved', 'refund', $locked->refund_number, "Refund {$locked->refund_number} lewat Midtrans gagal. Transfer manual atau coba lagi", $result['message']), $actor);
+
+                return 'failed';
+            }
+
+            // Diterima Midtrans = dana dikembalikan. Tiba di pelanggan bergantung metode dan bank. Status pesanan tidak berubah (per barang).
+            $locked->forceFill([
+                'status' => Refund::REFUNDED, 'refund_method' => 'midtrans', 'refund_reference' => 'Midtrans '.$result['via'], 'refunded_at' => now(), 'refunded_by_user_id' => $actor->id,
+                'auto_refund_status' => 'done', 'auto_refund_error' => null, 'auto_refund_at' => now(),
+            ])->save();
+            $locked->logHistory(Refund::APPROVED, Refund::REFUNDED, 'midtrans_refund', $actor->id, $locked->goods_back_required && ! $locked->returnShipment ? 'Refund otomatis lewat Midtrans. Barang kirim balik dinyatakan sudah tiba oleh staf.' : 'Refund otomatis lewat Midtrans');
+            AuditLog::record('refund.item_auto_done', $locked, $context, $actor->id);
+            $this->customers->refund($locked, 'refunded');
 
             return 'done';
         });

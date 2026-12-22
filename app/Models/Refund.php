@@ -49,11 +49,32 @@ class Refund extends Model
     /** Dihitung sebagai jumlah barang yang sudah diklaim; yang ditolak atau dibatalkan dibebaskan lagi. */
     public const CLAIMING = [self::SUBMITTED, self::AWAITING_EVIDENCE, self::UNDER_REVIEW, self::APPROVED, self::REFUNDED];
 
-    /** Jenis masalah. `return_unopened` adalah retur produk utuh (D-097); selebihnya klaim barang bermasalah (D-043). */
+    /** Jenis masalah. `return_unopened` adalah retur produk utuh (D-097, tidak bisa diajukan lagi sejak D-246); selebihnya klaim barang bermasalah (D-043). */
     public const REASONS = ['damaged', 'wrong_item', 'missing_item', 'not_fit_for_consumption', 'return_unopened', 'other'];
 
-    /** Pilihan pelanggan: dana dikembalikan, kirim ulang barang, atau voucher pengganti. */
+    /** Jenis yang masih bisa diajukan pelanggan. Retur produk utuh dihapus (D-246); pengajuan lama tetap diproses. */
+    public const NEW_REASONS = ['damaged', 'wrong_item', 'missing_item', 'not_fit_for_consumption', 'other'];
+
+    /** Pilihan pelanggan: dana dikembalikan, kirim ulang barang (untuk salah kirim berarti tukar ke produk yang benar), atau voucher pengganti. */
     public const CHOICES = ['refund', 'resend', 'voucher'];
+
+    /** Pilihan yang ditawarkan di form per jenis masalah (D-246). CS tetap bisa mengubahnya setelah bicara dengan pelanggan. */
+    public const CHOICES_BY_REASON = [
+        'damaged' => ['refund', 'resend', 'voucher'],
+        'not_fit_for_consumption' => ['refund', 'resend', 'voucher'],
+        'wrong_item' => ['resend', 'refund'],
+        'missing_item' => ['resend', 'refund'],
+        'other' => ['refund', 'resend', 'voucher'],
+    ];
+
+    /** Jenis yang barangnya makanan rusak: pelanggan wajib menyatakan paham cara membungkus sebelum mengajukan (D-246). */
+    public const PACKING_REASONS = ['damaged', 'not_fit_for_consumption'];
+
+    /** Jenis yang barangnya wajib dikirim balik sebelum dana atau produk pengganti diproses (D-246). */
+    public const SEND_BACK_REASONS = ['wrong_item', 'damaged', 'not_fit_for_consumption'];
+
+    /** D-249: pilihan yang tampil di menu Retur & Tukar; `refund` di menu Refund. */
+    public const REPLACEMENT_CHOICES = ['resend', 'voucher'];
 
     public const RETURN_REASON = 'return_unopened';
 
@@ -61,6 +82,16 @@ class Refund extends Model
     public const SHIPPING_REASONS = ['wrong_item', 'missing_item'];
 
     protected $guarded = [];
+
+    /** Yang diberikan ke pelanggan, untuk teks staf: dana untuk refund; produk pengganti, kirim ulang, atau voucher untuk Retur & Tukar (D-251). */
+    public function outcomeLabel(): string
+    {
+        return match ($this->customer_choice) {
+            'voucher' => 'voucher',
+            'resend' => $this->reason_type === 'wrong_item' ? 'produk pengganti' : 'barang kirim ulang',
+            default => 'dana',
+        };
+    }
 
     /** @return array<string, string> */
     protected function casts(): array
@@ -72,7 +103,9 @@ class Refund extends Model
             'decided_at' => 'datetime',
             'refunded_at' => 'datetime',
             'evidence_received_at' => 'datetime',
+            'auto_refund_at' => 'datetime',
             'evidence_files' => 'array',
+            'goods_back_required' => 'boolean',
         ];
     }
 
@@ -91,6 +124,19 @@ class Refund extends Model
     public function totalRefund(): int
     {
         return ($this->approved_amount ?? $this->requested_amount) + $this->shipping_amount - $this->return_fee;
+    }
+
+    /**
+     * Alasan dana atau produk pengganti belum boleh diberikan, atau null bila boleh. Dengan resi Tuffero (D-239), gudang yang
+     * menyatakan barang sesuai. Tanpa resi (saklar mati, pelanggan kirim sendiri), staf wajib menyatakan barang sudah tiba (D-246).
+     */
+    public function goodsBackProblem(bool $confirmed): ?string
+    {
+        if ($this->returnShipment) {
+            return $this->returnShipment->isGood() ? null : 'Barang retur belum diterima dan diperiksa gudang.';
+        }
+
+        return $this->goods_back_required && ! $confirmed ? 'Pastikan barang yang dikirim balik sudah tiba di gudang dan sesuai.' : null;
     }
 
     /**

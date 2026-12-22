@@ -25,10 +25,6 @@ class ReplyTemplateSeeder extends Seeder
                 'body' => 'Halo {nama}, kami menerima pengajuan {no_refund} untuk pesanan {no_pesanan}. Agar bisa kami periksa, mohon kirim video unboxing paket: nomor resi terlihat di awal video, paket masih tersegel saat mulai direkam, isi dan kondisi produk terlihat jelas, dan video utuh tanpa dipotong. Terima kasih.',
             ],
             [
-                'title' => 'Konfirmasi retur produk utuh', 'scope' => 'refund',
-                'body' => 'Halo {nama}, terkait pengajuan {no_refund} untuk pesanan {no_pesanan}. Retur produk utuh hanya bisa diproses bila paket diterima paling lama 3 hari kalender yang lalu, produk masih utuh dan belum dibuka, dan Anda mengirim video unboxing. Mohon konfirmasi bahwa syarat ini terpenuhi.',
-            ],
-            [
                 'title' => 'Refund disetujui, minta data transfer', 'scope' => 'refund',
                 'body' => 'Halo {nama}, pengajuan {no_refund} untuk pesanan {no_pesanan} sudah disetujui. Untuk pengembalian dana, mohon kirim nama pemilik dan data rekening atas nama pemesan. Setelah dana kami transfer, kami kabari kembali.',
             ],
@@ -74,13 +70,47 @@ class ReplyTemplateSeeder extends Seeder
                 'title' => 'Dana refund sudah ditransfer', 'scope' => 'refund',
                 'body' => 'Halo {nama}, dana refund {no_refund} untuk pesanan {no_pesanan} sudah kami transfer. Waktu dana tiba bergantung pada bank Anda. Bila dana belum masuk, silakan balas pesan ini.',
             ],
+        ];
+    }
+
+    /**
+     * Retur & Tukar (D-251): kirim ulang, tukar produk, atau voucher, tanpa uang kembali dan tanpa meminta rekening. Ditambahkan per judul
+     * bila belum ada, jadi aman dijalankan ulang di production; template refund lama tidak diubah.
+     *
+     * @return list<array{title: string, scope: string, body: string}>
+     */
+    public function returnTemplates(): array
+    {
+        $safety = ' Tuffero tidak pernah meminta kode OTP, PIN, atau kata sandi Anda.';
+
+        return [
             [
-                'title' => 'Refund diselesaikan dengan kirim ulang barang', 'scope' => 'refund',
-                'body' => 'Halo {nama}, refund {no_refund} untuk pesanan {no_pesanan} kami selesaikan dengan kirim ulang barang. Informasi pengiriman: (isi kurir dan nomor resi).',
+                'title' => 'Retur: minta video unboxing', 'scope' => 'return',
+                'body' => 'Halo {nama}, kami menerima pengajuan retur {no_refund} untuk pesanan {no_pesanan}. Agar bisa kami periksa, mohon kirim video unboxing paket: nomor resi terlihat di awal video, paket masih tersegel, sampai produk di dalamnya.'.$safety,
             ],
             [
-                'title' => 'Refund diselesaikan dengan voucher pengganti', 'scope' => 'refund',
-                'body' => 'Halo {nama}, refund {no_refund} untuk pesanan {no_pesanan} kami selesaikan dengan voucher pengganti. Kode voucher: (isi kode voucher). Syarat pemakaian: (isi syarat).',
+                'title' => 'Retur disetujui, atur barang pengganti', 'scope' => 'return',
+                'body' => 'Halo {nama}, pengajuan retur {no_refund} untuk pesanan {no_pesanan} sudah kami setujui. Kami akan mengirim (isi: produk yang benar / barang pengganti) ke alamat pengiriman pesanan. Bila alamat berubah, mohon kabari kami lewat chat ini.'.$safety,
+            ],
+            [
+                'title' => 'Retur disetujui dengan voucher pengganti', 'scope' => 'return',
+                'body' => 'Halo {nama}, pengajuan retur {no_refund} untuk pesanan {no_pesanan} sudah kami setujui dan akan diselesaikan dengan voucher pengganti. Kode voucher kami kirim setelah dibuat.'.$safety,
+            ],
+            [
+                'title' => 'Retur ditolak', 'scope' => 'return',
+                'body' => 'Halo {nama}, mohon maaf, pengajuan retur {no_refund} untuk pesanan {no_pesanan} tidak dapat kami setujui. Alasannya: (isi alasan). Bila ada pertanyaan, silakan balas pesan ini.',
+            ],
+            [
+                'title' => 'Video unboxing retur belum lengkap', 'scope' => 'return',
+                'body' => 'Halo {nama}, video unboxing untuk retur {no_refund} belum lengkap, jadi pengajuan belum bisa dilanjutkan. Mohon kirim ulang video yang jelas: mulai dari nomor resi, paket masih tersegel, sampai produk di dalamnya.',
+            ],
+            [
+                'title' => 'Barang pengganti retur sudah dikirim', 'scope' => 'return',
+                'body' => 'Halo {nama}, barang pengganti untuk retur {no_refund} (pesanan {no_pesanan}) sudah kami kirim. Informasi pengiriman: (isi kurir dan nomor resi).',
+            ],
+            [
+                'title' => 'Voucher pengganti retur sudah diberikan', 'scope' => 'return',
+                'body' => 'Halo {nama}, retur {no_refund} untuk pesanan {no_pesanan} kami selesaikan dengan voucher pengganti. Kode voucher: (isi kode voucher). Syarat pemakaian: (isi syarat).',
             ],
         ];
     }
@@ -93,7 +123,7 @@ class ReplyTemplateSeeder extends Seeder
             }
         }
 
-        foreach ($this->guestTemplates() as $template) {
+        foreach ([...$this->guestTemplates(), ...$this->returnTemplates()] as $template) {
             ReplyTemplate::firstOrCreate(['title' => $template['title']], [...$template, 'sort_order' => (int) ReplyTemplate::max('sort_order') + 1]);
         }
     }

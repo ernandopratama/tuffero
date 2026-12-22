@@ -59,7 +59,7 @@ class ReplyTemplateService
     {
         $values = $this->values($target);
         $scope = match (true) {
-            $target instanceof Refund => 'refund',
+            $target instanceof Refund => $target->customer_choice === 'refund' ? 'refund' : 'return',
             $target instanceof OrderCancellationRequest => 'cancellation',
             default => 'order',
         };

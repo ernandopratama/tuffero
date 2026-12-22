@@ -83,6 +83,8 @@ export const ACTIONS = {
     'order.bulk_arranged': 'Pesanan diproses Biteship (massal)',
     'refund.auto_done': 'Refund otomatis berhasil',
     'refund.auto_failed': 'Refund otomatis gagal',
+    'refund.item_auto_done': 'Refund barang lewat Midtrans berhasil',
+    'refund.item_auto_failed': 'Refund barang lewat Midtrans gagal',
     'shipment.biteship_cancelled': 'Pengiriman Biteship dibatalkan',
     'customer.auto_blocked': 'Pelanggan diblokir otomatis',
     'customer.block_created': 'Pelanggan diblokir',

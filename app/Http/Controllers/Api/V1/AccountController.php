@@ -9,6 +9,7 @@ use App\Models\Order;
 use App\Models\User;
 use App\Services\AccountCompletion;
 use App\Services\ProfileService;
+use App\Services\RefundService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,7 +21,7 @@ class AccountController extends Controller
 {
     use ApiResponse;
 
-    public function __construct(private ProfileService $profiles, private AccountCompletion $completion) {}
+    public function __construct(private ProfileService $profiles, private AccountCompletion $completion, private RefundService $refunds) {}
 
     public function show(Request $request): JsonResponse
     {
@@ -48,25 +49,32 @@ class AccountController extends Controller
     {
         abort_if($request->user()->getRoleNames()->isNotEmpty(), 403);
 
-        $page = $request->user()->orders()->withSum('items', 'quantity')->withCount(['items as unreviewed_count' => fn ($query) => $query->whereDoesntHave('review', fn ($review) => $review->where('is_auto', false))])->with(['cancellationRequests' => fn ($query) => $query->latest('id')])->latest('id')->paginate(10);
+        $page = $request->user()->orders()->withSum('items', 'quantity')->withCount(['items as unreviewed_count' => fn ($query) => $query->whereDoesntHave('review', fn ($review) => $review->where('is_auto', false))])->with(['cancellationRequests' => fn ($query) => $query->latest('id'), 'items:id,order_id,quantity', 'shipment'])->latest('id')->paginate(10);
 
         return $this->success('Orders retrieved.', [
-            'items' => $page->getCollection()->map(fn (Order $order) => [
-                'public_ref' => $order->public_ref,
-                'order_number' => $order->order_number,
-                'status' => $order->status,
-                'total' => $order->total,
-                'item_count' => (int) $order->getAttribute('items_sum_quantity'),
-                // Pengajuan batal terakhir: `open` (diproses) atau `rejected`; selainnya null (disetujui sudah terlihat dari status pesanan).
-                'cancellation' => match ($order->cancellationRequests->first()?->status) {
-                    'submitted', 'validated' => 'open',
-                    'rejected' => 'rejected',
-                    default => null,
-                },
-                // Tombol Nilai di Pesanan Saya: pesanan Selesai yang masih punya barang belum dinilai.
-                'can_review' => $order->status === Order::COMPLETED && (int) $order->getAttribute('unreviewed_count') > 0,
-                'created_at' => $order->created_at->toIso8601String(),
-            ])->values(),
+            'items' => $page->getCollection()->map(function (Order $order) {
+                $refund = $this->refunds->requestState($order);
+
+                return [
+                    'public_ref' => $order->public_ref,
+                    'order_number' => $order->order_number,
+                    'status' => $order->status,
+                    'total' => $order->total,
+                    'item_count' => (int) $order->getAttribute('items_sum_quantity'),
+                    // Pengajuan batal terakhir: `open` (diproses) atau `rejected`; selainnya null (disetujui sudah terlihat dari status pesanan).
+                    'cancellation' => match ($order->cancellationRequests->first()?->status) {
+                        'submitted', 'validated' => 'open',
+                        'rejected' => 'rejected',
+                        default => null,
+                    },
+                    // Tombol Nilai di Pesanan Saya: pesanan Selesai yang masih punya barang belum dinilai.
+                    'can_review' => $order->status === Order::COMPLETED && (int) $order->getAttribute('unreviewed_count') > 0,
+                    // Tombol Retur / Refund (D-250): open, claimed, closed, atau null. Email pemesan hanya untuk mengisi form milik akun ini.
+                    'refund_state' => $refund,
+                    'refund_contact' => $refund === 'open' ? $order->customer_email : null,
+                    'created_at' => $order->created_at->toIso8601String(),
+                ];
+            })->values(),
             'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
         ]);
     }

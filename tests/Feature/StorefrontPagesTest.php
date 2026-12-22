@@ -75,13 +75,23 @@ class StorefrontPagesTest extends TestCase
     /** @return array<string, array{string}> */
     public static function privatePages(): array
     {
-        return [['/keranjang'], ['/checkout'], ['/cek-pesanan'], ['/ajukan-refund'], ['/masuk'], ['/daftar'], ['/pesanan/00000000-0000-4000-8000-000000000000']];
+        return [['/keranjang'], ['/checkout'], ['/cek-pesanan'], ['/ajukan-refund'], ['/masuk'], ['/daftar'], ['/pesanan/00000000-0000-4000-8000-000000000000'], ['/pesanan/00000000-0000-4000-8000-000000000000/retur'], ['/pesanan/00000000-0000-4000-8000-000000000000/penilaian']];
     }
 
     #[DataProvider('privatePages')]
     public function test_transaction_pages_are_not_indexed(string $path): void
     {
         $this->get($path)->assertOk()->assertSee('content="noindex, nofollow"', false)->assertDontSee('property="og:title"', false);
+    }
+
+    public function test_order_returns_and_reviews_have_their_own_pages(): void
+    {
+        // D-252: halaman yang sama dengan bagian berbeda; judul tab mengikuti bagian, jalur lain 404.
+        $ref = '/pesanan/00000000-0000-4000-8000-000000000000';
+        $this->get("{$ref}/retur")->assertOk()->assertSee('<title>Retur / Refund Pesanan | Tuffero Bakery</title>', false)->assertSee('"section":"returns"', false);
+        $this->get("{$ref}/penilaian")->assertOk()->assertSee('<title>Penilaian Pesanan | Tuffero Bakery</title>', false)->assertSee('"section":"reviews"', false);
+        $this->get($ref)->assertOk()->assertSee('"section":""', false);
+        $this->get("{$ref}/lain")->assertNotFound();
     }
 
     public function test_footer_track_link_opens_the_order_lookup_page(): void
@@ -111,7 +121,7 @@ class StorefrontPagesTest extends TestCase
             ->assertSee('"availability":"https://schema.org/OutOfStock"', false)
             ->assertSee('"@type":"BreadcrumbList"', false)
             ->assertSee('"hasMerchantReturnPolicy":{"@type":"MerchantReturnPolicy"', false)
-            ->assertSee('"merchantReturnDays":3', false);
+            ->assertSee('"merchantReturnDays":7', false);
 
         // Aturan retur di JSON-LD juga harus terbaca pelanggan di S&K (/kontak#syarat).
         $this->get('/kontak')->assertSee('Retur dan klaim: batas waktu')->assertSee('3 hari kalender');

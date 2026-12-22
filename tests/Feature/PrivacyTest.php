@@ -220,7 +220,7 @@ class PrivacyTest extends TestCase
     {
         $this->seed(PrivacyDraftSeeder::class);
 
-        $this->assertSame(8, $this->privacy()->count());
+        $this->assertSame(9, $this->privacy()->count());
         $this->assertSame(0, $this->privacy()->where('is_published', true)->count());
         $first = $this->privacy()->orderBy('sort_order')->first();
         $this->assertSame('Data yang kami kumpulkan', $first->title_id);
@@ -229,7 +229,7 @@ class PrivacyTest extends TestCase
         $this->get('/kontak')->assertOk()->assertSee('Data yang kami kumpulkan');
 
         $this->seed(PrivacyDraftSeeder::class);
-        $this->assertSame(8, $this->privacy()->count(), 'dijalankan ulang tidak menggandakan');
+        $this->assertSame(9, $this->privacy()->count(), 'dijalankan ulang tidak menggandakan');
     }
 
     public function test_the_optional_seeder_adds_only_missing_items_as_drafts_when_items_exist(): void
@@ -239,7 +239,7 @@ class PrivacyTest extends TestCase
 
         $this->seed(PrivacyDraftSeeder::class);
 
-        $this->assertSame(8, $this->privacy()->count());
+        $this->assertSame(9, $this->privacy()->count());
         $this->assertSame('Teks sendiri.', $this->privacy()->where('title_id', 'Data yang kami kumpulkan')->value('body_id'), 'butir yang ada tidak diubah');
         $photos = $this->privacy()->where('title_id', 'Foto ulasan dan pengingat')->first();
         $this->assertFalse((bool) $photos->is_published);

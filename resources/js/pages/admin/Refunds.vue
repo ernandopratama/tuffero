@@ -1,7 +1,7 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import AdminIcon from '../../components/AdminIcon.vue';
-import RefundDetail from '../../components/refund/RefundDetail.vue';
 import DataTable from '../../components/ui/DataTable.vue';
 import IconAction from '../../components/ui/IconAction.vue';
 import PageHeader from '../../components/ui/PageHeader.vue';
@@ -11,13 +11,14 @@ import { useDataTable } from '../../composables/useDataTable';
 import { formatDate } from '../../utils/datetime';
 import { REFUND_REASON, REFUND_STATUS_TONE, refundStatusLabel, rupiah } from '../../utils/orderLabels';
 
-// Refund barang bermasalah dan retur produk utuh. Alur: CS menghubungi pelanggan dan memeriksa video, Admin Toko memutuskan,
-// CS mencatat transfer manual. Sistem tidak menyetujui apa pun dan tidak memindahkan uang.
+// Pengajuan barang bermasalah (retur produk utuh hanya data lama, D-246). Alur: CS menghubungi pelanggan dan memeriksa bukti, Admin Toko
+// memutuskan, CS menyelesaikan sesuai pilihan pelanggan. Uang hanya keluar lewat transfer manual atau tombol refund Midtrans oleh staf.
+// D-249: satu halaman untuk dua menu menurut pilihan pelanggan: Refund (dana kembali) dan Retur & Tukar (kirim ulang, tukar, voucher).
 const COLUMNS = [
     { key: 'refund_number', label: 'Pengajuan' },
     { key: 'order_number', label: 'Pesanan' },
     { key: 'reason_type', label: 'Masalah' },
-    { key: 'requested_amount', label: 'Jumlah' },
+    { key: 'requested_amount', label: 'Nilai' },
     { key: 'status', label: 'Status' },
     { key: 'actions', label: 'Aksi' },
 ];
@@ -26,7 +27,7 @@ const COLUMNS = [
 const TABS = [
     { value: '', label: 'Semua' },
     { value: 'submitted', label: 'Perlu diproses' },
-    { value: 'awaiting_evidence', label: 'Menunggu video' },
+    { value: 'awaiting_evidence', label: 'Menunggu bukti' },
     { value: 'under_review', label: 'Menunggu keputusan' },
     { value: 'approved', label: 'Disetujui' },
     { value: 'refunded', label: 'Selesai' },
@@ -34,9 +35,36 @@ const TABS = [
     { value: 'cancelled', label: 'Dibatalkan' },
 ];
 
-const { rows, meta, page, perPage, search, filter, loading, error, load } = useDataTable('/admin/refunds', { filters: { status: '' } });
+const KINDS = {
+    refund: {
+        title: 'Refund',
+        detail: 'AdminRefundDetail',
+        description: 'Pelanggan memilih dana kembali. CS memeriksa bukti, Admin Toko memutuskan, lalu CS mengembalikan dana lewat Midtrans atau transfer manual. Sistem tidak mengembalikan dana tanpa tindakan staf.',
+        search: 'Cari nomor refund, pesanan, atau nama',
+        empty: 'Belum ada pengajuan dana kembali.',
+        finish: 'Dana dikembalikan lewat tombol Midtrans (kartu, QRIS, GoPay, ShopeePay) atau transfer manual ke rekening atas nama pemesan. Rekening tidak disimpan di sistem.',
+    },
+    replacement: {
+        title: 'Retur & Tukar',
+        detail: 'AdminReplacementDetail',
+        description: 'Pelanggan memilih kirim ulang, tukar produk, atau voucher. CS memeriksa bukti, Admin Toko memutuskan, lalu CS mencatat resi pengganti atau kode voucher. Tanpa transfer dana.',
+        search: 'Cari nomor pengajuan, pesanan, atau nama',
+        empty: 'Belum ada pengajuan kirim ulang, tukar, atau voucher.',
+        finish: 'Kirim ulang dan tukar produk selesai saat resi pengganti dicatat; voucher selesai saat kodenya dicatat. Untuk salah kirim, produk yang benar dikirim setelah barang yang salah tiba.',
+    },
+};
+const route = useRoute();
+const kind = computed(() => (route.meta.kind === 'replacement' ? 'replacement' : 'refund'));
+const copy = computed(() => KINDS[kind.value]);
 
-const detail = ref(null);
+const { rows, meta, page, perPage, search, filter, loading, error, load } = useDataTable('/admin/refunds', { filters: { status: '' }, params: () => ({ kind: kind.value }) });
+// Dua menu memakai komponen yang sama: pindah menu = mulai dari tab Semua dan halaman 1.
+watch(kind, () => {
+    page.value = 1;
+    if (filter.status) filter.status = '';
+    else load();
+});
+
 const counts = computed(() => meta.value.counts || {});
 const countOf = (tab) => (tab.value === '' ? Object.values(counts.value).reduce((sum, n) => sum + Number(n), 0) : Number(counts.value[tab.value] || 0));
 const toneOf = (row) => REFUND_STATUS_TONE[row.status] || 'neutral';
@@ -47,19 +75,20 @@ const press = 'transition-[transform,translate,scale,background-color,color] dur
 
 <template>
   <div class="flex flex-wrap items-end justify-between gap-space-md">
-    <PageHeader title="Refund" description="CS menghubungi pelanggan dan memeriksa video unboxing, Admin Toko memutuskan, CS mencatat transfer manual. Sistem tidak menyetujui apa pun dan tidak memindahkan uang." />
-    <TableToolbar v-model="search" placeholder="Cari nomor refund, pesanan, atau nama" />
+    <PageHeader :title="copy.title" :description="copy.description" />
+    <TableToolbar v-model="search" :placeholder="copy.search" />
   </div>
 
   <!-- aturan yang berlaku, ringkas -->
   <details class="mt-space-md rounded-2xl border border-border bg-surface px-4 py-3 text-body-sm shadow-card">
-    <summary class="flex min-h-8 pointer-coarse:min-h-11 cursor-pointer items-center gap-2 text-label-md"><AdminIcon name="info" :size="16" />Aturan refund yang berlaku</summary>
+    <summary class="flex min-h-8 pointer-coarse:min-h-11 cursor-pointer items-center gap-2 text-label-md"><AdminIcon name="info" :size="16" />Aturan yang berlaku</summary>
     <ul class="mt-2 grid gap-1.5 text-secondary sm:grid-cols-2">
-      <li><strong class="text-primary">Retur produk utuh:</strong> paling lambat 3 hari kalender setelah paket diterima, konfirmasi ke CS dulu, produk utuh dan belum dibuka (D-097).</li>
       <li><strong class="text-primary">Barang rusak, salah kirim, kurang, tidak layak:</strong> paling lambat 7 hari setelah diterima (D-043).</li>
-      <li><strong class="text-primary">Video unboxing wajib:</strong> jelas mulai dari nomor resi, paket masih tersegel, sampai produk di dalamnya.</li>
-      <li><strong class="text-primary">Barang dikirim balik</strong> hanya untuk retur utuh (ongkir dipotong dari dana) dan salah kirim (ongkir Tuffero), bila resi retur dinyalakan di Pengaturan. Dana menunggu barang diperiksa (D-239).</li>
-      <li><strong class="text-primary">Proses sampai dana diterima:</strong> paling lama 7 hari sejak pengajuan. Lewat batas, sistem hanya menandai.</li>
+      <li><strong class="text-primary">Bukti wajib:</strong> minimal 1 foto atau video; video unboxing jelas mulai dari nomor resi, paket masih tersegel, sampai produk di dalamnya.</li>
+      <li><strong class="text-primary">Barang dikirim balik</strong> untuk salah kirim, rusak, dan tidak layak konsumsi, dengan ongkir Tuffero. Penyelesaian menunggu barang tiba dan sesuai (D-239, D-246).</li>
+      <li><strong class="text-primary">Pilihan pelanggan</strong> menentukan menu: dana kembali di Refund, kirim ulang, tukar, dan voucher di Retur &amp; Tukar. CS bisa mengubahnya sampai Admin Toko memutuskan (D-249).</li>
+      <li><strong class="text-primary">Penyelesaian:</strong> {{ copy.finish }}</li>
+      <li><strong class="text-primary">Batas proses:</strong> paling lama 7 hari sejak pengajuan. Lewat batas, sistem hanya menandai.</li>
     </ul>
   </details>
 
@@ -84,8 +113,8 @@ const press = 'transition-[transform,translate,scale,background-color,color] dur
     v-model:page="page"
     v-model:per-page="perPage"
     class="mt-space-md"
-    caption="Daftar pengajuan refund"
-    empty-text="Belum ada pengajuan refund."
+    :caption="`Daftar pengajuan ${copy.title}`"
+    :empty-text="copy.empty"
     min-width="min-w-[880px]"
     :columns="COLUMNS"
     :rows="rows"
@@ -104,7 +133,8 @@ const press = 'transition-[transform,translate,scale,background-color,color] dur
     </template>
     <template #cell-reason_type="{ row }">
       <span class="block whitespace-nowrap">{{ REFUND_REASON[row.reason_type] || row.reason_type }}</span>
-      <span class="block whitespace-nowrap text-label-sm text-secondary">{{ isReturn(row) ? 'Retur, 3 hari' : 'Klaim, 7 hari' }}</span>
+      <span v-if="kind === 'replacement'" class="block whitespace-nowrap text-label-sm text-secondary">{{ row.customer_choice === 'voucher' ? 'Voucher' : row.reason_type === 'wrong_item' ? 'Tukar produk' : 'Kirim ulang' }}</span>
+      <span v-else class="block whitespace-nowrap text-label-sm text-secondary">{{ isReturn(row) ? 'Retur utuh (lama)' : 'Dana kembali' }}</span>
     </template>
     <template #cell-requested_amount="{ row }">
       <span class="block whitespace-nowrap text-label-md tabular-nums">{{ rupiah(row.total_refund) }}</span>
@@ -119,10 +149,8 @@ const press = 'transition-[transform,translate,scale,background-color,color] dur
     </template>
     <template #cell-actions="{ row }">
       <div class="flex items-center justify-center">
-        <IconAction icon="eye" label="Buka rincian" :subject="row.refund_number" @click="detail.show(row.id)" />
+        <IconAction icon="eye" label="Buka rincian" :subject="row.refund_number" :to="{ name: copy.detail, params: { number: row.refund_number } }" />
       </div>
     </template>
   </DataTable>
-
-  <RefundDetail ref="detail" @changed="load" />
 </template>

@@ -110,7 +110,8 @@ class AppServiceProvider extends ServiceProvider
         Route::model('voucher', Voucher::class);
         Route::model('content', PromoContent::class);
         Route::model('order', Order::class);
-        Route::model('refund', Refund::class);
+        // Rincian refund di dashboard memakai nomor refund di alamatnya; API lama tetap memakai public_ref. Izin tetap diperiksa per rute.
+        Route::bind('refund', fn (string $value) => Refund::where(preg_match('/^RF\d{4}-\d{6}$/', $value) ? 'refund_number' : 'public_ref', $value)->firstOrFail());
         Route::model('cancellation', OrderCancellationRequest::class);
 
         // Role dan izin memakai model bawaan Spatie (bukan HasPublicId), jadi ID publik diisi di sini dan rute

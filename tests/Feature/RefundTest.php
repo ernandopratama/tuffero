@@ -83,6 +83,8 @@ class RefundTest extends TestCase
             'order_number' => $order->order_number,
             'contact' => self::EMAIL,
             'reason_type' => 'damaged',
+            'customer_choice' => 'refund',
+            'evidence_count' => 1,
             'description' => 'Kemasan penyok dan kue hancur saat tiba.',
             'contact_preference' => 'whatsapp',
             'items' => [['id' => 1, 'quantity' => 1]],
@@ -101,6 +103,67 @@ class RefundTest extends TestCase
         $this->submit($order, $override)->assertCreated();
 
         return Refund::latest('id')->firstOrFail();
+    }
+
+    public function test_my_orders_shows_the_return_button_only_while_items_can_still_be_claimed(): void
+    {
+        $user = User::factory()->create();
+        $own = fn (Order $order) => tap($order, fn (Order $o) => $o->forceFill(['user_id' => $user->id])->save());
+        $order = $own($this->received(2));
+        $late = $own($this->received(1, 8));
+        $shipped = $own($this->received(1, 1, Order::SHIPPED));
+        $state = fn (Order $o) => collect($this->actingAs($user)->getJson('/api/v1/account/orders')->assertOk()->json('data.items'))->firstWhere('order_number', $o->order_number);
+
+        $this->assertSame(['open', self::EMAIL], [$state($order)['refund_state'], $state($order)['refund_contact']]);
+        $this->assertSame(['closed', null], [$state($late)['refund_state'], $state($late)['refund_contact']]);
+        $this->assertNull($state($shipped)['refund_state']);
+
+        // Satu dari dua barang diajukan: masih bisa; keduanya diajukan: tombol mati.
+        $this->filed($order);
+        $this->assertSame('open', $state($order)['refund_state']);
+        $second = $this->filed($order);
+        $this->assertSame(['claimed', null], [$state($order)['refund_state'], $state($order)['refund_contact']]);
+        // Rincian pesanan memakai keadaan yang sama (D-250).
+        $detail = fn (Order $o) => $this->actingAs($user)->getJson("/api/v1/orders/{$o->public_ref}")->assertOk()->json('data.refund_state');
+        $this->assertSame(['claimed', 'closed', null], [$detail($order), $detail($late), $detail($shipped)]);
+
+        // Pengajuan yang dibatalkan tidak dihitung, jadi barangnya bisa diajukan lagi.
+        $this->act($this->staff('customer-service'), $second, 'cancel', ['note' => 'Pelanggan menarik pengajuan'])->assertOk();
+        $this->assertSame('open', $state($order)['refund_state']);
+    }
+
+    public function test_goods_that_must_come_back_need_staff_confirmation_when_there_is_no_tuffero_label(): void
+    {
+        $cs = $this->staff('customer-service');
+        $storeAdmin = $this->staff('store-admin');
+        $order = $this->received(3);
+        $approve = function (Refund $refund) use ($cs, $storeAdmin) {
+            $this->act($cs, $refund, 'evidence', ['result' => 'received', 'channel' => 'website', 'note' => 'Lengkap'])->assertOk();
+            $this->act($storeAdmin, $refund, 'approve', ['approved_amount' => 50000])->assertOk();
+        };
+
+        // Saklar resi mati: tidak ada resi Tuffero, jadi staf yang menyatakan barang salah sudah tiba.
+        $exchange = $this->filed($order, ['reason_type' => 'wrong_item', 'customer_choice' => 'resend']);
+        $this->assertTrue($exchange->goods_back_required);
+        $approve($exchange);
+        $this->assertTrue($this->actingAs($cs)->getJson("/api/v1/admin/refunds/{$exchange->public_ref}")->json('data.goods_confirm_required'));
+        $this->act($cs, $exchange, 'refunded', ['reference' => 'RESI-TUKAR'])->assertUnprocessable()->assertJsonValidationErrors('refund');
+        $this->assertSame(Refund::APPROVED, $exchange->fresh()->status);
+        $this->act($cs, $exchange, 'refunded', ['reference' => 'RESI-TUKAR', 'goods_received' => true])->assertOk();
+        $this->assertSame('resend', $exchange->fresh()->refund_method);
+        $this->assertStringContainsString('dinyatakan sudah tiba', $exchange->histories()->latest('id')->value('reason'));
+
+        // Barang kurang tidak dikirim balik: tanpa konfirmasi.
+        $missing = $this->filed($order, ['reason_type' => 'missing_item', 'customer_choice' => 'resend']);
+        $this->assertFalse($missing->goods_back_required);
+        $approve($missing);
+        $this->act($cs, $missing, 'refunded', ['reference' => 'RESI-KURANG'])->assertOk();
+
+        // Klaim lama (sebelum D-246) tidak ikut terkunci.
+        $old = $this->filed($order, ['reason_type' => 'damaged']);
+        $old->forceFill(['goods_back_required' => false])->save();
+        $approve($old);
+        $this->act($cs, $old, 'refunded', ['reference' => 'TRF-LAMA'])->assertOk();
     }
 
     private function act(User $user, Refund $refund, string $action, array $body = [])
@@ -122,8 +185,8 @@ class RefundTest extends TestCase
 
     public function test_the_refund_page_is_served_in_both_languages_and_links_the_terms(): void
     {
-        $this->get('/ajukan-refund')->assertOk()->assertSee('Ajukan refund atau retur')->assertSee('3 hari kalender')->assertSee('href="/kontak#syarat"', false)->assertSee('content="noindex, nofollow"', false);
-        $this->get('/ajukan-refund?lang=en')->assertOk()->assertSee('Request a refund or return')->assertSee('3 calendar days');
+        $this->get('/ajukan-refund')->assertOk()->assertSee('Ajukan refund atau retur')->assertSee('7 hari setelah paket diterima')->assertDontSee('3 hari kalender')->assertSee('href="/kontak#syarat"', false)->assertSee('content="noindex, nofollow"', false);
+        $this->get('/ajukan-refund?lang=en')->assertOk()->assertSee('Request a refund or return')->assertSee('within 7 days')->assertDontSee('3 calendar days');
         $this->get('/cek-pesanan')->assertOk()->assertSee('/ajukan-refund', false);
     }
 
@@ -304,7 +367,7 @@ class RefundTest extends TestCase
         $this->assertCount(RefundService::EVIDENCE_MAX_FILES, Storage::disk('local')->allFiles());
     }
 
-    public function test_lookup_returns_claimable_items_and_both_windows_for_the_owner(): void
+    public function test_lookup_returns_claimable_items_and_the_claim_window_for_the_owner(): void
     {
         $order = $this->received(3, 1);
 
@@ -314,7 +377,7 @@ class RefundTest extends TestCase
             $this->assertSame(3, $data['items'][0]['available']);
             $this->assertSame(50000, $data['items'][0]['unit_price']);
             $this->assertTrue($data['windows']['claim']['open']);
-            $this->assertTrue($data['windows']['return']['open']);
+            $this->assertArrayNotHasKey('return', $data['windows']);
         }
     }
 
@@ -431,6 +494,13 @@ class RefundTest extends TestCase
         // Isi tidak membawa email, HP, atau alamat pelanggan.
         $this->assertStringNotContainsString(self::EMAIL, $forRefund->toJson());
         $this->assertStringNotContainsString('081234567890', $forRefund->toJson());
+
+        // D-251: Retur & Tukar memakai template retur, tanpa template yang meminta rekening.
+        $return = $this->filed($order, ['customer_choice' => 'voucher']);
+        $titles = collect($this->actingAs($cs)->getJson("/api/v1/admin/refunds/{$return->public_ref}/reply-templates")->assertOk()->json('data.items'))->pluck('title');
+        $this->assertContains('Retur disetujui dengan voucher pengganti', $titles);
+        $this->assertNotContains('Refund disetujui, minta data transfer', $titles);
+        $this->assertNotContains('Retur ditolak', $forRefund->pluck('title'));
 
         $this->actingAs($this->staff('store-admin'))->getJson("/api/v1/admin/orders/{$order->public_ref}/reply-templates")->assertForbidden();
         $this->actingAs($this->staff('owner'))->getJson("/api/v1/admin/refunds/{$refund->public_ref}/reply-templates")->assertForbidden();
@@ -713,25 +783,34 @@ class RefundTest extends TestCase
         $this->assertContains('refund_submitted', $cs->notifications->pluck('data.event')->all());
     }
 
-    public function test_return_window_is_three_days_and_claim_window_is_seven_days(): void
+    public function test_claim_window_is_seven_days_and_intact_returns_can_no_longer_be_filed(): void
     {
         $fourDays = $this->received(1, 4);
-        $this->submit($fourDays, ['reason_type' => 'return_unopened'])->assertUnprocessable()->assertJsonValidationErrors(['order' => 'window_closed']);
+        // D-246: retur produk utuh dihapus dari form dan API.
+        $this->submit($fourDays, ['reason_type' => 'return_unopened'])->assertUnprocessable()->assertJsonValidationErrors('reason_type');
         $this->submit($fourDays, ['reason_type' => 'damaged'])->assertCreated();
 
         $eightDays = $this->received(1, 8);
         $this->submit($eightDays, ['reason_type' => 'damaged'])->assertUnprocessable()->assertJsonValidationErrors(['order' => 'window_closed']);
-
-        $oneDay = $this->received(1, 1);
-        $this->submit($oneDay, ['reason_type' => 'return_unopened'])->assertCreated();
+        $this->assertSame(['claim'], array_keys($this->postJson('/api/v1/refunds/lookup', ['order_number' => $fourDays->order_number, 'contact' => self::EMAIL])->json('data.windows')));
     }
 
-    public function test_the_return_window_follows_the_setting(): void
+    public function test_evidence_and_a_choice_that_fits_the_problem_are_required(): void
     {
-        Setting::where('key', 'refund.return_window_days')->update(['value' => '5']);
+        $order = $this->received(2);
 
-        $this->submit($this->received(1, 4), ['reason_type' => 'return_unopened'])->assertCreated();
-        $this->submit($this->received(1, 6), ['reason_type' => 'return_unopened'])->assertUnprocessable();
+        $this->submit($order, ['evidence_count' => 0])->assertUnprocessable()->assertJsonValidationErrors(['evidence_count' => 'evidence_required']);
+        $this->submit($order, ['evidence_count' => null])->assertUnprocessable()->assertJsonValidationErrors(['evidence_count' => 'evidence_required']);
+        $this->submit($order, ['customer_choice' => null])->assertUnprocessable()->assertJsonValidationErrors(['customer_choice' => 'choice_required']);
+        // Voucher tidak ditawarkan untuk salah kirim dan barang kurang (D-246).
+        $this->submit($order, ['reason_type' => 'wrong_item', 'customer_choice' => 'voucher'])->assertUnprocessable()->assertJsonValidationErrors(['customer_choice' => 'choice_required']);
+        $this->assertSame(0, Refund::count());
+
+        $this->submit($order, ['reason_type' => 'wrong_item', 'customer_choice' => 'resend'])->assertCreated();
+        $this->assertSame('resend', Refund::latest('id')->firstOrFail()->customer_choice);
+        $lookup = $this->postJson('/api/v1/refunds/lookup', ['order_number' => $order->order_number, 'contact' => self::EMAIL])->assertOk();
+        $this->assertSame(['resend', 'refund'], $lookup->json('data.choices.wrong_item'));
+        $this->assertSame(['damaged', 'not_fit_for_consumption'], $lookup->json('data.packing_reasons'));
     }
 
     public function test_quantity_cannot_exceed_the_order_across_active_refunds_and_frees_up_when_closed(): void
@@ -845,7 +924,7 @@ class RefundTest extends TestCase
         $this->assertSame([Refund::APPROVED, 45000, $storeAdmin->id], [$refund->status, $refund->approved_amount, $refund->decided_by_user_id]);
         $this->assertContains('refund_approved', $cs->fresh()->notifications->pluck('data.event')->all());
 
-        $this->act($cs, $refund, 'refunded', ['reference' => 'TRF-998877', 'note' => 'Transfer BCA'])->assertOk();
+        $this->act($cs, $refund, 'refunded', ['reference' => 'TRF-998877', 'note' => 'Transfer BCA', 'goods_received' => true])->assertOk();
         $refund->refresh();
         $this->assertSame([Refund::REFUNDED, 'manual_transfer', 'TRF-998877', $cs->id], [$refund->status, $refund->refund_method, $refund->refund_reference, $refund->refunded_by_user_id]);
         $this->assertNotNull($refund->refunded_at);
@@ -968,7 +1047,7 @@ class RefundTest extends TestCase
 
         $this->act($storeAdmin, $refund, 'approve', ['approved_amount' => 50000, 'include_shipping' => true])->assertUnprocessable()->assertJsonValidationErrors('include_shipping');
         $this->act($storeAdmin, $refund, 'approve', ['approved_amount' => 50000])->assertOk();
-        $this->act($cs, $refund, 'refunded', ['reference' => 'VCR-ABC'])->assertOk();
+        $this->act($cs, $refund, 'refunded', ['reference' => 'VCR-ABC', 'goods_received' => true])->assertOk();
 
         $refund->refresh();
         $this->assertSame([Refund::REFUNDED, 'voucher', 'VCR-ABC'], [$refund->status, $refund->refund_method, $refund->refund_reference]);
@@ -980,29 +1059,44 @@ class RefundTest extends TestCase
         $this->assertSame('refund', $resend->fresh()->customer_choice);
         $this->act($cs, $resend, 'choice', ['choice' => 'resend'])->assertOk();
         $this->act($storeAdmin, $resend, 'approve', ['approved_amount' => 50000])->assertOk();
-        $this->act($cs, $resend, 'refunded', ['reference' => 'RESI-KIRIM-ULANG'])->assertOk();
+        $this->act($cs, $resend, 'refunded', ['reference' => 'RESI-KIRIM-ULANG', 'goods_received' => true])->assertOk();
         $this->assertSame('resend', $resend->fresh()->refund_method);
 
         $transfer = $this->filed($order, ['reason_type' => 'damaged']);
         $this->act($cs, $transfer, 'evidence', ['result' => 'received', 'channel' => 'email', 'note' => 'Lengkap'])->assertOk();
         $this->act($storeAdmin, $transfer, 'approve', ['approved_amount' => 50000])->assertOk();
-        $this->act($cs, $transfer, 'refunded', ['reference' => 'TRF-1'])->assertOk();
+        $this->act($cs, $transfer, 'refunded', ['reference' => 'TRF-1', 'goods_received' => true])->assertOk();
         $this->assertSame('manual_transfer', $transfer->fresh()->refund_method);
     }
 
-    public function test_the_choice_cannot_leave_refund_once_shipping_was_approved(): void
+    public function test_the_choice_locks_once_the_store_admin_decides_and_picks_the_menu(): void
     {
         $cs = $this->staff('customer-service');
-        $owner = $this->staff('owner');
         $storeAdmin = $this->staff('store-admin');
-        $refund = $this->filed($this->received(2), ['reason_type' => 'missing_item']);
+        $order = $this->received(2);
+        $refund = $this->filed($order, ['reason_type' => 'missing_item']);
+        $voucher = $this->filed($order, ['reason_type' => 'damaged']);
 
         $this->act($cs, $refund, 'evidence', ['result' => 'received', 'channel' => 'email', 'note' => 'Lengkap'])->assertOk();
-        $this->act($storeAdmin, $refund, 'approve', ['approved_amount' => 50000, 'include_shipping' => true])->assertOk();
+        $this->act($cs, $voucher, 'evidence', ['result' => 'received', 'channel' => 'email', 'note' => 'Lengkap'])->assertOk();
+        $this->act($cs, $voucher, 'choice', ['choice' => 'voucher'])->assertOk();
 
-        $this->act($cs, $refund, 'choice', ['choice' => 'voucher'])->assertUnprocessable()->assertJsonValidationErrors('choice');
+        // Menu Refund hanya dana kembali; menu Retur & Tukar hanya kirim ulang, tukar, dan voucher. Angka tab mengikuti menunya.
+        $list = fn (string $kind) => $this->actingAs($cs)->getJson("/api/v1/admin/refunds?kind={$kind}");
+        $this->assertSame([$refund->public_ref], collect($list('refund')->json('data.items'))->pluck('id')->all());
+        $this->assertSame([$voucher->public_ref], collect($list('replacement')->json('data.items'))->pluck('id')->all());
+        $this->assertSame(['under_review' => 1], $list('replacement')->json('data.meta.counts'));
+        $this->assertCount(2, $this->actingAs($cs)->getJson('/api/v1/admin/refunds')->json('data.items'));
+
+        $this->act($storeAdmin, $refund, 'approve', ['approved_amount' => 50000, 'include_shipping' => true])->assertOk();
+        $this->act($cs, $refund, 'choice', ['choice' => 'voucher'])->assertUnprocessable()->assertJsonValidationErrors('refund');
         $this->assertSame('refund', $refund->fresh()->customer_choice);
-        $this->act($cs, $refund, 'choice', ['choice' => 'refund'])->assertOk();
+
+        // D-251: kabar ke CS menyebut apa yang diberikan; tanpa rekening dan transfer untuk Retur & Tukar.
+        $titles = fn () => json_encode($cs->notifications()->pluck('data')->all(), JSON_UNESCAPED_UNICODE);
+        $this->assertStringContainsString('dana menunggu dikembalikan', $titles());
+        $this->act($storeAdmin, $voucher, 'approve', ['approved_amount' => 40000])->assertOk();
+        $this->assertStringContainsString("Retur {$voucher->refund_number} disetujui, voucher menunggu diberikan", $titles());
     }
 
     public function test_permissions_follow_the_role_matrix(): void

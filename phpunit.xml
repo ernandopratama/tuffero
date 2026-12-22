@@ -46,5 +46,37 @@
         <env name="GOOGLE_SC_PROPERTY" value=""/>
         <env name="GOOGLE_SC_CREDENTIALS_PATH" value=""/>
         <env name="GOOGLE_PAGESPEED_API_KEY" value=""/>
+        <!-- Kredensial layanan luar dari .env lokal tidak boleh dipakai tes: tanpa ini, tes yang tidak memalsukan Meta bisa mengirim WhatsApp sungguhan. -->
+        <env name="WHATSAPP_TOKEN" value=""/>
+        <env name="WHATSAPP_PHONE_NUMBER_ID" value=""/>
+        <env name="WHATSAPP_APP_SECRET" value=""/>
+        <env name="WHATSAPP_WEBHOOK_VERIFY_TOKEN" value=""/>
+        <env name="WHATSAPP_OTP_TEMPLATE" value=""/>
+        <env name="DOKU_CLIENT_ID" value=""/>
+        <env name="DOKU_SECRET_KEY" value=""/>
+        <env name="GOOGLE_CLIENT_ID" value=""/>
+        <env name="GOOGLE_CLIENT_SECRET" value=""/>
+        <env name="GEMINI_API_KEY" value=""/>
+        <env name="WEBPUSH_VAPID_PUBLIC_KEY" value=""/>
+        <env name="WEBPUSH_VAPID_PRIVATE_KEY" value=""/>
+        <env name="ANTHROPIC_API_KEY" value=""/>
+        <env name="BITESHIP_API_KEY" value=""/>
+        <env name="BITESHIP_WEBHOOK_SECRET" value=""/>
+        <env name="MIDTRANS_SERVER_KEY" value=""/>
+        <env name="MIDTRANS_CLIENT_KEY" value=""/>
+        <env name="INSTAGRAM_CLIENT_SECRET" value=""/>
+        <env name="TIKTOK_CLIENT_KEY" value=""/>
+        <env name="TIKTOK_CLIENT_SECRET" value=""/>
+        <env name="RESEND_API_KEY" value=""/>
+        <env name="POSTMARK_API_KEY" value=""/>
+        <env name="SLACK_BOT_USER_OAUTH_TOKEN" value=""/>
+        <env name="AWS_ACCESS_KEY_ID" value=""/>
+        <env name="AWS_SECRET_ACCESS_KEY" value=""/>
+        <env name="HERMES_INGEST_TOKEN" value=""/>
+        <env name="HERMES_READ_TOKEN" value=""/>
+        <env name="VIDEO_WORKER_TOKEN" value=""/>
+        <env name="VIDEO_EDITOR_TOKEN" value=""/>
+        <env name="APPLE_SIGN_IN_KEY_ID" value=""/>
+        <env name="APPLE_SIGN_IN_KEY_PATH" value=""/>
     </php>
 </phpunit>

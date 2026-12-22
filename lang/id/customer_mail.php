@@ -107,19 +107,40 @@ return [
             'status' => 'Video unboxing untuk refund :ref belum lengkap, jadi pengajuan belum bisa dilanjutkan.',
             'next' => 'Kirim ulang video yang jelas ke WhatsApp atau email admin Tuffero dengan menyebut nomor :ref: mulai dari nomor resi, paket masih tersegel, sampai produk di dalamnya.',
         ],
+        // D-251: Retur & Tukar (kirim ulang, tukar produk, voucher) tanpa uang kembali, jadi tidak memakai kata refund.
+        'return_submitted' => [
+            'subject' => 'Pengajuan retur :ref diterima',
+            'status' => 'Pengajuan retur :ref untuk pesanan :order sudah kami terima.',
+            'next' => 'Bila video unboxing belum diunggah di form, kirim ke WhatsApp atau email admin Tuffero dengan menyebut nomor :ref. CS akan menghubungi Anda.',
+        ],
+        'return_approved' => [
+            'subject' => 'Retur :ref disetujui',
+            'status' => 'Pengajuan retur :ref untuk pesanan :order disetujui.',
+            'next' => 'CS menghubungi Anda lewat kontak resmi Tuffero untuk mengatur barang pengganti atau voucher.',
+        ],
+        'return_rejected' => [
+            'subject' => 'Retur :ref tidak disetujui',
+            'status' => 'Pengajuan retur :ref untuk pesanan :order tidak disetujui.',
+            'next' => 'Hubungi CS bila ada pertanyaan tentang keputusan ini.',
+        ],
+        'return_evidence_insufficient' => [
+            'subject' => 'Video unboxing retur :ref perlu dilengkapi',
+            'status' => 'Video unboxing untuk retur :ref belum lengkap, jadi pengajuan belum bisa dilanjutkan.',
+            'next' => 'Kirim ulang video yang jelas ke WhatsApp atau email admin Tuffero dengan menyebut nomor :ref: mulai dari nomor resi, paket masih tersegel, sampai produk di dalamnya.',
+        ],
         'refund_paid_manual_transfer' => [
             'subject' => 'Dana refund :ref sudah ditransfer',
             'status' => 'Dana refund :ref untuk pesanan :order sudah ditransfer.',
             'next' => 'Waktu dana tiba bergantung pada bank Anda. Hubungi CS bila dana belum Anda terima.',
         ],
         'refund_paid_resend' => [
-            'subject' => 'Barang pengganti refund :ref sudah diproses',
-            'status' => 'Refund :ref untuk pesanan :order diselesaikan dengan kirim ulang barang.',
+            'subject' => 'Barang pengganti retur :ref sudah dikirim',
+            'status' => 'Retur :ref untuk pesanan :order diselesaikan dengan mengirim barang pengganti.',
             'next' => 'Hubungi CS untuk informasi pengiriman barang pengganti.',
         ],
         'refund_paid_voucher' => [
-            'subject' => 'Voucher pengganti refund :ref sudah diberikan',
-            'status' => 'Refund :ref untuk pesanan :order diselesaikan dengan voucher pengganti.',
+            'subject' => 'Voucher pengganti retur :ref sudah diberikan',
+            'status' => 'Retur :ref untuk pesanan :order diselesaikan dengan voucher pengganti.',
             'next' => 'Detail voucher disampaikan oleh CS. Hubungi CS bila Anda belum menerimanya.',
         ],
     ],

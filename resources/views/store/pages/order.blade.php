@@ -9,7 +9,7 @@
 		body:has(> .tf-print-label) > *:not(.tf-print-label){ display: none !important; }
 		.tf-print-label{ display: block; width: 100mm; height: auto; margin: 0; }
 	</style>
-	<script type="application/json" id="tf-order-data">{{ $site->json(['ref' => $ref, 'words' => ['status' => $c['status'], 'cancelStatus' => $c['cancel']['status'], 'cancelErrors' => $c['cancel']['errors'], 'tooMany' => $c['cancel']['tooMany'], 'review' => $c['review'], 'cancelDone' => $c['cancel']['done'], 'cancelHold' => $c['cancel']['hold'],'cancelFailed' => $c['cancel']['failed'], 'cancelNowErrors' => $c['cancel']['now']['errors'], 'cancelNowFailed' => $c['cancel']['now']['failed'], 'payFailed' => $c['payFailed'], 'payExpired' => $c['payExpired'], ...\Illuminate\Support\Arr::only($c, ['payEyebrow', 'payBefore', 'reviewDue', 'how', 'products', 'shippingWith', 'expiredText', 'failedText', 'heading', 'carrierHeading', 'carrierStage', 'carrierEnd', 'thanks', 'stageLabel', 'stageState', 'itemsCount', 'doneTitle', 'itemsBadge', 'stillPending', 'checking', 'paidCheck', 'copy', 'copied', 'stages', 'link', 'proofAlt', 'returns']), 'track' => $c['track']], 'pay' => $pay]) }}</script>
+	<script type="application/json" id="tf-order-data">{{ $site->json(['ref' => $ref, 'section' => $section, 'words' => ['sections' => $c['sections'], 'status' => $c['status'], 'cancelStatus' => $c['cancel']['status'], 'cancelErrors' => $c['cancel']['errors'], 'tooMany' => $c['cancel']['tooMany'], 'review' => $c['review'], 'cancelDone' => $c['cancel']['done'], 'cancelHold' => $c['cancel']['hold'],'cancelFailed' => $c['cancel']['failed'], 'cancelNowErrors' => $c['cancel']['now']['errors'], 'cancelNowFailed' => $c['cancel']['now']['failed'], 'payFailed' => $c['payFailed'], 'payExpired' => $c['payExpired'], ...\Illuminate\Support\Arr::only($c, ['payEyebrow', 'payBefore', 'reviewDue', 'how', 'products', 'shippingWith', 'expiredText', 'failedText', 'heading', 'carrierHeading', 'carrierStage', 'carrierEnd', 'thanks', 'stageLabel', 'stageState', 'itemsCount', 'doneTitle', 'itemsBadge', 'stillPending', 'checking', 'paidCheck', 'copy', 'copied', 'stages', 'link', 'proofAlt', 'returns']), 'track' => $c['track']], 'pay' => $pay]) }}</script>
 	<main class="tf-co tf-od" x-data="orderPage">
 		<template x-if="showFlow">
 			<div>@include('store.partials.flow-steps', ['steps' => $c['flow'], 'label' => $c['flowLabel'], 'variant' => 'inline'])</div>
@@ -30,6 +30,58 @@
 					<span class="tf-od-status-icon">{{ $site->lineIcon('alert', 28) }}</span>
 					<h1>{{ $c['loadFailed'] }}</h1>
 					<div class="tf-od-actions"><button type="button" class="tf-btn" @click="load">{{ $c['retry'] }}</button></div>
+				</div>
+			</template>
+
+			{{-- D-252: /pesanan/{ref}/retur dan /pesanan/{ref}/penilaian. view = 'sub' sehingga tampilan status pesanan tidak ikut tampil. --}}
+			<template x-if="view === 'sub'">
+				<div class="tf-od-done tf-od-enter tf-od-sub">
+					<a :href="orderHref" class="tf-od-link tf-od-back">{{ $site->lineIcon('arrowLeft', 14) }} {{ $c['sections']['back'] }}</a>
+					<section class="tf-od-card">
+						<h1 class="tf-od-title" x-text="subTitle"></h1>
+						<p class="tf-od-muted">{{ $c['sections']['order'] }} <strong x-text="order.order_number"></strong></p>
+						<template x-if="section === 'returns'">
+							<div>
+								@include('store.partials.order-returns')
+								<template x-if="!returnCards.length"><p class="tf-od-sub-empty">{{ $c['sections']['returnsEmpty'] }}</p></template>
+								<div class="tf-od-sub-actions">@include('store.partials.order-refund-button')</div>
+							</div>
+						</template>
+						<template x-if="section === 'reviews' && !reviewItems.length"><p class="tf-od-sub-empty">{{ $c['sections']['reviewsEmpty'] }}</p></template>
+					</section>
+					<template x-if="section === 'reviews'">
+						<div>
+							<template x-if="reviewItems.length">
+								<section class="tf-od-card tf-od-rate" aria-labelledby="od-rate-title">
+									<h2 class="tf-od-h2 is-ruled" id="od-rate-title">{{ $c['review']['title'] }}</h2>
+									<p class="tf-od-muted">{{ $c['review']['hint'] }}</p>
+									<ul class="tf-od-rate-list">
+										<template x-for="item in reviewItems" :key="item.sku">
+											<li>
+												<strong x-text="productName(item)"></strong>
+												<template x-if="item.review">
+													<p class="tf-od-muted"><span class="tf-od-rate-stars"><template x-for="n in 5" :key="n"><i :class="{ 'is-on': n <= item.review.rating }">{{ $site->icon('star', 18) }}</i></template></span> <span>{{ $c['review']['done'] }}</span></p>
+												</template>
+												<template x-if="!item.review">
+													@include('store.partials.review-form', ['r' => $c['review'], 'single' => false])
+												</template>
+											</li>
+										</template>
+									</ul>
+									{{-- Satu tombol untuk semua barang yang belum dinilai. --}}
+									<template x-if="pendingReviewCount">
+										<div class="tf-od-rate-send">
+											<button type="button" class="tf-btn" :disabled="reviewBusy === 'all'" :aria-busy="reviewBusy === 'all'" @click="sendAllReviews()">
+												<span x-show="reviewBusy !== 'all'">{{ $c['review']['send'] }}</span>
+												<span x-show="reviewBusy === 'all'">{{ $c['review']['sending'] }}</span>
+											</button>
+											<p class="tf-od-muted" x-show="manyPendingReviews">{{ $c['review']['sendAllHint'] }}</p>
+										</div>
+									</template>
+								</section>
+							</template>
+						</div>
+					</template>
 				</div>
 			</template>
 
@@ -313,7 +365,7 @@
 									</div>
 								</div>
 							</section>
-							@include('store.partials.order-returns')
+							@include('store.partials.order-section-links', ['reviews' => false])
 							{{-- Pembatalan: tombol yang membuka modal, sama dengan halaman pembayaran. --}}
 							<template x-if="order.can_cancel"><div class="tf-od-actions is-start">@include('store.partials.order-cancel-button')</div></template>
 							@include('store.partials.order-cancel', ['withForm' => false])
@@ -347,36 +399,7 @@
 						</div>
 					</section>
 
-					@include('store.partials.order-returns')
-					<template x-if="reviewItems.length">
-						<section class="tf-od-card tf-od-rate" aria-labelledby="od-rate-title">
-							<h2 class="tf-od-h2 is-ruled" id="od-rate-title">{{ $c['review']['title'] }}</h2>
-							<p class="tf-od-muted">{{ $c['review']['hint'] }}</p>
-							<ul class="tf-od-rate-list">
-								<template x-for="item in reviewItems" :key="item.sku">
-									<li>
-										<strong x-text="productName(item)"></strong>
-										<template x-if="item.review">
-											<p class="tf-od-muted"><span class="tf-od-rate-stars"><template x-for="n in 5" :key="n"><i :class="{ 'is-on': n <= item.review.rating }">{{ $site->icon('star', 18) }}</i></template></span> <span>{{ $c['review']['done'] }}</span></p>
-										</template>
-										<template x-if="!item.review">
-											@include('store.partials.review-form', ['r' => $c['review'], 'single' => false])
-										</template>
-									</li>
-								</template>
-							</ul>
-							{{-- Satu tombol untuk semua barang yang belum dinilai. --}}
-							<template x-if="pendingReviewCount">
-								<div class="tf-od-rate-send">
-									<button type="button" class="tf-btn" :disabled="reviewBusy === 'all'" :aria-busy="reviewBusy === 'all'" @click="sendAllReviews()">
-										<span x-show="reviewBusy !== 'all'">{{ $c['review']['send'] }}</span>
-										<span x-show="reviewBusy === 'all'">{{ $c['review']['sending'] }}</span>
-									</button>
-									<p class="tf-od-muted" x-show="manyPendingReviews">{{ $c['review']['sendAllHint'] }}</p>
-								</div>
-							</template>
-						</section>
-					</template>
+					@include('store.partials.order-section-links', ['reviews' => true])
 
 					<div class="tf-od-cols is-even">
 						<section class="tf-od-card">
@@ -410,8 +433,9 @@
 							<div class="tf-od-stack">
 								<a href="{{ $site->route('products') }}" class="tf-btn tf-btn-block">{{ $c['shop'] }}</a>
 								<a href="{{ $site->route('contact') }}" class="tf-od-ghost is-block">{{ $site->lineIcon('headset', 18) }} {{ $c['contactUs'] }}</a>
-								{{-- Email pemesan ikut terisi di form: pembuka halaman ini sudah terbukti berhak melihat pesanannya. Batas waktu diperiksa form refund. --}}
-								<a :href="refundUrl" class="tf-od-ghost is-block" @click="rememberRefundContact">{{ $site->lineIcon('receipt', 18) }} {{ $c['refundCta'] }}</a>
+								{{-- Email pemesan ikut terisi di form: pembuka halaman ini sudah terbukti berhak melihat pesanannya. Form refund tetap memeriksa ulang.
+								     D-250: sama dengan Pesanan Saya, tombol mati bila semua barang sudah diajukan atau batas klaim lewat. --}}
+								@include('store.partials.order-refund-button')
 								<a href="{{ $site->route('products') }}" class="tf-od-link">{{ $c['browse'] }}</a>
 							</div>
 						</aside>

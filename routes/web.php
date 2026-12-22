@@ -67,6 +67,8 @@ Route::middleware([SetStoreContext::class, RecordVisit::class])->controller(Stor
     Route::get('/keranjang', 'cart');
     Route::get('/checkout', 'checkout');
     Route::get('/pesanan/{ref}', 'order');
+    // Retur/refund dan penilaian satu pesanan di halaman sendiri (D-252); akses sama dengan halaman pesanan.
+    Route::get('/pesanan/{ref}/{section}', 'order')->whereIn('section', ['retur', 'penilaian']);
     Route::get('/cek-pesanan', 'lookup');
     Route::get('/ajukan-refund', 'refund');
 

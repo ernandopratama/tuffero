@@ -416,16 +416,20 @@ class StorefrontController extends Controller
     /**
      * Status pesanan tidak dirender server: token tamu ada di fragmen URL (D-050), jadi data diambil browser lewat API yang memeriksa aksesnya.
      */
-    public function order(string $ref, MidtransService $midtrans, DokuService $doku): View
+    public function order(string $ref, MidtransService $midtrans, DokuService $doku, ?string $section = null): View
     {
         $c = trans('store.pages.order');
+        // D-252: /retur dan /penilaian memakai halaman yang sama, hanya menampilkan satu bagian.
+        $section = ['retur' => 'returns', 'penilaian' => 'reviews'][$section] ?? '';
         // Client key Midtrans memang publik (dipakai snap.js); server key Midtrans dan secret key DOKU tidak pernah ke browser.
         // Dua-duanya disiapkan karena pesanan lama bisa memakai gateway yang bukan pilihan saklar (D-169).
         $pay = $midtrans->enabled() || $doku->enabled()
             ? ['clientKey' => config('services.midtrans.client_key'), 'snapJs' => $midtrans->snapJsUrl()]
             : null;
 
-        return view('store.pages.order', ['c' => $c, 'ref' => $ref, 'pay' => $pay, 'seo' => ['title' => $c['meta'], 'noindex' => true]]);
+        $title = $section ? $c['sections'][$section.'Meta'] : $c['meta'];
+
+        return view('store.pages.order', ['c' => $c, 'ref' => $ref, 'section' => $section, 'pay' => $pay, 'seo' => ['title' => $title, 'noindex' => true]]);
     }
 
     public function lookup(): View

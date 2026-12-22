@@ -558,12 +558,18 @@ Route::prefix('v1')->group(function () {
             Route::get('/refunds/{refund}/comments', [CommentController::class, 'index']);
             Route::post('/refunds/{refund}/comments', [CommentController::class, 'store'])->middleware(['permission:comments.create', 'mfa.enrolled']);
         });
-        Route::get('/refund-returns', [AdminRefundController::class, 'returns'])->middleware('permission:refunds.receive');
+        Route::middleware('permission:refunds.receive')->group(function () {
+            Route::get('/refund-returns', [AdminRefundController::class, 'returns']);
+            // Rincian satu barang retur untuk pemeriksa, termasuk foto dan video bukti pelanggan (tanpa kontak, alamat, dan nominal).
+            Route::get('/refund-returns/{refund}', [AdminRefundController::class, 'returnShow']);
+            Route::get('/refund-returns/{refund}/evidence/{index}', [AdminRefundController::class, 'evidenceFile'])->whereNumber('index');
+        });
         Route::middleware('mfa.enrolled')->prefix('refunds/{refund}')->group(function () {
             Route::post('/contacted', [AdminRefundController::class, 'contacted'])->middleware('permission:refunds.process');
             Route::post('/evidence', [AdminRefundController::class, 'evidence'])->middleware('permission:refunds.process');
             Route::post('/choice', [AdminRefundController::class, 'choice'])->middleware('permission:refunds.process');
             Route::post('/refunded', [AdminRefundController::class, 'refunded'])->middleware('permission:refunds.process');
+            Route::post('/auto-refund', [AdminRefundController::class, 'autoRefund'])->middleware(['permission:refunds.process', 'throttle:10,1']);
             Route::post('/cancel', [AdminRefundController::class, 'cancel'])->middleware('permission:refunds.process');
             Route::post('/approve', [AdminRefundController::class, 'approve'])->middleware('permission:refunds.decide');
             // D-239: resi retur dibuat ulang bila gagal atau kedaluwarsa; barang diperiksa Gudang atau Admin Toko.

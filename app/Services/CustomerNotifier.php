@@ -28,7 +28,7 @@ use Throwable;
  * - Galat pengiriman ditangkap dan dicatat tanpa data pribadi; pembatalan, refund, atau pengiriman tetap berhasil.
  * - Satu pesan per kejadian: kunci unik `customer_notifications (event_key, channel)`, dan kejadian yang sudah tercatat di
  *   saluran mana pun tidak dikirim lagi.
- * - Saluran (lihat viaWhatsApp()): member lewat email untuk semua pesan; tamu hanya lima pesan di GUEST_MESSAGES. Tamu yang
+ * - Saluran (lihat viaWhatsApp()): member lewat email untuk semua pesan; tamu hanya pesan di GUEST_MESSAGES. Tamu yang
  *   nomornya lolos OTP (orders.customer_phone_verified_at) lewat WhatsApp saja (D-160), tanpa email pengganti bila WhatsApp
  *   belum siap. Tamu tanpa OTP (D-208) juga lewat WhatsApp ke nomor isian (D-232), dengan email isian checkout sebagai pengganti
  *   bila WhatsApp belum siap. Pesan tamu lainnya (hasil pembatalan, dana kembali,
@@ -119,6 +119,10 @@ class CustomerNotifier
     public function refund(Refund $refund, string $stage, ?int $sequence = null): void
     {
         $message = $stage === 'refunded' ? 'refund_paid_'.($refund->refund_method ?: 'manual_transfer') : "refund_{$stage}";
+        // D-251: Retur & Tukar memakai teks retur bila ada (resi retur sudah netral); kunci kejadian tetap sama, jadi tidak terkirim dua kali.
+        if ($refund->customer_choice !== 'refund' && trans()->has('customer_mail.messages.return_'.$stage, 'id')) {
+            $message = 'return_'.$stage;
+        }
 
         $this->send($refund->order, "refund:{$refund->refund_number}:{$stage}".($sequence ? ":{$sequence}" : ''), $message, $refund->refund_number);
     }
@@ -148,7 +152,7 @@ class CustomerNotifier
     }
 
     /** Satu-satunya pesan otomatis ke tamu (D-160, D-208, resi retur D-239). Selain ini hanya member; tamu dikabari CS secara manual. */
-    private const GUEST_MESSAGES = ['order_approved', 'order_shipped', 'cancellation_submitted', 'refund_submitted', 'refund_return_label'];
+    private const GUEST_MESSAGES = ['order_approved', 'order_shipped', 'cancellation_submitted', 'refund_submitted', 'return_submitted', 'refund_return_label'];
 
     private function send(Order $order, string $key, string $message, ?string $reference = null): void
     {

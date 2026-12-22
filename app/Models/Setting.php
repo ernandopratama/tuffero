@@ -27,6 +27,8 @@ class Setting extends Model
         'refund.payout_days_max' => ['required', 'integer', 'min:1', 'max:90'],
         // D-239: resi retur Biteship untuk pelanggan.
         'refund.return_label_enabled' => ['required', 'integer', 'in:0,1'],
+        // D-246: refund per barang lewat Midtrans.
+        'refund.auto_refund_enabled' => ['required', 'integer', 'in:0,1'],
         'refund.terms_version' => ['nullable', 'string', 'max:50'],
         'cancellation.process_days_max' => ['required', 'integer', 'min:1', 'max:90'],
         'cancellation.auto_unpaid_enabled' => ['required', 'integer', 'in:0,1'],

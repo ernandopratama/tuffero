@@ -7,7 +7,7 @@ const SHRINK_ABOVE = 5 * 1024 * 1024;
 const rupiah = (n) => `Rp${Number(n).toLocaleString('id-ID')}`;
 const fill = (text, values) => Object.entries(values).reduce((out, [key, value]) => out.replace(`{${key}}`, value), text);
 
-// Form ajukan refund atau retur (D-031, D-097), tanpa akun: kepemilikan dibuktikan nomor pesanan dan email atau HP.
+// Form ajukan refund atau retur (D-031, D-246), tanpa akun: kepemilikan dibuktikan nomor pesanan dan email atau HP.
 // Tiga langkah: cari pesanan, pilih barang dan masalah, lalu konfirmasi dengan tombol hubungi CS. Harga, jumlah, dan batas waktu
 // dihitung ulang server; angka di layar hanya perkiraan. Foto dan video bukti diunggah
 // satu per satu setelah pengajuan tersimpan (D-244), jadi unggahan yang gagal tidak menggagalkan pengajuan.
@@ -19,6 +19,10 @@ export const refundPage = () => ({
     order: null,
     lines: [],
     reason: '',
+    // Penyelesaian yang diminta (D-246) dan pernyataan paham cara membungkus barang rusak yang dikirim balik.
+    choice: '',
+    packingAck: false,
+    packingCheck: false,
     description: '',
     terms: false,
     busy: false,
@@ -54,6 +58,12 @@ export const refundPage = () => ({
         if (this.form.order_number && this.form.contact) this.find();
         // HP: aturan singkat dilipat supaya form langsung terlihat; tablet dan desktop tetap terbuka.
         if (this.$refs.rules && window.matchMedia('(max-width: 767px)').matches) this.$refs.rules.open = false;
+        // Ganti jenis masalah: pilihan penyelesaian dan pernyataan membungkus diulang; barang rusak yang dikirim balik membuka petunjuknya.
+        this.$watch('reason', () => {
+            this.choice = '';
+            this.packingAck = false;
+            if (this.needsPacking) this.openPacking();
+        });
     },
 
     stepClass(key) {
@@ -66,12 +76,11 @@ export const refundPage = () => ({
     get orderLine() { return fill(this.words.orderLine, { n: this.order?.order_number ?? '' }); },
     get received() { return !!this.order?.received_at; },
     get windows() { return this.order?.windows; },
-    // Retur produk utuh dan klaim lainnya punya batas waktu berbeda (D-097 dan D-043).
-    get windowOpen() { return !!this.windows && (this.isReturn ? this.windows.return.open : this.windows.claim.open); },
-    get isReturn() { return this.reason === 'return_unopened'; },
+    // Semua jenis yang bisa diajukan memakai batas klaim 7 hari (D-043); retur produk utuh 3 hari dihapus (D-246).
+    get windowOpen() { return !!this.windows && this.windows.claim.open; },
     get deadlineText() {
         if (!this.windows || !this.reason) return '';
-        const win = this.isReturn ? this.windows.return : this.windows.claim;
+        const win = this.windows.claim;
         const date = new Date(win.closes_at).toLocaleString(this.locale, { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
         return fill(win.open ? this.words.windowOpen : this.words.windowClosed, { date });
@@ -90,20 +99,39 @@ export const refundPage = () => ({
     },
     get noRates() { return this.quoted && !this.quote.rates.some((rate) => rate.allowed); },
     get rate() { return this.rateOptions.find((rate) => rate.key === this.courier && rate.allowed) ?? null; },
-    get payerNote() { return this.reason === 'wrong_item' ? this.words.return.byStore : this.words.return.byCustomer; },
-    // Salah kirim ditanggung Tuffero, jadi dana refund tidak dipotong.
+    // Semua jenis yang dikirim balik sejak D-246 ongkirnya ditanggung Tuffero, jadi dana refund tidak dipotong.
+    get payerNote() { return this.words.return.byStore; },
     get returnFee() { return this.needsReturn && this.rate && this.quote.payer === 'customer' ? this.rate.fee : 0; },
     get returnFeeText() { return `-${rupiah(this.returnFee)}`; },
     get itemsText() { return rupiah(this.total); },
     get totalText() { return rupiah(this.total - this.returnFee); },
     get descriptionCount() { return `${this.description.length}/1000`; },
     get canSubmit() {
-        return !this.busy && this.selected.length > 0 && !!this.reason && this.windowOpen && this.description.trim().length >= 10 && this.terms && (!this.needsReturn || !!this.rate);
+        return !this.busy && this.selected.length > 0 && !!this.reason && !!this.choice && this.windowOpen && this.description.trim().length >= 10 && this.terms
+            && this.files.length > 0 && (!this.needsReturn || !!this.rate) && (!this.needsPacking || this.packingAck);
     },
     get submitDisabled() { return !this.canSubmit; },
     get reasonOptions() {
-        return Object.entries(this.words.reasons).map(([value, label]) => ({ value, label, closed: !!this.windows && !(value === 'return_unopened' ? this.windows.return.open : this.windows.claim.open) }));
+        const allowed = this.order?.reasons ?? [];
+        return Object.entries(this.words.reasons).filter(([value]) => allowed.includes(value)).map(([value, label]) => ({ value, label, closed: !!this.windows && !this.windows.claim.open }));
     },
+    // Kirim ulang berarti tukar ke produk yang benar untuk salah kirim, dan kirim kekurangannya untuk barang kurang.
+    get choiceOptions() {
+        const names = { ...this.words.choices, resend: this.reason === 'wrong_item' ? this.words.choices.exchange : this.reason === 'missing_item' ? this.words.choices.missing : this.words.choices.resend };
+        return (this.order?.choices?.[this.reason] ?? []).map((value) => ({ value, label: names[value] }));
+    },
+    get needsPacking() { return this.needsReturn && !!this.order?.packing_reasons?.includes(this.reason); },
+
+    openPacking() { this.packingCheck = this.packingAck; this.$nextTick(() => this.$refs.packingDialog?.showModal()); },
+    closePacking() { this.$refs.packingDialog.close(); },
+    packingBackdrop(event) { if (event.target === this.$refs.packingDialog) this.closePacking(); },
+    confirmPacking() {
+        if (!this.packingCheck) return;
+        this.packingAck = true;
+        this.closePacking();
+    },
+    // Ditutup tanpa menyetujui petunjuk: jenis masalah dikosongkan supaya pelanggan memilih lagi dengan sadar.
+    packingClosed() { if (!this.packingAck) this.reason = ''; },
 
     availableText(line) { return line.available > 0 ? fill(this.words.available, { n: line.available, m: line.ordered }) : this.words.unavailable; },
     unitText(line) { return rupiah(line.unit_price); },
@@ -236,6 +264,9 @@ export const refundPage = () => ({
                 reason_type: this.reason,
                 description: this.description,
                 terms: this.terms,
+                customer_choice: this.choice,
+                evidence_count: this.files.length,
+                packing_ack: this.packingAck,
                 items: this.selected.map((line) => ({ id: line.id, quantity: line.qty })),
                 ...(this.needsReturn ? { return_courier: this.rate.courier, return_service: this.rate.service, return_fee: this.rate.fee } : {}),
             }, { 'Idempotency-Key': this.key });
@@ -246,7 +277,7 @@ export const refundPage = () => ({
             window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
         } catch (e) {
             const errors = e.response?.data?.errors ?? {};
-            const code = [errors.order?.[0], errors.items?.[0], errors.description?.[0], errors.terms?.[0], errors.reason_type?.[0], errors.return?.[0]].find(Boolean);
+            const code = [errors.order?.[0], errors.items?.[0], errors.description?.[0], errors.terms?.[0], errors.reason_type?.[0], errors.customer_choice?.[0], errors.evidence_count?.[0], errors.packing_ack?.[0], errors.return?.[0]].find(Boolean);
             // Tarif kurir berubah sejak dilihat: pelanggan melihat dan memilih lagi.
             if (errors.return) { this.quote = null; this.courier = ''; }
             this.error = this.words.errors[code] || (e.response?.status === 429 ? this.words.tooMany : this.words.failed);
@@ -268,6 +299,8 @@ export const refundPage = () => ({
         this.done = null;
         this.copied = false;
         this.reason = '';
+        this.choice = '';
+        this.packingAck = false;
         this.description = '';
         this.terms = false;
         this.clearFiles();

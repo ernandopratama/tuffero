@@ -20,6 +20,7 @@ use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 /** D-239: resi retur Biteship setelah ACC Admin Toko. Tarif uji: SiCepat Rp11.000 per kg. */
@@ -76,11 +77,20 @@ class RefundReturnTest extends TestCase
     private function file(Order $order, array $override = [])
     {
         return $this->withHeader('Idempotency-Key', 'rf-'.str()->random(16))->postJson('/api/v1/refunds', [
-            'order_number' => $order->order_number, 'contact' => self::EMAIL, 'reason_type' => 'return_unopened',
-            'description' => 'Salah pesan, produk belum dibuka.', 'contact_preference' => 'whatsapp', 'items' => [['id' => 1, 'quantity' => 1]], 'terms' => true,
+            'order_number' => $order->order_number, 'contact' => self::EMAIL, 'reason_type' => 'wrong_item', 'customer_choice' => 'refund', 'evidence_count' => 1,
+            'description' => 'Varian yang datang bukan yang dipesan.', 'contact_preference' => 'whatsapp', 'items' => [['id' => 1, 'quantity' => 1]], 'terms' => true,
             'return_courier' => 'sicepat', 'return_service' => 'reg', 'return_fee' => self::FEE,
             ...$override,
         ]);
+    }
+
+    /** Retur produk utuh tidak bisa diajukan lagi (D-246); pengajuan lama dengan ongkir pelanggan dibuat dengan mengubah satu pengajuan. */
+    private function legacy(Refund $refund): Refund
+    {
+        $refund->forceFill(['reason_type' => Refund::RETURN_REASON])->save();
+        $refund->returnShipment()->update(['payer' => 'customer']);
+
+        return $refund->fresh();
     }
 
     private function act(User $user, Refund $refund, string $action, array $body = [])
@@ -126,40 +136,47 @@ class RefundReturnTest extends TestCase
         $this->postJson('/api/v1/webhooks/biteship', ['event' => 'order.status', 'order_id' => $id, 'status' => $status], ['X-Biteship-Secret' => 'hook-secret'])->assertOk();
     }
 
-    public function test_the_customer_sees_the_return_fee_first_and_the_server_recomputes_it(): void
+    public function test_the_customer_picks_a_return_courier_and_the_server_recomputes_it(): void
     {
         $order = $this->received();
         $base = ['order_number' => $order->order_number, 'contact' => self::EMAIL];
 
         $lookup = $this->postJson('/api/v1/refunds/lookup', $base)->assertOk();
-        $this->assertSame(['return_unopened', 'wrong_item'], $lookup->json('data.return_reasons'));
+        // D-246: rusak, salah kirim, dan tidak layak konsumsi dikirim balik dengan ongkir Tuffero; retur produk utuh tidak ditawarkan lagi.
+        $this->assertSame(['damaged', 'wrong_item', 'not_fit_for_consumption'], $lookup->json('data.return_reasons'));
+        $this->assertNotContains('return_unopened', $lookup->json('data.reasons'));
         $this->assertSame('Jl. Uji 1, Klojen, Malang, Jawa Timur', $lookup->json('data.pickup'));
 
-        $rates = $this->postJson('/api/v1/refunds/return-rates', $base + ['reason_type' => 'return_unopened', 'items' => [['id' => 1, 'quantity' => 1]]])->assertOk()->json('data');
-        $this->assertSame(['customer', 50000], [$rates['payer'], $rates['value']]);
+        $rates = $this->postJson('/api/v1/refunds/return-rates', $base + ['reason_type' => 'wrong_item', 'items' => [['id' => 1, 'quantity' => 1]]])->assertOk()->json('data');
+        $this->assertSame(['store', 50000], [$rates['payer'], $rates['value']]);
         $this->assertSame(self::FEE, collect($rates['rates'])->firstWhere('courier', 'sicepat')['fee']);
-        $this->postJson('/api/v1/refunds/return-rates', ['contact' => 'orang.lain@example.com'] + $base + ['reason_type' => 'return_unopened', 'items' => [['id' => 1, 'quantity' => 1]]])->assertJsonValidationErrors(['order' => 'not_found']);
-        $this->postJson('/api/v1/refunds/return-rates', $base + ['reason_type' => 'damaged', 'items' => [['id' => 1, 'quantity' => 1]]])->assertJsonValidationErrors(['return' => 'return_not_needed']);
+        $this->postJson('/api/v1/refunds/return-rates', ['contact' => 'orang.lain@example.com'] + $base + ['reason_type' => 'wrong_item', 'items' => [['id' => 1, 'quantity' => 1]]])->assertJsonValidationErrors(['order' => 'not_found']);
+        $this->postJson('/api/v1/refunds/return-rates', $base + ['reason_type' => 'missing_item', 'items' => [['id' => 1, 'quantity' => 1]]])->assertJsonValidationErrors(['return' => 'return_not_needed']);
+        $this->postJson('/api/v1/refunds/return-rates', $base + ['reason_type' => 'return_unopened', 'items' => [['id' => 1, 'quantity' => 1]]])->assertJsonValidationErrors('reason_type');
 
         $this->file($order, ['return_courier' => null])->assertJsonValidationErrors(['return' => 'return_courier_required']);
         $this->file($order, ['return_service' => 'palsu'])->assertJsonValidationErrors(['return' => 'return_courier_required']);
-        $this->file($order, ['return_fee' => 1])->assertJsonValidationErrors(['return' => 'return_fee_changed']);
         $this->assertSame(0, Refund::count());
 
         $this->file($order)->assertCreated();
         $return = RefundReturn::firstOrFail();
-        $this->assertSame([self::FEE, 'customer', 500, 'pending', null], [$return->fee, $return->payer, $return->weight_gram, $return->status, $return->waybill_id]);
+        $this->assertSame([self::FEE, 'store', 500, 'pending', null], [$return->fee, $return->payer, $return->weight_gram, $return->status, $return->waybill_id]);
     }
 
-    public function test_a_return_fee_at_or_above_the_item_value_is_refused(): void
+    public function test_damaged_food_is_sent_back_at_tuffero_cost_after_the_packing_notice(): void
     {
         $order = $this->received();
         $order->items()->update(['unit_price' => 5500, 'line_total' => self::FEE]);
 
-        $this->file($order, ['items' => [['id' => 1, 'quantity' => 2]]])->assertJsonValidationErrors(['return' => 'return_fee_too_high']);
-        // Salah kirim ditanggung Tuffero, jadi nilai barang tidak membatasi.
-        $this->file($order, ['reason_type' => 'wrong_item'])->assertCreated();
+        $this->file($order, ['reason_type' => 'return_unopened'])->assertJsonValidationErrors('reason_type');
+        $this->file($order, ['reason_type' => 'damaged', 'packing_ack' => false])->assertJsonValidationErrors(['packing_ack' => 'packing_required']);
+        $this->file($order, ['reason_type' => 'not_fit_for_consumption'])->assertJsonValidationErrors(['packing_ack' => 'packing_required']);
+        $this->assertSame(0, Refund::count());
+
+        // Ongkir Tuffero, jadi nilai barang yang lebih kecil dari ongkir tidak membatasi dan dana tidak dipotong.
+        $this->file($order, ['reason_type' => 'damaged', 'packing_ack' => true, 'items' => [['id' => 1, 'quantity' => 2]]])->assertCreated();
         $this->assertSame('store', RefundReturn::firstOrFail()->payer);
+        $this->assertSame(0, Refund::firstOrFail()->return_fee);
     }
 
     public function test_the_label_appears_only_after_approval_and_only_for_the_order_owner(): void
@@ -182,6 +199,9 @@ class RefundReturnTest extends TestCase
         $this->getJson($url)->assertOk()->assertJsonPath('data.returns.0.label_ready', true);
         $data = $this->getJson($label)->assertOk()->json('data');
         $this->assertSame(['RET-1', 'Budi Uji', 'Tuffero Bakery'], [$data['waybill_id'], $data['sender']['name'], $data['recipient']['name']]);
+        // Susunan resi kirim Tuffero: nama kurir, kode layanan, tabel barang (nama, varian, SKU), tanpa alamat lengkap pengirim.
+        $this->assertSame(['SICEPAT', 'Jawa Timur Malang 65111', 'NAS-01', 1], [$data['courier_name'], $data['sender']['place'], $data['items'][0]['sku'], $data['qty_total']]);
+        $this->assertArrayNotHasKey('address', $data['sender']);
         // Tamu tetap dikabari lewat email, tanpa tautan bertoken.
         Mail::assertQueued(CustomerOrderUpdate::class, fn ($mail) => $mail->messageKey === 'refund_return_label');
 
@@ -190,10 +210,12 @@ class RefundReturnTest extends TestCase
         $this->getJson($label)->assertNotFound();
     }
 
-    public function test_the_money_waits_for_the_goods_and_the_return_fee_is_deducted(): void
+    public function test_the_money_waits_for_the_goods_and_a_legacy_return_fee_is_deducted(): void
     {
         $this->fakeBiteship();
-        $refund = $this->approved();
+        $refund = $this->legacy($this->reviewed());
+        $this->act($this->admin, $refund, 'approve', ['approved_amount' => 50000])->assertOk();
+        $refund = $refund->fresh();
         $this->assertSame([self::FEE, 50000 - self::FEE], [$refund->return_fee, $refund->totalRefund()]);
 
         $attention = fn (User $user) => collect($this->actingAs($user)->getJson('/api/v1/admin/dashboard')->json('data.attention'))->pluck('count', 'key');
@@ -229,6 +251,40 @@ class RefundReturnTest extends TestCase
         $this->assertContains(10000 + self::FEE, $finance);
     }
 
+    public function test_the_return_page_opens_by_refund_number_for_the_checker_with_evidence_but_no_contact(): void
+    {
+        Storage::fake('local');
+        $this->fakeBiteship();
+        $refund = $this->approved();
+        Storage::disk('local')->put('refund-evidence/uji.jpg', 'jpg');
+        $refund->forceFill(['evidence_files' => [['path' => 'refund-evidence/uji.jpg', 'mime' => 'image/jpeg']]])->save();
+        $number = $refund->refund_number;
+
+        $page = $this->actingAs($this->warehouse)->getJson("/api/v1/admin/refund-returns/{$number}")->assertOk()
+            ->assertJsonPath('data.refund_number', $number)
+            ->assertJsonPath('data.can_check', true)
+            ->assertJsonPath('data.can_view_refund', false)
+            ->assertJsonPath('data.evidence_files.0.url', "/api/v1/admin/refund-returns/{$refund->public_ref}/evidence/0");
+        foreach (['50000', '081234567890', self::EMAIL, 'Jl. Uji', 'Varian yang datang'] as $private) {
+            $this->assertStringNotContainsString($private, $page->getContent());
+        }
+        $this->actingAs($this->warehouse)->get("/api/v1/admin/refund-returns/{$refund->public_ref}/evidence/0")->assertOk();
+        // Gudang tetap tidak bisa membuka rincian refund (kontak, nominal) maupun bukti lewat jalur refund.
+        $this->actingAs($this->warehouse)->getJson("/api/v1/admin/refunds/{$number}")->assertForbidden();
+        $this->actingAs($this->warehouse)->get("/api/v1/admin/refunds/{$refund->public_ref}/evidence/0")->assertForbidden();
+        $this->actingAs($this->cs)->getJson("/api/v1/admin/refund-returns/{$number}")->assertForbidden();
+
+        // Admin Toko membuka rincian refund lewat nomor maupun public_ref.
+        $this->actingAs($this->admin)->getJson("/api/v1/admin/refunds/{$number}")->assertOk()->assertJsonPath('data.id', $refund->public_ref);
+        $this->actingAs($this->admin)->getJson('/api/v1/admin/refunds/RF0000-000000')->assertNotFound();
+
+        $this->act($this->warehouse, $refund, 'received', ['condition' => 'good'])->assertOk();
+        $this->actingAs($this->warehouse)->getJson("/api/v1/admin/refund-returns/{$number}")->assertJsonPath('data.can_check', false)->assertJsonPath('data.received_condition', 'good');
+
+        $plain = $this->reviewed(['reason_type' => 'missing_item']);
+        $this->actingAs($this->warehouse)->getJson("/api/v1/admin/refund-returns/{$plain->refund_number}")->assertNotFound();
+    }
+
     public function test_damaged_goods_lock_the_money_until_the_store_admin_decides(): void
     {
         $this->fakeBiteship();
@@ -248,6 +304,22 @@ class RefundReturnTest extends TestCase
         $this->act($this->warehouse, $other, 'received', ['condition' => 'problem', 'note' => 'Kardus penyok'])->assertOk();
         $this->act($this->admin, $other, 'received', ['condition' => 'good', 'note' => 'Produk aman'])->assertOk();
         $this->act($this->cs, $other, 'refunded', ['reference' => 'TRF-2'])->assertOk();
+    }
+
+    public function test_a_label_that_cannot_be_made_says_exactly_what_is_missing(): void
+    {
+        $this->fakeBiteship();
+        $refund = $this->reviewed();
+        config(['services.biteship.key' => null]);
+        $problem = $this->act($this->admin, $refund, 'approve', ['approved_amount' => 50000])->assertOk()->json('data.label_problem');
+        $this->assertStringContainsString('kunci API Biteship di server belum diisi', $problem);
+        $this->assertStringNotContainsString('Gudang', $problem);
+
+        config(['services.biteship.key' => 'test-key']);
+        Warehouse::findOrFail($refund->order->warehouse_id)->forceFill(['phone' => null])->save();
+        $this->act($this->admin, $refund, 'return-label')->assertUnprocessable()
+            ->assertJsonPath('errors.status.0', fn (string $message) => str_contains($message, 'telepon belum diisi') && ! str_contains($message, 'kode pos'));
+        Http::assertNothingSent();
     }
 
     public function test_a_failed_label_keeps_the_approval_and_can_be_issued_again_once(): void
@@ -308,22 +380,23 @@ class RefundReturnTest extends TestCase
     public function test_problems_without_goods_coming_back_and_the_switch_off_keep_the_old_flow(): void
     {
         Http::fake();
-        $damaged = $this->reviewed(['reason_type' => 'damaged']);
-        $this->act($this->admin, $damaged, 'approve', ['approved_amount' => 50000])->assertOk();
-        $this->act($this->cs, $damaged, 'refunded', ['reference' => 'TRF-1'])->assertOk();
+        $missing = $this->reviewed(['reason_type' => 'missing_item']);
+        $this->act($this->admin, $missing, 'approve', ['approved_amount' => 50000])->assertOk();
+        $this->act($this->cs, $missing, 'refunded', ['reference' => 'TRF-1'])->assertOk();
 
         Setting::where('key', 'refund.return_label_enabled')->update(['value' => '0']);
         $refund = $this->reviewed(['return_courier' => null, 'return_service' => null, 'return_fee' => null]);
         $this->act($this->admin, $refund, 'approve', ['approved_amount' => 50000])->assertOk();
-        $this->act($this->cs, $refund, 'refunded', ['reference' => 'TRF-2'])->assertOk();
+        $this->act($this->cs, $refund, 'refunded', ['reference' => 'TRF-2'])->assertJsonValidationErrors('refund');
+        $this->act($this->cs, $refund, 'refunded', ['reference' => 'TRF-2', 'goods_received' => true])->assertOk();
         $this->assertSame([0, 0], [RefundReturn::count(), $refund->fresh()->return_fee]);
         Http::assertNothingSent();
     }
 
-    public function test_approval_must_leave_money_after_the_return_fee(): void
+    public function test_approval_must_leave_money_after_a_legacy_return_fee(): void
     {
         $this->fakeBiteship();
-        $refund = $this->reviewed();
+        $refund = $this->legacy($this->reviewed());
 
         $this->act($this->admin, $refund, 'approve', ['approved_amount' => self::FEE])->assertJsonValidationErrors('approved_amount');
         Http::assertNothingSent();
