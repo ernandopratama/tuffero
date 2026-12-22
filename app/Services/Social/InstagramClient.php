@@ -8,7 +8,7 @@ use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
 
 /**
- * Instagram API with Unified Login (D-249): login lewat dialog Facebook dengan konfigurasi (`config_id`) yang hanya
+ * Instagram API with Unified Login (D-253): login lewat dialog Facebook dengan konfigurasi (`config_id`) yang hanya
  * meminta `instagram_basic` dan `instagram_manage_insights`, lalu token pengguna sistem (SUAT) dipakai ke
  * graph.facebook.com. Membaca saja, tidak bisa memposting. Kredensial = App ID dan App Secret Meta (bukan Instagram).
  *

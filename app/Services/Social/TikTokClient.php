@@ -83,7 +83,7 @@ class TikTokClient implements SocialPlatformClient
     /**
      * Video publik akun sendiri yang diunggah sejak `$since`, terbaru dulu (Display API `video.list`, 20 per halaman).
      *
-     * @return list<array{id: string, views: int, likes: int, comments: int, shares: int}>
+     * @return list<array{id: string, title: ?string, share_url: ?string, posted_at: ?CarbonImmutable, views: int, likes: int, comments: int, shares: int}>
      */
     public function videos(string $accessToken, CarbonImmutable $since): array
     {
@@ -92,7 +92,7 @@ class TikTokClient implements SocialPlatformClient
         // shortcut: berhenti di 10 halaman (200 video); naikkan bila Tuffero mengunggah lebih dari itu dalam rentang.
         for ($page = 0; $page < 10; $page++) {
             $data = $this->json(fn () => Http::withToken($accessToken)
-                ->withQueryParameters(['fields' => 'id,create_time,view_count,like_count,comment_count,share_count'])
+                ->withQueryParameters(['fields' => 'id,create_time,title,video_description,share_url,view_count,like_count,comment_count,share_count'])
                 ->post('https://open.tiktokapis.com/v2/video/list/', array_filter(['max_count' => 20, 'cursor' => $cursor], fn ($v) => $v !== null)));
             $code = $data['error']['code'] ?? 'ok';
             if ($code !== 'ok') {
@@ -105,6 +105,9 @@ class TikTokClient implements SocialPlatformClient
                 }
                 $out[] = [
                     'id' => (string) $video['id'],
+                    'title' => mb_substr(trim((string) (($video['title'] ?? '') ?: ($video['video_description'] ?? ''))), 0, 300) ?: null,
+                    'share_url' => isset($video['share_url']) ? mb_substr((string) $video['share_url'], 0, 500) : null,
+                    'posted_at' => isset($video['create_time']) ? CarbonImmutable::createFromTimestamp((int) $video['create_time']) : null,
                     'views' => (int) ($video['view_count'] ?? 0),
                     'likes' => (int) ($video['like_count'] ?? 0),
                     'comments' => (int) ($video['comment_count'] ?? 0),

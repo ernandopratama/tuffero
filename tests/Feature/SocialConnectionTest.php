@@ -7,6 +7,7 @@ use App\Models\MarketingDraft;
 use App\Models\MarketingDraftMetric;
 use App\Models\SocialAccountMetric;
 use App\Models\SocialConnection;
+use App\Models\SocialVideoMetric;
 use App\Models\User;
 use App\Services\MarketingDraftService;
 use App\Services\MarketingMetricService;
@@ -186,6 +187,44 @@ class SocialConnectionTest extends TestCase
         $metric = SocialAccountMetric::firstOrFail();
         $this->assertSame([258100, 900000, null], [$metric->followers_total, $metric->account_likes_total, $metric->views]);
         Http::assertSent(fn ($request) => str_contains($request->url(), 'user/info') && $request->hasHeader('Authorization', 'Bearer new'));
+    }
+
+    public function test_all_tiktok_videos_are_stored_and_listed_with_their_draft_badge(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-12-21 06:00', 'Asia/Jakarta'));
+        $draft = app(MarketingDraftService::class)->create(['type' => 'video_script', 'title' => 'Pia', 'body' => 'x'], null, MarketingDraft::MANUAL);
+        $draft->forceFill(['status' => MarketingDraft::POSTED, 'post_url' => 'https://www.tiktok.com/@tuffero/video/7999'])->save();
+        SocialConnection::create(['platform' => 'tiktok', 'account_id' => 'open-1', 'access_token' => 'tok', 'refresh_token' => 'r', 'token_expires_at' => now()->addDays(2), 'status' => 'active']);
+        $views = 50;
+        Http::fake([
+            'open.tiktokapis.com/v2/oauth/token/' => Http::response(['access_token' => 'tok', 'refresh_token' => 'r', 'expires_in' => 86400, 'refresh_expires_in' => 31536000, 'open_id' => 'open-1']),
+            'open.tiktokapis.com/v2/user/info/*' => Http::response(['data' => ['user' => ['follower_count' => 258100]], 'error' => ['code' => 'ok']]),
+            'open.tiktokapis.com/v2/video/list/*' => function () use (&$views) {
+                return Http::response(['data' => ['videos' => [
+                    ['id' => '7999', 'create_time' => now()->subDays(3)->timestamp, 'title' => '', 'video_description' => 'Pia kukus hangat', 'share_url' => 'https://www.tiktok.com/@tuffero/video/7999', 'view_count' => $views, 'like_count' => 1, 'comment_count' => 0, 'share_count' => 0],
+                    ['id' => '8000', 'create_time' => now()->subDays(20)->timestamp, 'title' => 'Nastar', 'share_url' => 'https://www.tiktok.com/@tuffero/video/8000', 'view_count' => 900, 'like_count' => 30, 'comment_count' => 2, 'share_count' => 4],
+                ], 'has_more' => false], 'error' => ['code' => 'ok']]);
+            },
+        ]);
+
+        app(SocialConnectionService::class)->syncAll(CarbonImmutable::parse('2026-12-20', 'Asia/Jakarta'));
+        app(SocialConnectionService::class)->syncAll(CarbonImmutable::parse('2026-12-20', 'Asia/Jakarta'));
+        $this->assertSame(2, SocialVideoMetric::count(), 'sinkron ulang di hari yang sama tidak menggandakan');
+
+        $this->travelTo(CarbonImmutable::parse('2026-12-22 06:00', 'Asia/Jakarta'));
+        $views = 80;
+        app(SocialConnectionService::class)->syncAll(CarbonImmutable::parse('2026-12-21', 'Asia/Jakarta'));
+
+        $this->actingAs($this->staff('marketing'))->getJson('/api/v1/admin/social-videos?days=30')->assertOk()
+            ->assertJsonPath('data.measured_on', '2026-12-22')
+            ->assertJsonPath('data.totals', ['videos' => 2, 'with_draft' => 1, 'views' => 980])
+            ->assertJsonPath('data.items.0.video_id', '8000')
+            ->assertJsonPath('data.items.0.draft', null)
+            ->assertJsonPath('data.items.1.title', 'Pia kukus hangat')
+            ->assertJsonPath('data.items.1.views_change', 30)
+            ->assertJsonPath('data.items.1.draft.id', $draft->id);
+        $this->actingAs($this->staff('marketing'))->getJson('/api/v1/admin/social-videos?days=7')->assertOk()->assertJsonPath('data.totals.videos', 1);
+        $this->actingAs($this->staff('admin-akc'))->getJson('/api/v1/admin/social-videos')->assertForbidden();
     }
 
     public function test_tiktok_videos_fill_content_metrics_for_matching_drafts_only(): void

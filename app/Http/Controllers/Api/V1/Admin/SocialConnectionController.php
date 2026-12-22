@@ -27,6 +27,14 @@ class SocialConnectionController extends Controller
         return response()->json(['success' => true, 'message' => 'Social connections retrieved.', 'data' => $this->connections->status()]);
     }
 
+    /** Semua video TikTok akun dengan angka terakhir dan draf yang cocok (D-254), untuk Performa Konten. */
+    public function videos(Request $request): JsonResponse
+    {
+        $days = (int) ($request->validate(['days' => ['nullable', 'integer', 'in:7,30,90']])['days'] ?? 30);
+
+        return response()->json(['success' => true, 'message' => 'Videos retrieved.', 'data' => $this->connections->tiktokVideoOverview($days)]);
+    }
+
     public function connect(Request $request, string $platform): RedirectResponse
     {
         $client = $this->connections->client($platform);

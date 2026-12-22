@@ -9,7 +9,7 @@ import PageHeader from '../../components/ui/PageHeader.vue';
 import api from '../../utils/api';
 import { apiError } from '../../utils/apiError';
 import { useAuthStore } from '../../stores/auth';
-import { PLATFORMS, PLATFORM_ICON, PLATFORM_SOLID, formatDay, formatNumber, formatPercent, formatSigned } from '../../utils/contentMetrics';
+import { PLATFORMS, PLATFORM_COLOR, PLATFORM_ICON, PLATFORM_SOLID, formatDay, formatNumber, formatPercent, formatSigned } from '../../utils/contentMetrics';
 import { AUDIENCE_TITLES, GROUPS, PERIODS, formatDuration, formatMonth, periodNoun } from '../../utils/socialMetrics';
 
 // Performa Akun (D-151 tahap 1): angka akun Instagram dan TikTok yang dicatat tim marketing dari layar insight.
@@ -323,7 +323,7 @@ async function removeAudience(snapshot) {
                     <ul class="space-y-2">
                       <li v-for="row in data.audience[name].data[group]" :key="row.label" class="grid grid-cols-[6.5rem_1fr_3.5rem] items-center gap-3 text-body-sm">
                         <span class="truncate" :title="row.label">{{ row.label }}</span>
-                        <span class="h-2 overflow-hidden rounded-full bg-background" aria-hidden="true"><span class="block h-full origin-left rounded-full animate-grow" :style="{ width: `${Math.min(row.percent, 100)}%`, backgroundColor: name === 'tiktok' ? '#111827' : '#C13584' }"></span></span>
+                        <span class="h-2 overflow-hidden rounded-full bg-background" aria-hidden="true"><span class="block h-full origin-left rounded-full animate-grow" :style="{ width: `${Math.min(row.percent, 100)}%`, backgroundColor: PLATFORM_COLOR[name] }"></span></span>
                         <span class="text-right tabular-nums">{{ formatPercent(row.percent) }}</span>
                       </li>
                     </ul>
