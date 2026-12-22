@@ -14,6 +14,8 @@ const auth = useAuthStore();
 const canManage = computed(() => auth.can('content_metrics.manage'));
 
 const data = ref(null);
+// Ringkasan semua video TikTok akun (D-254); gagal dimuat cukup disembunyikan.
+const videos = ref(null);
 const loading = ref(true);
 const error = ref('');
 
@@ -34,6 +36,7 @@ async function load() {
     try {
         const { data: body } = await api.get('/admin/marketing-metrics/overview', { params: { days: 7 } });
         data.value = body.data;
+        api.get('/admin/social-videos', { params: { days: 90 } }).then(({ data: res }) => { videos.value = res.data.totals; }).catch(() => {});
     } catch (e) {
         error.value = apiError(e).message;
     } finally {
@@ -68,7 +71,7 @@ onMounted(load);
         <span>{{ missing.length }} konten yang sudah diposting belum dicatat dalam 3 hari terakhir.</span>
       </p>
 
-      <div v-if="!data.items.length" class="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-border px-4 py-8 text-center">
+      <div v-if="!data.totals.contents" class="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-border px-4 py-8 text-center">
         <span class="grid size-12 place-items-center rounded-2xl bg-accent-tint-15 text-secondary" aria-hidden="true"><FaIcon name="chart-line" :size="20" /></span>
         <p class="font-heading text-headline-sm">Belum ada catatan metrik</p>
         <p class="max-w-md text-body-sm text-secondary">
@@ -115,6 +118,16 @@ onMounted(load);
           </li>
         </ol>
       </template>
+
+      <router-link
+        v-if="videos?.videos"
+        :to="{ name: 'AdminContentMetrics', query: { hari: 90 }, hash: '#semua-video' }"
+        class="mt-2 flex min-h-11 items-center gap-3 rounded-2xl bg-background px-4 py-2 text-body-sm transition-[background-color] duration-[160ms] ease-out hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      >
+        <FaIcon name="tiktok" :size="14" />
+        <span class="min-w-0 flex-1"><span class="font-medium tabular-nums">{{ formatNumber(videos.videos) }} video TikTok</span> <span class="text-secondary">90 hari · {{ formatNumber(videos.with_draft) }} dari draf, {{ formatNumber(videos.videos - videos.with_draft) }} tanpa draf</span></span>
+        <FaIcon name="arrow-right" :size="12" class="shrink-0 text-secondary" />
+      </router-link>
 
       <div class="mt-4 flex flex-wrap gap-2">
         <router-link :to="{ name: 'AdminContentMetrics' }" :class="link">Lihat detail<FaIcon name="arrow-right" :size="12" /></router-link>

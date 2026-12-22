@@ -225,6 +225,13 @@ class SocialConnectionTest extends TestCase
             ->assertJsonPath('data.items.1.draft.id', $draft->id);
         $this->actingAs($this->staff('marketing'))->getJson('/api/v1/admin/social-videos?days=7')->assertOk()->assertJsonPath('data.totals.videos', 1);
         $this->actingAs($this->staff('admin-akc'))->getJson('/api/v1/admin/social-videos')->assertForbidden();
+
+        // Ringkasan Performa Konten: angka TikTok dari semua video, peringkat tetap hanya konten dari draf.
+        $overview = $this->actingAs($this->staff('marketing'))->getJson('/api/v1/admin/marketing-metrics/overview?days=30')->assertOk();
+        $overview->assertJsonPath('data.tiktok_source', 'videos')
+            ->assertJsonPath('data.platforms.tiktok.contents', 2)
+            ->assertJsonPath('data.totals.views', 980)
+            ->assertJsonCount(1, 'data.items');
     }
 
     public function test_tiktok_videos_fill_content_metrics_for_matching_drafts_only(): void

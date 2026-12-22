@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\AuditLog;
 use App\Models\MarketingDraft;
 use App\Models\MarketingDraftMetric;
+use App\Models\SocialVideoMetric;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
@@ -236,15 +237,39 @@ class MarketingMetricService
             ->whereNotIn('id', $recent)
             ->orderByDesc('posted_at')->limit(10)->get(['id', 'public_id', 'number', 'title', 'platform', 'posted_at']);
 
+        // D-254: bila API sudah membaca semua video TikTok, angka TikTok diambil dari semua video yang diposting dalam
+        // rentang ini (video dari draf sudah termasuk), bukan hanya video yang lewat draf.
+        $videos = $platform && $platform !== 'tiktok' ? collect() : $this->latestTikTokVideos($days);
+        $counted = $videos->isEmpty() ? $items : $items->where('platform', '!=', 'tiktok')->concat($videos);
+
         return [
             'days' => $days,
-            'totals' => $totals($items),
-            'platforms' => collect(array_keys(MarketingDraftMetric::PLATFORMS))->mapWithKeys(fn (string $name) => [$name => $totals($items->where('platform', $name))])->all(),
+            'totals' => $totals($counted),
+            'platforms' => collect(array_keys(MarketingDraftMetric::PLATFORMS))->mapWithKeys(fn (string $name) => [$name => $totals($counted->where('platform', $name))])->all(),
+            'tiktok_source' => $videos->isEmpty() ? 'drafts' : 'videos',
             'items' => $items->all(),
             'trend' => $trend,
             'last_recorded_on' => $items->max('latest_on'),
             'needs_update' => $missing->map(fn (MarketingDraft $draft) => ['draft_id' => $draft->public_id, 'number' => $draft->number, 'title' => $draft->title, 'platform' => $draft->platform])->all(),
         ];
+    }
+
+    /**
+     * Angka terakhir semua video TikTok yang diposting dalam `$days` hari, dari baca API terbaru (`social_video_metrics`).
+     *
+     * @return Collection<int, array{platform: string, saves: int, views: int, likes: int, comments: int, shares: int}>
+     */
+    private function latestTikTokVideos(int $days): Collection
+    {
+        $latest = SocialVideoMetric::query()->where('platform', 'tiktok')->max('measured_on');
+        if (! $latest) {
+            return collect();
+        }
+
+        return SocialVideoMetric::query()->where(['platform' => 'tiktok', 'measured_on' => $latest])
+            ->where('posted_at', '>=', now()->subDays($days))
+            ->get(['views', 'likes', 'comments', 'shares'])
+            ->map(fn (SocialVideoMetric $video) => ['platform' => 'tiktok', 'saves' => 0, ...$video->only(['views', 'likes', 'comments', 'shares'])]);
     }
 
     /** (likes + comments + shares + saves) / views, dalam persen dua desimal; null bila belum ada views. */
