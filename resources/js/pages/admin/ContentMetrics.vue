@@ -1,5 +1,6 @@
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { useRoute } from 'vue-router';
 import FaIcon from '../../components/FaIcon.vue';
 import MetricSpark from '../../components/marketing/MetricSpark.vue';
 import PageHeader from '../../components/ui/PageHeader.vue';
@@ -17,7 +18,9 @@ const canManage = computed(() => auth.can('content_metrics.manage'));
 const DAY_OPTIONS = [{ value: 7, label: '7 hari' }, { value: 30, label: '30 hari' }, { value: 90, label: '90 hari' }];
 const PLATFORM_OPTIONS = [{ value: '', label: 'Semua platform' }, ...Object.entries(PLATFORMS).map(([value, label]) => ({ value, label }))];
 
-const days = ref(7);
+const route = useRoute();
+// `?hari=90#semua-video` dari kartu Ringkasan membuka daftar semua video langsung.
+const days = ref([7, 30, 90].includes(Number(route.query.hari)) ? Number(route.query.hari) : 7);
 const platform = ref('');
 const data = ref(null);
 const loading = ref(true);
@@ -32,7 +35,11 @@ const link = 'inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-f
 // Satu kolom per platform yang punya konten; dengan filter platform hanya satu kolom penuh.
 const groups = computed(() => Object.keys(PLATFORMS)
     .filter((name) => !platform.value || platform.value === name)
-    .map((name) => ({ name, totals: data.value?.platforms?.[name], items: (data.value?.items ?? []).filter((item) => item.platform === name) })));
+    .map((name) => {
+        const items = (data.value?.items ?? []).filter((item) => item.platform === name);
+        // Peringkat ini hanya konten dari draf, jadi jumlahnya dihitung dari baris yang tampil (D-254: total TikTok di atas memakai semua video).
+        return { name, items, totals: { views: items.reduce((sum, item) => sum + item.views, 0), contents: items.length } };
+    }));
 const missing = computed(() => (showAllMissing.value ? data.value?.needs_update : data.value?.needs_update?.slice(0, 3)) ?? []);
 const stale = computed(() => (data.value?.items ?? []).filter((item) => item.stale).length);
 // Platform yang digambar di grafik: mengikuti filter.
@@ -44,9 +51,9 @@ const kpis = computed(() => {
     const d = data.value;
     if (!d) return [];
     return [
-        { icon: 'eye', label: 'Total views', value: formatNumber(d.totals.views), note: 'Jumlah angka terakhir tiap konten' },
+        { icon: 'eye', label: 'Total views', value: formatNumber(d.totals.views), note: d.tiktok_source === 'videos' ? 'TikTok: semua video yang diposting dalam rentang ini' : 'Jumlah angka terakhir tiap konten' },
         { icon: 'heart', label: 'Interaksi', value: formatNumber(interactions.value), note: `${formatPercent(d.totals.engagement_rate)} dari views` },
-        { icon: 'layer-group', label: 'Konten dilacak', value: formatNumber(d.totals.contents), note: `TikTok ${d.platforms.tiktok.contents} · Instagram ${d.platforms.instagram.contents}` },
+        { icon: 'layer-group', label: 'Konten dilacak', value: formatNumber(d.totals.contents), note: `TikTok ${d.platforms.tiktok.contents}${d.tiktok_source === 'videos' ? ' video akun' : ''} · Instagram ${d.platforms.instagram.contents}` },
         { icon: 'calendar-check', label: 'Catatan terakhir', value: formatDay(d.last_recorded_on), note: stale.value ? `${stale.value} konten belum diperbarui 3 hari` : 'Semua konten terbaru', warn: stale.value > 0 },
     ];
 });
@@ -83,6 +90,10 @@ async function loadVideos() {
     try {
         const { data: body } = await api.get('/admin/social-videos', { params: { days: days.value } });
         videos.value = body.data;
+        if (route.hash === '#semua-video') {
+            await nextTick();
+            document.getElementById('semua-video')?.scrollIntoView({ block: 'start' });
+        }
     } catch (e) {
         videosError.value = apiError(e).message;
     }
@@ -161,7 +172,7 @@ onMounted(() => {
       </dl>
 
       <!-- Semua video TikTok akun (D-254): lencana Draf #N atau Tanpa draf -->
-      <section v-if="showVideos" :class="card" class="animate-rise min-w-0" style="animation-delay: 260ms" aria-labelledby="videos-title">
+      <section id="semua-video" v-if="showVideos" :class="card" class="animate-rise min-w-0 scroll-mt-28" style="animation-delay: 260ms" aria-labelledby="videos-title">
         <header class="mb-3 flex flex-wrap items-start justify-between gap-3">
           <h2 id="videos-title" class="flex items-center gap-3">
             <span class="grid size-10 place-items-center rounded-xl text-surface" :class="PLATFORM_SOLID.tiktok" aria-hidden="true"><FaIcon :name="PLATFORM_ICON.tiktok" :size="18" /></span>
@@ -210,7 +221,7 @@ onMounted(() => {
       </section>
 
       <!-- Kosong -->
-      <div v-if="!data.items.length" class="flex flex-col items-center gap-3 rounded-card border border-dashed border-border bg-surface px-6 py-14 text-center">
+      <div v-if="!data.totals.contents" class="flex flex-col items-center gap-3 rounded-card border border-dashed border-border bg-surface px-6 py-14 text-center">
         <span class="grid size-14 place-items-center rounded-2xl bg-accent-tint-15 text-secondary" aria-hidden="true"><FaIcon name="chart-line" :size="24" /></span>
         <p class="font-heading text-headline-sm">Belum ada catatan dalam {{ days }} hari terakhir</p>
         <p class="max-w-md text-body-sm text-secondary">
@@ -225,13 +236,13 @@ onMounted(() => {
           <header class="mb-6 flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 id="trend-title" class="flex items-center gap-2 font-heading text-headline-sm"><FaIcon name="chart-line" :size="18" class="text-secondary" />Tren views</h2>
-              <p class="mt-1 text-body-sm text-secondary">Total views tercatat per hari selama {{ days }} hari terakhir.</p>
+              <p class="mt-1 text-body-sm text-secondary">Total views tercatat per hari selama {{ days }} hari terakhir{{ data.tiktok_source === 'videos' ? ', dari konten yang lewat draf' : '' }}.</p>
             </div>
             <ul class="flex flex-wrap gap-2" aria-label="Keterangan grafik">
               <li v-for="name in chartPlatforms" :key="name" class="inline-flex min-h-9 items-center gap-2 rounded-full border border-border bg-background px-3 text-label-md">
                 <span class="size-2.5 rounded-full" :style="{ backgroundColor: PLATFORM_COLOR[name] }" aria-hidden="true"></span>
                 <FaIcon :name="PLATFORM_ICON[name]" :size="13" />{{ PLATFORMS[name] }}
-                <span class="tabular-nums text-secondary">{{ formatNumber(data.platforms[name].views) }}</span>
+                <span class="tabular-nums text-secondary">{{ formatNumber(data.trend.at(-1)?.[name] ?? 0) }}</span>
               </li>
             </ul>
           </header>
