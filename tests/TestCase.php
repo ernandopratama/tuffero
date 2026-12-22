@@ -4,6 +4,7 @@ namespace Tests;
 
 use Illuminate\Contracts\Validation\UncompromisedVerifier;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Support\Facades\Http;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -29,6 +30,10 @@ abstract class TestCase extends BaseTestCase
         // Ringkasan Super Admin menyimpan hasil pemeriksaan 60 detik. Uji mengubah konfigurasi di tengah jalan dan membaca ulang,
         // jadi cache itu dimatikan di sini; ia diuji sendiri di DashboardHealthCacheTest.
         config(['dashboard.health_cache_seconds' => 0]);
+
+        // Tidak ada uji yang boleh memanggil internet sungguhan: permintaan yang tidak dipalsukan Http::fake gagal, bukan terkirim.
+        // Pernah terjadi: token WhatsApp di .env lokal membuat uji mengirim ke API Meta (D-251).
+        Http::preventStrayRequests();
 
         // Cek password bocor (D-177) memanggil layanan luar; di uji dianggap tidak bocor. Uji yang membutuhkannya mengganti ikatan ini.
         $this->app->instance(UncompromisedVerifier::class, new class implements UncompromisedVerifier
