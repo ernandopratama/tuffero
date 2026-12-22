@@ -300,6 +300,16 @@ class MidtransService
                 if (in_array($transaction, ['cancel', 'expire', 'deny', 'failure'], true)) {
                     return 'cancelled';
                 }
+
+                // Masih pending tetapi cancel ditolak (terlihat pada QRIS, 22 Des 2026): tutup lewat Expire API, yang menjawab 407.
+                if ($transaction === 'pending') {
+                    $expire = $request()->post($this->orderApiUrl($order->order_number, 'expire'));
+                    $code = (int) ($expire->json('status_code') ?? $expire->status());
+
+                    if (in_array($code, [200, 407], true)) {
+                        return 'cancelled';
+                    }
+                }
             }
         } catch (Throwable $e) {
             Log::warning('Midtrans cancel request failed', ['order' => $order->order_number, 'error' => $e->getMessage()]);
@@ -307,7 +317,7 @@ class MidtransService
             throw ValidationException::withMessages(['order' => 'gateway_unreachable']);
         }
 
-        Log::warning('Midtrans cancel not accepted', ['order' => $order->order_number]);
+        Log::warning('Midtrans cancel not accepted', ['order' => $order->order_number, 'status_code' => $code]);
 
         throw ValidationException::withMessages(['order' => 'gateway_unreachable']);
     }

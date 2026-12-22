@@ -65,11 +65,12 @@ class UnpaidCancellationTest extends TestCase
         return $this->withSession(["order_access.{$order->public_ref}" => true])->getJson("/api/v1/orders/{$order->public_ref}")->assertOk()->json('data');
     }
 
-    private function fakeMidtrans(array $cancel, ?array $status = null): void
+    private function fakeMidtrans(array $cancel, ?array $status = null, ?array $expire = null): void
     {
         Http::fake([
             'api.sandbox.midtrans.com/v2/*/cancel' => Http::response($cancel),
             'api.sandbox.midtrans.com/v2/*/status' => Http::response($status ?? ['status_code' => '404']),
+            'api.sandbox.midtrans.com/v2/*/expire' => Http::response($expire ?? ['status_code' => '412']),
         ]);
     }
 
@@ -143,6 +144,28 @@ class UnpaidCancellationTest extends TestCase
         $this->cancel($order);
 
         $this->assertSame(Order::CANCELLED, $order->fresh()->status);
+    }
+
+    public function test_pending_transaction_that_refuses_cancel_is_expired_instead(): void
+    {
+        $this->fakeMidtrans(['status_code' => '412'], ['status_code' => '201', 'transaction_status' => 'pending', 'payment_type' => 'qris'], ['status_code' => '407', 'transaction_status' => 'expire']);
+        $order = $this->order(withSnapToken: true);
+
+        $this->cancel($order);
+
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), "/v2/{$order->order_number}/expire"));
+        $this->assertSame(Order::CANCELLED, $order->fresh()->status);
+    }
+
+    public function test_pending_transaction_that_refuses_cancel_and_expire_blocks_the_cancellation(): void
+    {
+        $this->fakeMidtrans(['status_code' => '412'], ['status_code' => '201', 'transaction_status' => 'pending']);
+        $order = $this->order(withSnapToken: true);
+
+        $this->cancel($order, 422)->assertJsonPath('errors.order.0', 'gateway_unreachable');
+
+        $this->assertSame(Order::PENDING_PAYMENT, $order->fresh()->status);
+        $this->assertSame(2, $this->stock->fresh()->reserved);
     }
 
     public function test_unreachable_midtrans_blocks_the_cancellation_and_retry_works(): void
