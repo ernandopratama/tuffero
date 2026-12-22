@@ -27,6 +27,8 @@
         --color-accent: #C6A15B;
         --color-accent-hover: #D8B978;
         --color-secondary-tint-12: color-mix(in srgb, #A8A8A8 12%, transparent);
+        /* Garis grafik TikTok: hitam merek tidak terlihat di latar gelap. */
+        --color-chart-tiktok: var(--tf-dark-text);
 
         /* Warna status (galat, sukses, peringatan, info) di luar palet: maknanya harus tetap bisa dibedakan. */
         --color-error: #F2A29B;
@@ -165,5 +167,13 @@
     html[data-theme='dark'] .tf-keep-light.bg-primary {
         --color-primary: #271E19;
         border-color: var(--tf-dark-border);
+    }
+    /* Sel tanggal ikut gelap, jadi angkanya memakai teks terang; chip draf tetap putih dengan teks gelap. */
+    html[data-theme='dark'] .tf-keep-light.bg-primary :is(.bg-\[\#EFE9DE\], .bg-\[\#F7F3EA\], .bg-\[\#E3D2AB\]) {
+        --color-primary: var(--tf-dark-text);
+    }
+    html[data-theme='dark'] .tf-keep-light.bg-primary :is(.bg-\[\#EFE9DE\], .bg-\[\#F7F3EA\], .bg-\[\#E3D2AB\]) .bg-surface {
+        --color-primary: #2B1B14;
+        color: #2B1B14;
     }
 }

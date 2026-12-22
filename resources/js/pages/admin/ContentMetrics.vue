@@ -67,8 +67,37 @@ async function load() {
     }
 }
 
+// Semua video TikTok akun dari API (D-254), termasuk yang tidak lewat draf; lencana membedakan keduanya.
+const VIDEO_FILTERS = [{ value: '', label: 'Semua' }, { value: 'draft', label: 'Dari draf' }, { value: 'none', label: 'Tanpa draf' }];
+const videos = ref(null);
+const videosError = ref('');
+const videoFilter = ref('');
+const showAllVideos = ref(false);
+const showVideos = computed(() => !platform.value || platform.value === 'tiktok');
+const filteredVideos = computed(() => (videos.value?.items ?? []).filter((item) => !videoFilter.value || (videoFilter.value === 'draft') === Boolean(item.draft)));
+const shownVideos = computed(() => (showAllVideos.value ? filteredVideos.value : filteredVideos.value.slice(0, 10)));
+
+async function loadVideos() {
+    if (!showVideos.value) return;
+    videosError.value = '';
+    try {
+        const { data: body } = await api.get('/admin/social-videos', { params: { days: days.value } });
+        videos.value = body.data;
+    } catch (e) {
+        videosError.value = apiError(e).message;
+    }
+}
+
+function postedOn(iso) {
+    return iso ? formatDay(iso.slice(0, 10)) : '-';
+}
+
 watch([days, platform], load);
-onMounted(load);
+watch([days, showVideos], loadVideos);
+onMounted(() => {
+    load();
+    loadVideos();
+});
 </script>
 
 <template>
@@ -130,6 +159,55 @@ onMounted(load);
           <dd class="mt-2 flex items-center gap-1.5 text-body-sm" :class="kpi.warn ? 'text-warning' : 'text-secondary'"><FaIcon v-if="kpi.warn" name="clock" :size="12" />{{ kpi.note }}</dd>
         </div>
       </dl>
+
+      <!-- Semua video TikTok akun (D-254): lencana Draf #N atau Tanpa draf -->
+      <section v-if="showVideos" :class="card" class="animate-rise min-w-0" style="animation-delay: 260ms" aria-labelledby="videos-title">
+        <header class="mb-3 flex flex-wrap items-start justify-between gap-3">
+          <h2 id="videos-title" class="flex items-center gap-3">
+            <span class="grid size-10 place-items-center rounded-xl text-surface" :class="PLATFORM_SOLID.tiktok" aria-hidden="true"><FaIcon :name="PLATFORM_ICON.tiktok" :size="18" /></span>
+            <span class="leading-tight">
+              <span class="block font-heading text-headline-sm">Semua video TikTok</span>
+              <span class="block text-body-sm text-secondary">Dibaca otomatis dari API tiap pagi, termasuk video yang tidak lewat draf</span>
+            </span>
+          </h2>
+          <p v-if="videos?.measured_on" class="inline-flex items-center gap-1.5 text-body-sm tabular-nums text-secondary">
+            <FaIcon name="calendar-check" :size="12" />Dibaca {{ formatDay(videos.measured_on) }} · {{ videos.totals.videos }} video · {{ videos.totals.with_draft }} dari draf
+          </p>
+        </header>
+
+        <p v-if="videosError" role="alert" class="flex items-center gap-2 rounded-2xl bg-error-surface px-4 py-3 text-body-sm text-on-error-surface"><FaIcon name="warning" :size="14" />{{ videosError }}</p>
+        <div v-else-if="!videos" role="status" aria-label="Memuat video" class="h-40 animate-pulse-soft rounded-2xl bg-secondary-tint-12"></div>
+        <p v-else-if="!videos.items.length" class="rounded-2xl bg-background px-4 py-6 text-center text-body-sm text-secondary">Belum ada video TikTok dari API dalam {{ days }} hari terakhir. Angka terisi setelah sinkron pagi bila akun TikTok terhubung di Performa Akun.</p>
+
+        <template v-else>
+          <div class="mb-2 flex gap-2 max-sm:-mx-3 max-sm:w-[calc(100%+1.5rem)] max-sm:overflow-x-auto max-sm:px-3 max-sm:pb-1 max-sm:[scrollbar-width:none]" role="group" aria-label="Saring video">
+            <button v-for="option in VIDEO_FILTERS" :key="option.value" type="button" :aria-pressed="videoFilter === option.value" :class="[chip, videoFilter === option.value ? 'border-primary bg-primary text-surface' : 'border-border bg-surface hover:bg-accent-tint-12']" @click="videoFilter = option.value; showAllVideos = false">{{ option.label }}</button>
+          </div>
+          <p v-if="!filteredVideos.length" class="rounded-2xl bg-background px-4 py-6 text-center text-body-sm text-secondary">Tidak ada video untuk saringan ini.</p>
+          <ol v-else class="divide-y divide-border">
+            <li v-for="item in shownVideos" :key="item.video_id" class="flex min-h-11 items-center gap-3 py-3">
+              <div class="min-w-0 flex-1">
+                <p class="truncate text-body-md font-medium" :title="item.title || 'Video tanpa judul'">{{ item.title || 'Video tanpa judul' }}</p>
+                <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-body-sm tabular-nums text-secondary">
+                  <router-link v-if="item.draft" :to="{ name: 'AdminMarketingDrafts', query: { draf: item.draft.id } }" class="inline-flex min-h-7 items-center gap-1 rounded-full bg-accent-tint-15 px-2 text-label-sm text-primary transition-[background-color] duration-[160ms] ease-out hover:bg-accent-tint-20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" :title="item.draft.title" :aria-label="`Dari draf #${item.draft.number} ${item.draft.title}`"><FaIcon name="pen-to-square" :size="10" />Draf #{{ item.draft.number }}</router-link>
+                  <span v-else class="inline-flex min-h-7 items-center gap-1 rounded-full border border-border bg-background px-2 text-label-sm text-secondary"><FaIcon name="circle-info" :size="10" />Tanpa draf</span>
+                  <span>{{ postedOn(item.posted_at) }}</span>
+                  <span class="inline-flex items-center gap-1"><FaIcon name="heart" :size="11" />{{ formatNumber(item.likes) }}</span>
+                  <span class="inline-flex items-center gap-1"><FaIcon name="share" :size="11" />{{ formatNumber(item.shares) }}</span>
+                </p>
+              </div>
+              <p class="shrink-0 text-right">
+                <span class="block font-heading text-body-lg tabular-nums">{{ formatNumber(item.views) }}</span>
+                <span v-if="item.views_change !== null" class="inline-flex items-center gap-0.5 text-label-sm tabular-nums" :class="item.views_change < 0 ? 'text-error' : item.views_change > 0 ? 'text-success' : 'text-secondary'">
+                  <FaIcon v-if="item.views_change" :name="item.views_change < 0 ? 'arrow-down' : 'arrow-up'" :size="9" />{{ formatSigned(item.views_change) }}
+                </span>
+              </p>
+              <a v-if="item.share_url" :href="item.share_url" target="_blank" rel="noopener noreferrer" class="grid size-11 shrink-0 place-items-center rounded-full text-secondary transition-[background-color] duration-[160ms] ease-out hover:bg-accent-tint-12 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" :aria-label="`Buka video ${item.title || ''} di TikTok`"><FaIcon name="link" :size="13" /></a>
+            </li>
+          </ol>
+          <button v-if="!showAllVideos && filteredVideos.length > 10" type="button" :class="link" class="mt-3" @click="showAllVideos = true">Tampilkan semua ({{ filteredVideos.length }})</button>
+        </template>
+      </section>
 
       <!-- Kosong -->
       <div v-if="!data.items.length" class="flex flex-col items-center gap-3 rounded-card border border-dashed border-border bg-surface px-6 py-14 text-center">

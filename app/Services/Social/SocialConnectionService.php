@@ -7,6 +7,7 @@ use App\Models\MarketingDraft;
 use App\Models\MarketingDraftMetric;
 use App\Models\SocialAccountMetric;
 use App\Models\SocialConnection;
+use App\Models\SocialVideoMetric;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -166,26 +167,21 @@ class SocialConnectionService
      */
     private function syncTikTokVideos(SocialConnection $connection, TikTokClient $client): string
     {
-        $drafts = [];
-        // Tautan yang diisi saat draf ditandai diposting, lalu tautan di catatan manual.
-        MarketingDraft::query()->where('status', MarketingDraft::POSTED)->whereNotNull('post_url')->get(['id', 'post_url'])
-            ->each(function (MarketingDraft $draft) use (&$drafts) {
-                if (str_contains((string) $draft->post_url, 'tiktok.com') && preg_match('~/video/(\d+)~', (string) $draft->post_url, $m)) {
-                    $drafts[$m[1]][$draft->id] = $draft->post_url;
-                }
-            });
-        MarketingDraftMetric::query()->where('platform', 'tiktok')
-            ->whereHas('draft', fn ($q) => $q->where('status', MarketingDraft::POSTED))
-            ->orderBy('measured_on')->get(['marketing_draft_id', 'post_url'])
-            ->each(function (MarketingDraftMetric $metric) use (&$drafts) {
-                if (preg_match('~/video/(\d+)~', $metric->post_url, $m)) {
-                    $drafts[$m[1]][$metric->marketing_draft_id] = $metric->post_url;
-                }
-            });
-
+        $drafts = $this->tiktokDraftLinks();
         $today = now('Asia/Jakarta')->toDateString();
+        $videos = $client->videos($connection->access_token, CarbonImmutable::now('Asia/Jakarta')->subDays(self::VIDEO_DAYS));
+
+        // Semua video akun, termasuk yang tanpa draf (D-254); sinkron ulang di hari yang sama memperbarui angkanya.
+        if ($videos !== []) {
+            SocialVideoMetric::upsert(array_map(fn (array $video) => [
+                'platform' => 'tiktok', 'video_id' => $video['id'], 'title' => $video['title'], 'share_url' => $video['share_url'],
+                'posted_at' => $video['posted_at'], 'measured_on' => $today, 'views' => $video['views'], 'likes' => $video['likes'],
+                'comments' => $video['comments'], 'shares' => $video['shares'], 'created_at' => now(), 'updated_at' => now(),
+            ], $videos), ['platform', 'video_id', 'measured_on'], ['title', 'share_url', 'posted_at', 'views', 'likes', 'comments', 'shares', 'updated_at']);
+        }
+
         $saved = $unmatched = 0;
-        foreach ($client->videos($connection->access_token, CarbonImmutable::now('Asia/Jakarta')->subDays(self::VIDEO_DAYS)) as $video) {
+        foreach ($videos as $video) {
             if (! isset($drafts[$video['id']])) {
                 $unmatched++;
 
@@ -206,5 +202,77 @@ class SocialConnectionService
         }
 
         return "video: {$saved} dicatat, {$unmatched} tanpa draf";
+    }
+
+    /**
+     * Semua video TikTok akun yang diposting dalam `$days` hari (D-254): angka hari baca terakhir, selisih views dari baca
+     * sebelumnya, dan draf yang cocok (kosong = tanpa draf). Urut views terbanyak.
+     *
+     * @return array{measured_on: ?string, totals: array{videos: int, with_draft: int, views: int}, items: list<array<string, mixed>>}
+     */
+    public function tiktokVideoOverview(int $days): array
+    {
+        $latest = SocialVideoMetric::query()->where('platform', 'tiktok')->max('measured_on');
+        if ($latest === null) {
+            return ['measured_on' => null, 'totals' => ['videos' => 0, 'with_draft' => 0, 'views' => 0], 'items' => []];
+        }
+
+        $rows = SocialVideoMetric::query()->where(['platform' => 'tiktok', 'measured_on' => $latest])
+            ->where('posted_at', '>=', now()->subDays($days))->orderByDesc('views')->get();
+        $previous = SocialVideoMetric::query()->where('platform', 'tiktok')->where('measured_on', '<', $latest)
+            ->whereIn('video_id', $rows->pluck('video_id'))->orderBy('measured_on')->pluck('views', 'video_id');
+        $links = $this->tiktokDraftLinks();
+        $drafts = MarketingDraft::query()->whereIn('id', collect($links)->flatMap(fn (array $byDraft) => array_keys($byDraft))->unique())
+            ->get(['id', 'number', 'title'])->keyBy('id');
+
+        $items = $rows->map(function (SocialVideoMetric $row) use ($previous, $links, $drafts) {
+            $draft = $drafts->get(array_key_first($links[$row->video_id] ?? []) ?? 0);
+
+            return [
+                'video_id' => $row->video_id,
+                'title' => $row->title,
+                'share_url' => $row->share_url,
+                'posted_at' => $row->posted_at?->toIso8601String(),
+                'views' => $row->views,
+                'likes' => $row->likes,
+                'comments' => $row->comments,
+                'shares' => $row->shares,
+                'views_change' => $previous->has($row->video_id) ? $row->views - (int) $previous[$row->video_id] : null,
+                'draft' => $draft ? ['id' => $draft->id, 'number' => $draft->number, 'title' => $draft->title] : null,
+            ];
+        })->values()->all();
+
+        return [
+            'measured_on' => (string) $latest,
+            'totals' => ['videos' => count($items), 'with_draft' => count(array_filter($items, fn ($i) => $i['draft'] !== null)), 'views' => array_sum(array_column($items, 'views'))],
+            'items' => $items,
+        ];
+    }
+
+    /**
+     * ID video TikTok -> [draf => tautan] untuk draf yang sudah diposting (lihat shortcut tautan pendek di atas).
+     *
+     * @return array<string, array<int, string>>
+     */
+    public function tiktokDraftLinks(): array
+    {
+        $drafts = [];
+        // Tautan yang diisi saat draf ditandai diposting, lalu tautan di catatan manual.
+        MarketingDraft::query()->where('status', MarketingDraft::POSTED)->whereNotNull('post_url')->get(['id', 'post_url'])
+            ->each(function (MarketingDraft $draft) use (&$drafts) {
+                if (str_contains((string) $draft->post_url, 'tiktok.com') && preg_match('~/video/(\d+)~', (string) $draft->post_url, $m)) {
+                    $drafts[$m[1]][$draft->id] = $draft->post_url;
+                }
+            });
+        MarketingDraftMetric::query()->where('platform', 'tiktok')
+            ->whereHas('draft', fn ($q) => $q->where('status', MarketingDraft::POSTED))
+            ->orderBy('measured_on')->get(['marketing_draft_id', 'post_url'])
+            ->each(function (MarketingDraftMetric $metric) use (&$drafts) {
+                if (preg_match('~/video/(\d+)~', $metric->post_url, $m)) {
+                    $drafts[$m[1]][$metric->marketing_draft_id] = $metric->post_url;
+                }
+            });
+
+        return $drafts;
     }
 }

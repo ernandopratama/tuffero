@@ -3,7 +3,8 @@ export const PLATFORMS = { tiktok: 'TikTok', instagram: 'Instagram' };
 // Warna penuh lencana platform; sama dengan lencana di halaman Draf Konten.
 export const PLATFORM_SOLID = { instagram: 'bg-[#C13584]', tiktok: 'bg-[#111827]' };
 // Warna garis grafik dan nama ikon merek Font Awesome (FaIcon) per platform.
-export const PLATFORM_COLOR = { tiktok: '#111827', instagram: '#C13584' };
+// TikTok memakai variabel supaya garisnya tidak hilang di mode gelap (admin-theme.css); terang tetap #111827.
+export const PLATFORM_COLOR = { tiktok: 'var(--color-chart-tiktok, #111827)', instagram: '#C13584' };
 export const PLATFORM_ICON = { tiktok: 'tiktok', instagram: 'instagram' };
 // Tingkat dibandingkan median views konten sendiri; `normal` dan kosong tidak diberi lencana.
 export const LEVELS = {

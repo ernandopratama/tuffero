@@ -733,6 +733,7 @@ Route::prefix('v1')->group(function () {
         // Analisis konten pribadi (rapat 14 Nov 2026 poin 28): metrik harian konten tayang, diisi manual. Lihat seperti draf, kelola seperti draf.
         Route::get('/marketing-metrics/overview', [MarketingDraftMetricController::class, 'overview'])->middleware('permission:marketing_drafts.view');
         Route::get('/marketing-metrics/top', [MarketingDraftMetricController::class, 'top'])->middleware('permission:marketing_drafts.view');
+        Route::get('/social-videos', [SocialConnectionController::class, 'videos'])->middleware('permission:marketing_drafts.view');
         Route::get('/marketing-drafts/{draft}/metrics', [MarketingDraftMetricController::class, 'index'])->whereUlid('draft')->middleware('permission:marketing_drafts.view');
         Route::middleware(['permission:content_metrics.manage', 'mfa.enrolled'])->group(function () {
             Route::post('/marketing-drafts/{draft}/metrics', [MarketingDraftMetricController::class, 'store'])->whereUlid('draft');
