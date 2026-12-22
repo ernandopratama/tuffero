@@ -94,8 +94,13 @@ class BiteshipShipmentService
         $warehouse = Warehouse::findOrFail($order->warehouse_id);
         $address = $return->pickup_address;
 
-        if (! $this->enabled() || blank($warehouse->address) || blank($warehouse->postal_code) || blank($warehouse->phone)) {
-            throw ValidationException::withMessages(['status' => 'Biteship belum tersambung, atau alamat, kode pos, dan telepon gudang belum lengkap (menu Operasional > Gudang).']);
+        // Pesan menyebut penyebab yang sebenarnya, supaya staf tidak mencari di menu Gudang saat yang kosong kunci server.
+        if (blank(config('services.biteship.key'))) {
+            throw ValidationException::withMessages(['status' => 'Biteship belum tersambung: kunci API Biteship di server belum diisi. Hubungi Super Admin atau pengelola server.']);
+        }
+        $missing = array_keys(array_filter(['alamat' => $warehouse->address, 'kode pos' => $warehouse->postal_code, 'telepon' => $warehouse->phone], 'blank'));
+        if ($missing !== []) {
+            throw ValidationException::withMessages(['status' => "Data {$warehouse->name} belum lengkap: ".implode(', ', $missing).' belum diisi (menu Operasional > Gudang).']);
         }
 
         return $this->submitOrder([

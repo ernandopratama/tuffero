@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Refund;
 use App\Models\RefundReturn;
+use App\Services\PaymentRefundService;
 use App\Services\RefundReturnService;
 use App\Services\RefundService;
 use App\Traits\ApiResponse;
@@ -23,14 +24,19 @@ class RefundController extends Controller
 {
     use ApiResponse;
 
-    public function __construct(private RefundService $refunds, private RefundReturnService $returns) {}
+    public function __construct(private RefundService $refunds, private RefundReturnService $returns, private PaymentRefundService $payments) {}
 
     public function index(Request $request): JsonResponse
     {
         $search = $request->string('search')->trim()->toString();
         $status = $request->string('status')->trim()->toString();
+        // D-249: menu Refund (dana kembali) dan Retur & Tukar (kirim ulang, tukar, voucher) memakai daftar yang sama.
+        $kind = $request->string('kind')->toString();
+        $byKind = fn ($query) => $query->when($kind === 'refund', fn ($q) => $q->where('customer_choice', 'refund'))
+            ->when($kind === 'replacement', fn ($q) => $q->whereIn('customer_choice', Refund::REPLACEMENT_CHOICES));
 
         $page = Refund::with('order:id,order_number,customer_name', 'returnShipment')
+            ->tap($byKind)
             ->when($status !== '', fn ($query) => $query->where('status', $status))
             ->when($search !== '', fn ($query) => $query->where(fn ($inner) => $inner
                 ->where('refund_number', 'like', "%{$search}%")
@@ -45,7 +51,7 @@ class RefundController extends Controller
             'meta' => [
                 'current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(),
                 // Jumlah per status untuk penyaring cepat; tidak ikut pencarian supaya angkanya tetap.
-                'counts' => Refund::query()->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status'),
+                'counts' => Refund::query()->tap($byKind)->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status'),
             ],
         ]);
     }
@@ -72,6 +78,10 @@ class RefundController extends Controller
             'admin_note' => $refund->admin_note,
             'refund_reference' => $refund->refund_reference,
             'refunded_at' => $refund->refunded_at,
+            // Refund lewat Midtrans (D-246): tombol tampil bila berlaku; hasil percobaan terakhir untuk CS.
+            'auto_refund_available' => $this->payments->availableForRefund($refund),
+            'auto_refund_status' => $refund->auto_refund_status,
+            'auto_refund_error' => $refund->auto_refund_error,
             'decided_at' => $refund->decided_at,
             'decided_by' => $refund->decidedBy?->name,
             'terms_version' => $refund->terms_version,
@@ -189,6 +199,31 @@ class RefundController extends Controller
         ]);
     }
 
+    /** Rincian satu barang retur untuk pemeriksa (Gudang dan Admin Toko): barang, kurir, status paket, dan bukti pelanggan. */
+    public function returnShow(Request $request, Refund $refund): JsonResponse
+    {
+        $refund->load('order:id,order_number,customer_name', 'items.orderItem', 'returnShipment.receivedBy:id,name');
+        $return = $refund->returnShipment;
+        abort_if($return === null, 404);
+
+        return $this->success('Return retrieved.', [
+            'id' => $refund->public_ref,
+            'refund_number' => $refund->refund_number,
+            'order_number' => $refund->order->order_number,
+            'customer_name' => $refund->order->customer_name,
+            'reason_type' => $refund->reason_type,
+            'refund_status' => $refund->status,
+            'created_at' => $refund->created_at,
+            ...$return->only(['courier_label', 'payer', 'status', 'waybill_id', 'issued_at', 'expires_at', 'received_at', 'received_condition', 'received_note']),
+            'received_by' => $return->receivedBy?->name,
+            // Sama seperti RefundDetail: pemeriksa pertama, atau Admin Toko yang memutuskan ulang barang bermasalah.
+            'can_check' => $refund->status === Refund::APPROVED && ($return->received_at === null || ($return->received_condition === 'problem' && $request->user()->can('refunds.decide'))),
+            'can_view_refund' => $request->user()->can('refunds.view'),
+            'items' => $refund->items->map(fn ($line) => ['name' => $line->orderItem->product_name_snapshot, 'variant' => $line->orderItem->variant_name_snapshot, 'quantity' => $line->quantity])->values(),
+            'evidence_files' => collect($refund->evidence_files ?? [])->map(fn (array $file, int $i) => ['url' => "/api/v1/admin/refund-returns/{$refund->public_ref}/evidence/{$i}", 'video' => str_starts_with($file['mime'], 'video/')])->all(),
+        ]);
+    }
+
     public function received(Request $request, Refund $refund): JsonResponse
     {
         $validated = $request->validate([
@@ -236,11 +271,24 @@ class RefundController extends Controller
         $validated = $request->validate([
             'reference' => ['required', 'string', 'max:100'],
             'note' => ['nullable', 'string', 'max:300'],
+            'goods_received' => ['nullable', 'boolean'],
         ], ['reference.required' => 'Referensi transfer wajib diisi (bukan nomor rekening).', 'reference.max' => 'Referensi maksimal 100 karakter.', 'note.max' => 'Catatan maksimal 300 karakter.']);
 
-        $this->refunds->markRefunded($refund, $this->clean($validated['reference']) ?? '', $this->clean($validated['note'] ?? null), $request->user());
+        $this->refunds->markRefunded($refund, $this->clean($validated['reference']) ?? '', $this->clean($validated['note'] ?? null), $request->user(), (bool) ($validated['goods_received'] ?? false));
 
         return $this->success('Refund completed.');
+    }
+
+    /** Dana dikembalikan lewat Refund API Midtrans (D-246). Gagal = pesan ke CS untuk transfer manual. */
+    public function autoRefund(Request $request, Refund $refund): JsonResponse
+    {
+        $result = $this->payments->attemptRefund($refund, $request->user(), $request->boolean('goods_received'));
+
+        return match ($result) {
+            'done' => $this->success('Refund completed via Midtrans.'),
+            'failed' => $this->error('Midtrans menolak refund. Transfer manual atau coba lagi.', ['refund' => [$refund->fresh()->auto_refund_error ?? 'Midtrans menolak refund.']], 422),
+            default => $this->error('Refund lewat Midtrans tidak berlaku untuk pengajuan ini.', [], 422),
+        };
     }
 
     /** @return array<string, mixed> */
@@ -260,6 +308,8 @@ class RefundController extends Controller
             'refund_method' => $refund->refund_method,
             'return_fee' => $refund->return_fee,
             // Null = tanpa pengiriman balik; true = menunggu barang diterima dan dinyatakan sesuai (D-239).
+            // D-246: tanpa resi Tuffero, staf menyatakan sendiri barang kirim balik sudah tiba sebelum menyelesaikan.
+            'goods_confirm_required' => $refund->goods_back_required && ! $refund->returnShipment,
             'awaiting_goods' => $refund->returnShipment ? ! $refund->returnShipment->isGood() : null,
             'total_refund' => $refund->totalRefund(),
             'due_at' => $refund->due_at,

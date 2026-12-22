@@ -15,6 +15,7 @@ use App\Services\ConnectionChannels;
 use App\Services\DokuService;
 use App\Services\PaymentGateways;
 use App\Services\ProductReviewService;
+use App\Services\RefundService;
 use App\Services\Shipping\BiteshipTracker;
 use App\Support\WaybillQr;
 use App\Traits\ApiResponse;
@@ -33,7 +34,7 @@ class OrderController extends Controller
 {
     use ApiResponse;
 
-    public function show(Request $request, string $ref, CancellationService $cancellations): JsonResponse
+    public function show(Request $request, string $ref, CancellationService $cancellations, RefundService $refunds): JsonResponse
     {
         $order = Order::with('items.variant.product.images', 'items.review.photos', 'shipment', 'histories')->where('public_ref', $ref)->first();
 
@@ -79,6 +80,8 @@ class OrderController extends Controller
                 ->sortBy('id')
                 ->unique('to_status')
                 ->mapWithKeys(fn ($history) => [$history->to_status => $history->created_at]),
+            // Tombol Retur / Refund (D-250): open, claimed, closed, atau null; sama dengan Pesanan Saya.
+            'refund_state' => $refunds->requestState($order),
             // Semua pengajuan refund (D-245). Pengiriman balik barang (D-239) hanya ada bila dikirim dengan resi Tuffero: statusnya, dan resi yang bisa diunduh setelah ACC Admin Toko.
             'returns' => $order->refunds()->with(['returnShipment', 'items.orderItem'])->latest('id')->get()->map(fn (Refund $refund) => [
                 'refund_number' => $refund->refund_number,
@@ -224,14 +227,19 @@ class OrderController extends Controller
             'refund_number' => $refund->refund_number,
             'order_number' => $order->order_number,
             'courier' => $return->courier_label,
+            // Susunan sama dengan resi kirim Tuffero (OrderLabelSheets.vue): nama kurir, kode layanan, berat, tanggal, tabel barang.
+            'courier_code' => $return->courier_code,
+            'courier_name' => mb_strtoupper((string) (trans('customer_mail.couriers')[$return->courier_code] ?? $return->courier_code)),
             'service' => strtoupper($return->service_code),
             'routing_code' => $return->routing_code,
             'waybill_id' => $return->waybill_id,
             'qr' => WaybillQr::rows($return->waybill_id),
             'weight_gram' => $return->weight_gram,
-            'sender' => ['name' => $address['recipient'] ?? $order->customer_name, 'phone' => $address['phone'] ?? $order->customer_phone, 'address' => Order::addressLine($address).' '.($address['postal_code'] ?? '')],
+            'ship_date' => ($return->issued_at ?? $return->created_at)?->format('Y-m-d'),
+            'sender' => ['name' => $address['recipient'] ?? $order->customer_name, 'phone' => $address['phone'] ?? $order->customer_phone, 'place' => trim(implode(' ', array_filter([$address['province'] ?? null, $address['city'] ?? null, $address['postal_code'] ?? null])))],
             'recipient' => ['name' => 'Tuffero Bakery', 'phone' => $warehouse->phone, 'address' => trim($warehouse->address.' '.$warehouse->postal_code)],
-            'items' => $refund->items->map(fn ($line) => ['name' => trim($line->orderItem->product_name_snapshot.' '.$line->orderItem->variant_name_snapshot), 'quantity' => $line->quantity])->values(),
+            'items' => $refund->items->map(fn ($line) => ['name' => $line->orderItem->product_name_snapshot, 'variant' => $line->orderItem->variant_name_snapshot, 'sku' => $line->orderItem->sku_snapshot, 'quantity' => $line->quantity])->values(),
+            'qty_total' => (int) $refund->items->sum('quantity'),
         ])->header('Cache-Control', 'private, no-store');
     }
 

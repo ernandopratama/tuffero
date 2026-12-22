@@ -142,7 +142,7 @@ class CustomerNotificationTest extends TestCase
         $order->forceFill(['status' => Order::COMPLETED])->save();
 
         return app(RefundService::class)->submit([
-            'order_number' => $order->order_number, 'contact' => $order->customer_email, 'reason_type' => 'damaged', 'description' => 'Kemasan penyok',
+            'order_number' => $order->order_number, 'contact' => $order->customer_email, 'reason_type' => 'damaged', 'customer_choice' => 'refund', 'description' => 'Kemasan penyok',
             'contact_preference' => 'whatsapp', 'items' => [['id' => 1, 'quantity' => 1]],
         ], $key, '127.0.0.1', 'test')['refund'];
     }
@@ -225,10 +225,42 @@ class CustomerNotificationTest extends TestCase
 
         $service->recordEvidence($refund, 'received', 'whatsapp', 'Video lengkap', $cs);
         $service->approve($refund, $refund->requested_amount, false, null, $this->staff('owner'));
-        $service->markRefunded($refund, 'TRF-001', null, $cs);
+        $service->markRefunded($refund, 'TRF-001', null, $cs, true);
 
         $this->assertSame(['refund_submitted', 'refund_approved', 'refund_paid_manual_transfer'], $this->queuedKeys());
         $this->assertSame($refund->refund_number, Mail::queued(CustomerOrderUpdate::class)->first()->reference);
+    }
+
+    public function test_return_and_exchange_emails_say_return_not_refund(): void
+    {
+        Mail::fake();
+        $refund = $this->completedRefund($this->paidOrder());
+        $service = app(RefundService::class);
+        $cs = $this->staff('customer-service');
+
+        $service->recordEvidence($refund, 'received', 'whatsapp', 'Video lengkap', $cs);
+        $service->choose($refund, 'voucher', null, $cs);
+        $service->approve($refund->fresh(), $refund->requested_amount, false, null, $this->staff('owner'));
+        $service->markRefunded($refund->fresh(), 'VCR-001', null, $cs, true);
+
+        // Diajukan sebagai refund, lalu pelanggan memilih voucher: pesan berikutnya memakai teks retur.
+        $this->assertSame(['refund_submitted', 'return_approved', 'refund_paid_voucher'], $this->queuedKeys());
+        $subjects = DB::table('customer_notifications')->orderBy('id')->pluck('message')->map(fn ($m) => __("customer_mail.messages.{$m}.subject", ['ref' => 'RF', 'order' => 'TF'], 'id'));
+        $this->assertSame(['Pengajuan refund RF diterima', 'Retur RF disetujui', 'Voucher pengganti retur RF sudah diberikan'], $subjects->all());
+    }
+
+    public function test_a_return_chosen_in_the_form_is_confirmed_as_a_return(): void
+    {
+        Mail::fake();
+        $order = $this->paidOrder();
+        $order->forceFill(['status' => Order::COMPLETED])->save();
+
+        app(RefundService::class)->submit([
+            'order_number' => $order->order_number, 'contact' => $order->customer_email, 'reason_type' => 'wrong_item', 'customer_choice' => 'resend', 'description' => 'Isinya bukan pesanan saya',
+            'contact_preference' => 'whatsapp', 'items' => [['id' => 1, 'quantity' => 1]],
+        ], 'return-key-1', '127.0.0.1', 'test');
+
+        $this->assertSame(['return_submitted'], $this->queuedKeys());
     }
 
     public function test_refund_rejection_sends_one_email(): void
@@ -857,7 +889,7 @@ class CustomerNotificationTest extends TestCase
         $service->recordEvidence($refund, 'insufficient', 'whatsapp', 'Resi tidak terlihat', $cs);
         $service->recordEvidence($refund, 'received', 'whatsapp', 'Video lengkap', $cs);
         $service->approve($refund, $refund->requested_amount, false, null, $this->staff('owner'));
-        $service->markRefunded($refund, 'TRF-001', null, $cs);
+        $service->markRefunded($refund, 'TRF-001', null, $cs, true);
 
         Mail::assertNothingQueued();
         Queue::assertPushed(SendCustomerWhatsApp::class, 1);
@@ -902,7 +934,7 @@ b'])->assertStatus(422);
 
         $this->assertSame($count, ReplyTemplate::count());
         $this->assertSame('Disunting CS', ReplyTemplate::where('title', $title)->value('body'));
-        $this->assertSame(13, $count);
+        $this->assertSame(17, $count); // 10 awal dan tamu, ditambah 7 Retur & Tukar (D-251)
     }
 
     // ---- Pesanan menunggu persetujuan (D-132) disetujui atau ditolak Admin Toko (D-159) ----

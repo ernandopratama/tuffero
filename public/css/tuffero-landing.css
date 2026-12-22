@@ -2487,6 +2487,9 @@ html:has(.tf-co-dialog[open]){ overflow: hidden; }
 .tf-od-ghost{ display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 220px; height: 44px; padding: 0 24px; border: 0; border-radius: 4px; background: transparent; font: 600 14px/17px var(--tf-sans); letter-spacing: 0.02em; color: var(--tf-ink) !important; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; transition: background-color 150ms ease, transform 160ms var(--tf-ease-out); }
 .tf-od-ghost.is-block{ width: 100%; border: 1px solid var(--tf-ink); text-decoration: none; }
 .tf-od-ghost:active, .tf-od-link:active{ transform: scale(0.97); }
+/* Tombol Retur / Refund yang tidak bisa dipakai lagi (D-250): tetap terbaca, jelas tidak bisa ditekan. */
+.tf-od-ghost.is-off{ border-color: var(--tf-line); background: rgba(0, 0, 0, .03); color: var(--tf-brown) !important; font-weight: 500; cursor: not-allowed; user-select: none; }
+.tf-od-ghost.is-off:active{ transform: none; }
 /* Tombol geser (diadaptasi dari Uiverse.io, cssbuttons-io): kotak ikon di kanan; saat hover, latar tinta menutup tombol dan ikon bergeser ke tengah.
    Hanya transform, opacity, dan clip-path yang dianimasikan. Teks tetap di DOM untuk pembaca layar. Dipakai untuk "Salin tautan" dan "Hubungi bantuan". */
 .tf-slide-btn{ --slide-box: 44px; position: relative; display: inline-flex; align-items: center; width: fit-content; height: 44px; padding: 0 calc(var(--slide-box) + 16px) 0 20px; overflow: hidden; border: 1px solid var(--tf-ink); border-radius: 4px; background: transparent; font: 600 14px/17px var(--tf-sans); letter-spacing: 0.02em; color: var(--tf-ink) !important; text-decoration: none !important; white-space: nowrap; cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; transition: transform 160ms var(--tf-ease-out); }
@@ -2613,7 +2616,7 @@ html:has(.tf-co-dialog[open]){ overflow: hidden; }
 	.tf-co-dialog-close:hover, .tf-co-ghost:hover{ background: var(--tf-ivory); }
 	.tf-co-option:hover:not(:has(:checked)){ border-color: var(--tf-brown); }
 	.tf-od-ghost:not(.is-block):hover{ background: #C6A15B1F; }
-	.tf-od-ghost.is-block:hover{ background: var(--tf-ivory); }
+	.tf-od-ghost.is-block:not(.is-off):hover{ background: var(--tf-ivory); }
 }
 .tf-co-back:focus-visible, .tf-co-inline:focus-visible, .tf-co-voucher:focus-visible, .tf-co-help-link:focus-visible, .tf-co-dialog-close:focus-visible, .tf-co-ghost:focus-visible, .tf-od-ghost:focus-visible, .tf-od-link:focus-visible{ outline: 2px solid var(--tf-focus, var(--tf-ink)); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce){
@@ -3683,9 +3686,18 @@ html .tf-hero-content.is-welcome{ padding-top: 44px; }
 .tf-rva-item em { font-style: normal; font-size: 13px; line-height: 20px; color: var(--tf-brown); }
 .tf-rva-done p { margin: 6px 0 0; font-size: 14px; line-height: 22px; color: var(--tf-ink); overflow-wrap: anywhere; white-space: pre-line; }
 .tf-rva-list .tf-rv-form .tf-btn { width: auto; }
-.tf-acct .tf-account-orders a.tf-acct-rate { grid-template-columns: none;  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; margin: -4px 0 16px; padding: 0 18px; border: 1px solid var(--tf-gold); border-radius: 999px; color: var(--tf-ink) !important; font-size: 14px; font-weight: 600; }
-.tf-acct .tf-account-orders a.tf-acct-rate .tf-icon { color: var(--tf-gold); }
-@media (max-width: 767px) { .tf .tf-rva-list { padding: 0 16px; } .tf-acct .tf-account-orders a.tf-acct-rate { width: 100%; } .tf-rva-list .tf-rv-form .tf-btn { width: 100%; } }
+.tf-acct .tf-account-orders .tf-acct-rate { grid-template-columns: none;  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; margin: -4px 0 16px; padding: 0 18px; border: 1px solid var(--tf-gold); border-radius: 999px; color: var(--tf-ink) !important; font-size: 14px; font-weight: 600; }
+.tf-acct .tf-account-orders .tf-acct-rate .tf-icon { color: var(--tf-gold); }
+/* Nilai dan Retur / Refund berdampingan (D-250); yang mati tetap terbaca tapi jelas tidak bisa ditekan. */
+.tf-acct .tf-account-orders .tf-acct-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: -4px 0 16px; }
+.tf-acct .tf-account-orders .tf-acct-actions .tf-acct-rate { margin: 0; transition: transform 160ms cubic-bezier(.23, 1, .32, 1), background-color 160ms ease; }
+.tf-acct .tf-account-orders .tf-acct-actions a.tf-acct-rate:active { transform: scale(.97); }
+.tf-acct .tf-account-orders .tf-acct-actions a.tf-acct-rate:focus-visible { outline: 2px solid var(--tf-brown); outline-offset: 2px; }
+.tf-acct .tf-account-orders .tf-acct-rate.is-off { border-color: var(--tf-line); background: rgba(0, 0, 0, .03); color: var(--tf-brown) !important; font-weight: 500; cursor: not-allowed; user-select: none; }
+.tf-acct .tf-account-orders .tf-acct-rate.is-off .tf-icon { color: currentColor; opacity: .7; }
+@media (hover: hover) and (pointer: fine) { .tf-acct .tf-account-orders .tf-acct-actions a.tf-acct-rate:hover { background: rgba(198, 160, 89, .1); } }
+@media (prefers-reduced-motion: reduce) { .tf-acct .tf-account-orders .tf-acct-actions a.tf-acct-rate:active { transform: none; } }
+@media (max-width: 767px) { .tf .tf-rva-list { padding: 0 16px; } .tf-acct .tf-account-orders .tf-acct-rate { width: 100%; } .tf-acct .tf-account-orders .tf-acct-actions { flex-direction: column; } .tf-rva-list .tf-rv-form .tf-btn { width: 100%; } }
 
 /* Halaman semua ulasan produk */
 .tf-rvp { max-width: 820px; }
@@ -3746,6 +3758,13 @@ html .tf-hero-content.is-welcome{ padding-top: 44px; }
 .tf-refund-drop-text{ display: grid; gap: 2px; min-width: 0; font: 400 15px/22px var(--tf-sans); }
 .tf-refund-drop-text strong{ font-weight: 600; }
 .tf-refund-drop-text small{ color: var(--tf-brown); font-size: 13px; line-height: 18px; }
+/* D-246: ambil foto dan rekam video berdampingan, pilih dari galeri selebar kartu (semua lebar layar). */
+.tf-refund-drops{ display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 16px 0 0; }
+.tf-refund-drops .tf-refund-drop{ margin: 0; }
+.tf-refund-drop.is-wide{ grid-column: 1 / -1; }
+.tf-refund-drop.is-cam{ flex-direction: column; justify-content: center; gap: 8px; padding: 14px 10px; text-align: center; }
+.tf-refund-drop.is-cam .tf-refund-drop-ico{ width: 40px; height: 40px; }
+.tf-refund-packing{ display: grid; gap: 8px; margin: 0; padding-left: 20px; list-style: disc; font-size: 14px; line-height: 22px; color: var(--tf-ink); }
 .tf-refund-unsent{ display: grid; gap: 12px; margin: 16px 0 24px; }
 .tf-refund-qty{ display: inline-flex; align-items: center; border: 1px solid var(--tf-brown); border-radius: 4px; background: #fff; }
 .tf-refund-qty button{ display: grid; place-items: center; width: 44px; height: 44px; border: 0; background: transparent; color: var(--tf-ink); cursor: pointer; transition: background-color 150ms ease, transform 160ms var(--tf-ease-out); }
@@ -4280,3 +4299,19 @@ body{ padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inse
 .tf-od-return-actions > *{ width: 100%; min-width: 0; min-height: 48px; }
 @media (min-width: 768px){ .tf-od-return{ padding: 24px; } }
 @media (max-width: 479px){ .tf-od-return-actions{ grid-template-columns: minmax(0, 1fr); } }
+
+/* D-252: kartu tautan retur/penilaian di rincian pesanan, dan halaman /retur dan /penilaian. */
+.tf-od-jump{ display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-top: 24px; }
+.tf-od-jump .tf-od-h2{ display: flex; align-items: center; gap: 8px; }
+.tf-od-jump .tf-od-muted{ margin-top: 4px; }
+.tf-od-jump > a{ flex: none; }
+.tf-od-sub{ max-width: 760px; }
+.tf-od-sub > .tf-od-back{ margin-bottom: 12px; }
+.tf-od-sub .tf-od-title{ margin-bottom: 4px; }
+.tf-od-sub-empty{ margin-top: 16px; padding: 16px; border: 1px dashed var(--tf-line); border-radius: 8px; color: var(--tf-brown, var(--tf-ink)); font: 500 14px/20px var(--tf-sans); }
+.tf-od-sub-actions{ display: grid; margin-top: 16px; }
+@media (max-width: 767px){
+	.tf-od-jump{ flex-direction: column; align-items: stretch; margin-top: 16px; }
+	.tf-od-jump > a{ width: 100%; }
+}
+.tf-od-sub .tf-od-rate{ margin-top: 16px; }

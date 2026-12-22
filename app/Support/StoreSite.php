@@ -306,8 +306,8 @@ class StoreSite
     }
 
     /**
-     * Kebijakan retur D-097: maksimal 3 hari kalender setelah diterima, produk utuh dan belum dibuka.
-     * Ongkir retur dan cara kirim balik belum diputuskan, jadi returnFees dan returnMethod sengaja kosong.
+     * Kebijakan retur D-246: retur produk utuh dihapus; yang bisa dikembalikan hanya barang bermasalah (rusak, salah kirim, tidak layak
+     * konsumsi), paling lambat 7 hari setelah diterima (D-043), dijemput kurir dengan ongkir Tuffero.
      *
      * @return array<string, mixed>
      */
@@ -317,8 +317,10 @@ class StoreSite
             '@type' => 'MerchantReturnPolicy',
             'applicableCountry' => 'ID',
             'returnPolicyCategory' => 'https://schema.org/MerchantReturnFiniteReturnWindow',
-            'merchantReturnDays' => 3,
-            'itemCondition' => 'https://schema.org/NewCondition',
+            'merchantReturnDays' => 7,
+            'itemCondition' => 'https://schema.org/DamagedCondition',
+            'returnMethod' => 'https://schema.org/ReturnByMail',
+            'returnFees' => 'https://schema.org/FreeReturn',
             'merchantReturnLink' => url('/kontak#syarat'),
         ];
     }

@@ -303,6 +303,13 @@ export const accountOrdersPage = () => ({
     showStatus(order) { return order.cancellation !== 'open'; },
     cancelClass(order) { return order.cancellation === 'open' ? 'is-cancel-open' : 'is-cancel-rejected'; },
     cancelLabel(order) { return this.words.cancel[order.cancellation] || ''; },
+    // Retur / Refund (D-250): server menentukan open, claimed, atau closed dengan aturan form refund.
+    refundLabel(order) { return this.words.refund?.[order.refund_state] || ''; },
+    refundHref(order) { return `/ajukan-refund?order=${encodeURIComponent(order.order_number)}`; },
+    // Email pemesan dititipkan lewat tab ini, bukan URL (sama seperti rincian pesanan), supaya form langsung ke langkah 2.
+    rememberRefund(order) {
+        try { sessionStorage.setItem('tf-refund-contact', JSON.stringify({ order: order.order_number, contact: order.refund_contact })); } catch { /* penyimpanan diblokir: kontak diisi manual */ }
+    },
     retry() { return this.load(this.meta?.current_page || 1); },
     prev() { return this.load(this.meta.current_page - 1); },
     next() { return this.load(this.meta.current_page + 1); },

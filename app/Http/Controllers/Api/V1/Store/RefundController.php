@@ -35,7 +35,7 @@ class RefundController extends Controller
         $validated = $request->validate([
             'order_number' => ['required', 'string', 'max:20'],
             'contact' => ['required', 'string', 'max:190'],
-            'reason_type' => ['required', Rule::in(Refund::REASONS)],
+            'reason_type' => ['required', Rule::in(Refund::NEW_REASONS)],
             'items' => ['required', 'array', 'min:1', 'max:30'],
             'items.*.id' => ['required', 'integer'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:999'],
@@ -55,7 +55,14 @@ class RefundController extends Controller
         $validated = $request->validate([
             'order_number' => ['required', 'string', 'max:20'],
             'contact' => ['required', 'string', 'max:190'],
-            'reason_type' => ['required', Rule::in(Refund::REASONS)],
+            'reason_type' => ['required', Rule::in(Refund::NEW_REASONS)],
+            // Penyelesaian yang diminta pelanggan (D-246); pilihan yang boleh bergantung pada jenis masalah, diperiksa di RefundService.
+            'customer_choice' => ['required', Rule::in(Refund::CHOICES)],
+            // Bukti wajib minimal satu berkas (D-246). Berkasnya diunggah sesudah pengajuan tersimpan, jadi yang diperiksa di sini jumlah yang
+            // disiapkan form; CS tetap memeriksa bukti sebelum Admin Toko memutuskan.
+            'evidence_count' => ['required', 'integer', 'min:1', 'max:'.RefundService::EVIDENCE_MAX_FILES],
+            // Barang rusak atau tidak layak konsumsi yang dikirim balik: pelanggan menyatakan paham cara membungkusnya (D-246).
+            'packing_ack' => ['nullable', 'boolean'],
             'description' => ['required', 'string', 'min:10', 'max:1000'],
             // Dipilih setelah pengajuan tersimpan (langkah 3, D-244); sebelum itu dianggap WhatsApp.
             'contact_preference' => ['sometimes', Rule::in(['whatsapp', 'email'])],
@@ -71,6 +78,8 @@ class RefundController extends Controller
             'description.required' => 'description_required', 'description.min' => 'description_short', 'description.max' => 'description_long',
             'items.required' => 'items_invalid', 'items.min' => 'items_invalid', 'items.*.quantity.min' => 'items_invalid',
             'terms.accepted' => 'terms_required', 'reason_type.required' => 'reason_required',
+            'customer_choice.required' => 'choice_required', 'customer_choice.in' => 'choice_required',
+            'evidence_count.required' => 'evidence_required', 'evidence_count.min' => 'evidence_required',
         ]);
 
         $validated['contact_preference'] ??= 'whatsapp';

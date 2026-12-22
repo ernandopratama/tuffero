@@ -1,7 +1,7 @@
 @extends('store.layouts.app', ['legacy' => false])
 
 @section('content')
-	<script type="application/json" id="tf-orders-data">{{ $site->json(['items' => $c['items'], 'status' => $pg['order']['status'], 'cancel' => $c['cancel']]) }}</script>
+	<script type="application/json" id="tf-orders-data">{{ $site->json(['items' => $c['items'], 'status' => $pg['order']['status'], 'cancel' => $c['cancel'], 'refund' => $c['refund']]) }}</script>
 	<main class="tf-wrap tf-shop tf-acct" x-data="accountOrdersPage">
 		@include('store.partials.account-head', ['title' => $c['title'], 'back' => $c['back'], 'icon' => 'order'])
 
@@ -30,7 +30,14 @@
 								<span><strong x-text="order.order_number"></strong><em x-text="meta2(order)"></em></span>
 								<span><strong x-text="rupiah(order.total)"></strong><span class="tf-acct-pills"><em class="tf-acct-pill" :class="statusClass(order)" x-show="showStatus(order)" x-text="label(order)"></em><em class="tf-acct-pill" x-show="order.cancellation" :class="cancelClass(order)" x-text="cancelLabel(order)"></em></span></span>
 							</a>
-							<template x-if="order.can_review"><a href="{{ $site->route('myReviews') }}" class="tf-acct-rate">{{ $site->icon('star', 16) }} {{ $c['rate'] }}</a></template>
+							{{-- Nilai dan Retur / Refund (D-250). Retur yang sudah diajukan atau lewat batas tampil mati, dengan alasannya sebagai teks tombol. --}}
+							<template x-if="order.can_review || order.refund_state">
+								<div class="tf-acct-actions">
+									<template x-if="order.can_review"><a href="{{ $site->route('myReviews') }}" class="tf-acct-rate">{{ $site->icon('star', 16) }} {{ $c['rate'] }}</a></template>
+									<template x-if="order.refund_state === 'open'"><a :href="refundHref(order)" class="tf-acct-rate is-refund" @click="rememberRefund(order)">{{ $site->lineIcon('receipt', 16) }} <span x-text="refundLabel(order)"></span></a></template>
+									<template x-if="order.refund_state && order.refund_state !== 'open'"><span class="tf-acct-rate is-off" role="link" aria-disabled="true">{{ $site->lineIcon('receipt', 16) }} <span x-text="refundLabel(order)"></span></span></template>
+								</div>
+							</template>
 						</li>
 					</template>
 				</ul>

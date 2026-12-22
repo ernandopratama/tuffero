@@ -106,19 +106,40 @@ return [
             'status' => 'The unboxing video for refund :ref is incomplete, so the request cannot move forward yet.',
             'next' => 'Send a clear video again to the Tuffero admin WhatsApp or email and mention number :ref: starting from the tracking number, with the package still sealed, through to the product inside.',
         ],
+        // D-251: return and exchange (resend, exchange, voucher) gives no money back, so it does not say refund.
+        'return_submitted' => [
+            'subject' => 'Return request :ref received',
+            'status' => 'We have received return request :ref for order :order.',
+            'next' => 'If you have not uploaded your unboxing video in the form, send it to the Tuffero admin WhatsApp or email and mention number :ref. Customer service will contact you.',
+        ],
+        'return_approved' => [
+            'subject' => 'Return :ref approved',
+            'status' => 'Return request :ref for order :order was approved.',
+            'next' => 'Customer service will contact you through official Tuffero channels to arrange the replacement or voucher.',
+        ],
+        'return_rejected' => [
+            'subject' => 'Return :ref was not approved',
+            'status' => 'Return request :ref for order :order was not approved.',
+            'next' => 'Contact customer service if you have questions about this decision.',
+        ],
+        'return_evidence_insufficient' => [
+            'subject' => 'Unboxing video for return :ref needs to be completed',
+            'status' => 'The unboxing video for return :ref is incomplete, so the request cannot move forward yet.',
+            'next' => 'Send a clear video again to the Tuffero admin WhatsApp or email and mention number :ref: starting from the tracking number, with the package still sealed, through to the product inside.',
+        ],
         'refund_paid_manual_transfer' => [
             'subject' => 'Refund :ref has been transferred',
             'status' => 'The money for refund :ref for order :order has been transferred.',
             'next' => 'When it arrives depends on your bank. Contact customer service if you have not received it.',
         ],
         'refund_paid_resend' => [
-            'subject' => 'Replacement for refund :ref has been processed',
-            'status' => 'Refund :ref for order :order was settled by sending the item again.',
+            'subject' => 'Replacement for return :ref has been sent',
+            'status' => 'Return :ref for order :order was settled by sending a replacement.',
             'next' => 'Contact customer service for delivery details of the replacement.',
         ],
         'refund_paid_voucher' => [
-            'subject' => 'Replacement voucher for refund :ref has been issued',
-            'status' => 'Refund :ref for order :order was settled with a replacement voucher.',
+            'subject' => 'Replacement voucher for return :ref has been issued',
+            'status' => 'Return :ref for order :order was settled with a replacement voucher.',
             'next' => 'Customer service will give you the voucher details. Contact them if you have not received it.',
         ],
     ],

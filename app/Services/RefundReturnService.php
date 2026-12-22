@@ -18,15 +18,18 @@ use Illuminate\Validation\ValidationException;
  * Pengiriman balik barang retur (D-239). Pelanggan memilih kurir saat mengajukan; resi Biteship baru dibuat setelah ACC Admin Toko,
  * dijemput kurir di alamat kirim pesanan dan dikirim ke gudang pesanan. Dana baru boleh ditandai kembali setelah barang diperiksa.
  *
- * - Retur produk utuh: ongkir retur ditanggung pelanggan (dipotong dari dana refund). Salah kirim: ditanggung Tuffero.
- * - Jenis masalah lain cukup video, tanpa pengiriman balik.
+ * - Retur produk utuh (pengajuan lama sebelum D-246): ongkir retur ditanggung pelanggan (dipotong dari dana refund).
+ * - Salah kirim, rusak, dan tidak layak konsumsi: ditanggung Tuffero (D-246). Barang kurang dan lainnya tanpa pengiriman balik.
  * - Saklar `refund.return_label_enabled` mati = alur refund lama, tanpa pengiriman balik. Pengajuan yang sudah punya baris retur tetap
  *   mengikuti aturan ini walau saklar dimatikan.
  */
 class RefundReturnService
 {
-    /** Jenis masalah yang barangnya dikirim balik => penanggung ongkir. */
-    public const PAYERS = [Refund::RETURN_REASON => 'customer', 'wrong_item' => 'store'];
+    /**
+     * Jenis masalah yang barangnya dikirim balik => penanggung ongkir. Barang rusak dan tidak layak konsumsi ikut dikirim balik dengan
+     * ongkir Tuffero sejak D-246. Retur produk utuh tidak bisa diajukan lagi (D-246), tetapi tetap di sini untuk pengajuan lama.
+     */
+    public const PAYERS = [Refund::RETURN_REASON => 'customer', 'wrong_item' => 'store', 'damaged' => 'store', 'not_fit_for_consumption' => 'store'];
 
     /** Resi yang belum diambil kurir setelah sekian hari dibatalkan otomatis. */
     public const LABEL_DAYS = 3;
@@ -231,7 +234,7 @@ class RefundReturnService
 
             if ($condition === 'good') {
                 $locked->forceFill(['due_at' => now()->addDays(RefundService::payoutDays())])->save();
-                $this->notify(['customer-service'], 'refund_approved', $locked, "Barang retur {$locked->refund_number} sudah diperiksa, refund siap diselesaikan");
+                $this->notify(['customer-service'], 'refund_approved', $locked, "Barang retur {$locked->refund_number} sudah diperiksa, {$locked->outcomeLabel()} siap ".($locked->customer_choice === 'refund' ? 'dikembalikan' : 'diberikan'));
             } else {
                 $this->notify(['store-admin', 'customer-service'], 'refund_return_problem', $locked, "Barang retur {$locked->refund_number} bermasalah, perlu keputusan Admin Toko");
             }

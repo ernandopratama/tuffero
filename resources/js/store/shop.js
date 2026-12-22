@@ -653,6 +653,8 @@ const wib = (value, options) => `${new Date(value).toLocaleString(locale(), { ti
 
 export const orderPage = () => mix(reviewForm(), {
     ref: '',
+    // '' = rincian pesanan; 'returns' / 'reviews' = halaman /retur dan /penilaian (D-252).
+    section: '',
     order: null,
     loading: true,
     notFound: false,
@@ -696,6 +698,7 @@ export const orderPage = () => mix(reviewForm(), {
     init() {
         const data = pageData('tf-order-data');
         this.ref = data.ref;
+        this.section = data.section || '';
         try { this.linkSaved = localStorage.getItem(`tf-link-saved-${this.ref}`) === '1'; } catch { /* storage diblokir: modal tampil lagi di kunjungan berikutnya */ }
         this.words = data.words;
         this.payConfig = data.pay;
@@ -762,6 +765,7 @@ export const orderPage = () => mix(reviewForm(), {
     get timeUp() { return this.order?.status === 'pending_payment' && !!this.order.expires_at && new Date(this.order.expires_at) <= this.now + this.skew; },
     get view() {
         if (!this.shown) return '';
+        if (this.section) return 'sub';
         const view = this.timeUp ? 'expired' : (VIEW[this.order.status] ?? 'closed');
         return view === 'pay' && this.payFailed ? 'payFailed' : view;
     },
@@ -957,6 +961,13 @@ export const orderPage = () => mix(reviewForm(), {
     // Ulasan produk setelah pesanan selesai: satu per barang (form di reviewForm.js), server memeriksa status pesanan.
     get reviewItems() { return (this.order?.items || []).filter((item) => item.can_review || item.review); },
     get pendingReviewCount() { return this.reviewItems.filter((item) => !item.review).length; },
+    // Halaman retur/penilaian (D-252). Token tamu (#t=) ikut supaya halaman tujuan tetap bisa membuka pesanan.
+    get tokenHash() { return this.hasToken ? window.location.hash : ''; },
+    get orderHref() { return `/pesanan/${this.ref}${this.tokenHash}`; },
+    subHref(path) { return `/pesanan/${this.ref}/${path}${this.tokenHash}`; },
+    get subTitle() { return this.words.sections[this.section === 'returns' ? 'returnsTitle' : 'reviewsTitle']; },
+    get returnsCountText() { return this.words.sections.returnsCount.replace(':count', this.returnCards.length); },
+    get reviewsStatusText() { return this.pendingReviewCount ? this.words.sections.reviewsPending.replace(':count', this.pendingReviewCount) : this.words.sections.reviewsDone; },
     get manyPendingReviews() { return this.pendingReviewCount > 1; },
     reviewTarget(sku) { return { ref: this.ref, sku, headers: this.headers() }; },
     reviewSaved() { return this.load(); },
@@ -971,8 +982,11 @@ export const orderPage = () => mix(reviewForm(), {
             if (headers?.date) this.skew = new Date(headers.date).getTime() - Date.now();
             this.order = data.data;
             this.prefillAuto(this.order.items || []);
-            this.loadHub();
-            this.loadProofs();
+            // Halaman retur/penilaian (D-252) tidak menampilkan lacak paket dan foto bukti terima.
+            if (!this.section) {
+                this.loadHub();
+                this.loadProofs();
+            }
         } catch (e) {
             if (e.response?.status === 404) this.notFound = true;
             else this.failed = true;

@@ -67,7 +67,7 @@ export const REFUND_STATUS = {
     submitted: 'Perlu diproses',
     awaiting_evidence: 'Menunggu video',
     under_review: 'Menunggu keputusan',
-    approved: 'Menunggu dana',
+    approved: 'Menunggu penyelesaian',
     refunded: 'Dana dikembalikan',
     rejected: 'Ditolak',
     cancelled: 'Dibatalkan',

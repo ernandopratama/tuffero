@@ -319,8 +319,10 @@ class MidtransService
      *
      * @return array{ok: bool, via: string, message: string}
      */
-    public function reverse(Order $order, string $refundKey, string $reason, bool $void): array
+    public function reverse(Order $order, string $refundKey, string $reason, bool $void, ?int $amount = null): array
     {
+        // Tanpa jumlah = seluruh pesanan (pembatalan). Dengan jumlah = refund per barang (D-246), yang hasilnya boleh `partial_refund`.
+        $partial = $amount !== null;
         if (! $this->enabled()) {
             return ['ok' => false, 'via' => 'none', 'message' => 'Midtrans belum dikonfigurasi.'];
         }
@@ -344,12 +346,14 @@ class MidtransService
 
             $response = $request()->post($this->orderApiUrl($order->order_number, 'refund'), [
                 'refund_key' => $refundKey,
-                'amount' => (int) $order->total,
+                'amount' => $amount ?? (int) $order->total,
                 'reason' => mb_substr($reason, 0, 255),
             ]);
 
-            // Sukses = 200 dan (bila disebut) status `refund` penuh; `partial_refund` berarti jumlahnya tidak penuh dan bukan yang diminta.
-            if (in_array($code($response), [200, 201], true) && in_array($response->json('transaction_status'), [null, 'refund'], true)) {
+            // Sukses = 200 dan (bila disebut) status `refund` penuh; untuk pembatalan `partial_refund` berarti jumlahnya tidak penuh dan
+            // bukan yang diminta. Refund per barang memang sebagian, jadi `partial_refund` (atau `refund` bila totalnya genap) diterima.
+            $accepted = $partial ? [null, 'refund', 'partial_refund'] : [null, 'refund'];
+            if (in_array($code($response), [200, 201], true) && in_array($response->json('transaction_status'), $accepted, true)) {
                 return ['ok' => true, 'via' => 'refund', 'message' => ''];
             }
 

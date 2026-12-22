@@ -11,14 +11,15 @@ import AdminIcon from './AdminIcon.vue';
 // muncul bila ada notifikasi belum dibaca yang baru (bukan saat halaman pertama dimuat).
 const POLL_MS = 30000;
 // Halaman tujuan per jenis. Pesanan: Gudang tidak punya halaman Pesanan, jadi dibawa ke Pengemasan.
+// Refund dan retur langsung ke halaman rinciannya (label = nomor refund); selain itu ke daftar dengan pencarian.
 const KINDS = {
     order: { label: 'pesanan', route: (auth) => (auth.can('orders.view') ? 'AdminOrders' : 'AdminFulfillment') },
     voucher: { label: 'voucher', route: () => 'AdminVouchers' },
     content: { label: 'konten promo', route: () => 'AdminContents' },
     video: { label: 'video', route: () => 'AdminGallery' },
     cancellation: { label: 'pembatalan', route: () => 'AdminCancellations' },
-    refund: { label: 'refund', route: () => 'AdminRefunds' },
-    refund_return: { label: 'barang retur', route: () => 'AdminRefundReturns' },
+    refund: { label: 'refund', route: () => 'AdminRefunds', detail: 'AdminRefundDetail' },
+    refund_return: { label: 'barang retur', route: () => 'AdminRefundReturns', detail: 'AdminRefundReturnDetail' },
     stock: { label: 'stok', route: () => 'AdminStock' },
     security: { label: 'keamanan', route: () => 'AdminProfile' },
     system: { label: 'kesehatan sistem', route: () => 'AdminSystem' },
@@ -32,6 +33,9 @@ const KINDS = {
     akc_research: { label: 'riset AKC', route: () => 'AdminAkcResearch' },
     customer_block: { label: 'blokir pelanggan', route: () => 'AdminCustomerBlocks' },
 };
+
+const REFUND_NUMBER = /^RF\d{4}-\d{6}$/;
+const target = (kind, label) => (kind.detail && REFUND_NUMBER.test(label || '') ? { name: kind.detail, params: { number: label } } : { name: kind.route(auth), query: { cari: label } });
 
 // Ikon petak di kiri tiap notifikasi, supaya jenisnya terbaca sekilas tanpa membaca judul.
 const ICONS = {
@@ -180,7 +184,7 @@ async function openItem(item) {
         // Peringatan yang dibaca: muat ulang supaya alarm berhenti bila tidak ada peringatan lain.
         api.post(`/admin/notifications/${item.id}/read`).then(() => { if (chimeKindOf(item) === 'alert') load(); }).catch(() => load());
     }
-    if (kind) router.push({ name: kind.route(auth), query: { cari: item.label } });
+    if (kind) router.push(target(kind, item.label));
 }
 
 async function readAll() {
@@ -248,7 +252,7 @@ async function openFromPush(id) {
     try {
         const { data } = await api.post(`/admin/notifications/${id}/read`);
         const kind = KINDS[data.data?.kind];
-        if (kind) await router.replace({ name: kind.route(auth), query: { cari: data.data.label } });
+        if (kind) await router.replace(target(kind, data.data.label));
     } catch { /* notifikasi sudah dihapus atau bukan milik akun ini: tetap di halaman sekarang */ }
     load();
 }
