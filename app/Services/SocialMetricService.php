@@ -5,16 +5,18 @@ namespace App\Services;
 use App\Models\AccountAudienceSnapshot;
 use App\Models\AuditLog;
 use App\Models\SocialAccountMetric;
+use App\Models\SocialVideoMetric;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
  * Performa akun media sosial (D-151 tahap 1): catatan manual per platform dan periode, ringkasan pertumbuhan followers,
  * tren harian, mingguan, atau bulanan, rangkuman aturan tetap, dan snapshot demografi bulanan. Tidak memanggil API
- * Instagram atau TikTok. Catatan tes (`is_test`) tidak ikut hitungan kecuali diminta.
+ * Instagram atau TikTok; catatan API ditulis `SocialConnectionService`. Catatan tes (`is_test`) tidak ikut hitungan kecuali diminta.
  */
 class SocialMetricService
 {
@@ -127,6 +129,11 @@ class SocialMetricService
 
         $query = SocialAccountMetric::query()->whereIn('platform', $names)->when(! $includeTest, fn ($q) => $q->where('is_test', false));
         $inRange = (clone $query)->where('period_end', '>=', $since)->orderBy('period_end')->orderBy('id')->get();
+        $videoSince = null;
+        if (in_array('tiktok', $names, true)) {
+            $videoSince = SocialVideoMetric::query()->where('platform', 'tiktok')->min('measured_on');
+            $inRange = $this->withVideoGains($inRange, $period, $since);
+        }
         // Titik awal followers: catatan terakhir sebelum rentang, supaya pertumbuhan terhitung walau catatan pertama baru masuk di tengah rentang.
         $before = [];
         foreach ($names as $name) {
@@ -158,7 +165,88 @@ class SocialMetricService
             'records' => $records->map(fn (SocialAccountMetric $m) => $this->present($m))->all(),
             'audience' => $this->audience($names, $includeTest),
             'last_recorded_on' => $inRange->max('period_end'),
+            // Hari pertama semua video TikTok dibaca (D-263); angka periode N hari baru ada N hari sesudahnya.
+            'tiktok_videos_since' => $videoSince ? substr((string) $videoSince, 0, 10) : null,
         ];
+    }
+
+    /**
+     * API TikTok hanya memberi followers dan total likes akun. Views, likes, comments, dan shares diisi dari kenaikan
+     * semua video 90 hari terakhir (D-263), dihitung saat dibaca dan tidak disimpan. Catatan manual tidak disentuh.
+     * Mingguan dan bulanan: baris sementara (tanpa id) dibuat hanya bila tim tidak mencatat periode itu.
+     *
+     * @param  Collection<int, SocialAccountMetric>  $rows
+     * @return Collection<int, SocialAccountMetric>
+     */
+    private function withVideoGains(Collection $rows, int $period, string $since): Collection
+    {
+        $daily = $rows->filter(fn (SocialAccountMetric $m) => $m->platform === 'tiktok' && $m->source === 'api' && ! $m->is_test && $m->period_days === 1);
+        if ($daily->isEmpty()) {
+            return $rows;
+        }
+        // Baca pagi hari D menutup hari D-1, sama dengan `period_end` catatan akun dari API.
+        $readings = SocialVideoMetric::query()->where('platform', 'tiktok')
+            ->where('measured_on', '>=', CarbonImmutable::parse($since)->subDays($period)->toDateString())
+            ->toBase()->get(['video_id', 'measured_on', 'posted_at', 'views', 'likes', 'comments', 'shares'])
+            ->groupBy(fn (object $row) => substr((string) $row->measured_on, 0, 10))
+            ->map(fn (Collection $day) => $day->keyBy('video_id')->all())->all();
+
+        if ($period === 1) {
+            foreach ($daily as $row) {
+                if ($row->views === null && self::interactions($row) === null) {
+                    $row->fill(self::videoGains($readings, $row->period_end, 1) ?? []);
+                }
+            }
+
+            return $rows;
+        }
+        if ($rows->contains(fn (SocialAccountMetric $m) => $m->platform === 'tiktok' && $m->period_days === $period)) {
+            return $rows;
+        }
+
+        $byEnd = $daily->keyBy('period_end');
+        $extra = [];
+        for ($end = CarbonImmutable::parse((string) $daily->max('period_end')); $end->toDateString() >= $since; $end = $end->subDays($period)) {
+            $source = $byEnd->get($end->toDateString());
+            $gains = $source ? self::videoGains($readings, $source->period_end, $period) : null;
+            if ($source && $gains) {
+                $row = new SocialAccountMetric([...$source->only(['platform', 'period_end', 'measured_on', 'is_test', 'followers_total', 'account_likes_total']), 'period_days' => $period, ...$gains]);
+                $row->source = 'api';
+                $extra[] = $row;
+            }
+        }
+
+        return $rows->concat($extra)->sortBy('period_end')->values();
+    }
+
+    /**
+     * Selisih semua video antara baca yang menutup `$end` dan baca `$period` hari sebelumnya; null bila salah satunya tidak ada.
+     * Video yang belum ada di baca sebelumnya dihitung penuh hanya bila memang baru diposting (bukan video lama yang muncul lagi).
+     *
+     * @param  array<string, array<array-key, object>>  $readings
+     * @return array{views: int, likes: int, comments: int, shares: int}|null
+     */
+    private static function videoGains(array $readings, string $end, int $period): ?array
+    {
+        $day = CarbonImmutable::parse($end, 'Asia/Jakarta')->addDay();
+        $start = $day->subDays($period);
+        $now = $readings[$day->toDateString()] ?? null;
+        $old = $readings[$start->toDateString()] ?? null;
+        if ($now === null || $old === null) {
+            return null;
+        }
+        $startUtc = $start->utc()->toDateTimeString();
+        $gains = ['views' => 0, 'likes' => 0, 'comments' => 0, 'shares' => 0];
+        foreach ($now as $id => $video) {
+            if (! isset($old[$id]) && (string) $video->posted_at < $startUtc) {
+                continue;
+            }
+            foreach ($gains as $field => $sum) {
+                $gains[$field] = $sum + (int) $video->{$field} - (int) ($old[$id]->{$field} ?? 0);
+            }
+        }
+
+        return array_map(fn (int $sum) => max(0, $sum), $gains);
     }
 
     /**
@@ -257,7 +345,7 @@ class SocialMetricService
         $change = $pct = null;
         if ($last !== null) {
             $base = $before ?? $rows[0];
-            if ($last->id !== $base->id) {
+            if ($last !== $base) {
                 $change = $last->followers_total - $base->followers_total;
                 $pct = $base->followers_total > 0 ? round($change / $base->followers_total * 100, 2) : null;
             }
@@ -306,9 +394,10 @@ class SocialMetricService
             if ($followers['change'] !== null) {
                 $change = $followers['change'];
                 $pct = $followers['change_percent'] !== null ? ' ('.$this->percent(abs($followers['change_percent'])).')' : '';
+                $span = self::span($followers['since'], $days);
                 $out[] = $change === 0
-                    ? ['type' => 'growth', 'tone' => 'neutral', 'platform' => $name, 'text' => "Followers {$label[$name]} tidak berubah dalam {$days} hari terakhir."]
-                    : ['type' => 'growth', 'tone' => $change > 0 ? 'good' : 'warn', 'platform' => $name, 'text' => "Followers {$label[$name]} ".($change > 0 ? 'naik ' : 'turun ').$this->number(abs($change))."{$pct} dalam {$days} hari terakhir."];
+                    ? ['type' => 'growth', 'tone' => 'neutral', 'platform' => $name, 'text' => "Followers {$label[$name]} tidak berubah {$span}."]
+                    : ['type' => 'growth', 'tone' => $change > 0 ? 'good' : 'warn', 'platform' => $name, 'text' => "Followers {$label[$name]} ".($change > 0 ? 'naik ' : 'turun ').$this->number(abs($change))."{$pct} {$span}."];
             }
             $shift = $summary['views_shift'];
             if ($shift !== null && abs($shift) >= self::VIEWS_SHIFT_PERCENT) {
@@ -337,7 +426,8 @@ class SocialMetricService
                 arsort($pcts);
                 $names = array_keys($pcts);
                 if ($pcts[$names[0]] - $pcts[$names[1]] >= 0.5) {
-                    $out[] = ['type' => 'compare', 'tone' => 'neutral', 'platform' => null, 'text' => "Followers {$label[$names[0]]} tumbuh lebih cepat ({$this->percent($pcts[$names[0]])}) dibanding {$label[$names[1]]} ({$this->percent($pcts[$names[1]])}) dalam {$days} hari terakhir."];
+                    $span = self::span(max(array_map(fn (array $s) => (string) $s['followers']['since'], $platforms)), $days);
+                    $out[] = ['type' => 'compare', 'tone' => 'neutral', 'platform' => null, 'text' => "Followers {$label[$names[0]]} tumbuh lebih cepat ({$this->percent($pcts[$names[0]])}) dibanding {$label[$names[1]]} ({$this->percent($pcts[$names[1]])}) {$span}."];
                 }
             }
         }
@@ -381,6 +471,14 @@ class SocialMetricService
         }
 
         return $out;
+    }
+
+    /** Rentang yang benar-benar tercakup: bila catatan baru mulai di tengah rentang, sebut tanggal mulainya. */
+    private static function span(string $since, int $days): string
+    {
+        return $since > now('Asia/Jakarta')->subDays($days)->toDateString()
+            ? 'sejak '.CarbonImmutable::parse($since)->locale('id')->translatedFormat('j M Y')
+            : "dalam {$days} hari terakhir";
     }
 
     private function number(int|float $value): string

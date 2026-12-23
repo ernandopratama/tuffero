@@ -43,6 +43,16 @@ const primary = 'inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-
 
 const shown = computed(() => ORDER.filter((name) => data.value?.platforms?.[name]));
 const noun = computed(() => periodNoun(period.value));
+// D-263: views dan interaksi TikTok dihitung server dari kenaikan semua video; angka N hari butuh dua baca berjarak N hari.
+const tiktokNote = computed(() => (data.value?.tiktok_videos_since ? 'kenaikan views semua video 90 hari terakhir, bisa lebih kecil dari angka di aplikasi TikTok.' : 'video views.'));
+const tiktokReady = computed(() => {
+    const since = data.value?.tiktok_videos_since;
+    if (!since || !shown.value.includes('tiktok')) return '';
+    const ready = new Date(`${since}T00:00:00Z`);
+    ready.setUTCDate(ready.getUTCDate() + period.value);
+    const date = ready.toISOString().slice(0, 10);
+    return date > new Date().toISOString().slice(0, 10) ? ` Angka ${noun.value} TikTok mulai ada ${formatDay(date)}.` : '';
+});
 const points = (metric) => (data.value?.trend ?? []).map((point) => ({ date: point.date, ...point[metric] }));
 const empty = computed(() => data.value && !data.value.records.length && shown.value.every((name) => data.value.platforms[name].followers.current === null));
 const stale = computed(() => shown.value.map((name) => data.value.platforms[name]).filter((item) => item.stale));
@@ -136,7 +146,7 @@ async function removeAudience(snapshot) {
 
 <template>
   <div class="space-y-space-lg">
-    <PageHeader title="Performa Akun" description="Angka akun Instagram dan TikTok dari layar insight, dicatat manual oleh tim marketing. Bukan angka per posting." />
+    <PageHeader title="Performa Akun" description="Angka TikTok dibaca otomatis tiap pagi bila akunnya terhubung. Angka lain dicatat tim marketing dari layar insight. Bukan angka per posting." />
 
     <SocialConnectionsCard v-if="canConnect" />
 
@@ -257,10 +267,10 @@ async function removeAudience(snapshot) {
 
         <!-- Tren views dan interaksi -->
         <div class="grid gap-space-md lg:grid-cols-2">
-          <section v-for="chart in [{ id: 'views', title: 'Views', icon: 'eye', note: 'Instagram: views. TikTok: video views.' }, { id: 'interactions', title: 'Interaksi', icon: 'heart', note: 'Instagram: interactions. TikTok: likes, comments, dan shares.' }]" :key="chart.id" :class="card" class="min-w-0" :aria-labelledby="`trend-${chart.id}`">
+          <section v-for="chart in [{ id: 'views', title: 'Views', icon: 'eye', note: `Instagram: views. TikTok: ${tiktokNote}` }, { id: 'interactions', title: 'Interaksi', icon: 'heart', note: `Instagram: interactions. TikTok: likes, comments, dan shares${data.tiktok_videos_since ? ' dari video yang sama' : ''}.` }]" :key="chart.id" :class="card" class="min-w-0" :aria-labelledby="`trend-${chart.id}`">
             <h2 :id="`trend-${chart.id}`" class="flex items-center gap-2 font-heading text-headline-sm"><FaIcon :name="chart.icon" :size="16" class="text-secondary" />{{ chart.title }}</h2>
             <p class="mb-5 mt-1 text-body-sm text-secondary">Catatan {{ noun }} selama {{ days }} hari terakhir. {{ chart.note }}</p>
-            <ViewsTrendChart :points="points(chart.id)" :platforms="shown" :height="180" :title="`${chart.title.toLowerCase()} ${noun}`" :empty-text="`Belum ada catatan ${noun} dengan angka ${chart.title.toLowerCase()}.`" />
+            <ViewsTrendChart :points="points(chart.id)" :platforms="shown" :height="180" :title="`${chart.title.toLowerCase()} ${noun}`" :empty-text="`Belum ada catatan ${noun} dengan angka ${chart.title.toLowerCase()}.${tiktokReady}`" />
           </section>
         </div>
 
@@ -271,7 +281,7 @@ async function removeAudience(snapshot) {
               <h2 :id="`latest-${name}`" class="flex items-center gap-2 font-heading text-headline-sm"><FaIcon :name="PLATFORM_ICON[name]" :size="16" />Angka {{ PLATFORMS[name] }} terakhir</h2>
               <p v-if="data.platforms[name].latest" class="text-body-sm text-secondary">Catatan {{ noun }} sampai {{ formatDay(data.platforms[name].latest.period_end) }}</p>
             </header>
-            <p v-if="!data.platforms[name].latest" class="rounded-2xl bg-background px-4 py-6 text-center text-body-sm text-secondary">Belum ada catatan {{ noun }} {{ PLATFORMS[name] }} dalam rentang ini.</p>
+            <p v-if="!data.platforms[name].latest" class="rounded-2xl bg-background px-4 py-6 text-center text-body-sm text-secondary">Belum ada catatan {{ noun }} {{ PLATFORMS[name] }} dalam rentang ini.{{ name === 'tiktok' ? tiktokReady : '' }}</p>
             <div v-else class="space-y-4">
               <section v-for="group in GROUPS[name]" :key="group.title">
                 <h3 class="mb-1 text-label-md text-secondary">{{ group.title }}</h3>
@@ -353,7 +363,7 @@ async function removeAudience(snapshot) {
                 </tr>
               </thead>
               <tbody class="divide-y divide-border">
-                <tr v-for="row in data.records" :key="row.id">
+                <tr v-for="row in data.records" :key="row.id ?? `${row.platform}-${row.period_end}`">
                   <td class="whitespace-nowrap py-3 pr-3">
                     {{ formatDay(row.period_end) }}
                     <span v-if="row.is_test" class="ml-1 inline-flex items-center gap-1 rounded-full bg-info-surface px-2 py-0.5 text-label-sm text-info"><FaIcon name="flask" :size="10" />TES</span>
@@ -369,7 +379,7 @@ async function removeAudience(snapshot) {
                       <button type="button" :disabled="busy" class="min-h-10 cursor-pointer rounded-full bg-error px-3 text-label-md text-surface hover:bg-error/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60" @click="remove(row)">Hapus</button>
                       <button type="button" class="min-h-10 cursor-pointer rounded-full px-3 text-label-md hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" @click="confirming = ''">Batal</button>
                     </template>
-                    <template v-else>
+                    <template v-else-if="row.id">
                       <button type="button" class="size-10 cursor-pointer rounded-full text-secondary transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]" :aria-label="`Ubah catatan ${PLATFORMS[row.platform]} ${formatDay(row.period_end)}`" @click="record(row)"><FaIcon name="pen-to-square" :size="14" class="mx-auto" /></button>
                       <button type="button" class="size-10 cursor-pointer rounded-full text-error transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-error-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]" :aria-label="`Hapus catatan ${PLATFORMS[row.platform]} ${formatDay(row.period_end)}`" @click="confirming = row.id"><FaIcon name="trash" :size="14" class="mx-auto" /></button>
                     </template>

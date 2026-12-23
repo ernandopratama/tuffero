@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\AccountAudienceSnapshot;
 use App\Models\AuditLog;
 use App\Models\SocialAccountMetric;
+use App\Models\SocialVideoMetric;
 use App\Models\User;
 use App\Services\SocialMetricService;
 use Database\Seeders\DatabaseSeeder;
@@ -228,6 +229,44 @@ class SocialMetricTest extends TestCase
         $this->assertSame(7000, $week['totals']['views']);
         // Titik awal 43.000 (sebelum rentang) menjadikan pertumbuhan terhitung walau hanya ada satu catatan dalam rentang.
         $this->assertSame(1000, $daily['followers']['change']);
+    }
+
+    private function video(string $id, int $back, int $views, int $postedBack = 30): void
+    {
+        SocialVideoMetric::create(['platform' => 'tiktok', 'video_id' => $id, 'title' => $id, 'posted_at' => now()->subDays($postedBack), 'measured_on' => $this->day($back), 'views' => $views, 'likes' => 10, 'comments' => 2, 'shares' => 1]);
+    }
+
+    public function test_tiktok_views_and_interactions_come_from_the_growth_of_all_videos(): void
+    {
+        $this->travelTo(now('Asia/Jakarta')->setTime(12, 0));
+        foreach ([8, 3, 2, 1] as $back) {
+            $this->record('tiktok', $back, 1000 + $back)->forceFill(['source' => 'api'])->save();
+        }
+        $this->record('tiktok', 4, 1004, 77);
+        // Baca hari ini menutup kemarin. Baca 2 hari lalu tidak ada, jadi hari itu dan sesudahnya kosong, bukan 0.
+        $this->video('lama', 7, 100);
+        $this->video('lama', 1, 500);
+        $this->video('lama', 0, 650);
+        $this->video('baru', 0, 40, 1);
+        $this->video('muncul-lagi', 0, 9000);
+
+        $url = self::URL.'/overview?platform=tiktok&days=30';
+        $response = $this->actingAs($this->staff('owner'))->getJson($url)->assertOk();
+        $trend = collect($response->json('data.trend'))->keyBy('date');
+        $this->assertSame(190, $trend[$this->day(1)]['views']['tiktok']);
+        $this->assertSame(13, $trend[$this->day(1)]['interactions']['tiktok']);
+        $this->assertNull($trend[$this->day(2)]['views']['tiktok']);
+        $this->assertSame(77, $trend[$this->day(4)]['views']['tiktok'], 'catatan manual tidak disentuh');
+        $response->assertJsonPath('data.tiktok_videos_since', $this->day(7))->assertJsonPath('data.platforms.tiktok.totals.views', 267);
+        $this->assertNull(SocialAccountMetric::query()->where('period_end', $this->day(1))->value('views'), 'tidak disimpan');
+        $this->assertStringContainsString('turun 7 (0,69%) sejak ', $response->json('data.insights.0.text'));
+
+        // Mingguan: selisih dua baca berjarak 7 hari, tanpa id (tidak bisa diubah atau dihapus).
+        $this->getJson($url.'&period=7')->assertOk()->assertJsonCount(1, 'data.records')
+            ->assertJsonPath('data.records.0.id', null)
+            ->assertJsonPath('data.records.0.views', 590)
+            ->assertJsonPath('data.platforms.tiktok.followers.change', -7);
+        $this->getJson($url.'&period=30')->assertOk()->assertJsonCount(0, 'data.records');
     }
 
     public function test_test_records_are_excluded_unless_requested_and_can_be_deleted_together(): void
