@@ -223,7 +223,7 @@ class SocialConnectionService
             ->whereIn('video_id', $rows->pluck('video_id'))->orderBy('measured_on')->pluck('views', 'video_id');
         $links = $this->tiktokDraftLinks();
         $drafts = MarketingDraft::query()->whereIn('id', collect($links)->flatMap(fn (array $byDraft) => array_keys($byDraft))->unique())
-            ->get(['id', 'number', 'title'])->keyBy('id');
+            ->get(['id', 'public_id', 'number', 'title'])->keyBy('id');
 
         $items = $rows->map(function (SocialVideoMetric $row) use ($previous, $links, $drafts) {
             $draft = $drafts->get(array_key_first($links[$row->video_id] ?? []) ?? 0);
@@ -238,7 +238,7 @@ class SocialConnectionService
                 'comments' => $row->comments,
                 'shares' => $row->shares,
                 'views_change' => $previous->has($row->video_id) ? $row->views - (int) $previous[$row->video_id] : null,
-                'draft' => $draft ? ['id' => $draft->id, 'number' => $draft->number, 'title' => $draft->title] : null,
+                'draft' => $draft ? ['id' => $draft->public_id, 'number' => $draft->number, 'title' => $draft->title] : null,
             ];
         })->values()->all();
 

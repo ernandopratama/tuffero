@@ -50,16 +50,17 @@ class ReportService
         $now ??= CarbonImmutable::now();
         $money = $user->can('reports.view');
         $buckets = $this->buckets($period);
+        [$range, $previous] = $this->comparison($period, $now);
 
         return [
             'money' => $money,
             'generated_at' => $now->toIso8601String(),
             'period' => $period + ['name' => self::GROUPS[$period['group']]],
-            'sales' => $this->sales($buckets, $period['group'], $money),
+            'metrics' => $this->metrics($user, $period, $buckets, $range, $previous, $now),
             // Angka keuangan: hanya `reports.view` (tanpa izin baru). Marketing tidak menerimanya.
             'returns' => $money ? $this->returns($period, $buckets) : null,
             'cancellations' => $money ? $this->cancellations($period, $buckets) : null,
-            'top_products' => $this->topProducts($buckets, $money),
+            'top_products' => $this->topProducts($range, $previous, $money),
             'vouchers' => $this->vouchers($now),
             'campaigns' => $this->campaigns($now),
             'contents' => $this->contents(),
@@ -67,44 +68,177 @@ class ReportService
     }
 
     /**
+     * Rentang periode dan pembandingnya: rentang sama panjang tepat sebelumnya. Periode yang masih berjalan dibandingkan sampai jam
+     * yang sama (hari ini pukul 10 dengan kemarin sampai pukul 10), supaya hari yang belum selesai tidak selalu tampak turun.
+     *
+     * @param  array{from: string, to: string, group: string}  $period
+     * @return array{0: array{0: CarbonImmutable, 1: CarbonImmutable}, 1: array{0: CarbonImmutable, 1: CarbonImmutable}}
+     */
+    private function comparison(array $period, CarbonImmutable $now): array
+    {
+        $start = CarbonImmutable::parse($period['from'], self::TZ)->startOfDay()->utc();
+        $end = CarbonImmutable::parse($period['to'], self::TZ)->endOfDay()->utc();
+        $days = $this->days($period);
+        $end = $now->betweenIncluded($start, $end) ? $now->utc() : $end;
+
+        return [[$start, $end], [$start->subDays($days), $end->subDays($days)]];
+    }
+
+    /** @param  array{from: string, to: string, group: string}  $period */
+    private function days(array $period): int
+    {
+        return (int) CarbonImmutable::parse($period['from'])->diffInDays(CarbonImmutable::parse($period['to'])) + 1;
+    }
+
+    /**
+     * Kartu "Metrik utama" (D-259): total, total pembanding, dan deret per potongan untuk tiap metrik. Periode satu hari ditampilkan per
+     * jam. Potongan yang belum terjadi bernilai null, jadi garisnya berhenti di jam atau hari ini. Rupiah hanya untuk `reports.view`;
+     * pengunjung hanya untuk `visitors.view`.
+     *
+     * @param  array{from: string, to: string, group: string}  $period
      * @param  list<array{label: string, short: string, range: array{0: CarbonImmutable, 1: CarbonImmutable}}>  $buckets
+     * @param  array{0: CarbonImmutable, 1: CarbonImmutable}  $range
+     * @param  array{0: CarbonImmutable, 1: CarbonImmutable}  $previous
      * @return array<string, mixed>
      */
-    private function sales(array $buckets, string $group, bool $money): array
+    private function metrics(User $user, array $period, array $buckets, array $range, array $previous, CarbonImmutable $now): array
     {
-        $ranges = array_column($buckets, 'range');
-        $labels = array_column($buckets, 'label');
-        $axis = array_column($buckets, 'short');
-        $name = self::GROUPS[$group];
-        $range = ['day' => 'Harian', 'week' => 'Mingguan', 'month' => 'Bulanan', 'year' => 'Tahunan'][$group];
+        $money = $user->can('reports.view');
+        $days = $this->days($period);
+        $hourly = $days === 1;
+        $buckets = $hourly ? $this->hours($period['from']) : $buckets;
+        $before = array_map(fn (array $b) => [$b['range'][0]->subDays($days), $b['range'][1]->subDays($days)], $buckets);
 
-        $series = [
-            ['key' => 'orders', 'name' => 'Pesanan', 'tone' => 'accent', 'values' => array_map(fn ($r) => Order::where('payment_status', 'paid')->whereBetween('paid_at', $r)->count(), $ranges)],
-            ['key' => 'units', 'name' => 'Produk terjual', 'tone' => 'primary', 'values' => array_map(fn ($r) => (int) DB::table('order_items')->join('orders', 'orders.id', '=', 'order_items.order_id')->where('orders.payment_status', 'paid')->whereBetween('orders.paid_at', $r)->sum('order_items.quantity'), $ranges)],
+        $visits = $user->can('visitors.view') ? app(VisitorReport::class) : null;
+        $since = $visits?->since();
+        $daily = $visits?->dailyVisitors($previous[0]->setTimezone(self::TZ)->toDateString(), $period['to']) ?? [];
+
+        $measure = fn (array $r, bool $hour = false) => $this->measure($r, $money, $visits, $daily, $since, $hour);
+        $total = $measure($range);
+        $totalBefore = $measure($previous);
+        // Pembanding yang sebagian harinya belum dicatat akan tampak terlalu kecil, jadi tidak ditampilkan.
+        if ($since === null || $previous[0]->lt($since)) {
+            $totalBefore['visitors'] = $totalBefore['conversion'] = null;
+        }
+        $values = array_map(fn (array $b) => $b['range'][0]->gt($now) ? null : $measure($b['range'], $hourly), $buckets);
+        $valuesBefore = array_map(fn (array $r) => $measure($r, $hourly), $before);
+
+        $defs = [
+            ['revenue', 'Pendapatan kotor', 'rupiah', $money],
+            ['units', 'Produk terjual', 'number', true],
+            ['orders', 'Pesanan', 'number', true],
+            ['average', 'Rata-rata per pesanan', 'rupiah', $money],
+            ['visitors', 'Pengunjung website', 'number', $visits !== null],
+            ['conversion', 'Tingkat pembelian', 'percent', $visits !== null],
+            // Kotor, dana dikembalikan, dan bersih memakai definisi yang sama dengan ringkasan Pemilik (RevenueService).
+            ['net', 'Pendapatan bersih', 'rupiah', $money],
+            ['refunded', 'Dana dikembalikan', 'rupiah', $money],
+            // D-126: potongan gratis ongkir yang ditanggung toko.
+            ['shipping_subsidy', 'Subsidi ongkir', 'rupiah', $money],
         ];
 
-        $chart = ['title' => "Penjualan per {$name}", 'range' => $range, 'format' => 'number', 'labels' => $labels, 'axis_labels' => $axis, 'series' => $series];
+        $local = fn (CarbonImmutable $d) => $d->setTimezone(self::TZ);
 
-        $chartRevenue = null;
-        if ($money) {
-            $revenue = app(RevenueService::class);
-            $chartRevenue = ['title' => "Pendapatan per {$name}", 'range' => $range, 'format' => 'rupiah', 'labels' => $labels, 'axis_labels' => $axis, 'series' => [
-                // Kotor, dana dikembalikan, dan bersih memakai definisi yang sama dengan ringkasan Pemilik (RevenueService).
-                ['key' => 'revenue', 'name' => 'Pendapatan kotor', 'tone' => 'primary', 'values' => array_map(fn ($r) => $revenue->gross($r), $ranges)],
-                ['key' => 'refunded', 'name' => 'Dana dikembalikan', 'tone' => 'secondary', 'values' => array_map(fn ($r) => $revenue->refunded($r), $ranges)],
-                ['key' => 'net', 'name' => 'Pendapatan bersih', 'tone' => 'success', 'values' => array_map(fn ($r) => $revenue->net($r), $ranges)],
-                // D-126: potongan gratis ongkir yang ditanggung toko.
-                ['key' => 'shipping_subsidy', 'name' => 'Subsidi ongkir', 'tone' => 'accent', 'values' => array_map(fn ($r) => $revenue->shippingSubsidy($r), $ranges)],
-            ]];
+        return [
+            'by' => $hourly ? 'jam' : self::GROUPS[$period['group']],
+            'compare' => ['from' => $local($previous[0])->toDateString(), 'to' => $local($previous[1])->toDateString()],
+            'visitors_since' => $since && $since->gt($range[0]) ? $local($since)->toDateString() : null,
+            'labels' => array_column($buckets, 'label'),
+            'axis_labels' => array_column($buckets, 'short'),
+            // Potongan pembanding tidak selalu tepat satu minggu atau bulan kalender, jadi labelnya rentang tanggal.
+            'previous_labels' => array_map(fn (array $r) => $hourly ? $this->hourLabel($local($r[0])) : $this->label($local($r[0]), $local($r[1]), 'week'), $before),
+            'items' => array_map(fn (array $d) => [
+                'key' => $d[0], 'name' => $d[1], 'format' => $d[2],
+                'total' => $total[$d[0]], 'previous_total' => $totalBefore[$d[0]],
+                'values' => array_map(fn (?array $v) => $v[$d[0]] ?? null, $values),
+                'previous_values' => array_column($valuesBefore, $d[0]),
+            ], array_values(array_filter($defs, fn (array $d) => $d[3]))),
+        ];
+    }
+
+    /**
+     * Semua metrik untuk satu rentang. Rata-rata dan tingkat pembelian null bila pembaginya nol atau tidak dicatat.
+     *
+     * @param  array{0: CarbonImmutable, 1: CarbonImmutable}  $range
+     * @param  array<string, int|null>  $daily  pengunjung per tanggal WIB
+     * @return array<string, int|float|null>
+     */
+    private function measure(array $range, bool $money, ?VisitorReport $visits, array $daily, ?CarbonImmutable $since, bool $hour = false): array
+    {
+        $revenue = app(RevenueService::class);
+        $orders = $revenue->paidCount($range);
+        $gross = $money ? $revenue->gross($range) : 0;
+        $refunded = $money ? $revenue->refunded($range) : 0;
+        $visitors = $visits ? $this->visitors($range, $visits, $daily, $hour) : null;
+        // Pesanan sebelum pencatatan pengunjung dimulai tidak ikut dibagi.
+        $buyers = $visitors && $since && $since->gt($range[0]) ? $revenue->paidCount([$since, $range[1]]) : $orders;
+
+        return [
+            'orders' => $orders,
+            'units' => (int) DB::table('order_items')->join('orders', 'orders.id', '=', 'order_items.order_id')->where('orders.payment_status', 'paid')->whereBetween('orders.paid_at', $range)->sum('order_items.quantity'),
+            'revenue' => $gross,
+            'refunded' => $refunded,
+            'net' => $gross - $refunded,
+            'average' => $orders > 0 ? (int) round($gross / $orders) : null,
+            'shipping_subsidy' => $money ? $revenue->shippingSubsidy($range) : 0,
+            'visitors' => $visitors,
+            'conversion' => $visitors ? round($buyers / $visitors * 100, 2) : null,
+        ];
+    }
+
+    /**
+     * Pengunjung di satu rentang: hari penuh dari rekap harian, potongan hari (per jam, atau pembanding sampai jam yang sama) dari
+     * kunjungan mentah. Potongan hari yang data mentahnya sudah dihapus (90 hari) memakai angka satu hari penuh, kecuali per jam.
+     *
+     * @param  array{0: CarbonImmutable, 1: CarbonImmutable}  $range
+     * @param  array<string, int|null>  $daily
+     */
+    private function visitors(array $range, VisitorReport $visits, array $daily, bool $hour): ?int
+    {
+        $start = $range[0]->setTimezone(self::TZ);
+        $end = $range[1]->setTimezone(self::TZ);
+        if ($hour) {
+            return $visits->visitorsBetween($range[0], $range[1]);
         }
 
-        return ['chart' => $chart, 'revenue_chart' => $chartRevenue];
+        $sum = null;
+        for ($day = $start; $day->lte($end); $day = $day->addDay()) {
+            $date = $day->toDateString();
+            $value = $daily[$date] ?? null;
+            if ($value !== null && $date === $end->toDateString() && $end->lt($end->endOfDay()->startOfSecond())) {
+                $value = $visits->visitorsBetween($day->utc(), $range[1]) ?? $value;
+            }
+            $sum = $value === null ? $sum : (int) $sum + $value;
+        }
+
+        return $sum;
+    }
+
+    /**
+     * Potongan per jam untuk periode satu hari.
+     *
+     * @return list<array{label: string, short: string, range: array{0: CarbonImmutable, 1: CarbonImmutable}}>
+     */
+    private function hours(string $date): array
+    {
+        $day = CarbonImmutable::parse($date, self::TZ)->startOfDay();
+
+        return array_map(function (int $h) use ($day) {
+            $start = $day->addHours($h);
+
+            return ['label' => $this->hourLabel($start), 'short' => $start->format('H.i'), 'range' => [$start->utc(), $start->endOfHour()->utc()]];
+        }, range(0, 23));
+    }
+
+    private function hourLabel(CarbonImmutable $start): string
+    {
+        return $this->label($start, $start, 'day').', '.$start->format('H.i').'–'.$start->endOfHour()->format('H.i');
     }
 
     /**
      * Potongan periode (waktu Jakarta) dari terlama ke terbaru, dengan batas UTC untuk kueri (database menyimpan UTC; Laravel memformat
      * Carbon dengan zonanya sendiri). Potongan pertama dan terakhir dipangkas ke ujung periode; minggu dimulai Senin.
-     * shortcut: tiap potongan dihitung dengan kueri sendiri lewat RevenueService (paling banyak 92 hari per hari, sekitar 1.000 kueri)
+     * shortcut: tiap potongan dihitung dengan kueri sendiri lewat RevenueService (paling banyak 92 hari per hari ditambah pembandingnya, sekitar 1.200 kueri)
      * supaya rumusnya satu dengan ringkasan Pemilik; ganti ke GROUP BY bila halaman terasa lambat di produksi.
      *
      * @param  array{from: string, to: string, group: string}  $period
@@ -244,19 +378,31 @@ class ReportService
     }
 
     /**
-     * Sepuluh produk teratas di seluruh periode yang dipilih.
+     * Sepuluh produk teratas di periode yang dipilih, dengan perubahan peringkat dari periode pembanding (positif = naik, null = belum
+     * terjual di pembanding).
      *
-     * @param  list<array{label: string, short: string, range: array{0: CarbonImmutable, 1: CarbonImmutable}}>  $buckets
-     * @return list<array{name: string, qty: int, revenue: int|null}>
+     * @param  array{0: CarbonImmutable, 1: CarbonImmutable}  $range
+     * @param  array{0: CarbonImmutable, 1: CarbonImmutable}  $previous
+     * @return list<array{name: string, qty: int, revenue: int|null, rank_change: int|null}>
      */
-    private function topProducts(array $buckets, bool $money): array
+    private function topProducts(array $range, array $previous, bool $money): array
     {
-        return DB::table('order_items')->join('orders', 'orders.id', '=', 'order_items.order_id')
-            ->where('orders.payment_status', 'paid')->whereBetween('orders.paid_at', [$buckets[0]['range'][0], $buckets[array_key_last($buckets)]['range'][1]])
+        $ranked = fn (array $r) => DB::table('order_items')->join('orders', 'orders.id', '=', 'order_items.order_id')
+            ->where('orders.payment_status', 'paid')->whereBetween('orders.paid_at', $r)
             ->groupBy('order_items.product_name_snapshot')
             ->selectRaw('order_items.product_name_snapshot as name, SUM(order_items.quantity) as qty, SUM(order_items.line_total) as revenue')
-            ->orderByDesc($money ? 'revenue' : 'qty')->limit(10)->get()
-            ->map(fn ($r) => ['name' => $r->name, 'qty' => (int) $r->qty, 'revenue' => $money ? (int) $r->revenue : null])->all();
+            ->orderByDesc($money ? 'revenue' : 'qty')->orderBy('name');
+        $before = $ranked($previous)->pluck('name')->flip();
+
+        $rows = [];
+        foreach ($ranked($range)->limit(10)->get() as $i => $r) {
+            $rows[] = [
+                'name' => (string) $r->name, 'qty' => (int) $r->qty, 'revenue' => $money ? (int) $r->revenue : null,
+                'rank_change' => $before->has($r->name) ? (int) $before[$r->name] - (int) $i : null,
+            ];
+        }
+
+        return $rows;
     }
 
     /** @return array{active: int, ending_soon: int, rows: list<array<string, mixed>>} */

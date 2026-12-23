@@ -222,16 +222,30 @@ class SocialConnectionTest extends TestCase
             ->assertJsonPath('data.items.0.draft', null)
             ->assertJsonPath('data.items.1.title', 'Pia kukus hangat')
             ->assertJsonPath('data.items.1.views_change', 30)
-            ->assertJsonPath('data.items.1.draft.id', $draft->id);
+            ->assertJsonPath('data.items.1.draft.id', $draft->public_id);
         $this->actingAs($this->staff('marketing'))->getJson('/api/v1/admin/social-videos?days=7')->assertOk()->assertJsonPath('data.totals.videos', 1);
         $this->actingAs($this->staff('admin-akc'))->getJson('/api/v1/admin/social-videos')->assertForbidden();
 
-        // Ringkasan Performa Konten: angka TikTok dari semua video, peringkat tetap hanya konten dari draf.
+        // Ringkasan Performa Konten: angka, peringkat, dan tren TikTok dari semua video.
         $overview = $this->actingAs($this->staff('marketing'))->getJson('/api/v1/admin/marketing-metrics/overview?days=30')->assertOk();
         $overview->assertJsonPath('data.tiktok_source', 'videos')
             ->assertJsonPath('data.platforms.tiktok.contents', 2)
             ->assertJsonPath('data.totals.views', 980)
-            ->assertJsonCount(1, 'data.items');
+            ->assertJsonCount(2, 'data.items')
+            ->assertJsonPath('data.items.0.draft_id', null)
+            ->assertJsonPath('data.items.0.spark', [900, 900])
+            ->assertJsonPath('data.items.1.draft_id', $draft->public_id)
+            ->assertJsonPath('data.items.1.number', $draft->number)
+            ->assertJsonPath('data.items.1.views_change', 30);
+        // Tren: kosong sebelum baca API pertama, lalu jumlah semua video per hari; titik terakhir sama dengan total.
+        $this->assertSame([null, 950, 980], array_column(array_slice($overview->json('data.trend'), -3), 'tiktok'));
+
+        // Hari tanpa sinkron membawa angka terakhir; filter Instagram tidak memuat video TikTok.
+        $this->travelTo(CarbonImmutable::parse('2026-12-23 05:00', 'Asia/Jakarta'));
+        $overview = $this->getJson('/api/v1/admin/marketing-metrics/overview?days=30')->assertOk();
+        $this->assertSame([950, 980, 980], array_column(array_slice($overview->json('data.trend'), -3), 'tiktok'));
+        $this->getJson('/api/v1/admin/marketing-metrics/overview?days=30&platform=instagram')->assertOk()
+            ->assertJsonPath('data.tiktok_source', 'drafts')->assertJsonCount(0, 'data.items');
     }
 
     public function test_tiktok_videos_fill_content_metrics_for_matching_drafts_only(): void

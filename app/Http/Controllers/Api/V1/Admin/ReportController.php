@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Services\Reports\ReportAssistant;
+use App\Services\Reports\ReportModelException;
 use App\Services\ReportService;
 use App\Traits\ApiResponse;
 use Carbon\CarbonImmutable;
@@ -45,7 +47,25 @@ class ReportController extends Controller
 
     public function index(Request $request, ReportService $reports): JsonResponse
     {
-        return $this->success('Report retrieved.', $reports->build($request->user(), $this->period($request)));
+        return $this->success('Report retrieved.', $reports->build($request->user(), $this->period($request))
+            + ['ai' => $request->user()->can('reports.view') ? ReportAssistant::status() : null]);
+    }
+
+    /** Ringkasan AI dari angka periode yang tampil (D-260). */
+    public function ai(Request $request, ReportAssistant $assistant): JsonResponse
+    {
+        $period = $this->period($request);
+        $prompt = $request->validate(['prompt' => ['required', 'string', 'max:300']])['prompt'];
+
+        try {
+            $report = $assistant->write($request->user(), $period, $prompt);
+        } catch (ReportModelException $exception) {
+            report($exception);
+
+            return $this->error($exception->getMessage(), [], 503);
+        }
+
+        return $this->success('Report summary generated.', ['report' => $report, 'ai' => ReportAssistant::status()]);
     }
 
     /**
