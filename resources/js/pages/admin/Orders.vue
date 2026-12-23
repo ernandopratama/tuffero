@@ -194,6 +194,12 @@ const printLabels = () => window.open(router.resolve({ name: 'AdminOrderLabels',
 const dialog = ref(null);
 const detail = ref(null);
 const detailError = ref('');
+const proofDialog = ref(null);
+const proof = ref(null);
+const openProof = (url, i) => {
+    proof.value = { url, number: i + 1 };
+    proofDialog.value.showModal();
+};
 // Detail pesanan ikut ?buka=<id>: bisa dibagikan, ditandai, dan bertahan saat halaman dimuat ulang. replace, bukan push, supaya riwayat browser tidak penuh.
 const opened = ref(false);
 const setBuka = (id) => router.replace({ query: { ...route.query, buka: id ? String(id) : undefined } });
@@ -512,14 +518,14 @@ async function refresh() {
           <div v-if="shipment.shipped_at"><dt class="text-secondary">Dikirim</dt><dd class="text-label-md">{{ formatDate(shipment.shipped_at) }}</dd></div>
           <div v-if="shipment.delivered_at"><dt class="text-secondary">Diterima</dt><dd class="text-label-md">{{ formatDate(shipment.delivered_at) }}</dd></div>
         </dl>
-        <!-- Foto bukti terima dari kurir (D-234); klik untuk ukuran penuh di tab baru -->
+        <!-- Foto bukti terima dari kurir (D-234); klik untuk ukuran penuh di modal -->
         <div v-if="detail.delivery_proofs?.length" class="mt-space-sm">
           <p class="text-label-sm uppercase tracking-wide text-secondary">Bukti terima kurir</p>
           <ul class="mt-2 flex flex-wrap gap-2">
             <li v-for="(url, i) in detail.delivery_proofs" :key="url">
-              <a :href="url" target="_blank" rel="noopener" class="block overflow-hidden rounded-xl border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
-                <img :src="url" :alt="`Bukti terima kurir ${i + 1}`" loading="lazy" class="size-24 object-cover sm:size-28" />
-              </a>
+              <button type="button" aria-haspopup="dialog" class="block cursor-zoom-in overflow-hidden rounded-xl border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" @click="openProof(url, i)">
+                <img :src="url" :alt="`Perbesar bukti terima kurir ${i + 1}`" loading="lazy" class="size-24 object-cover sm:size-28" />
+              </button>
             </li>
           </ul>
         </div>
@@ -646,6 +652,10 @@ async function refresh() {
         </div>
       </section>
     </div>
+  </AppModal>
+
+  <AppModal ref="proofDialog" size="2xl" title="Bukti terima kurir" :subtitle="detail?.order_number" @close="proof = null">
+    <img v-if="proof" :src="proof.url" :alt="`Bukti terima kurir ${proof.number}`" class="mx-auto max-h-[70dvh] max-w-full rounded-xl object-contain" />
   </AppModal>
 </template>
 
