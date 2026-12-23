@@ -8,6 +8,7 @@ use App\Models\OrderCancellationRequest;
 use App\Models\Product;
 use App\Models\Setting;
 use App\Models\Warehouse;
+use App\Services\CancellationService;
 use App\Services\OrderStatusService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -65,12 +66,12 @@ class UnpaidCancellationTest extends TestCase
         return $this->withSession(["order_access.{$order->public_ref}" => true])->getJson("/api/v1/orders/{$order->public_ref}")->assertOk()->json('data');
     }
 
-    private function fakeMidtrans(array $cancel, ?array $status = null, ?array $expire = null): void
+    /** Status transaksi di Midtrans (satu jawaban atau urutan), lalu jawaban Expire API. */
+    private function fakeMidtrans(array $status, ?array $expire = null): void
     {
         Http::fake([
-            'api.sandbox.midtrans.com/v2/*/cancel' => Http::response($cancel),
-            'api.sandbox.midtrans.com/v2/*/status' => Http::response($status ?? ['status_code' => '404']),
-            'api.sandbox.midtrans.com/v2/*/expire' => Http::response($expire ?? ['status_code' => '412']),
+            'api.sandbox.midtrans.com/v2/*/status' => array_is_list($status) ? Http::sequence(array_map(fn ($body) => Http::response($body), $status)) : Http::response($status),
+            'api.sandbox.midtrans.com/v2/*/expire' => $expire && array_is_list($expire) ? Http::sequence(array_map(fn ($body) => Http::response($body), $expire)) : Http::response($expire ?? ['status_code' => '412']),
         ]);
     }
 
@@ -102,15 +103,15 @@ class UnpaidCancellationTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_open_midtrans_transaction_is_cancelled_first(): void
+    public function test_open_midtrans_transaction_is_expired_first(): void
     {
-        $this->fakeMidtrans(['status_code' => '200', 'transaction_status' => 'cancel']);
+        $this->fakeMidtrans(['status_code' => '201', 'transaction_status' => 'pending', 'payment_type' => 'qris'], ['status_code' => '407', 'transaction_status' => 'expire']);
         $order = $this->order(withSnapToken: true);
 
         $this->cancel($order);
 
-        Http::assertSentCount(1);
-        Http::assertSent(fn ($request) => str_ends_with($request->url(), "/v2/{$order->order_number}/cancel") && $request->hasHeader('Authorization'));
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), "/v2/{$order->order_number}/expire") && $request->hasHeader('Authorization'));
+        Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/cancel'));
         $this->assertSame(Order::CANCELLED, $order->fresh()->status);
     }
 
@@ -121,24 +122,37 @@ class UnpaidCancellationTest extends TestCase
 
         $this->cancel($order);
 
+        Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/expire'));
         $this->assertSame(Order::CANCELLED, $order->fresh()->status);
     }
 
     public function test_already_paid_at_midtrans_refuses_the_cancellation_and_changes_nothing(): void
     {
-        $this->fakeMidtrans(['status_code' => '412', 'status_message' => 'Transaction status cannot be updated.'], ['status_code' => '200', 'transaction_status' => 'settlement']);
+        $this->fakeMidtrans(['status_code' => '200', 'transaction_status' => 'settlement']);
         $order = $this->order(withSnapToken: true);
 
         $this->cancel($order, 422)->assertJsonPath('errors.order.0', 'already_paid');
 
+        Http::assertNotSent(fn ($request) => str_ends_with($request->url(), '/expire'));
         $this->assertSame(Order::PENDING_PAYMENT, $order->fresh()->status);
         $this->assertSame(2, $this->stock->fresh()->reserved);
         $this->assertDatabaseMissing('audit_logs', ['action' => 'order.customer_cancelled']);
     }
 
+    public function test_paid_just_before_expire_refuses_the_cancellation(): void
+    {
+        $this->fakeMidtrans([['status_code' => '201', 'transaction_status' => 'pending'], ['status_code' => '200', 'transaction_status' => 'settlement']]);
+        $order = $this->order(withSnapToken: true);
+
+        $this->cancel($order, 422)->assertJsonPath('errors.order.0', 'already_paid');
+
+        $this->assertSame(Order::PENDING_PAYMENT, $order->fresh()->status);
+        $this->assertNull($order->fresh()->cancel_requested_at);
+    }
+
     public function test_transaction_already_closed_at_midtrans_lets_the_cancellation_continue(): void
     {
-        $this->fakeMidtrans(['status_code' => '412', 'status_message' => 'Transaction status cannot be updated.'], ['status_code' => '200', 'transaction_status' => 'expire']);
+        $this->fakeMidtrans(['status_code' => '407', 'transaction_status' => 'expire']);
         $order = $this->order(withSnapToken: true);
 
         $this->cancel($order);
@@ -146,49 +160,107 @@ class UnpaidCancellationTest extends TestCase
         $this->assertSame(Order::CANCELLED, $order->fresh()->status);
     }
 
-    public function test_pending_transaction_that_refuses_cancel_is_expired_instead(): void
+    public function test_transaction_that_stays_open_is_cancelled_in_the_background(): void
     {
-        $this->fakeMidtrans(['status_code' => '412'], ['status_code' => '201', 'transaction_status' => 'pending', 'payment_type' => 'qris'], ['status_code' => '407', 'transaction_status' => 'expire']);
+        // Expire ditolak dulu, berhasil pada percobaan ulang terjadwal.
+        $this->fakeMidtrans(['status_code' => '201', 'transaction_status' => 'pending'], [['status_code' => '412'], ['status_code' => '407']]);
         $order = $this->order(withSnapToken: true);
 
-        $this->cancel($order);
+        $this->cancel($order, 202)->assertJsonPath('data.cancel_pending', true);
 
-        Http::assertSent(fn ($request) => str_ends_with($request->url(), "/v2/{$order->order_number}/expire"));
-        $this->assertSame(Order::CANCELLED, $order->fresh()->status);
-    }
-
-    public function test_pending_transaction_that_refuses_cancel_and_expire_blocks_the_cancellation(): void
-    {
-        $this->fakeMidtrans(['status_code' => '412'], ['status_code' => '201', 'transaction_status' => 'pending']);
-        $order = $this->order(withSnapToken: true);
-
-        $this->cancel($order, 422)->assertJsonPath('errors.order.0', 'gateway_unreachable');
-
-        $this->assertSame(Order::PENDING_PAYMENT, $order->fresh()->status);
+        $fresh = $order->fresh();
+        $this->assertSame(Order::PENDING_PAYMENT, $fresh->status);
+        $this->assertNotNull($fresh->cancel_requested_at);
         $this->assertSame(2, $this->stock->fresh()->reserved);
+        $flags = $this->show($order);
+        $this->assertTrue($flags['cancel_pending']);
+        $this->assertFalse($flags['can_cancel_now']);
+        $this->assertFalse($flags['can_change_method']);
+        // Pembayaran baru tidak dibuka selama pembatalan menunggu.
+        $this->withSession(["order_access.{$order->public_ref}" => true])->postJson("/api/v1/orders/{$order->public_ref}/payment")->assertStatus(422);
+
+        // Jadwal tiap menit mencoba lagi; kini Midtrans menutupnya.
+        $this->artisan('orders:expire')->assertSuccessful();
+
+        $this->assertSame(Order::CANCELLED, $order->fresh()->status);
+        $this->assertSame(0, $this->stock->fresh()->reserved);
+        $this->assertSame(1, $order->histories()->where('status_type', 'order')->where('to_status', Order::CANCELLED)->where('source', 'customer')->count());
     }
 
-    public function test_unreachable_midtrans_blocks_the_cancellation_and_retry_works(): void
+    public function test_unreachable_midtrans_is_cancelled_in_the_background(): void
     {
-        Http::fake(['api.sandbox.midtrans.com/v2/*/cancel' => Http::sequence()->pushFailedConnection('timeout')->push(['status_code' => '200', 'transaction_status' => 'cancel'])]);
+        Http::fake(['api.sandbox.midtrans.com/v2/*/status' => Http::sequence()->pushFailedConnection('timeout')->push(['status_code' => '407', 'transaction_status' => 'expire'])]);
         $order = $this->order(withSnapToken: true);
 
-        $this->cancel($order, 422)->assertJsonPath('errors.order.0', 'gateway_unreachable');
+        $this->cancel($order, 202);
         $this->assertSame(Order::PENDING_PAYMENT, $order->fresh()->status);
-        $this->assertSame(2, $this->stock->fresh()->reserved);
 
-        $this->cancel($order);
+        $this->assertSame(1, app(CancellationService::class)->retryRequested());
         $this->assertSame(Order::CANCELLED, $order->fresh()->status);
     }
 
-    public function test_unexpected_midtrans_answer_blocks_the_cancellation(): void
+    public function test_unexpected_midtrans_answer_is_cancelled_in_the_background(): void
     {
         $this->fakeMidtrans(['status_code' => '500', 'status_message' => 'Internal error']);
         $order = $this->order(withSnapToken: true);
 
-        $this->cancel($order, 422)->assertJsonPath('errors.order.0', 'gateway_unreachable');
+        $this->cancel($order, 202);
 
         $this->assertSame(Order::PENDING_PAYMENT, $order->fresh()->status);
+        $this->assertNotNull($order->fresh()->cancel_requested_at);
+    }
+
+    public function test_change_method_expires_the_old_code_and_keeps_the_order(): void
+    {
+        $this->fakeMidtrans(['status_code' => '201', 'transaction_status' => 'pending', 'payment_type' => 'qris'], ['status_code' => '407']);
+        $order = $this->order(withSnapToken: true);
+        $this->assertTrue($this->show($order)['can_change_method']);
+
+        $this->withSession(["order_access.{$order->public_ref}" => true])->postJson("/api/v1/orders/{$order->public_ref}/payment/reset")->assertOk();
+
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), "/v2/{$order->order_number}/expire"));
+        $fresh = $order->fresh();
+        $this->assertNull($fresh->snap_token);
+        $this->assertSame(1, $fresh->payment_attempt);
+        $this->assertSame($order->order_number.'-2', $fresh->midtransOrderId());
+        $this->assertSame(Order::PENDING_PAYMENT, $fresh->status);
+        $this->assertSame(2, $this->stock->fresh()->reserved);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'order.payment_method_reset']);
+        $this->assertFalse($this->show($order)['can_change_method'], 'Belum ada transaksi baru.');
+    }
+
+    public function test_change_method_is_refused_when_already_paid_or_without_access(): void
+    {
+        $this->fakeMidtrans(['status_code' => '200', 'transaction_status' => 'settlement']);
+        $order = $this->order(withSnapToken: true);
+
+        $this->flushSession();
+        $this->postJson("/api/v1/orders/{$order->public_ref}/payment/reset")->assertNotFound();
+        $this->withSession(["order_access.{$order->public_ref}" => true])->postJson("/api/v1/orders/{$order->public_ref}/payment/reset")
+            ->assertStatus(422)->assertJsonPath('errors.order.0', 'already_paid');
+
+        $this->assertSame('snap-token-1', $order->fresh()->snap_token);
+    }
+
+    public function test_change_method_keeps_the_token_when_no_method_was_chosen_yet(): void
+    {
+        $this->fakeMidtrans(['status_code' => '404']);
+        $order = $this->order(withSnapToken: true);
+
+        $this->withSession(["order_access.{$order->public_ref}" => true])->postJson("/api/v1/orders/{$order->public_ref}/payment/reset")->assertOk();
+
+        $this->assertSame('snap-token-1', $order->fresh()->snap_token);
+        $this->assertSame(0, $order->fresh()->payment_attempt);
+    }
+
+    public function test_change_method_needs_an_existing_transaction(): void
+    {
+        Http::fake();
+        $order = $this->order();
+
+        $this->withSession(["order_access.{$order->public_ref}" => true])->postJson("/api/v1/orders/{$order->public_ref}/payment/reset")
+            ->assertStatus(422)->assertJsonPath('errors.order.0', 'not_payable');
+        Http::assertNothingSent();
     }
 
     public function test_paid_order_cannot_use_instant_cancellation(): void

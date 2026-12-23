@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AuditLog;
 use App\Models\Order;
 use App\Models\PaymentEvent;
 use App\Models\WebhookRejection;
@@ -53,7 +54,8 @@ class MidtransService
 
             $minutes = (int) floor(now()->diffInSeconds($locked->expires_at, false) / 60);
 
-            if ($locked->status !== Order::PENDING_PAYMENT || $minutes < 1) {
+            // Pembatalan yang menunggu gateway (cancel_requested_at): jangan buka pembayaran baru.
+            if ($locked->status !== Order::PENDING_PAYMENT || $minutes < 1 || $locked->cancel_requested_at !== null) {
                 throw ValidationException::withMessages(['order' => 'not_payable']);
             }
 
@@ -70,7 +72,7 @@ class MidtransService
                 ->acceptJson()
                 ->timeout(15)
                 ->post($this->snapApiUrl(), [
-                    'transaction_details' => ['order_id' => $locked->order_number, 'gross_amount' => $locked->total],
+                    'transaction_details' => ['order_id' => $locked->midtransOrderId(), 'gross_amount' => $locked->total],
                     // Rincian item sengaja tidak dikirim: diskon voucher dan ongkir harus dijumlahkan persis sama dengan gross_amount.
                     // Email tamu opsional: kunci dibuang bila kosong supaya Midtrans tidak menolak format email.
                     'customer_details' => array_filter([
@@ -127,7 +129,8 @@ class MidtransService
             return $reject('invalid_signature');
         }
 
-        $order = Order::where('order_number', $payload['order_id'])->first();
+        // Ganti metode bayar mengirim nomor pesanan berakhiran -2, -3, dst. (Order::midtransOrderId).
+        $order = Order::where('order_number', preg_replace('/-\d{1,2}$/', '', (string) $payload['order_id']))->first();
         $amount = $payload['gross_amount'];
 
         if (! $order || ! is_numeric($amount) || (float) $amount !== (float) $order->total) {
@@ -149,7 +152,7 @@ class MidtransService
                 ]);
 
                 if ($this->isPaid($payload)) {
-                    $this->settle($order);
+                    $this->settle($order, $payload);
                 }
             });
         } catch (UniqueConstraintViolationException) {
@@ -171,9 +174,25 @@ class MidtransService
             || ($payload['transaction_status'] === 'capture' && ($payload['fraud_status'] ?? 'accept') === 'accept');
     }
 
-    private function settle(Order $order): void
+    /** @param  array<string, mixed>  $payload */
+    private function settle(Order $order, array $payload): void
     {
         $result = $this->status->markPaid($order);
+
+        // Sejak ada ganti metode (D-255) satu pesanan bisa punya beberapa transaksi: yang kedua dibayar = dana dobel, bukan pelunasan.
+        if (PaymentEvent::where('order_id', $order->id)->where('transaction_id', '!=', $payload['transaction_id'])
+            ->whereIn('transaction_status', ['settlement', 'capture'])
+            ->where(fn ($query) => $query->whereNull('fraud_status')->orWhere('fraud_status', 'accept'))->exists()) {
+            $this->notifier->toRoles(['store-admin'], new StaffEvent('payment_late', 'order', $result->order_number, "Pesanan {$result->order_number} dibayar dua kali (transaksi {$payload['order_id']}). Cek dashboard Midtrans; kelebihannya perlu refund manual.", $result->customer_name));
+
+            return;
+        }
+
+        // Refund memakai midtransOrderId(), jadi percobaan yang tercatat harus percobaan yang dibayar.
+        $attempt = preg_match('/-(\d{1,2})$/', $payload['order_id'], $suffix) ? (int) $suffix[1] - 1 : 0;
+        if ($result->payment_attempt !== $attempt) {
+            $result->forceFill(['payment_attempt' => $attempt])->save();
+        }
 
         // Uang masuk tetapi pesanan sudah ditutup: status tidak diubah, admin mengembalikan dana secara manual.
         if (in_array($result->status, [Order::EXPIRED, Order::CANCELLED], true)) {
@@ -202,7 +221,7 @@ class MidtransService
                 ->acceptJson()
                 ->timeout(10)
                 ->connectTimeout(5)
-                ->get($this->statusApiUrl($order->order_number));
+                ->get($this->statusApiUrl($order->midtransOrderId()));
         } catch (Throwable $e) {
             Log::warning('Midtrans status request failed', ['order' => $order->order_number, 'error' => $e->getMessage()]);
 
@@ -231,7 +250,7 @@ class MidtransService
         try {
             $response = Http::withBasicAuth((string) config('services.midtrans.server_key'), '')
                 ->acceptJson()->timeout(10)->connectTimeout(5)
-                ->get($this->statusApiUrl($order->order_number));
+                ->get($this->statusApiUrl($order->midtransOrderId()));
         } catch (Throwable $e) {
             Log::warning('Midtrans status request failed', ['order' => $order->order_number, 'error' => $e->getMessage()]);
 
@@ -263,10 +282,13 @@ class MidtransService
     }
 
     /**
-     * Menutup transaksi Midtrans yang masih terbuka saat pelanggan membatalkan pesanan yang belum dibayar (D-138), supaya pesanan
-     * yang sudah dibatalkan tidak bisa dibayar lagi. Hasil: `none` (belum ada transaksi), `cancelled` (dibatalkan atau sudah ditutup),
-     * `paid` (sudah dibayar: pesanan TIDAK boleh dibatalkan sepihak). Midtrans tak terjangkau atau menjawab tak terduga = ValidationException
-     * `gateway_unreachable`, supaya pembatalan lokal tidak jalan sementara transaksinya masih hidup. Dipanggil di dalam kunci baris pesanan.
+     * Menutup transaksi Midtrans yang masih terbuka, saat pelanggan membatalkan pesanan yang belum dibayar (D-138) atau mengganti
+     * metode bayar, supaya kode bayar lama tidak bisa dibayar lagi. Hasil: `none` (belum ada transaksi), `cancelled` (ditutup atau
+     * sudah tertutup), `paid` (sudah dibayar: jangan ditutup). Midtrans tak terjangkau atau transaksi tetap terbuka = ValidationException
+     * `gateway_unreachable`. Dipanggil di dalam kunci baris pesanan.
+     *
+     * Memakai Expire API, bukan Cancel API: di sandbox (22 Des 2026) cancel menjawab 500 untuk QRIS, GoPay, dan VA yang pending,
+     * sedangkan expire menjawab 407. Status ditanyakan dulu supaya transaksi yang sudah lunas tidak disentuh.
      */
     public function cancelTransaction(Order $order): string
     {
@@ -275,51 +297,74 @@ class MidtransService
         }
 
         $request = fn () => Http::withBasicAuth((string) config('services.midtrans.server_key'), '')->acceptJson()->timeout(15)->connectTimeout(5);
-
-        try {
-            $response = $request()->post($this->orderApiUrl($order->order_number, 'cancel'));
+        $state = function () use ($request, $order): ?string {
+            $response = $request()->get($this->statusApiUrl($order->midtransOrderId()));
             // Core API membawa hasil di `status_code` pada isi jawaban, bukan hanya di status HTTP.
-            $code = (int) ($response->json('status_code') ?? $response->status());
-
-            if ($code === 404) {
+            if ((int) ($response->json('status_code') ?? $response->status()) === 404) {
                 return 'none';
             }
 
-            if (in_array($code, [200, 201], true)) {
-                return 'cancelled';
-            }
+            return match ($response->json('transaction_status')) {
+                'settlement', 'capture' => 'paid',
+                'cancel', 'expire', 'deny', 'failure' => 'cancelled',
+                'pending' => 'pending',
+                default => null,
+            };
+        };
 
-            // 412: transaksi tak bisa dibatalkan pada statusnya sekarang. Tanyakan statusnya: sudah dibayar (tolak) atau sudah ditutup (lanjut).
-            if ($code === 412) {
-                $transaction = $request()->get($this->statusApiUrl($order->order_number))->json('transaction_status');
+        try {
+            $before = $state();
 
-                if (in_array($transaction, ['settlement', 'capture'], true)) {
-                    return 'paid';
-                }
-
-                if (in_array($transaction, ['cancel', 'expire', 'deny', 'failure'], true)) {
-                    return 'cancelled';
-                }
-
-                // Masih pending tetapi cancel ditolak (terlihat pada QRIS, 22 Des 2026): tutup lewat Expire API, yang menjawab 407.
-                if ($transaction === 'pending') {
-                    $expire = $request()->post($this->orderApiUrl($order->order_number, 'expire'));
-                    $code = (int) ($expire->json('status_code') ?? $expire->status());
-
-                    if (in_array($code, [200, 407], true)) {
-                        return 'cancelled';
-                    }
-                }
+            if ($before !== 'pending') {
+                $after = $before;
+            } else {
+                $code = (int) (($expire = $request()->post($this->orderApiUrl($order->midtransOrderId(), 'expire')))->json('status_code') ?? $expire->status());
+                // 407 = berhasil kedaluwarsa. Selain itu tanya lagi: bisa saja baru dibayar.
+                $after = in_array($code, [200, 407], true) ? 'cancelled' : $state();
             }
         } catch (Throwable $e) {
-            Log::warning('Midtrans cancel request failed', ['order' => $order->order_number, 'error' => $e->getMessage()]);
+            Log::warning('Midtrans close request failed', ['order' => $order->order_number, 'error' => $e->getMessage()]);
 
             throw ValidationException::withMessages(['order' => 'gateway_unreachable']);
         }
 
-        Log::warning('Midtrans cancel not accepted', ['order' => $order->order_number, 'status_code' => $code]);
+        if (in_array($after, ['none', 'cancelled', 'paid'], true)) {
+            return $after;
+        }
+
+        Log::warning('Midtrans transaction still open', ['order' => $order->order_number, 'state' => $after, 'expire_code' => $code ?? null]);
 
         throw ValidationException::withMessages(['order' => 'gateway_unreachable']);
+    }
+
+    /**
+     * Ganti metode bayar: transaksi lama ditutup lewat Expire API, lalu token Snap dikosongkan supaya Bayar membuat transaksi baru
+     * untuk pesanan yang sama dengan order_id Midtrans berakhiran percobaan (TF2612-000001-2). Stok, voucher, dan ongkir tetap.
+     */
+    public function resetTransaction(Order $order): void
+    {
+        DB::transaction(function () use ($order) {
+            $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+
+            if (! $locked->canChangePaymentMethod()) {
+                throw ValidationException::withMessages(['order' => 'not_payable']);
+            }
+
+            $closed = $this->cancelTransaction($locked);
+
+            if ($closed === 'paid') {
+                throw ValidationException::withMessages(['order' => 'already_paid']);
+            }
+
+            // Belum memilih metode: token lama masih hidup dan masih menampilkan semua metode. Token kedua akan membuka peluang bayar dobel.
+            if ($closed === 'none') {
+                return;
+            }
+
+            // Snap menolak order_id yang pernah punya token ("has already been taken"), jadi percobaan berikutnya memakai akhiran baru.
+            $locked->forceFill(['snap_token' => null, 'payment_attempt' => $locked->payment_attempt + 1])->save();
+            AuditLog::record('order.payment_method_reset', $locked, ['order' => $locked->order_number]);
+        });
     }
 
     /**
@@ -342,7 +387,7 @@ class MidtransService
 
         try {
             if ($void) {
-                $response = $request()->post($this->orderApiUrl($order->order_number, 'cancel'));
+                $response = $request()->post($this->orderApiUrl($order->midtransOrderId(), 'cancel'));
 
                 if (in_array($code($response), [200, 201], true)) {
                     return ['ok' => true, 'via' => 'cancel', 'message' => ''];
@@ -354,7 +399,7 @@ class MidtransService
                 }
             }
 
-            $response = $request()->post($this->orderApiUrl($order->order_number, 'refund'), [
+            $response = $request()->post($this->orderApiUrl($order->midtransOrderId(), 'refund'), [
                 'refund_key' => $refundKey,
                 'amount' => $amount ?? (int) $order->total,
                 'reason' => mb_substr($reason, 0, 255),

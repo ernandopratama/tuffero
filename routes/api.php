@@ -176,6 +176,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/chat/shipping-rates', [ChatController::class, 'shippingRates'])->middleware('throttle:chat-rates');
         Route::post('/orders/{ref}/payment', [OrderController::class, 'payment'])->whereUuid('ref')->middleware('throttle:checkout');
         Route::post('/orders/{ref}/payment/sync', [OrderController::class, 'syncPayment'])->whereUuid('ref')->middleware('throttle:60,1');
+        Route::post('/orders/{ref}/payment/reset', [OrderController::class, 'resetPayment'])->whereUuid('ref')->middleware('throttle:checkout');
         Route::post('/orders/{ref}/cancellation', [OrderController::class, 'requestCancellation'])->whereUuid('ref')->middleware('throttle:order-cancellation');
         Route::post('/orders/{ref}/cancel', [OrderController::class, 'cancelNow'])->whereUuid('ref')->middleware('throttle:checkout');
         Route::post('/orders/{ref}/reviews', [OrderController::class, 'review'])->whereUuid('ref')->middleware('throttle:checkout');

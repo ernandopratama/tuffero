@@ -9,7 +9,7 @@
 		body:has(> .tf-print-label) > *:not(.tf-print-label){ display: none !important; }
 		.tf-print-label{ display: block; width: 100mm; height: auto; margin: 0; }
 	</style>
-	<script type="application/json" id="tf-order-data">{{ $site->json(['ref' => $ref, 'section' => $section, 'words' => ['sections' => $c['sections'], 'status' => $c['status'], 'cancelStatus' => $c['cancel']['status'], 'cancelErrors' => $c['cancel']['errors'], 'tooMany' => $c['cancel']['tooMany'], 'review' => $c['review'], 'cancelDone' => $c['cancel']['done'], 'cancelHold' => $c['cancel']['hold'],'cancelFailed' => $c['cancel']['failed'], 'cancelNowErrors' => $c['cancel']['now']['errors'], 'cancelNowFailed' => $c['cancel']['now']['failed'], 'payFailed' => $c['payFailed'], 'payExpired' => $c['payExpired'], ...\Illuminate\Support\Arr::only($c, ['payEyebrow', 'payBefore', 'reviewDue', 'how', 'products', 'shippingWith', 'expiredText', 'failedText', 'heading', 'carrierHeading', 'carrierStage', 'carrierEnd', 'thanks', 'stageLabel', 'stageState', 'itemsCount', 'doneTitle', 'itemsBadge', 'stillPending', 'checking', 'paidCheck', 'copy', 'copied', 'stages', 'link', 'proofAlt', 'returns']), 'track' => $c['track']], 'pay' => $pay]) }}</script>
+	<script type="application/json" id="tf-order-data">{{ $site->json(['ref' => $ref, 'section' => $section, 'words' => ['sections' => $c['sections'], 'status' => $c['status'], 'cancelStatus' => $c['cancel']['status'], 'cancelErrors' => $c['cancel']['errors'], 'tooMany' => $c['cancel']['tooMany'], 'review' => $c['review'], 'cancelDone' => $c['cancel']['done'], 'cancelHold' => $c['cancel']['hold'],'cancelFailed' => $c['cancel']['failed'], 'cancelNowErrors' => $c['cancel']['now']['errors'], 'cancelNowFailed' => $c['cancel']['now']['failed'], 'changeMethod' => $c['changeMethod'], 'payFailed' => $c['payFailed'], 'payExpired' => $c['payExpired'], ...\Illuminate\Support\Arr::only($c, ['payEyebrow', 'payBefore', 'reviewDue', 'how', 'products', 'shippingWith', 'expiredText', 'failedText', 'heading', 'carrierHeading', 'carrierStage', 'carrierEnd', 'thanks', 'stageLabel', 'stageState', 'itemsCount', 'doneTitle', 'itemsBadge', 'stillPending', 'checking', 'paidCheck', 'copy', 'copied', 'stages', 'link', 'proofAlt', 'returns']), 'track' => $c['track']], 'pay' => $pay]) }}</script>
 	<main class="tf-co tf-od" x-data="orderPage">
 		<template x-if="showFlow">
 			<div>@include('store.partials.flow-steps', ['steps' => $c['flow'], 'label' => $c['flowLabel'], 'variant' => 'inline'])</div>
@@ -95,6 +95,12 @@
 					</div>
 					<div class="tf-od-cols">
 						<div class="tf-od-left">
+							<template x-if="order.cancel_pending">
+								<div class="tf-od-card" role="status">
+									<p class="tf-od-strong">{{ $c['cancelPending'][0] }}</p>
+									<p class="tf-od-muted">{{ $c['cancelPending'][1] }}</p>
+								</div>
+							</template>
 							<div class="tf-od-card tf-od-deadline">
 								<span class="tf-od-deadline-icon">{{ $site->lineIcon('clock', 20) }}</span>
 								<div>
@@ -109,7 +115,7 @@
 								<div class="tf-od-bill-row">
 									<p class="tf-od-bill-big" x-text="gatewayName"></p>
 									@if ($pay)
-										<template x-if="!embedded"><button type="button" class="tf-btn tf-od-paynow" @click="pay" :disabled="payBusy" :aria-busy="payBusy">{{ $site->lineIcon('lock', 16) }} {{ $c['payNow'] }}</button></template>
+										<template x-if="canPayNow"><button type="button" class="tf-btn tf-od-paynow" @click="pay" :disabled="payBusy" :aria-busy="payBusy">{{ $site->lineIcon('lock', 16) }} {{ $c['payNow'] }}</button></template>
 									@endif
 								</div>
 								@unless ($pay)
@@ -118,6 +124,9 @@
 								<template x-if="payError"><p class="tf-shop-issue" role="alert" x-text="payError"></p></template>
 								{{-- Panel pembayaran ditanam di halaman (Midtrans snap.embed atau iframe DOKU), bukan popup melayang. --}}
 								<template x-if="embedded"><div class="tf-od-embed" id="snap-container"></div></template>
+								@if ($pay)
+									<div class="tf-od-actions is-start">@include('store.partials.order-change-method')</div>
+								@endif
 								<hr>
 								<div class="tf-od-bill-row">
 									<span class="tf-od-muted is-lg">{{ $c['amount'] }}</span>

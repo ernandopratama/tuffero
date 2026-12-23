@@ -20,6 +20,8 @@ use Illuminate\Support\Facades\DB;
  * @property CarbonInterface|null $paid_at
  * @property CarbonInterface|null $expires_at
  * @property CarbonInterface|null $held_at
+ * @property CarbonInterface|null $cancel_requested_at
+ * @property int $payment_attempt
  * @property-read Shipment|null $shipment
  */
 #[Fillable([
@@ -64,6 +66,8 @@ class Order extends Model
             'expires_at' => 'datetime',
             'paid_at' => 'datetime',
             'cancelled_at' => 'datetime',
+            'cancel_requested_at' => 'datetime',
+            'payment_attempt' => 'integer',
             'review_due_at' => 'datetime',
             'reviewed_at' => 'datetime',
             'held_at' => 'datetime',
@@ -187,6 +191,23 @@ class Order extends Model
     public function isUnpaid(): bool
     {
         return in_array($this->status, [self::AWAITING_APPROVAL, self::PENDING_PAYMENT], true);
+    }
+
+    /** Batas ganti metode bayar per pesanan, supaya satu pesanan tidak membuat transaksi Midtrans tanpa batas. */
+    public const MAX_PAYMENT_ATTEMPTS = 5;
+
+    /** order_id di Midtrans: nomor pesanan, berakhiran -2, -3, dst. setelah ganti metode bayar. */
+    public function midtransOrderId(): string
+    {
+        return $this->payment_attempt > 0 ? $this->order_number.'-'.($this->payment_attempt + 1) : $this->order_number;
+    }
+
+    /** Ganti metode bayar (Midtrans saja): transaksi sudah dibuat, masih bisa dibayar, tidak sedang dibatalkan, dan batas belum tercapai. */
+    public function canChangePaymentMethod(): bool
+    {
+        return $this->status === self::PENDING_PAYMENT && $this->snap_token !== null && $this->cancel_requested_at === null
+            && $this->payment_attempt + 1 < self::MAX_PAYMENT_ATTEMPTS
+            && ($this->payment_gateway ?? 'midtrans') === 'midtrans' && $this->expires_at?->isAfter(now()->addMinute()) === true;
     }
 
     public function canBeCancelled(): bool

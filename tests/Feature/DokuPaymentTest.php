@@ -20,7 +20,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
-use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class DokuPaymentTest extends TestCase
@@ -217,14 +216,11 @@ class DokuPaymentTest extends TestCase
             'api-sandbox.doku.com/checkout/v3/cancellations' => Http::response([], 400),
         ]);
 
-        try {
-            app(CancellationService::class)->cancelUnpaid($order->fresh());
-            $this->fail('Pembatalan seharusnya ditolak.');
-        } catch (ValidationException $e) {
-            $this->assertSame(['gateway_unreachable'], $e->errors()['order']);
-        }
+        // Tidak dibatalkan; ditandai menunggu dan dicoba lagi tiap menit oleh orders:expire.
+        app(CancellationService::class)->cancelUnpaid($order->fresh());
 
         $this->assertSame(Order::PENDING_PAYMENT, $order->fresh()->status);
+        $this->assertNotNull($order->fresh()->cancel_requested_at);
     }
 
     private function dueDokuOrder(): Order

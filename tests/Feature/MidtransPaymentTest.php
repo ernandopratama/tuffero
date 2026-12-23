@@ -214,6 +214,38 @@ class MidtransPaymentTest extends TestCase
         $this->assertArrayNotHasKey('signature_key', PaymentEvent::first()->payload);
     }
 
+    public function test_payment_after_a_method_change_uses_a_suffixed_order_id(): void
+    {
+        Http::fake(['app.sandbox.midtrans.com/*' => Http::response(['token' => 'snap-2'], 201)]);
+        $order = $this->order();
+        $order->forceFill(['payment_attempt' => 1])->save();
+
+        $this->withSession(["order_access.{$order->public_ref}" => true])->postJson("/api/v1/orders/{$order->public_ref}/payment")->assertOk();
+        Http::assertSent(fn (HttpRequest $r) => $r['transaction_details']['order_id'] === $order->order_number.'-2');
+
+        // Notifikasi untuk order_id berakhiran tetap masuk ke pesanan yang sama.
+        $this->postJson('/api/v1/webhooks/midtrans', $this->notification($order, 'settlement', ['order_id' => $order->order_number.'-2']))->assertOk();
+        $this->assertSame(Order::PAID, $order->fresh()->status);
+    }
+
+    public function test_paid_attempt_is_recorded_and_a_second_payment_alerts_staff(): void
+    {
+        $admin = User::factory()->create();
+        $admin->assignRole('store-admin');
+        $order = $this->order();
+        $order->forceFill(['payment_attempt' => 2])->save();
+
+        // Yang dibayar percobaan -2, bukan percobaan terakhir: refund harus mengenai -2.
+        $this->postJson('/api/v1/webhooks/midtrans', $this->notification($order, 'settlement', ['order_id' => $order->order_number.'-2']))->assertOk();
+        $this->assertSame($order->order_number.'-2', $order->fresh()->midtransOrderId());
+        $this->assertFalse($admin->fresh()->notifications->contains(fn ($n) => $n->data['event'] === 'payment_late'));
+
+        $this->postJson('/api/v1/webhooks/midtrans', $this->notification($order, 'settlement', ['order_id' => $order->order_number.'-3', 'transaction_id' => 'trx-dobel']))->assertOk();
+        $this->assertSame($order->order_number.'-2', $order->fresh()->midtransOrderId());
+        $this->assertSame(8, $this->stock->fresh()->quantity);
+        $this->assertTrue($admin->fresh()->notifications->contains(fn ($n) => $n->data['event'] === 'payment_late' && $n->data['label'] === $order->order_number));
+    }
+
     public function test_pending_and_challenge_notifications_do_not_mark_paid(): void
     {
         $order = $this->order();

@@ -77,6 +77,7 @@ export const ACTIONS = {
     'order.rejected': 'Pesanan ditolak',
     'order.reviewed': 'Pesanan ditinjau',
     'order.customer_cancelled': 'Pesanan dibatalkan pelanggan',
+    'order.payment_method_reset': 'Pelanggan mengganti metode bayar',
     'order.hold_placed': 'Pesanan ditahan',
     'order.hold_released': 'Hold pesanan dilepas',
     'order.bulk_processed': 'Pesanan diterima (massal)',
