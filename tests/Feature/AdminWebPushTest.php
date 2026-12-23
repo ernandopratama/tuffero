@@ -16,6 +16,7 @@ use GuzzleHttp\Psr7\Response;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Minishlink\WebPush\MessageSentReport;
 use Minishlink\WebPush\Subscription;
 use Minishlink\WebPush\WebPush;
@@ -293,6 +294,20 @@ class AdminWebPushTest extends TestCase
             ->assertJsonPath('data.latest_unread.id', $user->unreadNotifications()->firstOrFail()->id)
             ->assertJsonPath('data.latest_unread.kind', 'studio')
             ->assertJsonPath('data.latest_unread.event', 'studio_video_update');
+    }
+
+    public function test_bell_list_carries_every_unread_notification_so_each_one_can_ring(): void
+    {
+        $user = $this->staff();
+        // Detik yang sama: dulu lonceng hanya melihat satu yang terbaru, sisanya tidak pernah berbunyi (D-268).
+        $this->freezeTime();
+        app(StaffNotifier::class)->toUser($user, new StaffEvent('refund_submitted', 'refund', 'RF-1', 'Pengajuan refund'));
+        app(StaffNotifier::class)->toUser($user, new StaffEvent('low_stock', 'stock', 'SKU-1', 'Stok menipis'));
+        $user->notifications()->create(['id' => (string) Str::uuid(), 'type' => StaffEvent::class, 'data' => ['kind' => 'order'], 'read_at' => now()]);
+
+        $recent = $this->actingAs($user)->getJson('/api/v1/admin/notifications')->assertOk()->json('data.recent_unread');
+        $this->assertEqualsCanonicalizing(['refund_submitted', 'low_stock'], array_column($recent, 'event'));
+        $this->assertSame(['id', 'created_at', 'kind', 'event'], array_keys($recent[0]));
     }
 
     public function test_only_unread_system_problems_repeat_the_alarm(): void

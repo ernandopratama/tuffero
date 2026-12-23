@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '../stores/auth';
 import api from '../utils/api';
-import { chimeKindOf, playAlarm, playChime, primeAudio } from '../utils/chime';
+import { audioReady, chimeKindOf, playAlarm, playChime, primeAudio, unheard } from '../utils/chime';
 import { timeAgo } from '../utils/datetime';
 import AdminIcon from './AdminIcon.vue';
 
@@ -90,42 +90,61 @@ const groups = computed(() => {
     }
     return out;
 });
-const bellLabel = computed(() => (unread.value ? `Notifikasi, ${unread.value} belum dibaca` : 'Notifikasi'));
+const bellLabel = computed(() => (unread.value ? `Notifikasi, ${unread.value} belum dibaca` : 'Notifikasi') + (muted.value ? ', suara mati' : blocked.value ? ', klik di mana saja untuk membunyikan nada' : ''));
 
 let timer;
 let ringTimer;
 let first = true;
-// Notifikasi belum dibaca terbaru yang pernah terlihat. Hanya maju: membaca yang terbaru tidak membuat yang lama dianggap baru.
-let seen = { at: '', id: null };
+// Id yang sudah diumumkan di tab ini, supaya goyangan lonceng tidak berulang selama nadanya masih tertahan.
+const announced = new Set();
 
-// Nada sekali untuk notifikasi baru. Bila browser belum mengizinkan audio, nada terakhir ditahan sampai audio siap.
-let pendingChime = null;
-function ring(kind, id) {
-    if (!sound.value || volume.value <= 0) return;
-    pendingChime = { kind, id };
-    primeAudio().then(flushChime);
+// Setiap notifikasi baru wajib berbunyi (D-268). Yang belum dibunyikan ditahan sampai browser mengizinkan audio, juga setelah
+// halaman dimuat ulang, karena catatan "sudah berbunyi" disimpan per akun di perangkat dan baru ditulis saat nada diputar.
+// Catatan itu dipakai bersama semua tab, jadi cukup satu tab yang berbunyi.
+let pendingChimes = [];
+const HEARD_KEY = `tf_notif_heard:${auth.user?.id ?? ''}`;
+let heardHere = { at: '', ids: [] };
+function readHeard() {
+    try {
+        const saved = JSON.parse(localStorage.getItem(HEARD_KEY));
+        if (Array.isArray(saved?.ids)) return saved;
+    } catch { /* penyimpanan tidak tersedia: pakai catatan tab ini */ }
+    return heardHere;
 }
 
-function flushChime() {
-    if (!pendingChime || !sound.value) return;
-    const { kind, id } = pendingChime;
-    // Beberapa tab admin terbuka: cukup satu tab yang berbunyi.
-    if (readRung() === id) {
-        pendingChime = null;
+function markHeard(list) {
+    const heard = readHeard();
+    heardHere = {
+        at: list.reduce((at, item) => (item.created_at > at ? item.created_at : at), heard.at || ''),
+        ids: [...list.map((item) => item.id), ...heard.ids].slice(0, 200),
+    };
+    try { localStorage.setItem(HEARD_KEY, JSON.stringify(heardHere)); } catch { /* abaikan */ }
+}
+
+const muted = computed(() => !sound.value || volume.value <= 0);
+// Nada tertahan karena browser menunggu klik pertama: lonceng memberi tanda.
+const blocked = ref(false);
+
+function flushChimes() {
+    const list = unheard(pendingChimes, readHeard());
+    if (list.length && !muted.value && !audioReady()) {
+        blocked.value = true;
         return;
     }
-    if (kind === 'alert') {
-        const stop = playAlarm(volume.value);
-        if (!stop) return;
-        silenceAlarm();
-        stopAlarm = stop;
-    } else if (!playChime(volume.value, kind)) return;
-    pendingChime = null;
-    try { localStorage.setItem('tf_notif_rung', id); } catch { /* abaikan */ }
-}
-
-function readRung() {
-    try { return localStorage.getItem('tf_notif_rung'); } catch { return null; }
+    blocked.value = false;
+    pendingChimes = [];
+    if (!list.length) return;
+    markHeard(list);
+    if (muted.value) return;
+    // Beberapa jenis sekaligus: tiap nada diputar bergantian, peringatan (20 detik) paling akhir.
+    const kinds = [...new Set(list.map(chimeKindOf))].sort((a, b) => (a === 'alert') - (b === 'alert'));
+    let start = 0;
+    for (const kind of kinds) {
+        if (kind === 'alert') {
+            silenceAlarm();
+            stopAlarm = playAlarm(volume.value, start);
+        } else start += playChime(volume.value, kind, start) + 0.2;
+    }
 }
 
 // Alarm sistem (D-258): selama ada masalah server atau sistem yang belum dibaca, nada peringatan diputar penuh satu
@@ -168,34 +187,40 @@ function updateAlarm(count) {
 const titleOf = (item) => item.title || `${item.by} menyebut Anda di ${KINDS[item.kind]?.label || 'catatan'} ${item.label}`;
 
 async function load(page = meta.value.current_page) {
-    let latest = null;
-    let latestItem = null;
-    let alerts = 0;
+    let recent;
+    let alerts;
     try {
         const { data } = await api.get('/admin/notifications', { params: { page } });
         items.value = data.data.items;
         meta.value = data.data.meta;
         unread.value = data.data.unread_count;
-        latest = data.data.latest_unread_at;
-        latestItem = data.data.latest_unread;
+        recent = data.data.recent_unread ?? [];
         alerts = data.data.unread_alerts ?? 0;
     } catch {
         return; // jaringan atau sesi bermasalah: pertahankan data terakhir, coba lagi pada polling berikutnya
     }
-    // Ada yang baru bila waktu notifikasi belum dibaca terbaru berubah, di halaman daftar mana pun.
-    const newer = Boolean(latest) && latest >= seen.at && latestItem?.id !== seen.id;
-    const isNew = !first && newer;
-    if (newer) seen = { at: latest, id: latestItem?.id };
+    let fresh = unheard(recent, readHeard());
+    // Halaman baru dibuka: cukup satu nada untuk yang menumpuk selama admin tertutup, bukan satu per jenis.
+    if (first && fresh.length) {
+        markHeard(fresh.slice(1));
+        fresh = fresh.slice(0, 1);
+    }
     first = false;
-    if (!unread.value) pendingChime = null;
-    if (isNew) {
+    if (fresh.some((item) => !announced.has(item.id))) {
+        if (fresh.some((item) => item.kind === 'system' && !announced.has(item.id))) alarmDueAt = 0;
+        fresh.forEach((item) => announced.add(item.id));
         announce.value = meta.value.current_page === 1 && items.value[0] ? `Notifikasi baru: ${titleOf(items.value[0])}` : 'Notifikasi baru';
         ringing.value = true;
         clearTimeout(ringTimer);
         ringTimer = setTimeout(() => { ringing.value = false; }, 800);
-        // Masalah sistem dibunyikan oleh alarm di bawah, bukan lewat nada sekali.
-        if (latestItem.kind !== 'system') ring(chimeKindOf(latestItem), latestItem.id);
     }
+    // Masalah sistem dibunyikan oleh alarm di bawah, bukan lewat nada sekali.
+    pendingChimes = fresh.filter((item) => item.kind !== 'system');
+    if (pendingChimes.length) {
+        // Tanda "tertahan" tampil dulu: tanpa klik pertama, browser tidak pernah menyelesaikan primeAudio.
+        blocked.value = !muted.value && !audioReady();
+        primeAudio().then(flushChimes);
+    } else blocked.value = false;
     updateAlarm(alerts);
 }
 
@@ -241,7 +266,7 @@ async function toggleSound() {
         localStorage.setItem('tf_notif_sound', sound.value ? 'on' : 'off');
         localStorage.setItem('tf_notif_volume', String(volume.value));
     } catch { /* abaikan */ }
-    if (sound.value) { await primeAudio(); playChime(volume.value); } else { pendingChime = null; silenceAlarm(); silencePreview(); }
+    if (sound.value) { await primeAudio(); playChime(volume.value); } else { flushChimes(); silenceAlarm(); silencePreview(); }
 }
 
 // Nada per jenis notifikasi (7 Des 2026). Peringatan untuk perangkat baru dan sistem bermasalah, tidak bisa diganti staf.
@@ -249,6 +274,11 @@ const SHOW_TONE_PREVIEW = import.meta.env.DEV;
 const TONES = [
     { kind: 'default', label: 'Bawaan' },
     { kind: 'order', label: 'Pesanan masuk' },
+    { kind: 'order_update', label: 'Pesanan lainnya' },
+    { kind: 'cancellation', label: 'Pembatalan' },
+    { kind: 'stock', label: 'Stok' },
+    { kind: 'akc', label: 'Alur Kisah Cerita' },
+    { kind: 'team', label: 'Tim dan akun' },
     { kind: 'studio', label: 'Studio Video' },
     { kind: 'alert', label: 'Peringatan' },
 ];
@@ -311,7 +341,7 @@ onMounted(() => {
 });
 
 // Nada dan alarm yang tertahan berbunyi begitu audio diizinkan browser.
-const primeThenPlay = () => primeAudio().then(() => { flushChime(); tryAlarm(); });
+const primeThenPlay = () => (audioReady() && !pendingChimes.length ? Promise.resolve() : primeAudio()).then(() => { flushChimes(); tryAlarm(); });
 
 onBeforeUnmount(() => {
     clearInterval(timer);
@@ -342,7 +372,10 @@ onBeforeUnmount(() => {
     >
       <AdminIcon name="bell" :class="ringing ? 'motion-safe:animate-ring' : ''" />
       <span v-if="unread" class="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 animate-pop items-center justify-center rounded-full bg-error px-1 text-label-sm text-surface ring-2 ring-surface" aria-hidden="true">{{ badge }}</span>
+      <span v-if="muted || blocked" class="absolute -bottom-0.5 -right-0.5 flex size-5 items-center justify-center rounded-full bg-surface text-error ring-1 ring-border" aria-hidden="true"><AdminIcon name="volume-off" :size="12" /></span>
     </button>
+    <!-- Browser melarang suara sebelum ada klik di halaman; nada yang tertahan diputar pada klik pertama. -->
+    <p v-if="blocked && !open" class="pointer-events-none absolute right-0 top-full z-40 mt-2 w-max max-w-[calc(100vw-1.5rem)] rounded-full bg-primary px-3 py-1.5 text-label-sm text-surface shadow-float max-md:right-3" aria-hidden="true">Klik di mana saja untuk menyalakan suara</p>
     <span class="sr-only" role="status" aria-live="polite">{{ announce }}</span>
 
     <!-- Panel muncul dari pojok lonceng (scale + fade 200 ms), tutup lebih cepat (120 ms). -->
