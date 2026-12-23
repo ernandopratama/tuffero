@@ -347,7 +347,7 @@ async function refresh() {
       <p v-if="selectedIds.length > BULK_LIMIT" class="basis-full text-center text-body-sm">Maksimal {{ BULK_LIMIT }} pesanan sekali jalan. Kurangi pilihan Anda.</p>
     </div>
   </Transition>
-  <label v-if="canSelect && rows.length" class="mt-space-md flex min-h-10 items-center gap-3 text-label-md md:hidden">
+  <label v-if="canSelect && rows.length" class="mt-space-md flex min-h-10 items-center gap-3 text-label-md xl:hidden">
     <input type="checkbox" class="size-5 cursor-pointer accent-primary" :checked="allOnPage" :indeterminate.prop="someOnPage && !allOnPage" @change="toggleAll">
     Pilih semua pesanan di halaman ini
   </label>
@@ -405,8 +405,8 @@ async function refresh() {
     <template #cell-status="{ row }">
       <span class="inline-flex whitespace-nowrap rounded-full px-3 py-1 text-label-sm" :class="orderBadge(row.status)">{{ ORDER_STATUS[row.status] || row.status }}</span>
       <span class="mt-1 block text-label-sm text-secondary">Bayar: {{ PAYMENT_STATUS[row.payment_status] || row.payment_status }}</span>
-      <span v-if="row.hold" class="mt-1 flex items-center justify-center gap-1 whitespace-nowrap text-label-sm text-warning max-lg:justify-start"><AdminIcon name="alert" :size="14" />{{ holdLabel(row.hold) }}</span>
-      <span v-if="carrierOf(row.carrier_status)" class="mt-1 flex items-center justify-center gap-1.5 text-label-sm text-secondary max-lg:justify-start" title="Status paket dari Biteship">
+      <span v-if="row.hold" class="mt-1 flex items-center justify-center gap-1 whitespace-nowrap text-label-sm text-warning @max-5xl:justify-start"><AdminIcon name="alert" :size="14" />{{ holdLabel(row.hold) }}</span>
+      <span v-if="carrierOf(row.carrier_status)" class="mt-1 flex items-center justify-center gap-1.5 text-label-sm text-secondary @max-5xl:justify-start" title="Status paket dari Biteship">
         <i class="size-1.5 rounded-full" :class="DOT_CLASS[carrierOf(row.carrier_status).tone]" aria-hidden="true"></i>{{ carrierOf(row.carrier_status).label }}
       </span>
     </template>
@@ -418,7 +418,7 @@ async function refresh() {
     <template #cell-total="{ row }">
       <span class="whitespace-nowrap">{{ rupiah(row.total) }}</span>
       <!-- Penanda Rp1 juta ke atas yang belum ditinjau (D-132); merah dan teks berbeda bila lewat tenggat. -->
-      <span v-if="row.review?.pending" class="mt-1 flex items-center justify-center gap-1 whitespace-nowrap text-label-sm max-lg:justify-start" :class="reviewOverdue(row) ? 'text-error' : 'text-warning'" :title="`Tenggat tinjau ${formatDate(row.review.due_at)}`">
+      <span v-if="row.review?.pending" class="mt-1 flex items-center justify-center gap-1 whitespace-nowrap text-label-sm @max-5xl:justify-start" :class="reviewOverdue(row) ? 'text-error' : 'text-warning'" :title="`Tenggat tinjau ${formatDate(row.review.due_at)}`">
         <AdminIcon name="alert" :size="14" />{{ reviewOverdue(row) ? 'Lewat tenggat' : 'Perlu ditinjau' }}
       </span>
     </template>
@@ -678,7 +678,7 @@ async function refresh() {
     .bulk-dock > p { order: 1; padding-inline: 0 2px; }
 }
 /* HP dan tablet: tiap pesanan satu kartu ringkas, bukan daftar label dan isi. */
-@media (max-width: 1023px) {
+@container (width < 64rem) {
     .orders-table :deep(tbody) { display: flex; flex-direction: column; gap: 10px; padding: 10px; }
     .orders-table :deep(tr:has(> .cell-actions)) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'select order status' 'buyer buyer buyer' 'products products total' 'courier courier service' 'actions actions actions'; align-items: center; column-gap: 10px; row-gap: 10px; padding: 14px; border: 1px solid var(--color-border); border-radius: 18px; }
     .orders-table :deep(:where(tr:has(> .cell-actions)) > td) { display: block; min-width: 0; padding: 0; text-align: left; }

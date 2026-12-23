@@ -1128,6 +1128,25 @@ export const orderPage = () => mix(reviewForm(), {
     },
 });
 
+// D-264: form penilaian dari tautan bertanda tangan; datanya sudah ada di halaman, tanpa memuat pesanan.
+export const reviewPage = () => mix(reviewForm(), {
+    ref: '',
+    items: [],
+    words: {},
+    init() {
+        const data = pageData('tf-review-data');
+        this.ref = data.ref;
+        this.items = data.items;
+        this.words = data.words;
+        this.prefillAuto(this.items);
+    },
+    get reviewItems() { return this.items; },
+    get pendingReviewCount() { return this.items.filter((item) => !item.review).length; },
+    get manyPendingReviews() { return this.pendingReviewCount > 1; },
+    reviewTarget(sku) { return { ref: this.ref, sku, headers: {} }; },
+    reviewSaved() { window.location.reload(); },
+});
+
 export const lookupPage = () => ({
     form: { order_number: '', contact: '' },
     busy: false,

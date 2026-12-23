@@ -248,6 +248,7 @@ async function toggleSound() {
 const SHOW_TONE_PREVIEW = import.meta.env.DEV;
 const TONES = [
     { kind: 'default', label: 'Bawaan' },
+    { kind: 'order', label: 'Pesanan masuk' },
     { kind: 'studio', label: 'Studio Video' },
     { kind: 'alert', label: 'Peringatan' },
 ];

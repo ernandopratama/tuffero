@@ -139,7 +139,8 @@ class OrderController extends Controller
     {
         $order = Order::with('items.variant', 'items.review')->where('public_ref', $ref)->first();
 
-        if (! $order || ! $this->canAccess($request, $order)) {
+        // review_access: dibuka tautan penilaian bertanda tangan (D-264), hanya berlaku untuk endpoint ini.
+        if (! $order || (! $this->canAccess($request, $order) && $request->session()->get("review_access.{$ref}") !== true)) {
             return $this->error('Order not found.', [], 404);
         }
 

@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\URL;
 
 /**
  * @property array<string, string> $shipping_address
@@ -222,6 +223,12 @@ class Order extends Model
     public function getRouteKeyName(): string
     {
         return 'public_ref';
+    }
+
+    /** Tautan penilaian tanpa masuk (D-264), berlaku 30 hari. Tanda tangan relatif supaya beda host (www) tidak membatalkannya. */
+    public function reviewUrl(string $locale): string
+    {
+        return url(URL::temporarySignedRoute('review.guest', now()->addDays(30), ['ref' => $this->public_ref, 'lang' => $locale], false));
     }
 
     /**

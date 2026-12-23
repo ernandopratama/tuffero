@@ -130,7 +130,7 @@ const itemCount = (row) => row.items.reduce((sum, item) => sum + item.quantity, 
   </div>
 
   <!-- Tabel min-w 1000px tampil sebagai kartu sampai di bawah 1024 px (DataTable stack lg), jadi pilih semua tetap ada di tablet. -->
-  <label v-if="rows.length" class="mt-space-md flex min-h-10 items-center gap-3 text-label-md lg:hidden">
+  <label v-if="rows.length" class="mt-space-md flex min-h-10 items-center gap-3 text-label-md xl:hidden">
     <input type="checkbox" class="size-5 cursor-pointer accent-primary" :checked="allOnPage" :indeterminate.prop="someOnPage && !allOnPage" @change="toggleAll">
     Pilih semua pesanan di halaman ini
   </label>
@@ -192,7 +192,7 @@ const itemCount = (row) => row.items.reduce((sum, item) => sum + item.quantity, 
       <span v-else class="mt-1 block text-body-sm text-secondary">Belum ada resi</span>
     </template>
     <template #cell-actions="{ row }">
-      <div class="flex items-center justify-center gap-1 max-lg:justify-start">
+      <div class="flex items-center justify-center gap-1 @max-5xl:justify-start">
         <IconAction v-if="canManage && row.waybill_id" icon="printer" label="Cetak resi" :subject="row.order_number" @click="printLabel(row)" />
         <IconAction v-if="nextStep(row)" v-bind="nextStep(row)" :subject="row.order_number" @click="manage(row)" />
         <span v-if="!(canManage && row.waybill_id) && !nextStep(row)" class="text-secondary">-</span>

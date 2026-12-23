@@ -9,6 +9,7 @@ use App\Models\LoginFailure;
 use App\Models\Order;
 use App\Models\PrivacyRequest;
 use App\Models\PushSubscription;
+use App\Models\Shipment;
 use App\Models\SiteVisit;
 use App\Models\User;
 use App\Models\WebhookRejection;
@@ -118,8 +119,18 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-// Foto bukti terima kurir untuk pesanan yang sudah delivered sebelum D-234 atau yang job-nya habis percobaan. Sekali jalan, tanpa antrean.
-Artisan::command('shipments:fetch-proof {order : Nomor pesanan, mis. TF2612-235504}', function (DeliveryProofService $proofs) {
+// Foto bukti terima kurir (D-234). Dengan nomor pesanan: satu pesanan. Tanpa nomor: susulan semua yang diterima 7 hari
+// terakhir dan belum punya foto (job habis percobaan, atau kurir terlambat mengunggah).
+Artisan::command('shipments:fetch-proof {order? : Nomor pesanan, mis. TF2612-235504}', function (DeliveryProofService $proofs) {
+    if (! $this->argument('order')) {
+        $missing = Shipment::where('provider', 'biteship')->where('status', 'delivered')->whereNotNull('provider_order_id')
+            ->whereNull('delivery_proofs')->where('delivered_at', '>=', now()->subDays(7))->get();
+        $stored = $missing->filter(fn (Shipment $shipment) => rescue(fn () => $proofs->fetch($shipment), report: false) === 'stored');
+        $this->info($stored->count().' dari '.$missing->count().' pengiriman mendapat foto bukti.');
+
+        return 0;
+    }
+
     $shipment = Order::where('order_number', (string) $this->argument('order'))->first()?->shipment;
 
     if (! $shipment) {
@@ -137,7 +148,9 @@ Artisan::command('shipments:fetch-proof {order : Nomor pesanan, mis. TF2612-2355
     });
 
     return 0;
-})->purpose('Fetch courier proof-of-delivery photos for one order (D-234)');
+})->purpose('Fetch courier proof-of-delivery photos (D-234)');
+
+Schedule::command('shipments:fetch-proof')->hourly()->withoutOverlapping();
 
 Artisan::command('orders:expire', function (OrderExpiryService $expiry, CancellationService $cancellations) {
     $this->info($cancellations->retryRequested().' pembatalan tertunda selesai.');

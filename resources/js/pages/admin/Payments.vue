@@ -83,6 +83,7 @@ function remaining(row) {
   <DataTable
     v-model:page="page"
     v-model:per-page="perPage"
+    min-width="min-w-[860px]"
     class="mt-space-lg"
     caption="Daftar pembayaran"
     empty-text="Belum ada pembayaran."

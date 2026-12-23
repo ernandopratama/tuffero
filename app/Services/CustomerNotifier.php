@@ -53,6 +53,14 @@ class CustomerNotifier
         $this->send($order, "order:{$order->order_number}:shipped", 'order_shipped', $waybill);
     }
 
+    /** Pesanan Selesai: tamu diajak menilai produk (D-264). Member sudah punya Penilaian Saya dan pengingatnya. */
+    public function delivered(Order $order): void
+    {
+        if ($order->user_id === null) {
+            $this->send($order, "order:{$order->order_number}:delivered", 'order_delivered');
+        }
+    }
+
     /**
      * Pesanan yang menunggu persetujuan (D-132) disetujui Admin Toko dan sekarang bisa dibayar (D-159). Referensinya batas bayar
      * (WIB), karena batas setelah disetujui singkat (`checkout.reservation_minutes`). Penolakan tidak dikirim otomatis.
@@ -151,8 +159,8 @@ class CustomerNotifier
         AuditLog::record('customer_notification.resent', $order, ['event' => $notification->event_key, 'message' => $notification->message], $actor->id);
     }
 
-    /** Satu-satunya pesan otomatis ke tamu (D-160, D-208, resi retur D-239). Selain ini hanya member; tamu dikabari CS secara manual. */
-    private const GUEST_MESSAGES = ['order_approved', 'order_shipped', 'cancellation_submitted', 'refund_submitted', 'return_submitted', 'refund_return_label'];
+    /** Satu-satunya pesan otomatis ke tamu (D-160, D-208, resi retur D-239, pesanan sampai D-264). Selain ini hanya member; tamu dikabari CS secara manual. */
+    private const GUEST_MESSAGES = ['order_approved', 'order_shipped', 'cancellation_submitted', 'refund_submitted', 'return_submitted', 'refund_return_label', 'order_delivered'];
 
     private function send(Order $order, string $key, string $message, ?string $reference = null): void
     {

@@ -1,11 +1,12 @@
-// Nada notifikasi lonceng admin lewat Web Audio. Tiga jenis (disetujui 7 Des 2026):
-// - default: berkas public/sounds/notif-default.mp3 untuk semua notifikasi;
+// Nada notifikasi lonceng admin lewat Web Audio. Empat jenis (disetujui 7 Des 2026; order 23 Des 2026):
+// - default: berkas public/sounds/notif-default.mp3 untuk semua notifikasi lain;
+// - order: public/sounds/notif-order.mp3 (berkas pemilik) khusus pesanan masuk yang sudah dibayar;
 // - studio: public/sounds/notif-studio.mp3 khusus hasil dan pemberitahuan Studio Video;
 // - alert: public/sounds/notif-alert.mp3 (20 detik pertama dari berkas pemilik, akhir dipudarkan 1 detik; 7 Des 2026) untuk perangkat baru (sekali) dan
 //   sistem bermasalah (diulang sampai dibaca, D-258), tidak bisa diganti staf. Dua nada turun buatan hanya cadangan bila berkas gagal dimuat.
 // Volume 0-100 diatur staf dari lonceng. Browser menolak suara sebelum pengguna berinteraksi, jadi konteks audio
 // disiapkan pada interaksi pengguna; lonceng menahan nada terakhir sampai audio diizinkan.
-const FILES = { default: '/sounds/notif-default.mp3', studio: '/sounds/notif-studio.mp3', alert: '/sounds/notif-alert.mp3' };
+const FILES = { default: '/sounds/notif-default.mp3', order: '/sounds/notif-order.mp3', studio: '/sounds/notif-studio.mp3', alert: '/sounds/notif-alert.mp3' };
 
 let context;
 const buffers = {};
@@ -76,7 +77,7 @@ export function playAlarm(volume = 60) {
     return () => master.disconnect();
 }
 
-/** @param {'default'|'studio'|'alert'} kind @returns {boolean} berbunyi atau tidak */
+/** @param {'default'|'order'|'studio'|'alert'} kind @returns {boolean} berbunyi atau tidak */
 export function playChime(volume = 60, kind = 'default') {
     if (!context || context.state !== 'running' || volume <= 0) return false;
 
@@ -99,6 +100,7 @@ export function playChime(volume = 60, kind = 'default') {
 export function chimeKindOf(item) {
     if (!item) return 'default';
     if (item.kind === 'security' || item.kind === 'system') return 'alert';
+    if (item.event === 'order_paid') return 'order';
     if (item.kind === 'studio' || String(item.event || '').startsWith('studio_video')) return 'studio';
     return 'default';
 }

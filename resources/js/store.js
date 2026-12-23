@@ -14,7 +14,7 @@ import { initNewsPopup } from './store/newsPopup';
 import { appPush, initNativeApp } from './store/nativeApp';
 import { contactPage, gallery, pinnedMap, reels } from './store/pages';
 import { refundPage } from './store/refund';
-import { cartPage, checkoutPage, lookupPage, orderPage } from './store/shop';
+import { cartPage, checkoutPage, lookupPage, orderPage, reviewPage } from './store/shop';
 import { initSite, pageData, scrollToHash } from './store/site';
 import { accountVouchersPage, vouchersPage } from './store/vouchers';
 import { countdown } from './store/promo';
@@ -24,7 +24,7 @@ const shared = pageData('tf-store-data');
 Alpine.store('toast', toastStore(shared.toast));
 Alpine.store('cart', cartStore(shared.cartCount, shared.cart, Alpine.store('toast')));
 Object.entries({
-    siteHeader: header, bottomNav, pinnedMap, contactPage, gallery, reels, catalog, product, cartPage, checkoutPage, orderPage, lookupPage, refundPage, authPage, accountPage, accountOrdersPage, accountReviewsPage, addressesPage, installApp, privacyCard, chatWidget, vouchersPage, accountVouchersPage, countdown, cartButton, appPush,
+    siteHeader: header, bottomNav, pinnedMap, contactPage, gallery, reels, catalog, product, cartPage, checkoutPage, orderPage, lookupPage, reviewPage, refundPage, authPage, accountPage, accountOrdersPage, accountReviewsPage, addressesPage, installApp, privacyCard, chatWidget, vouchersPage, accountVouchersPage, countdown, cartButton, appPush,
 }).forEach(([name, component]) => Alpine.data(name, component));
 
 window.Alpine = Alpine;

@@ -1046,4 +1046,56 @@ b'])->assertStatus(422);
         $expected === 'mail' ? Mail::assertQueuedCount(1) : Mail::assertNothingQueued();
         $expected === 'whatsapp' ? Queue::assertPushed(SendCustomerWhatsApp::class, 1) : Queue::assertNotPushed(SendCustomerWhatsApp::class);
     }
+
+    /** D-264: pesanan Selesai mengirim tautan penilaian ke tamu; tautannya membuka form tanpa data pribadi. */
+    public function test_delivered_guest_order_gets_a_signed_review_link(): void
+    {
+        Mail::fake();
+        Http::fake(['graph.facebook.com/*' => Http::response(['messages' => [['id' => 'wamid.1']]])]);
+        $this->whatsappReady();
+        Setting::where('key', 'notifications.customer_whatsapp_delivered_template')->update(['value' => 'order_delivered']);
+        $order = $this->paidGuestOrder();
+        $admin = $this->staff('store-admin');
+        app(OrderStatusService::class)->arrange($order, $admin, 'manual', 'MAN-003');
+        app(OrderStatusService::class)->markShipped($order->fresh(), $admin);
+        app(OrderStatusService::class)->complete($order->fresh(), $admin);
+
+        $link = '';
+        Http::assertSent(function ($sent) use (&$link) {
+            if ($sent['template']['name'] !== 'order_delivered') {
+                return false;
+            }
+            $link = $sent['template']['components'][0]['parameters'][1]['text'];
+
+            return true;
+        });
+        $this->flushSession();
+        auth()->logout();
+        $review = ['sku' => 'NAS-01', 'rating' => 4];
+
+        // Tanpa tautan sah: tidak bisa menilai.
+        $this->postJson("/api/v1/orders/{$order->public_ref}/reviews", $review)->assertNotFound();
+        $this->get(str_replace('signature=', 'signature=x', $link))->assertRedirect('/cek-pesanan');
+        $this->get("/nilai/{$order->public_ref}")->assertRedirect('/cek-pesanan');
+
+        $this->get($link)->assertOk()->assertSee($order->order_number)->assertSee('NAS-01')
+            ->assertDontSee('Budi')->assertDontSee('Jl. Rahasia')->assertDontSee('81234567890')->assertDontSee('budi@example.com');
+        $this->postJson("/api/v1/orders/{$order->public_ref}/reviews", $review)->assertCreated();
+        // Akses dari tautan hanya untuk menilai, bukan untuk membuka data pesanan.
+        $this->getJson("/api/v1/orders/{$order->public_ref}")->assertNotFound();
+        $this->travel(31)->days();
+        $this->get($link)->assertRedirect('/cek-pesanan');
+    }
+
+    public function test_delivered_message_is_for_guests_only_and_falls_back_to_email_with_the_link(): void
+    {
+        Mail::fake();
+        $guest = $this->order();
+        app(CustomerNotifier::class)->delivered($guest);
+        app(CustomerNotifier::class)->delivered($this->memberOrder());
+
+        Mail::assertQueued(CustomerOrderUpdate::class, 1);
+        $mail = Mail::queued(CustomerOrderUpdate::class)->first();
+        $this->assertStringContainsString("/nilai/{$guest->public_ref}?", $mail->render());
+    }
 }
