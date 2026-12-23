@@ -69,6 +69,7 @@ class Setting extends Model
         'payment.gateway' => ['required', 'string', 'in:midtrans,doku'],
         // Nama template Meta: huruf kecil, angka, garis bawah (aturan penamaan Meta).
         'notifications.customer_whatsapp_template' => ['nullable', 'string', 'max:100', 'regex:/^[a-z0-9_]+$/'],
+        'notifications.customer_whatsapp_delivered_template' => ['nullable', 'string', 'max:100', 'regex:/^[a-z0-9_]+$/'],
         'notifications.customer_whatsapp_shipped_template' => ['nullable', 'string', 'max:100', 'regex:/^[a-z0-9_]+$/'],
     ];
 

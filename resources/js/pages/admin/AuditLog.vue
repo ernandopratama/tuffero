@@ -54,6 +54,7 @@ const device = (row) => (row.changes?.browser ? `${row.changes.browser} di ${row
   <DataTable
     v-model:page="page"
     v-model:per-page="perPage"
+    min-width="min-w-[860px]"
     class="mt-space-lg"
     caption="Daftar audit log"
     empty-text="Belum ada catatan yang cocok."

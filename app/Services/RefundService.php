@@ -138,7 +138,7 @@ class RefundService
             }
 
             $this->history($refund, null, Refund::SUBMITTED, 'customer', null, null);
-            $this->notify(['customer-service'], 'refund_submitted', $refund, "Pengajuan refund {$refund->refund_number} menunggu diproses", $this->reasonLabel($refund->reason_type));
+            $this->notify(['customer-service', 'store-admin', 'owner', 'super-admin'], 'refund_submitted', $refund, 'Pengajuan '.($refund->customer_choice === 'refund' ? 'refund' : 'retur')." {$refund->refund_number} menunggu diproses", $this->reasonLabel($refund->reason_type));
             $this->customers->refund($refund, 'submitted');
 
             return ['refund' => $refund, 'created' => true];
@@ -284,7 +284,7 @@ class RefundService
             $this->history($locked, $from, $to, 'admin', $actor->id, ($complete ? 'Video lengkap. ' : 'Video kurang lengkap. ').$note);
 
             if ($complete) {
-                $this->notify(['store-admin'], 'refund_review', $locked, "Refund {$locked->refund_number} menunggu keputusan Anda", $this->reasonLabel($locked->reason_type));
+                $this->notify(['store-admin'], 'refund_review', $locked, ($locked->customer_choice === 'refund' ? 'Refund' : 'Retur')." {$locked->refund_number} menunggu keputusan Anda", $this->reasonLabel($locked->reason_type));
             } else {
                 // Catatan staf tidak ikut dikirim; pelanggan hanya diminta melengkapi video. Bisa berulang, jadi kuncinya bernomor urut.
                 $this->customers->refund($locked, 'evidence_insufficient', $locked->order->histories()->where('refund_id', $locked->id)->count());

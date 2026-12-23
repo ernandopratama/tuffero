@@ -144,6 +144,20 @@ class DeliveryProofTest extends TestCase
         Http::assertNotSent(fn ($request) => str_contains($request->url(), 'evil.example.com'));
     }
 
+    public function test_the_hourly_command_fills_recent_deliveries_that_have_no_photo(): void
+    {
+        $this->fakeBiteship([self::PHOTO]);
+        $recent = $this->shipment();
+        $recent->forceFill(['delivered_at' => now()->subDay()])->save();
+        $old = $this->shipment();
+        $old->forceFill(['delivered_at' => now()->subDays(8)])->save();
+
+        $this->artisan('shipments:fetch-proof')->expectsOutput('1 dari 1 pengiriman mendapat foto bukti.')->assertExitCode(0);
+
+        $this->assertCount(1, $recent->fresh()->delivery_proofs);
+        $this->assertNull($old->fresh()->delivery_proofs);
+    }
+
     public function test_the_job_retries_while_biteship_has_no_photo_yet(): void
     {
         $this->fakeBiteship([]);

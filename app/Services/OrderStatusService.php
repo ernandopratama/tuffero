@@ -313,6 +313,7 @@ class OrderStatusService
     /** OQ-25: Admin Toko dan Super Admin diberi tahu setiap pesanan selesai; yang menandainya sendiri tidak. */
     private function notifyCompleted(Order $order, ?User $actor = null): void
     {
+        $this->customers->delivered($order);
         $this->notifier->toRoles(['store-admin', 'super-admin'], new StaffEvent('order_completed', 'order', $order->order_number, "Pesanan {$order->order_number} selesai", $order->customer_name), $actor);
     }
 

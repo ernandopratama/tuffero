@@ -3,6 +3,7 @@
 namespace App\Mail;
 
 use App\Models\CustomerNotification;
+use App\Models\Order;
 use App\Models\Setting;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -46,7 +47,7 @@ class CustomerOrderUpdate extends Mailable implements ShouldQueue
                 // Id baris jejak: pendengar MessageSent memakainya untuk menandai `sent`. Tautan umum, tanpa token atau data pesanan.
                 'notificationId' => $this->notificationId,
                 // Pesan boleh punya tautan dan label tombol sendiri (pengingat ulasan member ke Penilaian Saya); bawaannya Cek Pesanan.
-                'checkUrl' => url($this->hasLine('path') ? $this->line('path') : '/cek-pesanan').'?lang='.app()->getLocale(),
+                'checkUrl' => $this->checkUrl(),
                 'checkLabel' => $this->hasLine('button') ? $this->line('button') : __('customer_mail.check'),
                 'whatsapp' => (string) Setting::where('key', 'contact.whatsapp_number')->value('value'),
             ],
@@ -59,6 +60,14 @@ class CustomerOrderUpdate extends Mailable implements ShouldQueue
         if ($this->notificationId) {
             CustomerNotification::whereKey($this->notificationId)->update(['status' => CustomerNotification::FAILED, 'error' => mb_substr(class_basename($e), 0, 60)]);
         }
+    }
+
+    private function checkUrl(): string
+    {
+        // Pesanan sampai (D-264): langsung ke form penilaian, sama dengan tautan WhatsApp.
+        $order = $this->messageKey === 'order_delivered' ? Order::where('order_number', $this->orderNumber)->first() : null;
+
+        return $order?->reviewUrl(app()->getLocale()) ?? url($this->hasLine('path') ? $this->line('path') : '/cek-pesanan').'?lang='.app()->getLocale();
     }
 
     private function hasLine(string $part): bool

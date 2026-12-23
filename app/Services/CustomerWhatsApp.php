@@ -13,6 +13,8 @@ use Illuminate\Support\Facades\Http;
  * - Pembatalan dan refund (`notifications.customer_whatsapp_template`): {{1}} nomor pesanan, {{2}} status.
  * - Nomor resi (`notifications.customer_whatsapp_shipped_template`): {{1}} nomor pesanan, {{2}} kurir, {{3}} nomor resi,
  *   {{4}} tautan Cek Pesanan (tanpa token). Tanpa alamat atau data pribadi lain.
+ * - Pesanan sampai (`notifications.customer_whatsapp_delivered_template`, D-264): {{1}} nomor pesanan, {{2}} tautan penilaian
+ *   bertanda tangan.
  * Bahasa mengikuti pesanan. Diuji ke Meta sungguhan 30 Nov 2026: kedua template sampai dalam bahasa id dan en.
  */
 class CustomerWhatsApp
@@ -20,6 +22,8 @@ class CustomerWhatsApp
     public const TEMPLATE = 'notifications.customer_whatsapp_template';
 
     public const SHIPPED_TEMPLATE = 'notifications.customer_whatsapp_shipped_template';
+
+    public const DELIVERED_TEMPLATE = 'notifications.customer_whatsapp_delivered_template';
 
     public static function enabled(): bool
     {
@@ -57,10 +61,12 @@ class CustomerWhatsApp
         $locale = CustomerNotifier::locale($order);
         $ref = (string) $notification->reference;
 
-        $values = $notification->message === 'order_shipped'
+        $values = match ($notification->message) {
             // `no` hanya mengisi kolom nomor pesanan; data pesanan tetap butuh nomor HP atau email yang cocok (D-050).
-            ? [$order->order_number, CustomerNotifier::courier($order), $ref, url('/cek-pesanan').'?lang='.$locale.'&no='.rawurlencode($order->order_number)]
-            : [$order->order_number, trans("customer_mail.messages.{$notification->message}.status", ['order' => $order->order_number, 'ref' => $ref], $locale)];
+            'order_shipped' => [$order->order_number, CustomerNotifier::courier($order), $ref, url('/cek-pesanan').'?lang='.$locale.'&no='.rawurlencode($order->order_number)],
+            'order_delivered' => [$order->order_number, $order->reviewUrl($locale)],
+            default => [$order->order_number, trans("customer_mail.messages.{$notification->message}.status", ['order' => $order->order_number, 'ref' => $ref], $locale)],
+        };
 
         Http::withToken($config['token'])
             ->timeout(10)
@@ -81,6 +87,12 @@ class CustomerWhatsApp
 
     private function template(string $message): string
     {
-        return (string) Setting::where('key', $message === 'order_shipped' ? self::SHIPPED_TEMPLATE : self::TEMPLATE)->value('value');
+        $key = match ($message) {
+            'order_shipped' => self::SHIPPED_TEMPLATE,
+            'order_delivered' => self::DELIVERED_TEMPLATE,
+            default => self::TEMPLATE,
+        };
+
+        return (string) Setting::where('key', $key)->value('value');
     }
 }

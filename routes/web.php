@@ -70,6 +70,8 @@ Route::middleware([SetStoreContext::class, RecordVisit::class])->controller(Stor
     // Retur/refund dan penilaian satu pesanan di halaman sendiri (D-252); akses sama dengan halaman pesanan.
     Route::get('/pesanan/{ref}/{section}', 'order')->whereIn('section', ['retur', 'penilaian']);
     Route::get('/cek-pesanan', 'lookup');
+    // D-264: penilaian lewat tautan bertanda tangan (tanpa masuk); tanda tangan diperiksa di controller.
+    Route::get('/nilai/{ref}', 'guestReview')->whereUuid('ref')->name('review.guest');
     Route::get('/ajukan-refund', 'refund');
 
     Route::middleware('store.account:guest')->group(function () {

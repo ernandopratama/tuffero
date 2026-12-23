@@ -20,6 +20,9 @@ class NotificationController extends Controller
     /** Lonceng menampilkan 5 per halaman. */
     private const PER_PAGE = 5;
 
+    /** Jumlah notifikasi belum dibaca terbaru yang diperiksa lonceng untuk nada. */
+    private const RECENT = 50;
+
     /** Jenis yang nadanya diulang di dashboard sampai dibaca: hanya server dan sistem (D-258). Jenis lain berbunyi sekali. */
     public const REPEATING_KINDS = ['system'];
 
@@ -31,6 +34,10 @@ class NotificationController extends Controller
 
         return $this->success('Notifications retrieved.', [
             'unread_count' => $user->unreadNotifications()->count(),
+            // Yang terbaru belum dibaca, terbaru dulu: lonceng membunyikan setiap yang belum pernah berbunyi di perangkat itu (D-268).
+            'recent_unread' => $user->unreadNotifications()->limit(self::RECENT)->get()
+                ->map(fn (DatabaseNotification $n) => ['id' => $n->id, 'created_at' => $n->created_at, 'kind' => $n->data['kind'] ?? null, 'event' => $n->data['event'] ?? null]),
+            // Dua kunci berikut hanya untuk tab admin lama yang belum dimuat ulang sejak D-268.
             // Waktu notifikasi belum dibaca terbaru: frontend membandingkannya untuk tahu ada yang baru, di halaman mana pun.
             'latest_unread_at' => $latest?->created_at,
             // Jenisnya menentukan nada lonceng: Studio Video, peringatan keamanan/sistem, atau nada bawaan.

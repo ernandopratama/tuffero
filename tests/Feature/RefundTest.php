@@ -783,6 +783,24 @@ class RefundTest extends TestCase
         $this->assertContains('refund_submitted', $cs->notifications->pluck('data.event')->all());
     }
 
+    public function test_new_requests_reach_support_store_admin_owner_and_super_admin_with_the_right_wording(): void
+    {
+        $recipients = collect(['customer-service', 'store-admin', 'owner', 'super-admin'])->map(fn (string $role) => $this->staff($role));
+        $warehouse = $this->staff('warehouse');
+
+        $this->submit($this->received(1), ['customer_choice' => 'refund'])->assertCreated();
+        $this->submit($this->received(1), ['reason_type' => 'damaged', 'customer_choice' => 'resend'])->assertCreated();
+
+        $titles = Refund::orderBy('id')->get()->map(fn (Refund $refund) => 'Pengajuan '.($refund->customer_choice === 'refund' ? 'refund' : 'retur')." {$refund->refund_number} menunggu diproses")->all();
+        $this->assertStringStartsWith('Pengajuan retur', $titles[1]);
+
+        foreach ($recipients as $user) {
+            $this->assertEqualsCanonicalizing($titles, $user->notifications->pluck('data.title')->all());
+        }
+
+        $this->assertCount(0, $warehouse->notifications);
+    }
+
     public function test_claim_window_is_seven_days_and_intact_returns_can_no_longer_be_filed(): void
     {
         $fourDays = $this->received(1, 4);

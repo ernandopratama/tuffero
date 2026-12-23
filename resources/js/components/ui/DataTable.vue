@@ -16,22 +16,22 @@ const props = defineProps({
     rowKey: { type: String, default: 'id' },
     minWidth: { type: String, default: 'min-w-[720px]' },
     pageSizes: { type: Array, default: () => [10, 25, 50, 75, 100] },
-    // Di layar sempit (di bawah md) tiap baris menjadi kartu: judul kolom tampil di depan isi sel, tanpa geser mendatar.
+    // Bila ruang tabel sempit (bukan lebar layar, supaya sidebar ikut terhitung) tiap baris menjadi kartu, tanpa geser mendatar.
     // Bawaan aktif (audit UI 2026-11-21, A-02): tabel tanpa mode kartu menyembunyikan kolom Status dan Aksi di HP. Pakai :stack="false" hanya bila kartu tidak cocok.
     stack: { type: Boolean, default: true },
     // Kelas tambahan per baris, mis. penanda Hold di daftar pesanan: (row) => string.
     rowClass: { type: Function, default: null },
 });
 // Kelas statis (bukan hasil rakitan string) supaya Tailwind mendeteksinya.
-// Tabel lebar (min-w >= 760px) tidak muat di tablet potret (~744px): mode kartu sampai lg, bukan md (DESIGN_SYSTEM §4.5).
+// Tabel lebar (min-w >= 760px) jadi kartu bila wadahnya di bawah 1024px (@5xl), sisanya di bawah 768px (@3xl).
 const STACK = {
-    md: { table: 'max-md:block max-md:min-w-0', head: 'max-md:hidden', block: 'max-md:block', skel: 'max-md:block max-md:py-2', row: 'max-md:block max-md:px-4 max-md:py-3', cell: 'max-md:block max-md:px-0 max-md:py-1.5 max-md:text-left max-md:before:mb-0.5 max-md:before:block max-md:before:text-label-sm max-md:before:uppercase max-md:before:tracking-wide max-md:before:text-secondary max-md:before:content-[attr(data-label)]' },
-    lg: { table: 'max-lg:block max-lg:min-w-0', head: 'max-lg:hidden', block: 'max-lg:block', skel: 'max-lg:block max-lg:py-2', row: 'max-lg:block max-lg:px-4 max-lg:py-3', cell: 'max-lg:block max-lg:px-0 max-lg:py-1.5 max-lg:text-left max-lg:before:mb-0.5 max-lg:before:block max-lg:before:text-label-sm max-lg:before:uppercase max-lg:before:tracking-wide max-lg:before:text-secondary max-lg:before:content-[attr(data-label)]' },
+    narrow: { table: '@max-3xl:block @max-3xl:min-w-0', head: '@max-3xl:hidden', block: '@max-3xl:block', skel: '@max-3xl:block @max-3xl:py-2', row: '@max-3xl:block @max-3xl:px-4 @max-3xl:py-3', cell: '@max-3xl:block @max-3xl:px-0 @max-3xl:py-1.5 @max-3xl:text-left @max-3xl:before:mb-0.5 @max-3xl:before:block @max-3xl:before:text-label-sm @max-3xl:before:uppercase @max-3xl:before:tracking-wide @max-3xl:before:text-secondary @max-3xl:before:content-[attr(data-label)]' },
+    wide: { table: '@max-5xl:block @max-5xl:min-w-0', head: '@max-5xl:hidden', block: '@max-5xl:block', skel: '@max-5xl:block @max-5xl:py-2', row: '@max-5xl:block @max-5xl:px-4 @max-5xl:py-3', cell: '@max-5xl:block @max-5xl:px-0 @max-5xl:py-1.5 @max-5xl:text-left @max-5xl:before:mb-0.5 @max-5xl:before:block @max-5xl:before:text-label-sm @max-5xl:before:uppercase @max-5xl:before:tracking-wide @max-5xl:before:text-secondary @max-5xl:before:content-[attr(data-label)]' },
 };
 const page = defineModel('page', { type: Number, default: 1 });
 const perPage = defineModel('perPage', { type: Number, default: 25 });
 const emit = defineEmits(['retry']);
-const sc = computed(() => (props.stack ? STACK[Number(props.minWidth.match(/\d+/)?.[0] ?? 0) >= 760 ? 'lg' : 'md'] : {}));
+const sc = computed(() => (props.stack ? STACK[Number(props.minWidth.match(/\d+/)?.[0] ?? 0) >= 760 ? 'wide' : 'narrow'] : {}));
 
 const from = computed(() => (props.meta.total ? (props.meta.current_page - 1) * perPage.value + 1 : 0));
 const to = computed(() => Math.min(props.meta.total, props.meta.current_page * perPage.value));
@@ -54,12 +54,12 @@ const pages = computed(() => {
     </div>
 
     <template v-else>
-      <div class="relative overflow-x-auto" :aria-busy="loading">
+      <div class="@container relative overflow-x-auto" :aria-busy="loading">
         <table class="w-full text-center text-body-sm" :class="[minWidth, sc.table]">
           <caption class="sr-only">{{ caption }}</caption>
           <thead class="bg-background/70 text-label-sm uppercase tracking-wide text-secondary" :class="sc.head">
             <tr>
-              <th v-for="c in columns" :key="c.key" scope="col" class="whitespace-nowrap px-5 py-3.5" :class="c.class">
+              <th v-for="c in columns" :key="c.key" scope="col" class="whitespace-nowrap px-3 py-3.5 2xl:px-5" :class="c.class">
                 <slot :name="`head-${c.key}`"><span :class="c.srOnly ? 'sr-only' : ''">{{ c.label }}</span></slot>
               </th>
             </tr>
@@ -67,7 +67,7 @@ const pages = computed(() => {
           <tbody class="divide-y divide-border" :class="sc.block">
             <template v-if="loading">
               <tr v-for="n in 5" :key="n" aria-hidden="true" :class="sc.block">
-                <td v-for="c in columns" :key="c.key" class="px-5 py-4" :class="sc.skel"><span class="block h-4 animate-pulse-soft rounded-full bg-secondary-tint-12" :class="c.srOnly ? 'mx-auto w-12' : 'mx-auto w-4/5'"></span></td>
+                <td v-for="c in columns" :key="c.key" class="px-3 py-4 2xl:px-5" :class="sc.skel"><span class="block h-4 animate-pulse-soft rounded-full bg-secondary-tint-12" :class="c.srOnly ? 'mx-auto w-12' : 'mx-auto w-4/5'"></span></td>
               </tr>
             </template>
             <tr v-else-if="!rows.length" :class="sc.block">
@@ -75,7 +75,7 @@ const pages = computed(() => {
             </tr>
             <template v-else>
               <tr v-for="row in rows" :key="row[rowKey]" class="transition-colors duration-150 hover:bg-accent-tint-12" :class="[sc.row, rowClass?.(row)]">
-                <td v-for="c in columns" :key="c.key" class="px-5 py-3.5" :class="[c.cellClass ?? c.class, sc.cell]" :data-label="stack && !c.srOnly ? c.label : undefined">
+                <td v-for="c in columns" :key="c.key" class="px-3 py-3.5 2xl:px-5" :class="[c.cellClass ?? c.class, sc.cell]" :data-label="stack && !c.srOnly ? c.label : undefined">
                   <slot :name="`cell-${c.key}`" :row="row">{{ row[c.key] }}</slot>
                 </td>
               </tr>

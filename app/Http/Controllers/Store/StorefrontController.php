@@ -432,6 +432,29 @@ class StorefrontController extends Controller
         return view('store.pages.order', ['c' => $c, 'ref' => $ref, 'section' => $section, 'pay' => $pay, 'seo' => ['title' => $title, 'noindex' => true]]);
     }
 
+    /** D-264: tautan tidak sah, kedaluwarsa, atau pesanan belum selesai diarahkan ke Cek Pesanan. */
+    public function guestReview(Request $request, string $ref): View|RedirectResponse
+    {
+        $order = Order::with('items.variant', 'items.review')->where('public_ref', $ref)->where('status', Order::COMPLETED)->first();
+
+        if (! $order || ! $request->hasValidSignature(false)) {
+            return redirect('/cek-pesanan');
+        }
+
+        // Hanya untuk endpoint penilaian; halaman dan data pesanan tetap tertutup.
+        $request->session()->put("review_access.{$ref}", true);
+
+        $c = trans('store.pages.order');
+        $items = $order->items->filter(fn ($item) => $item->variant?->product_id !== null)->map(fn ($item) => [
+            'sku' => $item->sku_snapshot,
+            'name' => trim($item->product_name_snapshot.($item->variant_name_snapshot === 'Standar' ? '' : ' '.$item->variant_name_snapshot)),
+            'auto_rating' => $item->review?->is_auto ? $item->review->rating : null,
+            'review' => $item->review && ! $item->review->is_auto ? ['rating' => $item->review->rating] : null,
+        ])->values();
+
+        return view('store.pages.review', ['c' => $c, 'ref' => $ref, 'orderNumber' => $order->order_number, 'items' => $items, 'seo' => ['title' => $c['sections']['reviewsMeta'], 'noindex' => true]]);
+    }
+
     public function lookup(): View
     {
         $c = trans('store.pages.lookup');

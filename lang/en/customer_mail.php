@@ -33,6 +33,13 @@ return [
             'path' => '/akun/penilaian',
         ],
         // Pesanan diproses dan nomor resi sudah ada (dikirim sekali per pesanan).
+        // Pesanan Selesai, khusus tamu (D-264).
+        'order_delivered' => [
+            'subject' => 'Order :order has been delivered',
+            'status' => 'Your order :order has been delivered.',
+            'next' => 'How were the products you received? Rate them with the button below. If there is any problem with your order, please contact us.',
+            'button' => 'Rate Products',
+        ],
         'order_shipped' => [
             'subject' => 'Order :order has shipped, tracking number :ref',
             'status' => 'Order :order has been processed and shipped with :courier, tracking number :ref.',

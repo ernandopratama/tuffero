@@ -36,7 +36,7 @@ class FetchDeliveryProof implements ShouldQueue
 
         // Galat Biteship tidak dilempar: dengan antrean sync (lokal, tes) galat itu akan ikut menggagalkan webhook.
         try {
-            $retry = $proofs->fetch($shipment) === 'pending';
+            $retry = in_array($proofs->fetch($shipment), ['pending', 'none'], true);
         } catch (RuntimeException|ConnectionException $e) {
             Log::info('Foto bukti kurir belum terambil.', ['shipment' => $shipment->id, 'reason' => $e instanceof ConnectionException ? 'koneksi' : $e->getMessage()]);
             $retry = true;
