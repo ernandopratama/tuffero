@@ -316,7 +316,7 @@
 									</div>
 								</div>
 							</section>
-							{{-- Lacak Paket (FigCraft 05 "Live Delivery Radar" untuk kurir instan, disesuaikan untuk J&T dan SiCepat: tanpa peta live atau profil driver). --}}
+							{{-- Lacak Paket (FigCraft 05 "Live Delivery Radar" untuk kurir instan, disesuaikan untuk J&T dan SiCepat: tanpa peta live; nama dan WA kurir tampil hanya saat dropping_off, D-261). --}}
 							<section class="tf-od-card tf-od-track" aria-labelledby="od-track-title">
 								<header class="tf-od-track-head">
 									<h2 class="tf-od-h2" id="od-track-title">{{ $site->lineIcon('truck', 20) }} {{ $c['track']['title'] }}</h2>
@@ -349,6 +349,15 @@
 										<template x-if="!waybill"><p class="tf-od-muted">{{ $c['track']['waybillPending'] }}</p></template>
 									</div>
 								</div>
+								<template x-if="driverName || driverPhone">
+									<div class="tf-od-track-courier">
+										<span class="tf-co-option-logo" aria-hidden="true">{{ $site->lineIcon('user', 20) }}</span>
+											<div><p class="tf-od-label">{{ $c['track']['driverName'] }}</p><p class="tf-od-strong" x-text="driverName || '-'"></p></div>
+										<template x-if="driverWaUrl">
+											<div class="tf-od-waybill"><p class="tf-od-label">{{ $c['track']['driverWa'] }}</p><a class="tf-od-mini is-wa" :href="driverWaUrl" target="_blank" rel="noopener noreferrer">{{ $site->lineIcon('send', 14) }} <span x-text="driverPhone"></span></a></div>
+										</template>
+									</div>
+								</template>
 								{{-- Riwayat per hub/kota dari kurir (Biteship) bila tersedia; kalau tidak, empat tahap dari data pesanan kita. --}}
 								<template x-if="hubLoading"><p class="tf-od-muted" role="status">{{ $c['track']['hubLoading'] }}</p></template>
 								<template x-if="hasHub">

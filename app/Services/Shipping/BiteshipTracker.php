@@ -56,6 +56,10 @@ class BiteshipTracker
             );
         }
 
+        if (! $done && is_array($driver = Cache::get("biteship:tracking:{$shipment->courier_code}:{$shipment->waybill_id}:driver"))) {
+            $shipment->setDriver($driver['name'], $driver['phone']);
+        }
+
         $events = $shipment->events()->orderByDesc('occurred_at')->orderByDesc('id')->get();
 
         return $events->isEmpty() ? null : $events->map(fn ($e) => [
@@ -121,6 +125,8 @@ class BiteshipTracker
 
             return null;
         }
+
+        Cache::put("biteship:tracking:{$courier}:{$waybill}:driver", ['name' => $response->json('courier.driver_name'), 'phone' => $response->json('courier.driver_phone')], now()->addMinutes(self::ACTIVE_MINUTES));
 
         return collect($response->json('history', []))
             ->filter(fn ($event) => is_array($event) && filled($event['note'] ?? null) && filled($event['updated_at'] ?? null))

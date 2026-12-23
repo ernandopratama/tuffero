@@ -493,4 +493,23 @@ class AdminOrderTest extends TestCase
 
         $this->actingAs($user)->postJson("/api/v1/admin/orders/{$order->public_ref}/process")->assertForbidden();
     }
+
+    public function test_order_list_shows_products_courier_and_counts_per_tab(): void
+    {
+        $order = $this->paidOrder(2);
+        $owner = $this->staff('owner');
+
+        $this->actingAs($owner)->getJson('/api/v1/admin/orders?group=to_ship')->assertOk()
+            ->assertJsonPath('data.items.0.id', $order->public_ref)
+            ->assertJsonPath('data.items.0.products.0.quantity', 2)
+            ->assertJsonPath('data.items.0.courier', 'jnt')
+            ->assertJsonPath('data.items.0.service', 'ez')
+            ->assertJsonPath('data.meta.counts.all', 1)
+            ->assertJsonPath('data.meta.counts.to_ship', 1)
+            ->assertJsonPath('data.meta.counts.completed', 0);
+
+        $this->getJson('/api/v1/admin/orders?group=completed')->assertOk()
+            ->assertJsonCount(0, 'data.items')
+            ->assertJsonPath('data.meta.counts.to_ship', 1);
+    }
 }

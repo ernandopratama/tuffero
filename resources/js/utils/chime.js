@@ -1,10 +1,10 @@
 // Nada notifikasi lonceng admin lewat Web Audio. Tiga jenis (disetujui 7 Des 2026):
 // - default: berkas public/sounds/notif-default.mp3 untuk semua notifikasi;
 // - studio: public/sounds/notif-studio.mp3 khusus hasil dan pemberitahuan Studio Video;
-// - alert: public/sounds/notif-alert.mp3 (20 detik pertama dari berkas pemilik, akhir dipudarkan 1 detik; 7 Des 2026) untuk keamanan dan sistem bermasalah, tidak bisa
-//   diganti staf. Dua nada turun buatan hanya cadangan bila berkas gagal dimuat.
+// - alert: public/sounds/notif-alert.mp3 (20 detik pertama dari berkas pemilik, akhir dipudarkan 1 detik; 7 Des 2026) untuk perangkat baru (sekali) dan
+//   sistem bermasalah (diulang sampai dibaca, D-258), tidak bisa diganti staf. Dua nada turun buatan hanya cadangan bila berkas gagal dimuat.
 // Volume 0-100 diatur staf dari lonceng. Browser menolak suara sebelum pengguna berinteraksi, jadi konteks audio
-// disiapkan pada interaksi pertama dan nada dilewati diam-diam bila belum siap.
+// disiapkan pada interaksi pengguna; lonceng menahan nada terakhir sampai audio diizinkan.
 const FILES = { default: '/sounds/notif-default.mp3', studio: '/sounds/notif-studio.mp3', alert: '/sounds/notif-alert.mp3' };
 
 let context;
@@ -28,7 +28,7 @@ function loadBuffers() {
 export async function primeAudio() {
     try {
         context ??= new (window.AudioContext || window.webkitAudioContext)();
-        const resumed = context.state === 'suspended' ? context.resume() : null;
+        const resumed = context.state !== 'running' ? context.resume() : null;
         await Promise.all([resumed, loadBuffers()]);
     } catch {
         context = null;

@@ -901,6 +901,7 @@ export const orderPage = () => mix(reviewForm(), {
             const { data } = await api.get(`/orders/${this.ref}/tracking`, this.headers());
             const events = data.data.events.map((event, i) => ({ ...event, note: this.hubNote(event.note), latest: i === 0, time: wib(event.at, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }));
             this.hubEvents = events;
+            this.order.driver = data.data.driver;
             this.hubState = data.data.available ? 'ready' : 'failed';
         } catch {
             this.hubState = 'failed';
@@ -909,6 +910,9 @@ export const orderPage = () => mix(reviewForm(), {
     get routeClass() { return "is-" + this.trackStatus + (PROBLEM_CARRIER.includes(this.carrier) ? " is-issue" : ""); },
     get destinationText() { return this.order.shipping_address?.city || ""; },
     get waybill() { return this.order.shipment?.waybill_id || ""; },
+    get driverName() { return this.order.driver?.name || ""; },
+    get driverPhone() { return this.order.driver?.phone || ""; },
+    get driverWaUrl() { const digits = this.driverPhone.replace(/\D/g, "").replace(/^0/, "62"); return digits ? "https://wa.me/" + digits : ""; },
     get courierLogoUrl() { return COURIER_LOGOS.includes(this.order.shipping_courier) ? "/images/Logo/kurir/" + this.order.shipping_courier + ".webp" : ""; },
     get courierInitials() { return String(this.order.shipping_courier).slice(0, 2).toUpperCase(); },
     get trackUpdatedText() {
@@ -1131,7 +1135,11 @@ export const lookupPage = () => ({
     error: '',
     words: {},
 
-    init() { this.words = pageData('tf-lookup-data'); },
+    init() {
+        this.words = pageData('tf-lookup-data');
+        // Tautan pesan resi membawa ?no=; dipotong sepanjang maxlength kolomnya.
+        this.form.order_number = (new URLSearchParams(window.location.search).get('no') || '').slice(0, 20);
+    },
     async submit() {
         if (this.busy) return;
         this.busy = true;

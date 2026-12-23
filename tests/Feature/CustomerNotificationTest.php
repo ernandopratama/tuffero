@@ -740,7 +740,7 @@ class CustomerNotificationTest extends TestCase
             $values = array_column($sent['template']['components'][0]['parameters'], 'text');
 
             return $sent['template']['name'] === 'order_shipped' && $sent['to'] === '6281234567890'
-                && $values[0] === $order->order_number && $values[1] === 'J&T' && $values[2] === 'MAN-002' && str_contains($values[3], '/cek-pesanan')
+                && $values[0] === $order->order_number && $values[1] === 'J&T' && $values[2] === 'MAN-002' && str_contains($values[3], '/cek-pesanan?lang=id&no='.$order->order_number)
                 && count($values) === 4;
         });
     }

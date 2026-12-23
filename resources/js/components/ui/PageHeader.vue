@@ -20,7 +20,7 @@ const group = computed(() => props.group || meta.value?.group || '');
 </script>
 
 <template>
-  <header class="flex min-w-0 items-start gap-space-md">
+  <header class="tf-page-header flex min-w-0 items-start gap-space-md">
     <span class="relative grid size-12 shrink-0 place-items-center rounded-2xl border border-border bg-surface text-primary shadow-card lg:size-14" aria-hidden="true">
       <span class="absolute inset-1 rounded-xl bg-gradient-to-br from-accent-tint-20 to-transparent"></span>
       <AdminIcon :name="icon" :size="22" class="relative" />

@@ -192,3 +192,9 @@ input[aria-invalid='true'], select[aria-invalid='true'], textarea[aria-invalid='
 @media (prefers-reduced-motion: reduce) {
     .tf-switch::before, .tf-switch-knob { transition: none; }
 }
+
+/* Jarak judul halaman ke konten. Bila judul satu baris dengan tombol, jaraknya di baris itu supaya tombol tetap sejajar;
+   row-gap berlaku bila tombol atau filter turun ke bawah judul. */
+.tf-page-header:not(.justify-between > *),
+.justify-between:has(> .tf-page-header) { padding-bottom: 1.5rem; }
+.justify-between:has(> .tf-page-header) { row-gap: 1.75rem; }

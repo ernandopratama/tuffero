@@ -128,6 +128,22 @@ class DeliveryProofTest extends TestCase
         $this->assertSame([], Storage::disk('local')->allFiles());
     }
 
+    public function test_a_redirect_is_followed_only_to_an_allowed_host(): void
+    {
+        config(['services.biteship.proof_hosts' => 'general.jntexpress.id,jmsfile.jntexpress.id']);
+        Http::fake([
+            'general.jntexpress.id/ok' => Http::response('', 302, ['Location' => 'https://jmsfile.jntexpress.id/photo.jpg']),
+            'general.jntexpress.id/evil' => Http::response('', 302, ['Location' => 'https://evil.example.com/a.jpg']),
+            'jmsfile.jntexpress.id/*' => Http::response($this->jpeg(), 200),
+        ]);
+        $this->fakeBiteship(['https://general.jntexpress.id/ok', 'https://general.jntexpress.id/evil']);
+        $shipment = $this->shipment();
+
+        $this->assertSame('stored', app(DeliveryProofService::class)->fetch($shipment));
+        $this->assertCount(1, $shipment->refresh()->delivery_proofs);
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'evil.example.com'));
+    }
+
     public function test_the_job_retries_while_biteship_has_no_photo_yet(): void
     {
         $this->fakeBiteship([]);

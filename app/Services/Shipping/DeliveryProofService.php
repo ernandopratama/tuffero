@@ -3,6 +3,8 @@
 namespace App\Services\Shipping;
 
 use App\Models\Shipment;
+use GuzzleHttp\Psr7\Uri;
+use GuzzleHttp\Psr7\UriResolver;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -13,7 +15,7 @@ use RuntimeException;
 /**
  * Foto bukti terima dari kurir (D-234). Webhook Biteship tidak membawa foto, jadi setelah paket delivered order dibaca lagi
  * (GET /v1/orders/{id}) dan gambar bertipe `proof_of_delivery` di riwayat kurir disalin ke disk privat `local`.
- * Hanya https dari host di BITESHIP_PROOF_HOSTS, tanpa pengalihan, dengan batas ukuran; gambar digambar ulang menjadi WebP
+ * Hanya https dari host di BITESHIP_PROOF_HOSTS, pengalihan hanya ke host yang sama-sama diizinkan, dengan batas ukuran; gambar digambar ulang menjadi WebP
  * supaya EXIF (termasuk GPS) dan muatan tersembunyi terbuang. Hanya staf pemegang orders.view yang bisa membukanya.
  */
 class DeliveryProofService
@@ -65,7 +67,7 @@ class DeliveryProofService
                 $webp = $this->normalize($this->download($url));
             } catch (RuntimeException|ConnectionException $e) {
                 // Tanpa URL lengkap di log (berisi token gambar kurir): cukup host dan alasan.
-                Log::info('Foto bukti kurir dilewati.', ['shipment' => $shipment->id, 'host' => parse_url($url, PHP_URL_HOST), 'reason' => $e instanceof ConnectionException ? 'koneksi' : $e->getMessage()]);
+                Log::warning('Foto bukti kurir dilewati.', ['shipment' => $shipment->id, 'host' => parse_url($url, PHP_URL_HOST), 'reason' => $e instanceof ConnectionException ? 'koneksi' : $e->getMessage()]);
 
                 continue;
             }
@@ -117,14 +119,24 @@ class DeliveryProofService
 
     private function download(string $url): string
     {
-        $parts = parse_url($url);
         $hosts = array_filter(array_map('trim', explode(',', (string) config('services.biteship.proof_hosts'))));
 
-        if (($parts['scheme'] ?? '') !== 'https' || ! in_array($parts['host'] ?? '', $hosts, true) || isset($parts['user']) || isset($parts['pass']) || isset($parts['port'])) {
-            throw new RuntimeException('Host gambar tidak diizinkan');
-        }
+        // J&T mengalihkan tautan foto ke host berkasnya: pengalihan diikuti manual supaya tiap tujuan diperiksa.
+        for ($hop = 0; ; $hop++) {
+            $parts = parse_url($url);
 
-        $response = Http::timeout(10)->connectTimeout(5)->withoutRedirecting()->withOptions(['stream' => true])->get($url);
+            if (($parts['scheme'] ?? '') !== 'https' || ! in_array($parts['host'] ?? '', $hosts, true) || isset($parts['user']) || isset($parts['pass']) || isset($parts['port'])) {
+                throw new RuntimeException('Host gambar tidak diizinkan');
+            }
+
+            $response = Http::timeout(10)->connectTimeout(5)->withoutRedirecting()->withOptions(['stream' => true])->get($url);
+
+            if (! $response->redirect() || $hop >= 2) {
+                break;
+            }
+
+            $url = (string) UriResolver::resolve(new Uri($url), new Uri($response->header('Location')));
+        }
 
         if (! $response->successful() || (int) $response->header('Content-Length') > self::MAX_BYTES) {
             throw new RuntimeException('Gambar tidak tersedia atau terlalu besar');

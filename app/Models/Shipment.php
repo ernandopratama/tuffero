@@ -28,6 +28,32 @@ class Shipment extends Model
         ];
     }
 
+    /** Kurir yang ditugaskan (D-261). Data dari luar: hanya bentuk yang wajar disimpan; nilai kosong tidak menimpa yang sudah ada. */
+    public function setDriver(mixed $name, mixed $phone): void
+    {
+        if (is_string($name) && ($name = mb_substr(trim(strip_tags($name)), 0, 100)) !== '') {
+            $this->driver_name = $name;
+        }
+
+        if (is_string($phone) && preg_match('/^\+?[0-9]{8,19}$/', $digits = str_replace([' ', '-'], '', $phone))) {
+            $this->driver_phone = $digits;
+        }
+
+        if ($this->isDirty(['driver_name', 'driver_phone'])) {
+            $this->save();
+        }
+    }
+
+    /**
+     * Data kurir yang boleh tampil: hanya saat paket sedang diantar ke penerima (D-261).
+     *
+     * @return array{name: ?string, phone: ?string}|null
+     */
+    public function visibleDriver(): ?array
+    {
+        return $this->status === 'dropping_off' && ($this->driver_name || $this->driver_phone) ? ['name' => $this->driver_name, 'phone' => $this->driver_phone] : null;
+    }
+
     /** @return HasMany<ShipmentEvent, $this> */
     public function events(): HasMany
     {

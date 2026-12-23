@@ -290,22 +290,19 @@ class AdminWebPushTest extends TestCase
         app(StaffNotifier::class)->toUser($user, new StaffEvent('studio_video_update', 'studio', 'Video A', 'Preview siap'));
 
         $this->actingAs($user)->getJson('/api/v1/admin/notifications')->assertOk()
+            ->assertJsonPath('data.latest_unread.id', $user->unreadNotifications()->firstOrFail()->id)
             ->assertJsonPath('data.latest_unread.kind', 'studio')
             ->assertJsonPath('data.latest_unread.event', 'studio_video_update');
     }
 
-    public function test_bell_list_counts_unread_security_and_system_alerts(): void
+    public function test_only_unread_system_problems_repeat_the_alarm(): void
     {
         $user = $this->staff();
         app(StaffNotifier::class)->toUser($user, new StaffEvent('order_paid', 'order', 'TF-8', 'Pesanan baru dibayar'));
         app(StaffNotifier::class)->toUser($user, new StaffEvent('login_new_device', 'security', 'Chrome', 'Masuk dari perangkat baru'));
         $user->notify(new SystemAlert([['key' => 'disk', 'label' => 'Disk', 'status' => 'error', 'detail' => 'Penuh']]));
 
-        $this->actingAs($user)->getJson('/api/v1/admin/notifications')->assertOk()->assertJsonPath('data.unread_alerts', 2);
-
-        $security = $user->unreadNotifications()->get()->first(fn ($n) => $n->data['kind'] === 'security');
-        $this->actingAs($user)->postJson("/api/v1/admin/notifications/{$security->id}/read")->assertOk();
-        $this->actingAs($user)->getJson('/api/v1/admin/notifications')->assertJsonPath('data.unread_alerts', 1);
+        $this->actingAs($user)->getJson('/api/v1/admin/notifications')->assertOk()->assertJsonPath('data.unread_count', 3)->assertJsonPath('data.unread_alerts', 1);
 
         $this->actingAs($user)->postJson('/api/v1/admin/notifications/read')->assertOk();
         $this->actingAs($user)->getJson('/api/v1/admin/notifications')->assertJsonPath('data.unread_alerts', 0);

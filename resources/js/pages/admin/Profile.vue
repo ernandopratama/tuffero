@@ -163,7 +163,7 @@ onMounted(load);
         </div>
       </header>
 
-      <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div class="mt-10 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div class="grid min-w-0 grid-cols-1 content-start gap-4">
           <!-- Data akun -->
           <section class="animate-rise rounded-card border border-border bg-surface p-6 shadow-card" style="animation-delay: 60ms" aria-labelledby="account-title">
