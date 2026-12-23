@@ -138,7 +138,8 @@ Artisan::command('shipments:fetch-proof {order : Nomor pesanan, mis. TF2612-2355
     return 0;
 })->purpose('Fetch courier proof-of-delivery photos for one order (D-234)');
 
-Artisan::command('orders:expire', function (OrderExpiryService $expiry) {
+Artisan::command('orders:expire', function (OrderExpiryService $expiry, CancellationService $cancellations) {
+    $this->info($cancellations->retryRequested().' pembatalan tertunda selesai.');
     $this->info($expiry->expireDue().' pesanan ditutup.');
 })->purpose('Close unpaid orders past their deadline and release their stock');
 

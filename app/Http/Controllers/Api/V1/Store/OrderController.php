@@ -13,6 +13,7 @@ use App\Models\Warehouse;
 use App\Services\CancellationService;
 use App\Services\ConnectionChannels;
 use App\Services\DokuService;
+use App\Services\MidtransService;
 use App\Services\PaymentGateways;
 use App\Services\ProductReviewService;
 use App\Services\RefundService;
@@ -100,6 +101,9 @@ class OrderController extends Controller
                 ] : []),
             ]),
             'can_cancel_now' => $cancelNow,
+            // Pembatalan menunggu gateway (A1, 22 Des 2026): tombol bayar dan batal disembunyikan, sistem mencoba ulang tiap menit.
+            'cancel_pending' => $order->cancel_requested_at !== null && $order->isUnpaid(),
+            'can_change_method' => $order->canChangePaymentMethod(),
             // Form pengajuan hanya untuk pesanan dibayar yang belum dikirim; belum dibayar memakai tombol batal langsung.
             'can_cancel' => $order->canBeCancelled() && ! $order->isUnpaid() && ! $cancellation?->isOpen(),
             'cancellation' => $cancellation ? [
@@ -292,9 +296,26 @@ class OrderController extends Controller
             return $this->error('Order not found.', [], 404);
         }
 
-        $cancellations->cancelUnpaid($order);
+        // Gateway belum bisa menutup pembayaran: diproses di belakang (202), halaman menampilkan "Pembatalan sedang diproses".
+        if ($cancellations->cancelUnpaid($order)->status !== Order::CANCELLED) {
+            return $this->success('Cancellation pending.', ['cancel_pending' => true], 202);
+        }
 
         return $this->success('Order cancelled.');
+    }
+
+    /** Ganti metode bayar: transaksi Midtrans lama ditutup, lalu pelanggan menekan Bayar lagi untuk memilih metode lain. */
+    public function resetPayment(Request $request, string $ref, MidtransService $midtrans): JsonResponse
+    {
+        $order = Order::where('public_ref', $ref)->first();
+
+        if (! $order || ! $this->canAccess($request, $order)) {
+            return $this->error('Order not found.', [], 404);
+        }
+
+        $midtrans->resetTransaction($order);
+
+        return $this->success('Payment method reset.');
     }
 
     public function payment(Request $request, string $ref): JsonResponse

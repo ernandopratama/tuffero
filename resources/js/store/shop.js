@@ -675,6 +675,8 @@ export const orderPage = () => mix(reviewForm(), {
     cancelError: '',
     cancelNowBusy: false,
     cancelNowError: '',
+    changeMethodBusy: false,
+    changeMethodError: '',
     cancelDone: null,
     words: {},
     payConfig: null,
@@ -758,6 +760,11 @@ export const orderPage = () => mix(reviewForm(), {
     get doneContactLabel() { return this.words.cancelDone[this.cancelDone?.channel === 'email' ? 'email' : 'whatsapp']; },
     doneBackdrop(event) { if (event.target === this.$refs.doneDialog) this.closeDone(); },
     // Pesanan belum dibayar: batal langsung tanpa persetujuan (D-138).
+    // Tombol Bayar: tidak saat panel Snap terbuka atau pembatalan sedang diproses.
+    get canPayNow() { return !this.embedded && !this.order?.cancel_pending; },
+    openChangeMethod() { this.changeMethodError = ''; this.$refs.changeMethodDialog.showModal(); },
+    closeChangeMethod() { this.$refs.changeMethodDialog.close(); },
+    changeMethodBackdrop(event) { if (event.target === this.$refs.changeMethodDialog) this.closeChangeMethod(); },
     openCancelNow() { this.cancelNowError = ''; this.$refs.cancelNowDialog.showModal(); },
     closeCancelNow() { this.$refs.cancelNowDialog.close(); },
     cancelNowBackdrop(event) { if (event.target === this.$refs.cancelNowDialog) this.closeCancelNow(); },
@@ -1031,6 +1038,27 @@ export const orderPage = () => mix(reviewForm(), {
             if (key) await this.load();
         } finally {
             this.cancelNowBusy = false;
+        }
+    },
+    // Ganti metode: server menutup kode bayar lama, lalu jendela bayar dibuka lagi untuk pesanan yang sama.
+    async changeMethod() {
+        this.changeMethodBusy = true;
+        this.changeMethodError = '';
+        try {
+            await api.post(`/orders/${this.ref}/payment/reset`, {}, this.headers());
+            this.$refs.changeMethodDialog?.close();
+            // snap.js menolak embed kedua selama panel lama masih tercatat terbuka.
+            try { window.snap?.hide(); } catch { /* panel sudah tertutup */ }
+            this.embedded = false;
+            await this.load();
+            await this.pay();
+        } catch (e) {
+            const key = e.response?.data?.errors?.order?.[0];
+            const words = this.words.changeMethod;
+            this.changeMethodError = words.errors[key] || (e.response?.status === 429 ? this.words.tooMany : words.failed);
+            if (key) await this.load();
+        } finally {
+            this.changeMethodBusy = false;
         }
     },
     get gatewayName() { return this.order?.payment_gateway_name || ''; },

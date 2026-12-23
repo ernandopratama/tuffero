@@ -266,7 +266,16 @@ class CancellationService
     /** Pelanggan boleh membatalkan langsung: belum dibayar, fitur menyala, dan batas per nomor belum tercapai. */
     public function canCancelUnpaid(Order $order): bool
     {
-        return $order->isUnpaid() && self::autoEnabled() && $this->autoCancelsFor($order->customer_phone) < self::autoLimit();
+        return $order->isUnpaid() && $order->cancel_requested_at === null && self::autoEnabled() && $this->autoCancelsFor($order->customer_phone) < self::autoLimit();
+    }
+
+    /** Mencoba lagi pembatalan yang menunggu gateway (cancel_requested_at). Dijalankan tiap menit bersama orders:expire. */
+    public function retryRequested(): int
+    {
+        return Order::where('status', Order::PENDING_PAYMENT)->whereNotNull('cancel_requested_at')->where('expires_at', '>', now())
+            ->pluck('id')
+            ->filter(fn (int $id) => rescue(fn () => $this->cancelUnpaid(Order::findOrFail($id), true), null, false)?->status === Order::CANCELLED)
+            ->count();
     }
 
     /**
@@ -274,20 +283,35 @@ class CancellationService
      * status diperiksa ulang, transaksi di gateway pesanan ditutup dulu (sudah dibayar = ditolak), lalu stok dan voucher dilepas.
      * Klik ganda dan pembayaran bersamaan aman: yang kedua melihat status baru dan ditolak. Pengajuan lama yang masih terbuka ditutup.
      */
-    public function cancelUnpaid(Order $order): Order
+    public function cancelUnpaid(Order $order, bool $retry = false): Order
     {
-        return DB::transaction(function () use ($order) {
+        return DB::transaction(function () use ($order, $retry) {
             $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
 
             if (! $locked->isUnpaid()) {
                 throw ValidationException::withMessages(['order' => $locked->payment_status === 'paid' ? 'already_paid' : 'not_cancellable']);
             }
 
-            if (! $this->canCancelUnpaid($locked)) {
+            // Percobaan ulang sudah lolos pemeriksaan ini saat pelanggan menekan Batalkan.
+            if (! $retry && ! $this->canCancelUnpaid($locked)) {
                 throw ValidationException::withMessages(['order' => 'auto_unavailable']);
             }
 
-            if (PaymentGateways::service(PaymentGateways::for($locked))->cancelTransaction($locked) === 'paid') {
+            try {
+                $gateway = PaymentGateways::service(PaymentGateways::for($locked))->cancelTransaction($locked);
+            } catch (ValidationException $e) {
+                if (($e->errors()['order'][0] ?? null) !== 'gateway_unreachable') {
+                    throw $e;
+                }
+
+                // Gateway belum bisa menutup pembayaran: pesanan tetap menunggu, tombol bayar disembunyikan, retryRequested mencoba
+                // tiap menit. Bila tak pernah berhasil, orders:expire menutupnya saat batas bayar.
+                $locked->forceFill(['cancel_requested_at' => $locked->cancel_requested_at ?? now()])->save();
+
+                return $locked;
+            }
+
+            if ($gateway === 'paid') {
                 throw ValidationException::withMessages(['order' => 'already_paid']);
             }
 
