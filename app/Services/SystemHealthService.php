@@ -28,9 +28,16 @@ class SystemHealthService
 
     private const OLDEST_JOB_STALE = 10 * 60;
 
-    /** @return list<array{key: string, label: string, status: string, detail: string}> */
-    public function checks(): array
+    private bool $absoluteTimes = false;
+
+    /**
+     * @param  bool  $absoluteTimes  true untuk isi yang disimpan atau dikirim (lonceng, email): jam tetap, bukan "5 jam yang lalu"
+     * @return list<array{key: string, label: string, status: string, detail: string}>
+     */
+    public function checks(bool $absoluteTimes = false): array
     {
+        $this->absoluteTimes = $absoluteTimes;
+
         return [
             $this->database(),
             $this->cache(),
@@ -63,7 +70,7 @@ class SystemHealthService
 
         $failure = isset($status['last_failure_at']) ? CarbonImmutable::parse($status['last_failure_at']) : null;
         if ($failure && (! $success || $failure->gt($success))) {
-            return $this->check('backup', 'Backup', 'bad', 'Backup terakhir gagal '.$this->ago($failure->getTimestamp()).': '.($status['last_error'] ?? 'tanpa keterangan').'. Lihat storage/logs.');
+            return $this->check('backup', 'Backup', 'bad', 'Backup terakhir gagal '.$this->ago($failure->getTimestamp()).': '.rtrim($status['last_error'] ?? 'tanpa keterangan', '.').'. Lihat storage/logs.');
         }
 
         $issues = [];
@@ -396,7 +403,7 @@ class SystemHealthService
 
         if ($stats && $stats['oldest'] !== null && time() - $stats['oldest'] > self::OLDEST_JOB_STALE) {
             $status = 'bad';
-            $issues[] = 'Job tertua menunggu '.$this->ago($stats['oldest']).'.';
+            $issues[] = 'Job tertua menunggu sejak '.$this->ago($stats['oldest']).'.';
         }
 
         if ($stats && $stats['failed'] > 0) {
@@ -454,7 +461,9 @@ class SystemHealthService
 
     private function ago(int $timestamp): string
     {
-        return CarbonImmutable::createFromTimestamp($timestamp)->locale('id')->diffForHumans();
+        $time = CarbonImmutable::createFromTimestamp($timestamp)->locale('id');
+
+        return $this->absoluteTimes ? $time->timezone('Asia/Jakarta')->translatedFormat('j M Y H.i').' WIB' : $time->diffForHumans();
     }
 
     /** @return array{key: string, label: string, status: string, detail: string} */

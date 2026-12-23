@@ -12,6 +12,7 @@ use App\Models\PushSubscription;
 use App\Models\SiteVisit;
 use App\Models\User;
 use App\Models\WebhookRejection;
+use App\Notifications\Channels\WebPushChannel;
 use App\Notifications\SystemAlert;
 use App\Notifications\WeeklyVisitorReport;
 use App\Rules\StaffPassword;
@@ -319,12 +320,16 @@ Artisan::command('backup:restore {manifest : Path manifest.json di folder backup
 // Peringatan aktif: email + lonceng ke Super Admin saat pemeriksaan Kesehatan sistem baru menjadi Bermasalah, sekali per masalah.
 // Bila penjadwal sendiri mati, perintah ini ikut mati; itu ditangkap monitor uptime Better Stack lewat /api/v1/health.
 Artisan::command('system:alert', function (SystemHealthService $health) {
-    $bad = collect($health->checks())->where('status', 'bad')->keyBy('key');
+    $bad = collect($health->checks(absoluteTimes: true))->where('status', 'bad')->keyBy('key');
     $new = $bad->except(Cache::get('system:alerted', []));
 
     if ($new->isNotEmpty()) {
         $admins = User::role('super-admin')->where('is_active', true)->get();
-        Notification::sendNow($admins, new SystemAlert($new->values()->all()));
+        // Satu email untuk semua masalah; di lonceng dan push satu notifikasi per masalah supaya rinciannya tidak terpotong (D-258).
+        Notification::sendNow($admins, new SystemAlert($new->values()->all()), ['mail']);
+        foreach ($new as $check) {
+            Notification::sendNow($admins, new SystemAlert([$check]), ['database', WebPushChannel::class]);
+        }
     }
 
     Cache::forever('system:alerted', $bad->keys()->all());

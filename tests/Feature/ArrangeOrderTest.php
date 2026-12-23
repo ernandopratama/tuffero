@@ -75,6 +75,27 @@ class ArrangeOrderTest extends TestCase
         $this->postJson('/api/v1/webhooks/biteship', ['event' => 'order.status', 'order_id' => 'bt-order-1', 'status' => $status], ['X-Biteship-Secret' => 'hook-secret'])->assertOk();
     }
 
+    public function test_webhook_saves_courier_driver_and_shows_it_only_while_dropping_off(): void
+    {
+        $this->fakeCreate();
+        $order = $this->paidOrder();
+        $this->arrange($order, ['method' => 'biteship']);
+        $send = fn (array $data) => $this->postJson('/api/v1/webhooks/biteship', ['event' => 'order.status', 'order_id' => 'bt-order-1', ...$data], ['X-Biteship-Secret' => 'hook-secret'])->assertOk();
+
+        $send(['status' => 'picking_up', 'courier_driver_name' => '<b>Angga KS14782</b>', 'courier_driver_phone' => '+62 878-3801-1562']);
+        $order->refresh()->load('shipment');
+        $this->assertNull($order->shipment->visibleDriver());
+
+        $send(['status' => 'droppingOff']);
+        $order->refresh()->load('shipment');
+        $this->assertSame(['name' => 'Angga KS14782', 'phone' => '+6287838011562'], $order->shipment->visibleDriver());
+
+        $send(['status' => 'delivered', 'courier_driver_phone' => 'javascript:alert(1)']);
+        $order->refresh()->load('shipment');
+        $this->assertSame('+6287838011562', $order->shipment->driver_phone);
+        $this->assertNull($order->shipment->visibleDriver());
+    }
+
     public function test_arrange_with_biteship_creates_waybill_and_keeps_order_processing(): void
     {
         $this->fakeCreate();

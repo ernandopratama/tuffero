@@ -6,6 +6,7 @@ use App\Models\InventoryStock;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Refund;
+use App\Models\SiteVisit;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\OrderStatusService;
@@ -13,6 +14,7 @@ use App\Services\RevenueService;
 use Carbon\CarbonImmutable;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use OpenSpout\Reader\XLSX\Reader;
 use Tests\TestCase;
@@ -67,7 +69,7 @@ class AdminReportTest extends TestCase
         $json = $response->getContent();
 
         $this->assertFalse($response->json('data.money'));
-        $this->assertNull($response->json('data.sales.revenue_chart'));
+        $this->assertSame(['units', 'orders'], array_column($response->json('data.metrics.items'), 'key'));
         $this->assertNull($response->json('data.top_products.0.revenue'));
         $this->assertSame(2, $response->json('data.top_products.0.qty'));
         foreach (['Budi Rahasia', 'budi.rahasia', '081234567890', 'ORD'] as $forbidden) {
@@ -82,9 +84,9 @@ class AdminReportTest extends TestCase
         $response = $this->actingAs($this->staff('owner'))->getJson('/api/v1/admin/reports')->assertOk();
 
         $this->assertTrue($response->json('data.money'));
-        $this->assertSame('rupiah', $response->json('data.sales.revenue_chart.format'));
-        $series = collect($response->json('data.sales.revenue_chart.series'))->keyBy('key');
-        $this->assertSame(['revenue', 'refunded', 'net', 'shipping_subsidy'], $series->keys()->all());
+        $series = collect($response->json('data.metrics.items'))->keyBy('key');
+        $this->assertSame('rupiah', $series['revenue']['format']);
+        $this->assertSame(['revenue', 'units', 'orders', 'average', 'visitors', 'conversion', 'net', 'refunded', 'shipping_subsidy'], $series->keys()->all());
         // Periode bawaan: bulan ini sampai hari ini, per hari; pesanan dibayar hari ini ada di kolom terakhir.
         $this->assertSame(last($series['revenue']['values']), last($series['net']['values'])); // tanpa dana yang dikembalikan, bersih = kotor
         $this->assertGreaterThan(0, last($series['net']['values']));
@@ -103,14 +105,15 @@ class AdminReportTest extends TestCase
         // 23:30 WIB 31 Oktober, masih Oktober di toko.
         Order::orderByDesc('id')->first()->forceFill(['paid_at' => CarbonImmutable::parse('2026-10-31 16:30:00', 'UTC')])->save();
 
-        $data = $this->actingAs($this->staff('owner'))->getJson('/api/v1/admin/reports'.self::MONTHLY)->assertOk()->json('data.sales');
+        $data = $this->actingAs($this->staff('owner'))->getJson('/api/v1/admin/reports'.self::MONTHLY)->assertOk()->json('data.metrics');
 
-        $this->assertSame('Nov 2026', collect($data['chart']['labels'])->last());
-        $this->assertSame('Nov', collect($data['chart']['axis_labels'])->last());
-        $orders = $data['chart']['series'][0]['values'];
+        $this->assertSame('Nov 2026', collect($data['labels'])->last());
+        $this->assertSame('Nov', collect($data['axis_labels'])->last());
+        $items = collect($data['items'])->keyBy('key');
+        $orders = $items['orders']['values'];
         $this->assertSame(1, $orders[9]); // November
         $this->assertSame(1, $orders[8]); // Oktober
-        $this->assertGreaterThan(0, $data['revenue_chart']['series'][0]['values'][8]);
+        $this->assertGreaterThan(0, $items['revenue']['values'][8]);
     }
 
     public function test_other_roles_and_guests_are_refused(): void
@@ -203,7 +206,7 @@ class AdminReportTest extends TestCase
         $this->assertSame(['count' => 1, 'value' => $total], $data['cancellations']['pending']);
 
         // D-131: pesanan batal (terbayar maupun tidak) tidak masuk pendapatan; dananya tidak dikurangkan lagi dari bersih.
-        $series = collect($data['sales']['revenue_chart']['series'])->keyBy('key');
+        $series = collect($data['metrics']['items'])->keyBy('key');
         $this->assertSame($total, $series['revenue']['values'][9]);
         $this->assertSame(0, $series['refunded']['values'][9]);
         $this->assertSame($total, $series['net']['values'][9]);
@@ -220,7 +223,7 @@ class AdminReportTest extends TestCase
 
         foreach (['owner', 'super-admin'] as $role) {
             $data = $this->actingAs($this->staff($role))->getJson('/api/v1/admin/reports')->assertOk()->json('data');
-            $days = count($data['sales']['chart']['labels']); // bawaan: per hari, tanggal 1 sampai hari ini
+            $days = (int) now('Asia/Jakarta')->day; // bawaan: per hari, tanggal 1 sampai hari ini
             $this->assertCount($days, $data['returns']);
             $this->assertCount($days, $data['cancellations']['rows']);
         }
@@ -290,7 +293,7 @@ class AdminReportTest extends TestCase
         $this->assertSame(['Periode', 'Pendapatan kotor', 'Dana dikembalikan', 'Pendapatan bersih', 'Subsidi ongkir'], $rows[0]);
         $this->assertCount(11, $rows);
         // Grafik di layar berurutan terlama dulu; berkas terbaru dulu. Nilainya harus sama.
-        $series = collect($data['sales']['revenue_chart']['series'])->keyBy('key');
+        $series = collect($data['metrics']['items'])->keyBy('key');
         foreach (['revenue' => 1, 'refunded' => 2, 'net' => 3, 'shipping_subsidy' => 4] as $key => $col) {
             $this->assertSame(array_reverse($series[$key]['values']), array_column(array_slice($rows, 1), $col), $key);
         }
@@ -324,11 +327,11 @@ class AdminReportTest extends TestCase
         $data = $this->actingAs($this->staff('owner'))->getJson('/api/v1/admin/reports')->assertOk()->json('data');
 
         $this->assertSame(['from' => '2026-11-01', 'to' => '2026-11-18', 'group' => 'day', 'name' => 'hari'], $data['period']);
-        $this->assertSame('Penjualan per hari', $data['sales']['chart']['title']);
-        $this->assertCount(18, $data['sales']['chart']['labels']);
-        $this->assertSame('18 Nov 2026', last($data['sales']['chart']['labels']));
-        $this->assertSame('18 Nov', last($data['sales']['chart']['axis_labels']));
-        $this->assertSame(1, last($data['sales']['chart']['series'][0]['values'])); // dibayar 01:00 WIB 18 Nov, bukan 17 Nov
+        $this->assertSame('hari', $data['metrics']['by']);
+        $this->assertCount(18, $data['metrics']['labels']);
+        $this->assertSame('18 Nov 2026', last($data['metrics']['labels']));
+        $this->assertSame('18 Nov', last($data['metrics']['axis_labels']));
+        $this->assertSame(1, last(collect($data['metrics']['items'])->firstWhere('key', 'orders')['values'])); // dibayar 01:00 WIB 18 Nov, bukan 17 Nov
         $this->assertSame('18 Nov 2026', $data['returns'][0]['label']); // tabel: terbaru di atas
     }
 
@@ -339,15 +342,15 @@ class AdminReportTest extends TestCase
         $owner = $this->staff('owner');
 
         // 28 Okt (Rabu) sampai 18 Nov (Rabu): minggu pertama dan terakhir dipangkas, minggu mulai Senin.
-        $labels = $this->actingAs($owner)->getJson('/api/v1/admin/reports?from=2026-10-28&to=2026-11-18&group=week')->assertOk()->json('data.sales.chart.labels');
+        $labels = $this->actingAs($owner)->getJson('/api/v1/admin/reports?from=2026-10-28&to=2026-11-18&group=week')->assertOk()->json('data.metrics.labels');
         $this->assertSame(['28 Okt–1 Nov 2026', '2–8 Nov 2026', '9–15 Nov 2026', '16–18 Nov 2026'], $labels);
 
-        $labels = $this->actingAs($owner)->getJson('/api/v1/admin/reports?from=2025-12-29&to=2026-01-04&group=week')->assertOk()->json('data.sales.chart.labels');
+        $labels = $this->actingAs($owner)->getJson('/api/v1/admin/reports?from=2025-12-29&to=2026-01-04&group=week')->assertOk()->json('data.metrics.labels');
         $this->assertSame(['29 Des 2025–4 Jan 2026'], $labels);
 
         $data = $this->actingAs($owner)->getJson('/api/v1/admin/reports?from=2025-12-01&to=2026-11-30&group=year')->assertOk()->json('data');
-        $this->assertSame(['2025', '2026'], $data['sales']['chart']['labels']);
-        $this->assertSame('Pendapatan per tahun', $data['sales']['revenue_chart']['title']);
+        $this->assertSame(['2025', '2026'], $data['metrics']['labels']);
+        $this->assertSame('tahun', $data['metrics']['by']);
     }
 
     public function test_period_is_validated(): void
@@ -371,7 +374,7 @@ class AdminReportTest extends TestCase
         $owner = $this->staff('owner');
         $query = '?from=2026-11-09&to=2026-11-15&group=day';
 
-        $screen = $this->actingAs($owner)->getJson('/api/v1/admin/reports'.$query)->assertOk()->json('data.sales.revenue_chart');
+        $screen = $this->actingAs($owner)->getJson('/api/v1/admin/reports'.$query)->assertOk()->json('data.metrics');
         $response = $this->actingAs($owner)->get('/api/v1/admin/reports/revenue-export'.$query)->assertOk()
             ->assertHeader('Content-Disposition', 'attachment; filename=pendapatan-day-2026-11-09-sd-2026-11-15.xlsx');
         $rows = $this->xlsxRows($response);
@@ -381,5 +384,101 @@ class AdminReportTest extends TestCase
         $this->assertSame('15 Nov 2026', $rows[1][0]);
         $this->assertGreaterThan(0, $rows[1][1]);
         $this->assertDatabaseHas('audit_logs', ['action' => 'report.revenue_export', 'actor_user_id' => $owner->id]);
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    private function metricItems(string $query): array
+    {
+        return collect($this->actingAs($this->staff('owner'))->getJson('/api/v1/admin/reports'.$query)->assertOk()->json('data.metrics.items'))->keyBy('key')->all();
+    }
+
+    public function test_single_day_is_hourly_and_compared_with_yesterday_up_to_the_same_time(): void
+    {
+        // 10:30 WIB 15 Nov.
+        $this->travelTo(CarbonImmutable::parse('2026-11-15 03:30:00', 'UTC'));
+        $this->beforeApplicationDestroyed(fn () => $this->travelBack());
+        foreach (['2026-11-15 02:10:00', '2026-11-14 01:00:00', '2026-11-14 10:00:00'] as $paidAt) { // 09.10 WIB; kemarin 08.00 dan 17.00 WIB
+            $this->paidOrder();
+            Order::orderByDesc('id')->first()->forceFill(['paid_at' => $paidAt])->save();
+        }
+
+        $data = $this->actingAs($this->staff('owner'))->getJson('/api/v1/admin/reports?from=2026-11-15&to=2026-11-15&group=month')->assertOk()->json('data');
+        $orders = collect($data['metrics']['items'])->keyBy('key')['orders'];
+
+        $this->assertSame('jam', $data['metrics']['by']);
+        $this->assertSame(['from' => '2026-11-14', 'to' => '2026-11-14'], $data['metrics']['compare']);
+        $this->assertCount(24, $data['metrics']['labels']);
+        $this->assertSame('15 Nov 2026, 09.00–09.59', $data['metrics']['labels'][9]);
+        $this->assertSame('14 Nov 2026, 09.00–09.59', $data['metrics']['previous_labels'][9]);
+        $this->assertSame(1, $orders['values'][9]);
+        $this->assertSame(0, $orders['values'][10]); // jam berjalan
+        $this->assertNull($orders['values'][11]); // belum terjadi
+        $this->assertSame([1, 1], [$orders['previous_values'][8], $orders['previous_values'][17]]); // garis pembanding tetap satu hari penuh
+        $this->assertSame([1, 1], [$orders['total'], $orders['previous_total']]); // pesanan kemarin 17.00 belum dibandingkan
+    }
+
+    public function test_average_order_ignores_cancelled_orders_and_previous_period_has_equal_length(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-20 05:00:00', 'UTC'));
+        $this->beforeApplicationDestroyed(fn () => $this->travelBack());
+        foreach (['2026-11-12 03:00:00', '2026-11-13 03:00:00', '2026-11-08 03:00:00', '2026-11-05 03:00:00'] as $paidAt) {
+            $this->paidOrder();
+            Order::orderByDesc('id')->first()->forceFill(['paid_at' => $paidAt])->save();
+        }
+        $total = (int) Order::first()->total;
+        $this->cancelPaid(Order::orderBy('id')->skip(1)->first(), '2026-11-14 03:00:00', null);
+
+        $items = $this->metricItems('?from=2026-11-10&to=2026-11-14&group=week'); // pembanding 5–9 Nov
+
+        $this->assertSame([1, 2], [$items['orders']['total'], $items['orders']['previous_total']]);
+        $this->assertSame([$total, $total], [$items['average']['total'], $items['average']['previous_total']]);
+        $this->assertSame([$total], $items['revenue']['values']);
+        $this->assertSame([$total * 2], $items['revenue']['previous_values']);
+
+        $this->assertNull($this->metricItems('?from=2026-10-01&to=2026-10-02')['average']['total']);
+    }
+
+    public function test_visitors_and_conversion_only_cover_recorded_days(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-15 05:00:00', 'UTC')); // 12:00 WIB
+        $this->beforeApplicationDestroyed(fn () => $this->travelBack());
+        foreach (['2026-11-13' => 20, '2026-11-14' => 30] as $date => $value) {
+            DB::table('site_visit_daily')->insert(['date' => $date, 'metric' => 'visitors', 'dim' => '', 'value' => $value]);
+        }
+        foreach (['aaaa' => '2026-11-15 01:00:00', 'bbbb' => '2026-11-15 02:00:00', 'cccc' => '2026-11-14 01:00:00', 'dddd' => '2026-11-14 10:00:00'] as $visitor => $at) {
+            (new SiteVisit)->forceFill(['visitor' => $visitor, 'type' => 'page', 'status' => 200, 'created_at' => $at])->save();
+        }
+        foreach (['2026-11-12 03:00:00', '2026-11-14 03:00:00'] as $paidAt) {
+            $this->paidOrder();
+            Order::orderByDesc('id')->first()->forceFill(['paid_at' => $paidAt])->save();
+        }
+
+        $items = $this->metricItems('?from=2026-11-12&to=2026-11-15');
+        $this->assertSame([null, 20, 30, 2], $items['visitors']['values']);
+        $this->assertSame(52, $items['visitors']['total']);
+        $this->assertNull($items['visitors']['previous_total']); // pembanding tidak dicatat
+        $this->assertSame(2, $items['orders']['total']);
+        $this->assertEquals(1.92, $items['conversion']['total']); // 1 dari 52: pesanan 12 Nov sebelum pencatatan tidak ikut
+
+        $items = $this->metricItems('?from=2026-11-15&to=2026-11-15');
+        $this->assertSame([2, 1], [$items['visitors']['total'], $items['visitors']['previous_total']]); // kemarin sampai pukul 12 saja
+        $this->assertSame([1, 1], [$items['visitors']['values'][8], $items['visitors']['previous_values'][17]]);
+    }
+
+    public function test_product_ranking_shows_the_change_from_the_previous_period(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-15 05:00:00', 'UTC'));
+        $this->beforeApplicationDestroyed(fn () => $this->travelBack());
+        foreach ([['2026-11-13', 'Nastar', 5], ['2026-11-13', 'Kastengel', 1], ['2026-11-15', 'Nastar', 1], ['2026-11-15', 'Kastengel', 5], ['2026-11-15', 'Sagu', 1]] as [$date, $name, $qty]) {
+            $this->paidOrder();
+            $order = Order::orderByDesc('id')->first();
+            $order->forceFill(['paid_at' => "{$date} 02:00:00"])->save();
+            $order->items()->update(['product_name_snapshot' => $name, 'quantity' => $qty, 'line_total' => $qty * 50000]);
+            InventoryStock::query()->update(['quantity' => 10]);
+        }
+
+        $rows = $this->actingAs($this->staff('owner'))->getJson('/api/v1/admin/reports?from=2026-11-14&to=2026-11-15')->assertOk()->json('data.top_products');
+
+        $this->assertSame([['Kastengel', 1], ['Nastar', -1], ['Sagu', null]], array_map(fn ($r) => [$r['name'], $r['rank_change']], $rows));
     }
 }

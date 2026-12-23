@@ -88,7 +88,7 @@ onMounted(async () => {
     </div>
   </div>
 
-  <TableToolbar v-model="search" placeholder="Cari produk atau SKU">
+  <TableToolbar v-model="search" class="mt-space-md" placeholder="Cari produk atau SKU">
     <FilterSelect v-model="filter.warehouse_id" label="Gudang" :options="warehouseOptions" />
     <FilterSelect v-model="filter.type" label="Jenis" :options="TYPE_OPTIONS" />
     <label class="flex min-w-0 items-center gap-2 text-body-sm text-secondary max-sm:flex-col max-sm:items-stretch max-sm:gap-1">Dari <input v-model="filter.from" type="date" :max="filter.to || undefined" :class="dateField"></label>

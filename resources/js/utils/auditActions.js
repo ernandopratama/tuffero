@@ -133,6 +133,7 @@ export const ACTIONS = {
     'report.sales_export': 'Ekspor penjualan diunduh',
     'report.returns_export': 'Rekap retur diunduh',
     'report.cancellations_export': 'Rekap pembatalan diunduh',
+    'report.ai_summary': 'Laporan AI dibuat',
     'report.revenue_export': 'Rekap pendapatan diunduh',
     'caption.generated': 'Caption dibuat AI',
     'vo_script.generated': 'Skrip VO dibuat AI',

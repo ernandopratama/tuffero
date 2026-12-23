@@ -6,6 +6,8 @@ import ActionTooltip from '../components/ui/ActionTooltip.vue';
 import AdminBottomNav from '../components/AdminBottomNav.vue';
 import ThemeRow from '../components/ui/ThemeRow.vue';
 import FlipClock from '../components/ui/FlipClock.vue';
+import AnalogClock from '../components/ui/AnalogClock.vue';
+import HamburgerIcon from '../components/ui/HamburgerIcon.vue';
 import ThemeSwitch from '../components/ui/ThemeSwitch.vue';
 import NotificationBell from '../components/NotificationBell.vue';
 import QuickSearch from '../components/QuickSearch.vue';
@@ -318,7 +320,7 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
                 Profil
               </router-link>
               <router-link
-                v-if="auth.can('settings.manage')"
+                v-if="auth.can('settings.manage') || auth.can('settings.manage_contact')"
                 :to="{ name: 'AdminSettings' }"
                 role="menuitem"
                 class="flex h-11 items-center gap-3 rounded-2xl px-3 text-label-md transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.98]"
@@ -352,23 +354,12 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
     <div class="flex items-start gap-4 px-3 pb-36 pt-4 md:pb-24 lg:px-5">
       <!-- Dock ikon (desktop) -->
       <aside ref="dock" class="sticky top-[92px] z-20 hidden max-h-[calc(100vh-108px)] shrink-0 flex-col gap-3 [@media(max-height:820px)]:gap-2" :class="panelOpen || panelLeaving ? 'lg:hidden' : 'lg:flex'" aria-label="Navigasi cepat">
-        <!-- Perluas menu di paling atas, tema di bawahnya -->
-        <div class="flex shrink-0 flex-col items-center gap-2 rounded-[28px] border border-border bg-surface p-2 shadow-card [@media(max-height:820px)]:gap-1.5">
-          <div @pointerenter="showTip($event, 'Perluas menu')" @pointerleave="hideTip" @focusin="showTip($event, 'Perluas menu')" @focusout="hideTip">
-            <button
-              type="button"
-              class="flex size-10 items-center justify-center rounded-2xl text-secondary transition-[transform,translate,scale,background-color,color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] [@media(max-height:820px)]:size-9"
-              :aria-expanded="panelOpen"
-              aria-controls="admin-menu-panel"
-              aria-label="Perluas menu"
-              @click="hideTip(); togglePanel($event.currentTarget)"
-            >
-              <AdminIcon name="expand" />
-            </button>
-          </div>
+        <!-- Jam di paling atas, tema di bawahnya -->
+        <div class="flex shrink-0 flex-col items-center gap-2 rounded-[28px] border border-border bg-surface py-2 shadow-card [@media(max-height:820px)]:gap-1.5">
+          <AnalogClock />
 
           <div class="flex justify-center" @pointerenter="showTip($event, 'Tema gelap dan terang')" @pointerleave="hideTip" @focusin="showTip($event, 'Tema gelap dan terang')" @focusout="hideTip">
-            <ThemeSwitch />
+            <ThemeSwitch style="--tfs-scale: 0.4" />
           </div>
         </div>
 
@@ -420,7 +411,9 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
           <div class="flex shrink-0 flex-col gap-2 overflow-hidden rounded-[28px] border border-border bg-surface shadow-float lg:shadow-card p-2 [@media(max-height:820px)]:gap-1.5">
             <div data-panel-fade class="flex min-w-[268px] items-center justify-between pl-2 pt-1">
               <FlipClock />
+              <!-- Di desktop panel ditutup lewat tombol di tepi sidebar; tombol ini hanya untuk drawer -->
               <button
+                v-if="!desktop"
                 type="button"
                 class="flex size-10 items-center justify-center rounded-full text-secondary transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] [@media(max-height:820px)]:size-9"
                 aria-label="Tutup menu"
@@ -470,6 +463,24 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
           </div>
         </aside>
       </Transition>
+
+      <!-- Buka dan tutup sidebar (desktop): punya kolom sendiri di tengah tinggi layar, jadi tidak menimpa konten -->
+      <div class="sticky top-[92px] z-20 -mx-2 hidden h-[calc(100vh-108px)] shrink-0 items-center lg:flex">
+        <button
+          type="button"
+          class="flex size-11 items-center justify-center rounded-2xl text-primary transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]"
+          :aria-expanded="panelOpen"
+          aria-controls="admin-menu-panel"
+          :aria-label="panelOpen ? 'Tutup menu' : 'Perluas menu'"
+          @pointerenter="showTip($event, panelOpen ? 'Tutup menu' : 'Perluas menu')"
+          @pointerleave="hideTip"
+          @focusin="showTip($event, panelOpen ? 'Tutup menu' : 'Perluas menu')"
+          @focusout="hideTip"
+          @click="hideTip(); togglePanel($event.currentTarget)"
+        >
+          <HamburgerIcon :open="panelOpen" />
+        </button>
+      </div>
 
       <main id="admin-main" tabindex="-1" class="min-w-0 flex-1 focus:outline-none">
         <div class="mx-auto max-w-[1328px]">

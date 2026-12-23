@@ -261,6 +261,8 @@ Route::prefix('v1')->group(function () {
     Route::middleware(['web', 'auth:sanctum', 'active', 'staff', 'admin.access'])->prefix('admin')->group(function () {
         Route::get('/dashboard', [DashboardController::class, 'index']);
         Route::get('/reports', [ReportController::class, 'index'])->middleware('permission:reports.view|reports.view_summary');
+        // Kotak laporan AI (D-260): Claude berbayar, jadi MFA, throttle per akun, dan batas harian toko (ReportAssistant::DAILY_LIMIT).
+        Route::post('/reports/ai', [ReportController::class, 'ai'])->middleware(['permission:reports.view', 'mfa.enrolled', 'throttle:5,1']);
         // Rekap Laporan sebagai xlsx (D-130, D-131): retur, pesanan dibatalkan, pendapatan. Angka agregat yang sama dengan layar, tanpa data pelanggan.
         Route::get('/reports/{kind}-export', [ReportController::class, 'export'])->whereIn('kind', ['returns', 'cancellations', 'revenue'])->middleware(['permission:reports.view', 'throttle:6,1']);
         // Ekspor penjualan untuk finance (D-130): memuat data pelanggan, jadi izin sendiri, MFA, dan throttle.

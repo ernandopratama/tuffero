@@ -20,8 +20,8 @@ class NotificationController extends Controller
     /** Lonceng menampilkan 5 per halaman. */
     private const PER_PAGE = 5;
 
-    /** Jenis peringatan: nada diulang di dashboard sampai notifikasinya dibaca (7 Des 2026). */
-    public const ALERT_KINDS = ['security', 'system'];
+    /** Jenis yang nadanya diulang di dashboard sampai dibaca: hanya server dan sistem (D-258). Jenis lain berbunyi sekali. */
+    public const REPEATING_KINDS = ['system'];
 
     public function index(Request $request): JsonResponse
     {
@@ -34,8 +34,8 @@ class NotificationController extends Controller
             // Waktu notifikasi belum dibaca terbaru: frontend membandingkannya untuk tahu ada yang baru, di halaman mana pun.
             'latest_unread_at' => $latest?->created_at,
             // Jenisnya menentukan nada lonceng: Studio Video, peringatan keamanan/sistem, atau nada bawaan.
-            'latest_unread' => $latest ? ['kind' => $latest->data['kind'] ?? null, 'event' => $latest->data['event'] ?? null] : null,
-            'unread_alerts' => $user->unreadNotifications()->whereIn('data->kind', self::ALERT_KINDS)->count(),
+            'latest_unread' => $latest ? ['id' => $latest->id, 'kind' => $latest->data['kind'] ?? null, 'event' => $latest->data['event'] ?? null] : null,
+            'unread_alerts' => $user->unreadNotifications()->whereIn('data->kind', self::REPEATING_KINDS)->count(),
             'items' => collect($page->items())->map(fn (DatabaseNotification $n) => [
                 'id' => $n->id,
                 'read_at' => $n->read_at,

@@ -32,6 +32,8 @@ class VisitorReport
 
     private const TOP = 50;
 
+    private ?CarbonImmutable $since = null;
+
     /**
      * Rangkuman satu hari WIB dari data mentah.
      *
@@ -157,6 +159,63 @@ class VisitorReport
             'sources' => array_slice($report['sources'], 0, 5),
             'carts' => $report['carts']['total'],
         ];
+    }
+
+    /** Awal hari WIB pertama yang punya data pengunjung (UTC); sebelum itu tidak dicatat. Null bila belum ada data sama sekali. */
+    public function since(): ?CarbonImmutable
+    {
+        if ($this->since) {
+            return $this->since;
+        }
+
+        $day = DB::table('site_visit_daily')->where('metric', 'visitors')->min('date');
+        $raw = $day === null ? SiteVisit::min('created_at') : null;
+
+        return $this->since = match (true) {
+            $day !== null => CarbonImmutable::parse(substr((string) $day, 0, 10), self::TZ)->utc(),
+            $raw !== null => CarbonImmutable::parse($raw, 'UTC')->setTimezone(self::TZ)->startOfDay()->utc(),
+            default => null,
+        };
+    }
+
+    /**
+     * Pengunjung unik per tanggal WIB untuk halaman Laporan. Null = tidak dicatat (sebelum pencatatan dimulai) atau belum terjadi.
+     *
+     * @return array<string, int|null>
+     */
+    public function dailyVisitors(string $from, string $to): array
+    {
+        $today = now(self::TZ)->toDateString();
+        $since = $this->since()?->setTimezone(self::TZ)->toDateString();
+        $stored = DB::table('site_visit_daily')->where('metric', 'visitors')->whereBetween('date', [$from, $to])->get(['date', 'value'])
+            ->mapWithKeys(fn ($r) => [substr((string) $r->date, 0, 10) => (int) $r->value]);
+        $out = [];
+        foreach ($this->dates($from, $to) as $date) {
+            $out[$date] = match (true) {
+                $since === null || $date < $since || $date > $today => null,
+                $date === $today => $this->pageVisitors($this->day($date)),
+                default => $stored[$date] ?? 0,
+            };
+        }
+
+        return $out;
+    }
+
+    /** Pengunjung unik di potongan hari, dari kunjungan mentah. Null bila tidak dicatat atau data mentahnya sudah dihapus. */
+    public function visitorsBetween(CarbonImmutable $start, CarbonImmutable $end): ?int
+    {
+        $since = $this->since();
+        if ($since === null || $start->lt($since) || $start->lt(now()->subDays(SiteVisit::KEEP_DAYS))) {
+            return null;
+        }
+
+        return $this->pageVisitors(SiteVisit::query()->whereBetween('created_at', [$start, $end]));
+    }
+
+    /** @param  Builder<SiteVisit>  $query */
+    private function pageVisitors(Builder $query): int
+    {
+        return (int) $query->where('type', 'page')->where('status', 200)->distinct()->count('visitor');
     }
 
     /** @return Collection<int, object{date: string, metric: string, dim: string, value: int}&\stdClass> */

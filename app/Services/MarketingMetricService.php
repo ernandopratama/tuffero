@@ -7,6 +7,8 @@ use App\Models\MarketingDraft;
 use App\Models\MarketingDraftMetric;
 use App\Models\SocialVideoMetric;
 use App\Models\User;
+use App\Services\Social\SocialConnectionService;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +21,8 @@ use Illuminate\Validation\ValidationException;
 class MarketingMetricService
 {
     private const TOP_LIMIT = 5;
+
+    public function __construct(private SocialConnectionService $social) {}
 
     /** @param array<string, mixed> $data */
     public function create(MarketingDraft $draft, array $data, User $actor): MarketingDraftMetric
@@ -201,11 +205,20 @@ class MarketingMetricService
             ];
         })->values();
 
+        // D-254: bila API sudah membaca semua video TikTok, angka, peringkat, dan tren TikTok memakai semua video yang
+        // diposting dalam rentang ini (video dari draf sudah termasuk), bukan catatan per draf.
+        $videos = $platform && $platform !== 'tiktok' ? ['items' => [], 'trend' => []] : $this->tiktokVideos($days, $today);
+        $useVideos = $videos['items'] !== [];
+        if ($useVideos) {
+            $items = $items->where('platform', '!=', 'tiktok')->concat($videos['items'])->values();
+            $series = $series->reject(fn (Collection $rows) => $rows->first()->platform === 'tiktok');
+        }
+
         // Tingkat dibandingkan median views akun sendiri per platform; butuh minimal 3 konten supaya median berarti.
         $items = $items->groupBy('platform')->flatMap(function (Collection $group) {
             $median = $group->count() >= 3 ? $group->pluck('views')->median() : null;
 
-            return $group->map(fn (array $item) => [...$item, 'level' => ! $median ? null : ($item['views'] >= 2 * $median ? 'outlier' : ($item['views'] < 0.5 * $median ? 'low' : 'normal'))]);
+            return $group->map(fn (array $item) => [...$item, 'level' => ! $median ? null : ($item['views'] >= 2 * $median ? 'outlier' : ($item['views'] < 0.5 * $median ? 'low' : 'normal'))])->all();
         })->sortByDesc('views')->values();
 
         $totals = fn (Collection $rows) => [
@@ -216,6 +229,7 @@ class MarketingMetricService
 
         // Tren harian per platform: tiap hari, jumlah angka views terakhir yang sudah tercatat sampai hari itu (dibawa maju
         // bila hari itu tidak dicatat). Konten yang baru mulai dicatat menaikkan garis pada hari catatan pertamanya.
+        // Semua video TikTok: hari sebelum baca API pertama null (tidak dicatat), bukan 0.
         $platformNames = array_keys(MarketingDraftMetric::PLATFORMS);
         $trend = [];
         for ($back = $days; $back >= 0; $back--) {
@@ -227,6 +241,9 @@ class MarketingMetricService
                     $point[$known->platform] += $known->views;
                 }
             }
+            if ($useVideos) {
+                $point['tiktok'] = array_last(array_filter($videos['trend'], fn (string $day) => $day <= $date, ARRAY_FILTER_USE_KEY));
+            }
             $trend[] = $point;
         }
 
@@ -237,16 +254,11 @@ class MarketingMetricService
             ->whereNotIn('id', $recent)
             ->orderByDesc('posted_at')->limit(10)->get(['id', 'public_id', 'number', 'title', 'platform', 'posted_at']);
 
-        // D-254: bila API sudah membaca semua video TikTok, angka TikTok diambil dari semua video yang diposting dalam
-        // rentang ini (video dari draf sudah termasuk), bukan hanya video yang lewat draf.
-        $videos = $platform && $platform !== 'tiktok' ? collect() : $this->latestTikTokVideos($days);
-        $counted = $videos->isEmpty() ? $items : $items->where('platform', '!=', 'tiktok')->concat($videos);
-
         return [
             'days' => $days,
-            'totals' => $totals($counted),
-            'platforms' => collect(array_keys(MarketingDraftMetric::PLATFORMS))->mapWithKeys(fn (string $name) => [$name => $totals($counted->where('platform', $name))])->all(),
-            'tiktok_source' => $videos->isEmpty() ? 'drafts' : 'videos',
+            'totals' => $totals($items),
+            'platforms' => collect(array_keys(MarketingDraftMetric::PLATFORMS))->mapWithKeys(fn (string $name) => [$name => $totals($items->where('platform', $name))])->all(),
+            'tiktok_source' => $useVideos ? 'videos' : 'drafts',
             'items' => $items->all(),
             'trend' => $trend,
             'last_recorded_on' => $items->max('latest_on'),
@@ -255,21 +267,60 @@ class MarketingMetricService
     }
 
     /**
-     * Angka terakhir semua video TikTok yang diposting dalam `$days` hari, dari baca API terbaru (`social_video_metrics`).
+     * Semua video TikTok akun yang diposting dalam `$days` hari sebagai baris peringkat (D-254), dan jumlah views-nya per
+     * hari baca. Video tanpa draf punya `draft_id` null. Hari yang terlewat sinkron membawa angka terakhir.
      *
-     * @return Collection<int, array{platform: string, saves: int, views: int, likes: int, comments: int, shares: int}>
+     * @return array{items: list<array<string, mixed>>, trend: array<string, int>}
      */
-    private function latestTikTokVideos(int $days): Collection
+    private function tiktokVideos(int $days, CarbonImmutable $today): array
     {
-        $latest = SocialVideoMetric::query()->where('platform', 'tiktok')->max('measured_on');
-        if (! $latest) {
-            return collect();
+        $overview = $this->social->tiktokVideoOverview($days);
+        /** @var array<string, array<string, int>> $series video_id => [tanggal => views] */
+        $series = [];
+        SocialVideoMetric::query()->where('platform', 'tiktok')->whereIn('video_id', array_column($overview['items'], 'video_id'))
+            ->orderBy('measured_on')->get(['video_id', 'measured_on', 'views'])
+            ->each(function (SocialVideoMetric $row) use (&$series) {
+                $series[$row->video_id][$row->measured_on->toDateString()] = $row->views;
+            });
+
+        $latest = substr((string) $overview['measured_on'], 0, 10);
+        $items = array_map(fn (array $video) => [
+            'draft_id' => $video['draft']['id'] ?? null,
+            'number' => $video['draft']['number'] ?? null,
+            'video_id' => $video['video_id'],
+            'share_url' => $video['share_url'],
+            'title' => $video['title'] ?? 'Video tanpa judul',
+            'platform' => 'tiktok',
+            'latest_on' => $latest,
+            'stale' => $latest < $today->subDays(self::STALE_DAYS)->toDateString(),
+            'records' => count($series[$video['video_id']]),
+            'views' => $video['views'],
+            'likes' => $video['likes'],
+            'shares' => $video['shares'],
+            'comments' => $video['comments'],
+            'saves' => 0,
+            'engagement_rate' => $video['views'] > 0 ? round(($video['likes'] + $video['comments'] + $video['shares']) / $video['views'] * 100, 2) : null,
+            'views_change' => $video['views_change'],
+            'spark' => array_values(array_slice($series[$video['video_id']], -self::SPARK_POINTS)),
+        ], $overview['items']);
+
+        // Jumlahkan kenaikan tiap video per hari baca, lalu kumulatifkan: sama dengan menjumlah angka terakhir tiap video.
+        $gains = [];
+        foreach ($series as $byDate) {
+            $before = 0;
+            foreach ($byDate as $date => $views) {
+                $gains[$date] = ($gains[$date] ?? 0) + $views - $before;
+                $before = $views;
+            }
+        }
+        ksort($gains);
+        $trend = [];
+        $sum = 0;
+        foreach ($gains as $date => $gain) {
+            $trend[$date] = $sum += $gain;
         }
 
-        return SocialVideoMetric::query()->where(['platform' => 'tiktok', 'measured_on' => $latest])
-            ->where('posted_at', '>=', now()->subDays($days))
-            ->get(['views', 'likes', 'comments', 'shares'])
-            ->map(fn (SocialVideoMetric $video) => ['platform' => 'tiktok', 'saves' => 0, ...$video->only(['views', 'likes', 'comments', 'shares'])]);
+        return ['items' => $items, 'trend' => $trend];
     }
 
     /** (likes + comments + shares + saves) / views, dalam persen dua desimal; null bila belum ada views. */

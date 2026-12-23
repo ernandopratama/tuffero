@@ -41,11 +41,12 @@ class SystemAlert extends Notification
     public function toArray(object $notifiable): array
     {
         return [
-            'event' => 'system_alert',
+            // Kunci pemeriksaan ikut di sini karena dipakai sebagai tag push: masalah berbeda tidak saling menimpa di HP.
+            'event' => 'system_alert:'.collect($this->checks)->pluck('key')->implode(','),
             'kind' => 'system',
             'label' => '',
             'title' => 'Sistem bermasalah: '.collect($this->checks)->pluck('label')->implode(', '),
-            'excerpt' => mb_strimwidth(collect($this->checks)->pluck('detail')->implode(' '), 0, 120, '...'),
+            'excerpt' => mb_strimwidth(collect($this->checks)->pluck('detail')->implode(' '), 0, 400, '...'),
         ];
     }
 }

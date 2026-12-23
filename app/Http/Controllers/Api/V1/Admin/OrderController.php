@@ -36,6 +36,15 @@ class OrderController extends Controller
     /** Daftar ambil dan cetak resi massal dibatasi supaya satu permintaan tidak membengkak. */
     public const BULK_LIMIT = 50;
 
+    /** Tab daftar pesanan: tiap status masuk tepat satu tab, jadi jumlah semua tab sama dengan "Semua". */
+    private const STATUS_GROUPS = [
+        'unpaid' => [Order::AWAITING_APPROVAL, Order::PENDING_PAYMENT],
+        'to_ship' => [Order::PAID, Order::PROCESSING],
+        'shipped' => [Order::SHIPPED],
+        'completed' => [Order::COMPLETED],
+        'cancelled' => [Order::REJECTED, Order::EXPIRED, Order::CANCELLED, Order::REFUNDED],
+    ];
+
     /**
      * Resi Biteship massal (D-228): browser mengirim per 2 pesanan. Satu order Biteship bisa butuh sampai 25 detik (sambung 5 + tunggu 20),
      * jadi satu permintaan paling lama sekitar 50 detik, di bawah batas baca umum web server 60 detik.
@@ -49,30 +58,54 @@ class OrderController extends Controller
         $payment = $request->string('payment_status')->trim()->toString();
         $review = $request->user()->can('orders.review_alert');
 
-        $page = Order::with('shipment:id,order_id,provider,status,waybill_id', 'reviewer:id,name')->withHold()
-            ->when($status !== '', fn ($query) => $query->where('status', $status))
+        $group = self::STATUS_GROUPS[$request->string('group')->toString()] ?? null;
+
+        // Filter selain tab: dipakai juga untuk hitungan tiap tab, jadi angkanya selalu cocok dengan isi tab.
+        $base = Order::query()
             ->when($review && $request->query('review') === 'pending', fn ($query) => $query->awaitingReview())
             ->when($payment !== '', fn ($query) => $query->where('payment_status', $payment))
             ->when($search !== '', fn ($query) => $query->where(fn ($inner) => $inner
                 ->where('order_number', 'like', "%{$search}%")
                 ->orWhere('customer_name', 'like', "%{$search}%")
                 ->orWhere('customer_email', 'like', "%{$search}%")
-                ->orWhere('customer_phone', 'like', "%{$search}%")))
+                ->orWhere('customer_phone', 'like', "%{$search}%")));
+        $byStatus = (clone $base)->toBase()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
+        $counts = ['all' => (int) $byStatus->sum()];
+        foreach (self::STATUS_GROUPS as $key => $statuses) {
+            $counts[$key] = (int) $byStatus->only($statuses)->sum();
+        }
+
+        $page = $base->with('shipment:id,order_id,provider,status,waybill_id', 'reviewer:id,name', 'items.variant.product.images')->withHold()
+            ->when($status !== '', fn ($query) => $query->where('status', $status))
+            ->when($group !== null, fn ($query) => $query->whereIn('status', $group))
             ->orderByDesc('id')
             ->paginate($this->perPage($request));
         $repeat = RepeatOrderService::counts($page->getCollection()->pluck('customer_phone'));
 
-        return $this->paged('Orders retrieved.', $page, fn (Order $order) => [
-            'id' => $order->public_ref,
-            ...$order->only(['order_number', 'customer_name', 'status', 'payment_status', 'shipping_status', 'total', 'created_at']),
-            ...RepeatOrderService::present($order->customer_phone, $repeat),
-            // Status paket dari Biteship (webhook); null bila belum ada pengiriman atau resi manual.
-            'carrier_status' => $order->shipment?->provider === 'biteship' ? $order->shipment->status : null,
-            // Tombol Cetak Resi di daftar: hanya tampil bila resi sudah ada.
-            'waybill_id' => $order->shipment?->waybill_id,
-            ...$this->presentReview($order, $review),
-            // Penanda baris Hold (pengajuan batal terbuka atau hold manual). Tidak ada tombol di tabel.
-            'hold' => $order->hold(),
+        return $this->success('Orders retrieved.', [
+            'items' => collect($page->items())->map(fn (Order $order) => [
+                'id' => $order->public_ref,
+                // Kolom Produk dan Pengiriman ala Seller Center.
+                'products' => $order->items->map(fn ($item) => [
+                    'name' => $item->product_name_snapshot,
+                    'variant' => $item->variant_name_snapshot,
+                    'quantity' => $item->quantity,
+                    'image' => ($image = $item->variant?->product?->images->first()) ? '/storage/'.$image->path : null,
+                ])->values(),
+                'courier' => $order->shipping_courier,
+                'service' => $order->shipping_service,
+                'provider' => $order->shipment?->provider,
+                ...$order->only(['order_number', 'customer_name', 'status', 'payment_status', 'shipping_status', 'total', 'created_at']),
+                ...RepeatOrderService::present($order->customer_phone, $repeat),
+                // Status paket dari Biteship (webhook); null bila belum ada pengiriman atau resi manual.
+                'carrier_status' => $order->shipment?->provider === 'biteship' ? $order->shipment->status : null,
+                // Tombol Cetak Resi di daftar: hanya tampil bila resi sudah ada.
+                'waybill_id' => $order->shipment?->waybill_id,
+                ...$this->presentReview($order, $review),
+                // Penanda baris Hold (pengajuan batal terbuka atau hold manual). Tidak ada tombol di tabel.
+                'hold' => $order->hold(),
+            ])->values(),
+            'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'counts' => $counts],
         ]);
     }
 
@@ -113,6 +146,7 @@ class OrderController extends Controller
             'items' => $order->items->map($this->presentItem(...)),
             'waybill_id' => $order->shipment?->waybill_id,
             'shipment' => $order->shipment?->only(['provider', 'status', 'courier_code', 'service_code', 'waybill_id', 'note', 'shipped_at', 'delivered_at', 'updated_at']),
+            'driver' => $order->shipment?->visibleDriver(),
             // Foto bukti terima kurir (D-234), disajikan lewat rute admin; berkasnya di disk privat.
             'delivery_proofs' => collect((array) $order->shipment?->delivery_proofs)->keys()->map(fn (int $i) => url("/api/v1/admin/orders/{$order->public_ref}/delivery-proofs/{$i}"))->all(),
             'histories' => $order->histories->sortBy('id')->values()->map(fn (OrderStatusHistory $history) => [

@@ -83,6 +83,8 @@ return [
         // Pembuat draf konten AI Marketing (D-079): matikan tanpa deploy dengan MARKETING_AI_ENABLED=false. Riset tren memakai
         // pencarian web, yang harus diaktifkan di Claude Console organisasi.
         'marketing_enabled' => (bool) env('MARKETING_AI_ENABLED', true),
+        // Kotak laporan AI di halaman Laporan (D-260): matikan tanpa deploy dengan REPORT_AI_ENABLED=false.
+        'report_enabled' => (bool) env('REPORT_AI_ENABLED', true),
         'marketing_timeout' => (int) env('ANTHROPIC_MARKETING_TIMEOUT', 120),
         'models' => [
             'translation' => env('ANTHROPIC_MODEL_TRANSLATION', 'claude-haiku-5-5'),
@@ -91,6 +93,8 @@ return [
             'chat' => env('ANTHROPIC_MODEL_CHAT', 'claude-haiku-5-5'),
             // Draf konten marketing (D-079): mutu tulisan lebih penting daripada biaya, jadi bawaannya Sonnet 5.5.
             'marketing' => env('ANTHROPIC_MODEL_MARKETING', 'claude-sonnet-5-5'),
+            // Ringkasan angka Laporan (D-260), disetujui memakai Haiku 5.5.
+            'report' => env('ANTHROPIC_MODEL_REPORT', 'claude-haiku-5-5'),
         ],
     ],
 
@@ -125,7 +129,7 @@ return [
         // Rahasia bersama untuk webhook Biteship (dashboard Biteship, header X-Biteship-Secret). Kosong = webhook ditolak semua.
         'webhook_secret' => env('BITESHIP_WEBHOOK_SECRET'),
         // Host foto bukti terima kurir yang boleh diunduh (D-234), dipisah koma. Host lain dilewati dan dicatat di log.
-        'proof_hosts' => env('BITESHIP_PROOF_HOSTS', 'imgproxy.sicepat.com'),
+        'proof_hosts' => env('BITESHIP_PROOF_HOSTS', 'imgproxy.sicepat.com,general.jntexpress.id,jmsfile.jntexpress.id'),
     ],
 
     // OTP WhatsApp (D-093). Token hanya di .env server; tanpa token, pengiriman di luar local ditolak.

@@ -7,8 +7,8 @@ import { chimeKindOf, playAlarm, playChime, primeAudio } from '../utils/chime';
 import { timeAgo } from '../utils/datetime';
 import AdminIcon from './AdminIcon.vue';
 
-// Lonceng notifikasi bilah atas. Polling 30 detik saat tab terlihat; nada ringan dan goyangan lonceng hanya
-// muncul bila ada notifikasi belum dibaca yang baru (bukan saat halaman pertama dimuat).
+// Lonceng notifikasi bilah atas. Polling 30 detik, juga saat tab di belakang supaya pesanan baru tetap berbunyi.
+// Nada ringan dan goyangan lonceng hanya muncul bila ada notifikasi belum dibaca yang baru (bukan saat halaman pertama dimuat).
 const POLL_MS = 30000;
 // Halaman tujuan per jenis. Pesanan: Gudang tidak punya halaman Pesanan, jadi dibawa ke Pengemasan.
 // Refund dan retur langsung ke halaman rinciannya (label = nomor refund); selain itu ke daftar dengan pencarian.
@@ -95,10 +95,41 @@ const bellLabel = computed(() => (unread.value ? `Notifikasi, ${unread.value} be
 let timer;
 let ringTimer;
 let first = true;
-let latestUnread = null;
+// Notifikasi belum dibaca terbaru yang pernah terlihat. Hanya maju: membaca yang terbaru tidak membuat yang lama dianggap baru.
+let seen = { at: '', id: null };
 
-// Alarm peringatan (7 Des 2026): selama ada notifikasi keamanan atau sistem bermasalah yang belum dibaca, nada
-// peringatan diputar penuh satu kali, lalu diulang tiap 4 menit. Berhenti saat semuanya dibaca atau suara disenyapkan.
+// Nada sekali untuk notifikasi baru. Bila browser belum mengizinkan audio, nada terakhir ditahan sampai audio siap.
+let pendingChime = null;
+function ring(kind, id) {
+    if (!sound.value || volume.value <= 0) return;
+    pendingChime = { kind, id };
+    primeAudio().then(flushChime);
+}
+
+function flushChime() {
+    if (!pendingChime || !sound.value) return;
+    const { kind, id } = pendingChime;
+    // Beberapa tab admin terbuka: cukup satu tab yang berbunyi.
+    if (readRung() === id) {
+        pendingChime = null;
+        return;
+    }
+    if (kind === 'alert') {
+        const stop = playAlarm(volume.value);
+        if (!stop) return;
+        silenceAlarm();
+        stopAlarm = stop;
+    } else if (!playChime(volume.value, kind)) return;
+    pendingChime = null;
+    try { localStorage.setItem('tf_notif_rung', id); } catch { /* abaikan */ }
+}
+
+function readRung() {
+    try { return localStorage.getItem('tf_notif_rung'); } catch { return null; }
+}
+
+// Alarm sistem (D-258): selama ada masalah server atau sistem yang belum dibaca, nada peringatan diputar penuh satu
+// kali, lalu diulang tiap 4 menit. Berhenti saat semuanya dibaca atau suara disenyapkan. Jenis lain hanya sekali.
 const ALARM_EVERY_MS = 4 * 60 * 1000;
 const unreadAlerts = ref(0);
 let alarmDueAt = 0;
@@ -120,14 +151,16 @@ function tryAlarm() {
     alarmDueAt = Date.now() + ALARM_EVERY_MS;
 }
 
-function updateAlarm(count, newAlert) {
+function updateAlarm(count) {
+    const before = unreadAlerts.value;
     unreadAlerts.value = count;
     if (!count) {
-        silenceAlarm();
+        // Hanya saat alarm sistem baru saja selesai, supaya nada sekali (perangkat baru) tidak ikut terpotong.
+        if (before) silenceAlarm();
         alarmDueAt = 0;
         return;
     }
-    if (newAlert) alarmDueAt = 0;
+    if (count > before) alarmDueAt = 0;
     tryAlarm();
 }
 
@@ -150,18 +183,20 @@ async function load(page = meta.value.current_page) {
         return; // jaringan atau sesi bermasalah: pertahankan data terakhir, coba lagi pada polling berikutnya
     }
     // Ada yang baru bila waktu notifikasi belum dibaca terbaru berubah, di halaman daftar mana pun.
-    const isNew = !first && latest && latest !== latestUnread;
-    latestUnread = latest;
+    const newer = Boolean(latest) && latest >= seen.at && latestItem?.id !== seen.id;
+    const isNew = !first && newer;
+    if (newer) seen = { at: latest, id: latestItem?.id };
     first = false;
+    if (!unread.value) pendingChime = null;
     if (isNew) {
         announce.value = meta.value.current_page === 1 && items.value[0] ? `Notifikasi baru: ${titleOf(items.value[0])}` : 'Notifikasi baru';
         ringing.value = true;
         clearTimeout(ringTimer);
         ringTimer = setTimeout(() => { ringing.value = false; }, 800);
-        // Peringatan baru dibunyikan oleh alarm di bawah, bukan lewat nada biasa.
-        if (sound.value && chimeKindOf(latestItem) !== 'alert') playChime(volume.value, chimeKindOf(latestItem));
+        // Masalah sistem dibunyikan oleh alarm di bawah, bukan lewat nada sekali.
+        if (latestItem.kind !== 'system') ring(chimeKindOf(latestItem), latestItem.id);
     }
-    updateAlarm(alerts, isNew && chimeKindOf(latestItem) === 'alert');
+    updateAlarm(alerts);
 }
 
 function toggle() {
@@ -181,13 +216,15 @@ async function openItem(item) {
     if (!item.read_at) {
         item.read_at = new Date().toISOString();
         unread.value = Math.max(0, unread.value - 1);
-        // Peringatan yang dibaca: muat ulang supaya alarm berhenti bila tidak ada peringatan lain.
+        // Peringatan yang dibaca: hentikan nadanya, lalu muat ulang supaya alarm tidak diulang bila tidak ada masalah lain.
+        if (chimeKindOf(item) === 'alert') silenceAlarm();
         api.post(`/admin/notifications/${item.id}/read`).then(() => { if (chimeKindOf(item) === 'alert') load(); }).catch(() => load());
     }
     if (kind) router.push(target(kind, item.label));
 }
 
 async function readAll() {
+    silenceAlarm();
     try {
         await api.post('/admin/notifications/read');
         await load();
@@ -204,10 +241,10 @@ async function toggleSound() {
         localStorage.setItem('tf_notif_sound', sound.value ? 'on' : 'off');
         localStorage.setItem('tf_notif_volume', String(volume.value));
     } catch { /* abaikan */ }
-    if (sound.value) { await primeAudio(); playChime(volume.value); } else { silenceAlarm(); silencePreview(); }
+    if (sound.value) { await primeAudio(); playChime(volume.value); } else { pendingChime = null; silenceAlarm(); silencePreview(); }
 }
 
-// Nada per jenis notifikasi (7 Des 2026). Peringatan untuk keamanan dan sistem bermasalah, tidak bisa diganti staf.
+// Nada per jenis notifikasi (7 Des 2026). Peringatan untuk perangkat baru dan sistem bermasalah, tidak bisa diganti staf.
 const SHOW_TONE_PREVIEW = import.meta.env.DEV;
 const TONES = [
     { kind: 'default', label: 'Bawaan' },
@@ -262,31 +299,26 @@ onMounted(() => {
     if (route.query.notif) openFromPush(String(route.query.notif));
     else load();
     navigator.serviceWorker?.addEventListener('message', onWorkerMessage);
-    timer = setInterval(() => { if (document.visibilityState === 'visible') load(); }, POLL_MS);
-    // Saat tab di belakang, polling biasa berhenti; alarm tetap memeriksa server sebelum berbunyi lagi.
-    alarmTimer = setInterval(async () => {
-        if (!unreadAlerts.value || Date.now() < alarmDueAt) return;
-        if (document.visibilityState !== 'visible') await load();
-        tryAlarm();
-    }, 15000);
+    timer = setInterval(() => load(), POLL_MS);
+    alarmTimer = setInterval(tryAlarm, 15000);
     document.addEventListener('visibilitychange', onVisible);
     document.addEventListener('keydown', onKeydown);
     document.addEventListener('pointerdown', onPointerDown);
-    // Siapkan audio pada interaksi pertama mana pun (aturan autoplay browser).
-    document.addEventListener('pointerdown', primeThenAlarm, { once: true });
-    document.addEventListener('keydown', primeThenAlarm, { once: true });
+    // Siapkan audio pada setiap interaksi (aturan autoplay browser); browser HP bisa menghentikannya lagi setelah layar terkunci.
+    document.addEventListener('pointerup', primeThenPlay);
+    document.addEventListener('keydown', primeThenPlay);
 });
 
-// Peringatan yang sudah menunggu saat halaman dibuka berbunyi begitu audio diizinkan browser.
-const primeThenAlarm = () => primeAudio().then(tryAlarm);
+// Nada dan alarm yang tertahan berbunyi begitu audio diizinkan browser.
+const primeThenPlay = () => primeAudio().then(() => { flushChime(); tryAlarm(); });
 
 onBeforeUnmount(() => {
     clearInterval(timer);
     clearInterval(alarmTimer);
     silenceAlarm();
     silencePreview();
-    document.removeEventListener('pointerdown', primeThenAlarm);
-    document.removeEventListener('keydown', primeThenAlarm);
+    document.removeEventListener('pointerup', primeThenPlay);
+    document.removeEventListener('keydown', primeThenPlay);
     clearTimeout(ringTimer);
     document.removeEventListener('visibilitychange', onVisible);
     document.removeEventListener('keydown', onKeydown);
@@ -296,7 +328,8 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="wrap" class="relative">
+  <!-- Di bawah 768 px panel mengikuti lebar bilah atas, bukan posisi tombol lonceng. -->
+  <div ref="wrap" class="md:relative">
     <button
       ref="button"
       type="button"
@@ -322,7 +355,7 @@ onBeforeUnmount(() => {
         v-if="open"
         id="notification-panel"
         aria-label="Notifikasi"
-        class="absolute right-0 top-full z-50 mt-3 flex max-h-[min(42rem,calc(100dvh-6rem))] w-[min(26rem,calc(100vw-1.5rem))] origin-top-right flex-col overflow-hidden rounded-[1.75rem] border border-border bg-surface shadow-float max-sm:fixed max-sm:inset-x-3 max-sm:top-20 max-sm:mt-0 max-sm:w-auto max-sm:max-h-[calc(100dvh-11rem)]"
+        class="absolute right-0 top-full z-50 mt-3 flex max-h-[min(42rem,calc(100dvh-6rem))] w-[min(26rem,calc(100vw-1.5rem))] origin-top-right flex-col overflow-hidden rounded-[1.75rem] border border-border bg-surface shadow-float max-md:inset-x-0 max-md:w-auto"
       >
         <header class="shrink-0 bg-background px-5 pb-3 pt-4">
           <div class="flex items-center gap-3">
@@ -331,12 +364,12 @@ onBeforeUnmount(() => {
             <button
               v-if="unread"
               type="button"
-              class="inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-full px-3 text-label-md text-secondary transition-[transform,translate,scale,background-color,color] duration-[160ms] ease-out-strong pointer-coarse:h-11 pointer-coarse:min-w-11 hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary active:scale-[0.97] max-[380px]:px-2.5"
+              class="inline-flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-full px-3 text-label-md text-secondary transition-[transform,translate,scale,background-color,color] duration-[160ms] ease-out-strong pointer-coarse:h-11 pointer-coarse:min-w-11 hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-primary active:scale-[0.97] max-[440px]:px-2.5"
               aria-label="Tandai semua dibaca"
               @click="readAll"
             >
               <AdminIcon name="check" :size="16" />
-              <span class="max-[380px]:sr-only">Tandai dibaca</span>
+              <span class="max-[440px]:sr-only">Tandai dibaca</span>
             </button>
             <button
               type="button"
@@ -430,7 +463,7 @@ onBeforeUnmount(() => {
                   </span>
                   <span class="min-w-0 flex-1">
                     <span class="block break-words text-body-sm" :class="item.read_at ? 'text-secondary' : 'font-semibold text-primary'">{{ titleOf(item) }}</span>
-                    <span v-if="item.excerpt" class="mt-0.5 line-clamp-2 block break-words text-body-sm text-secondary">{{ item.excerpt }}</span>
+                    <span v-if="item.excerpt" class="mt-0.5 block break-words text-body-sm text-secondary" :class="item.kind === 'system' ? '' : 'line-clamp-2'">{{ item.excerpt }}</span>
                     <time class="mt-1.5 block text-label-sm tabular-nums text-secondary" :datetime="item.created_at">{{ timeAgo(item.created_at) }}</time>
                   </span>
                   <span v-if="!item.read_at" class="sr-only">Belum dibaca</span>
@@ -455,6 +488,14 @@ onBeforeUnmount(() => {
 </template>
 
 <style>
+/* Selama panel terbuka, bilah atas naik di atas maskot chat (170) dan peringatan tinjau (900), tetap di bawah toast (1000). */
+#admin-topbar:has(#notification-panel) { z-index: 950; }
+@media (max-width: 767px) {
+    /* Sisakan ruang navbar bawah; di HP lanskap yang pendek panel boleh menutupinya supaya daftar tetap terbaca. */
+    #notification-panel { max-height: calc(100dvh - 11rem - env(safe-area-inset-bottom)); }
+    body:has(#notification-panel) :is(.cs-launcher, .review-alert) { visibility: hidden; }
+}
+@media (max-width: 767px) and (max-height: 500px) { #notification-panel { max-height: calc(100dvh - 6rem); } }
 /* Palet khusus panel notifikasi (7 Des 2026): turunan hangat dari palet Tuffero, tidak dipakai di tempat lain. */
 #notification-panel {
     --nf-unread-bar: #A9843F;

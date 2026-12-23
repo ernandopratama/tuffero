@@ -164,18 +164,38 @@ class BackupTest extends TestCase
         $this->artisan('system:alert')->assertExitCode(0);
         Notification::assertSentTo($admin, SystemAlert::class, fn (SystemAlert $alert, array $channels) => in_array('mail', $channels, true) && str_contains($alert->toMail($admin)->subject, 'Backup'));
         Notification::assertNotSentTo($owner, SystemAlert::class);
-        Notification::assertSentTimes(SystemAlert::class, 1);
+        Notification::assertSentTimes(SystemAlert::class, 2);
 
         // Masalah yang sama tidak dikirim ulang tiap 10 menit.
         $this->artisan('system:alert')->expectsOutputToContain('Tidak ada masalah baru')->assertExitCode(0);
-        Notification::assertSentTimes(SystemAlert::class, 1);
+        Notification::assertSentTimes(SystemAlert::class, 2);
 
         // Pulih lalu kambuh: dikirim lagi.
         $this->writeStatus(['last_success_at' => now()->toIso8601String(), 'last_database_at' => now()->toIso8601String(), 'last_files_at' => now()->toIso8601String(), 'offsite' => true]);
         $this->artisan('system:alert')->assertExitCode(0);
         File::delete($this->dir.'/'.BackupService::STATUS_FILE);
         $this->artisan('system:alert')->assertExitCode(0);
-        Notification::assertSentTimes(SystemAlert::class, 2);
+        Notification::assertSentTimes(SystemAlert::class, 4);
+    }
+
+    public function test_system_alert_stores_one_bell_entry_per_problem_with_fixed_times(): void
+    {
+        $admin = $this->staff('super-admin');
+        $failedAt = now()->subHours(5);
+        $this->writeStatus(['last_failure_at' => $failedAt->toIso8601String(), 'last_error' => 'kunci hilang']);
+        config(['logging.channels.single.path' => $this->dir.'/laravel.log']);
+        $line = '['.now()->subMinute()->format('Y-m-d H:i:s').'] '.config('app.env').".ERROR: uji\n";
+        file_put_contents($this->dir.'/laravel.log', str_repeat($line, 11));
+
+        $this->artisan('system:alert')->assertExitCode(0);
+
+        $items = $admin->notifications()->get()->pluck('data')->keyBy('event');
+        $backup = $items['system_alert:backup'];
+        $this->assertSame('Sistem bermasalah: Backup', $backup['title']);
+        $this->assertStringContainsString($failedAt->copy()->timezone('Asia/Jakarta')->format('H.i').' WIB: kunci hilang', $backup['excerpt']);
+        $this->assertStringContainsString('11 galat di log', $items['system_alert:log_errors']['excerpt']);
+        $this->assertStringContainsString('Buka storage/logs', $items['system_alert:log_errors']['excerpt']);
+        $items->each(fn (array $item) => $this->assertStringNotContainsString('yang lalu', $item['excerpt']));
     }
 
     public function test_public_health_reports_a_stopped_scheduler_without_details(): void

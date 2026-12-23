@@ -58,7 +58,8 @@ class CustomerWhatsApp
         $ref = (string) $notification->reference;
 
         $values = $notification->message === 'order_shipped'
-            ? [$order->order_number, CustomerNotifier::courier($order), $ref, url('/cek-pesanan').'?lang='.$locale]
+            // `no` hanya mengisi kolom nomor pesanan; data pesanan tetap butuh nomor HP atau email yang cocok (D-050).
+            ? [$order->order_number, CustomerNotifier::courier($order), $ref, url('/cek-pesanan').'?lang='.$locale.'&no='.rawurlencode($order->order_number)]
             : [$order->order_number, trans("customer_mail.messages.{$notification->message}.status", ['order' => $order->order_number, 'ref' => $ref], $locale)];
 
         Http::withToken($config['token'])

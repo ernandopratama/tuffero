@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AdminComments from '../../components/AdminComments.vue';
 import CustomerHistory from '../../components/CustomerHistory.vue';
@@ -13,7 +13,6 @@ import OrderReviewCard from '../../components/OrderReviewCard.vue';
 import OrderHoldCard from '../../components/OrderHoldCard.vue';
 import { HOLD_ROW, holdLabel, holdRowClass } from '../../utils/orderHold';
 import AppModal from '../../components/ui/AppModal.vue';
-import IconAction from '../../components/ui/IconAction.vue';
 import DataTable from '../../components/ui/DataTable.vue';
 import FilterSelect from '../../components/ui/FilterSelect.vue';
 import TableToolbar from '../../components/ui/TableToolbar.vue';
@@ -21,7 +20,7 @@ import { useDataTable } from '../../composables/useDataTable';
 import api from '../../utils/api';
 import { apiError } from '../../utils/apiError';
 import { useAuthStore } from '../../stores/auth';
-import { formatDate } from '../../utils/datetime';
+import { formatDate, timeAgo } from '../../utils/datetime';
 import { CANCELLATION_STATUS, CARRIER_STATUS, ORDER_STATUS, ORDER_STATUS_TONE, PAYMENT_STATUS, SHIPPING_STATUS, TONE_CLASS, rupiah } from '../../utils/orderLabels';
 import PageHeader from '../../components/ui/PageHeader.vue';
 
@@ -30,10 +29,10 @@ const SOLID_TONE = { ok: 'bg-success text-surface', info: 'bg-info text-surface'
 // Satu warna per status: tidak ada dua status berbeda yang sama warnanya. Hanya kata yang sama di dua kolom (Kedaluwarsa, Dibatalkan, Menunggu pembayaran, Dana dikembalikan) berbagi warna.
 const BADGE = 'text-surface';
 const ORDER_COLOR = {
-    awaiting_approval: 'bg-st-yellow-700', rejected: 'bg-st-pink-800', pending_payment: 'bg-st-orange-700', paid: 'bg-success', processing: 'bg-st-blue-700',
-    shipped: 'bg-st-violet-700', completed: 'bg-st-teal-700', expired: 'bg-secondary', cancelled: 'bg-error', refunded: 'bg-st-fuchsia-800',
+    awaiting_approval: 'bg-st-yellow-700', rejected: 'bg-st-pink-800', pending_payment: 'bg-st-orange-700', paid: 'bg-st-emerald-700', processing: 'bg-st-blue-700',
+    shipped: 'bg-st-violet-700', completed: 'bg-st-teal-700', expired: 'bg-st-slate-500', cancelled: 'bg-st-red-800', refunded: 'bg-st-fuchsia-800',
 };
-const PAYMENT_COLOR = { pending: 'bg-st-orange-700', paid: 'bg-st-lime-700', expired: 'bg-secondary', cancelled: 'bg-error', refund_pending: 'bg-st-cyan-700', refunded: 'bg-st-fuchsia-800' };
+const PAYMENT_COLOR = { pending: 'bg-st-orange-700', paid: 'bg-st-lime-700', expired: 'bg-st-slate-500', cancelled: 'bg-st-red-800', refund_pending: 'bg-st-cyan-700', refunded: 'bg-st-fuchsia-800' };
 // Warna badge pengiriman per label (status internal dan status paket Biteship), semuanya berbeda.
 const SHIPPING_COLOR = {
     'Belum diproses': 'bg-st-slate-500', Dikemas: 'bg-st-emerald-700', Dikirim: 'bg-st-violet-800', Diterima: 'bg-st-lime-700',
@@ -50,19 +49,31 @@ const PAY_METHOD = { qris: 'QRIS', other_qris: 'QRIS', bank_transfer: 'virtual a
 const HISTORY_LABELS = { order: ORDER_STATUS, payment: PAYMENT_STATUS, shipping: SHIPPING_STATUS };
 
 const COLUMNS = [
-    { key: 'select', label: 'Pilih', srOnly: true, class: 'w-10' },
-    { key: 'order_number', label: 'Nomor' },
-    { key: 'customer_name', label: 'Pemesan' },
+    { key: 'select', label: 'Pilih', srOnly: true, class: 'w-10 xl:w-20' },
+    { key: 'order_number', label: 'Pesanan' },
+    { key: 'customer_name', label: 'Pembeli' },
+    { key: 'products', label: 'Produk' },
+    { key: 'status', label: 'Status pesanan' },
+    { key: 'courier', label: 'Pengiriman' },
+    { key: 'service', label: 'Layanan' },
     { key: 'total', label: 'Total' },
-    { key: 'status', label: 'Status' },
-    { key: 'payment_status', label: 'Pembayaran' },
-    { key: 'created_at', label: 'Dibuat' },
     { key: 'actions', label: 'Aksi' },
+]// cell-<kunci> dipakai tata letak kartu di HP dan tablet.
+    .map((column) => ({ ...column, class: `lg:px-2.5! cell-${column.key} ${column.class || ''}` })); // sembilan kolom harus muat di 1024 px dengan menu samping
+
+// Tab status ala Seller Center; kuncinya sama dengan OrderController::STATUS_GROUPS.
+const GROUPS = [
+    { key: '', count: 'all', label: 'Semua' },
+    { key: 'unpaid', count: 'unpaid', label: 'Belum bayar' },
+    { key: 'to_ship', count: 'to_ship', label: 'Perlu dikirim' },
+    { key: 'shipped', count: 'shipped', label: 'Dikirim' },
+    { key: 'completed', count: 'completed', label: 'Selesai' },
+    { key: 'cancelled', count: 'cancelled', label: 'Batal' },
 ];
 
 // ?review=pending (dari peringatan tinjau) membuka daftar pesanan yang belum ditinjau (D-132).
 const route = useRoute();
-const { rows, meta, page, perPage, search, filter, loading, error, load } = useDataTable('/admin/orders', { filters: { status: '', payment_status: '', review: route.query.review === 'pending' ? 'pending' : '' } });
+const { rows, meta, page, perPage, search, filter, loading, error, load } = useDataTable('/admin/orders', { filters: { group: '', payment_status: '', review: route.query.review === 'pending' ? 'pending' : '' } });
 watch(() => route.query.review, (value) => { filter.review = value === 'pending' ? 'pending' : ''; });
 const REVIEW_FILTER = { pending: 'Belum ditinjau' };
 const reviewOverdue = (row) => !!row.review?.pending && new Date(row.review.due_at) <= new Date();
@@ -73,6 +84,80 @@ const auth = useAuthStore();
 const router = useRouter();
 const canPrint = (row) => auth.can('shipments.manage') && !!row.waybill_id && PRINTABLE.includes(row.status);
 const printLabel = (row) => window.open(`${router.resolve({ name: 'AdminOrderLabel', params: { id: row.id } }).href}?print=1`, '_blank', 'noopener');
+
+// Tombol utama tiap baris mengikuti tahap pesanan; "Proses" membuka detail, tempat cara pengiriman dipilih.
+const rowAction = (row) => {
+    if (auth.can('shipments.manage') && ['paid', 'processing'].includes(row.status) && !row.provider && !row.hold) return { label: 'Proses', run: () => open(row) };
+    if (canPrint(row)) return { label: 'Cetak resi', run: () => printLabel(row) };
+    return { label: 'Lihat detail', run: () => open(row) };
+};
+
+// Menu panah memakai popover bawaan browser (tidak terpotong tabel, tutup sendiri saat klik di luar atau Esc); posisinya di bawah tombol.
+// Letakkan popover di bawah tombol (di atasnya bila tidak muat) dan jaga tetap di dalam layar.
+function place(el, trigger, align) {
+    const box = trigger.getBoundingClientRect();
+    const above = box.bottom + el.offsetHeight + 8 > window.innerHeight && box.top > el.offsetHeight + 8;
+    const wanted = align === 'center' ? box.left + box.width / 2 - el.offsetWidth / 2 : box.right - el.offsetWidth;
+    const left = Math.min(Math.max(8, wanted), document.documentElement.clientWidth - el.offsetWidth - 8);
+    el.style.left = `${left}px`;
+    el.style.top = `${above ? box.top - el.offsetHeight - 6 : box.bottom + 6}px`;
+    el.style.transformOrigin = `${box.left + box.width / 2 - left}px ${above ? 'bottom' : 'top'}`;
+}
+// Popover yang menempel pada tombol baris: klik lagi tombol yang sama menutupnya.
+function anchored(align) {
+    const el = ref(null);
+    const row = ref(null);
+    const open = ref(false);
+    let closingSame = false; // popover sudah ditutup browser saat tombol ditekan: klik yang sama tidak membukanya lagi
+    const isOpen = (item) => open.value && row.value?.id === item.id;
+    return {
+        el,
+        row,
+        isOpen,
+        press: (item) => { closingSame = isOpen(item); },
+        sync: (event) => { open.value = event.newState === 'open'; },
+        toggle(item, event) {
+            const trigger = event.currentTarget;
+            if (closingSame || isOpen(item)) {
+                closingSame = false;
+                el.value.hidePopover();
+                return;
+            }
+            row.value = item;
+            el.value.showPopover();
+            open.value = true;
+            nextTick(() => place(el.value, trigger, align));
+        },
+    };
+}
+const { el: menu, row: menuRow, isOpen: menuOpen, press: pressMenu, sync: syncMenu, toggle: toggleMenu } = anchored('center');
+const { el: productPop, row: productRow, isOpen: productsOpen, press: pressProducts, sync: syncProducts, toggle: toggleProducts } = anchored('center');
+// Popover berposisi tetap tidak ikut bergulir: tutup begitu halaman digulir.
+function closePopovers(event) {
+    for (const el of [menu.value, productPop.value]) {
+        if (el && el !== event.target && el.matches(':popover-open')) el.hidePopover();
+    }
+}
+onMounted(() => window.addEventListener('scroll', closePopovers, { capture: true, passive: true }));
+onBeforeUnmount(() => window.removeEventListener('scroll', closePopovers, { capture: true }));
+function fromMenu(action) {
+    const row = menuRow.value;
+    menu.value.hidePopover();
+    action(row);
+}
+async function addNote(row) {
+    await open(row);
+    tab.value = 'notes';
+    await nextTick();
+    document.getElementById('order-tab-notes')?.scrollIntoView({ block: 'start' });
+}
+
+const menuItems = computed(() => [
+    { label: 'Lihat detail', icon: 'eye', run: open },
+    { label: 'Tambah catatan', icon: 'chat', run: addNote },
+    ...(menuRow.value && canPrint(menuRow.value) ? [{ label: 'Cetak resi', icon: 'printer', run: printLabel }] : []),
+]);
+const quantityOf = (row) => row.products.reduce((sum, item) => sum + item.quantity, 0);
 
 // Pilihan massal (D-228), pola sama dengan Pengemasan: id pesanan -> bisa dicetak resinya. Bertahan saat pindah halaman atau ganti filter.
 const BULK_LIMIT = 50; // sama dengan OrderController::BULK_LIMIT
@@ -222,24 +307,40 @@ async function refresh() {
   <div class="flex flex-wrap items-end justify-between gap-space-md">
     <PageHeader title="Pesanan" description="Status pembayaran berubah hanya dari notifikasi gateway pembayaran yang terverifikasi." />
     <TableToolbar v-model="search" placeholder="Cari nomor, nama, email, atau HP">
-      <FilterSelect v-model="filter.status" label="Status" :options="ORDER_STATUS" />
       <FilterSelect v-model="filter.payment_status" label="Pembayaran" :options="PAYMENT_STATUS" />
       <FilterSelect v-if="auth.can('orders.review_alert')" v-model="filter.review" label="Tinjauan" :options="REVIEW_FILTER" />
     </TableToolbar>
   </div>
 
-  <div v-if="selectedIds.length" role="region" aria-label="Pilihan massal" class="sticky top-24 z-10 mt-space-md flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-primary bg-surface px-4 py-3 shadow-card">
-    <p class="text-label-md" role="status">{{ selectedIds.length }} pesanan dipilih</p>
-    <p v-if="selectedIds.length > BULK_LIMIT" class="text-body-sm text-error">Maksimal {{ BULK_LIMIT }} pesanan sekali jalan. Kurangi pilihan Anda.</p>
-    <div class="ml-auto flex flex-wrap items-center gap-2">
-      <BulkOrderActions :ids="selectedIds" @done="onBulkDone" />
-      <button v-if="auth.can('shipments.manage')" type="button" :disabled="selectedIds.length > BULK_LIMIT || !labelIds.length" :title="labelIds.length ? '' : 'Belum ada pesanan terpilih yang punya resi'" class="inline-flex min-h-10 items-center gap-2 rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60" @click="printLabels">
-        <AdminIcon name="printer" :size="16" />Cetak resi ({{ labelIds.length }})
-      </button>
-      <button type="button" class="inline-flex min-h-10 items-center rounded-full px-3 text-label-md text-secondary underline hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" @click="selected = {}">Hapus pilihan</button>
-    </div>
+  <div class="mt-space-md flex flex-wrap justify-center gap-2 md:gap-3" role="group" aria-label="Status pesanan">
+    <button
+      v-for="g in GROUPS"
+      :key="g.count"
+      type="button"
+      :aria-pressed="filter.group === g.key"
+      class="flex min-h-11 cursor-pointer items-center gap-2 whitespace-nowrap rounded-full border pl-4 pr-1.5 text-label-md transition-[background-color,color,scale] duration-150 ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]"
+      :class="filter.group === g.key ? 'border-accent bg-accent text-primary shadow-sm' : 'border-secondary/35 bg-surface text-secondary hover:bg-accent-tint-15 hover:text-primary'"
+      @click="filter.group = g.key"
+    >
+      {{ g.label }}
+      <span v-if="meta.counts" class="grid h-8 min-w-8 place-items-center rounded-full px-1.5 text-body-md font-bold tabular-nums" :class="filter.group === g.key ? 'bg-white text-primary' : 'bg-accent-tint-15 text-primary'">{{ meta.counts[g.count] }}</span>
+    </button>
   </div>
 
+  <!-- Bilah melayang: warna kebalikan halaman, selalu terlihat saat menggulir. Di HP duduk di atas menu bawah. -->
+  <Transition name="dock">
+    <div v-if="selectedIds.length" role="region" aria-label="Pilihan massal" class="bulk-dock fixed inset-x-3 z-40 mx-auto flex w-fit max-w-[calc(100vw-1.5rem)] flex-wrap items-center justify-center gap-2 rounded-3xl bg-primary p-2 text-surface shadow-float">
+      <p class="flex items-center gap-2 px-2 text-label-md" role="status">
+        <span class="grid h-8 min-w-8 place-items-center rounded-full bg-accent px-1.5 font-bold tabular-nums text-primary">{{ selectedIds.length }}</span>dipilih
+      </p>
+      <BulkOrderActions :ids="selectedIds" :printable="labelIds" @done="onBulkDone" />
+      <button v-if="auth.can('shipments.manage')" type="button" :disabled="selectedIds.length > BULK_LIMIT || !labelIds.length" :title="labelIds.length ? '' : 'Belum ada pesanan terpilih yang punya resi'" class="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full border border-current/40 px-4 text-label-md transition-[background-color,scale] duration-150 ease-out-strong hover:bg-accent/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent active:scale-[0.97] disabled:opacity-60" @click="printLabels">
+        <AdminIcon name="printer" :size="16" /><span class="max-sm:hidden">Cetak resi</span><span class="sm:hidden">Resi</span> ({{ labelIds.length }})
+      </button>
+      <button type="button" class="grid size-10 cursor-pointer place-items-center rounded-full transition-colors hover:bg-accent/20 focus-visible:outline-2 focus-visible:outline-accent" data-close aria-label="Hapus pilihan" title="Hapus pilihan" @click="selected = {}"><AdminIcon name="x" :size="18" /></button>
+      <p v-if="selectedIds.length > BULK_LIMIT" class="basis-full text-center text-body-sm">Maksimal {{ BULK_LIMIT }} pesanan sekali jalan. Kurangi pilihan Anda.</p>
+    </div>
+  </Transition>
   <label v-if="canSelect && rows.length" class="mt-space-md flex min-h-10 items-center gap-3 text-label-md md:hidden">
     <input type="checkbox" class="size-5 cursor-pointer accent-primary" :checked="allOnPage" :indeterminate.prop="someOnPage && !allOnPage" @change="toggleAll">
     Pilih semua pesanan di halaman ini
@@ -248,7 +349,8 @@ async function refresh() {
   <DataTable
     v-model:page="page"
     v-model:per-page="perPage"
-    class="mt-space-lg"
+    class="orders-table mt-space-md"
+    min-width="min-w-[860px]"
     caption="Daftar pesanan"
     empty-text="Belum ada pesanan."
     :columns="columns"
@@ -260,37 +362,96 @@ async function refresh() {
     @retry="load"
   >
     <template #head-select>
-      <input type="checkbox" class="size-5 cursor-pointer accent-primary" :checked="allOnPage" :indeterminate.prop="someOnPage && !allOnPage" aria-label="Pilih semua pesanan di halaman ini" @change="toggleAll">
+      <input type="checkbox" class="mx-auto block size-5 cursor-pointer accent-primary" :checked="allOnPage" :indeterminate.prop="someOnPage && !allOnPage" aria-label="Pilih semua pesanan di halaman ini" @change="toggleAll">
     </template>
     <template #cell-select="{ row }">
-      <input type="checkbox" class="size-5 cursor-pointer accent-primary" :checked="row.id in selected" :aria-label="`Pilih pesanan ${row.order_number}`" @change="toggle(row)">
+      <input type="checkbox" class="mx-auto block size-5 cursor-pointer accent-primary" :checked="row.id in selected" :aria-label="`Pilih pesanan ${row.order_number}`" @change="toggle(row)">
     </template>
-    <template #cell-order_number="{ row }"><span class="whitespace-nowrap font-mono">{{ row.order_number }}</span></template>
+    <template #cell-order_number="{ row }">
+      <button type="button" class="whitespace-nowrap font-mono underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" @click="open(row)">{{ row.order_number }}</button>
+      <span class="mt-0.5 block whitespace-nowrap text-label-sm text-secondary" :title="formatDate(row.created_at)">{{ timeAgo(row.created_at) }}</span>
+    </template>
     <template #cell-customer_name="{ row }">
       <span class="block">{{ row.customer_name }}</span>
       <span v-if="row.repeat_order" class="mt-1 inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-success-surface px-2 py-0.5 text-label-sm text-success" :title="`${row.completed_orders} pesanan selesai atas nomor WhatsApp ini`"><AdminIcon name="sparkles" :size="12" />Repeat order</span>
     </template>
-    <template #cell-total="{ row }">
-      <span class="whitespace-nowrap">{{ rupiah(row.total) }}</span>
-      <!-- Penanda Rp1 juta ke atas yang belum ditinjau (D-132); merah dan teks berbeda bila lewat tenggat. -->
-      <span v-if="row.review?.pending" class="mt-1 flex items-center justify-center gap-1 whitespace-nowrap text-label-sm" :class="reviewOverdue(row) ? 'text-error' : 'text-warning'" :title="`Tenggat tinjau ${formatDate(row.review.due_at)}`">
-        <AdminIcon name="alert" :size="14" />{{ reviewOverdue(row) ? 'Lewat tenggat' : 'Perlu ditinjau' }}
-      </span>
+    <template #cell-products="{ row }">
+      <span v-if="!row.products.length" class="text-secondary">0 produk</span>
+      <button
+        v-else
+        type="button"
+        class="inline-flex min-h-11 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl px-2 py-1 transition-[background-color,scale] duration-150 ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary active:scale-[0.97] max-lg:items-start"
+        aria-haspopup="dialog"
+        :aria-expanded="productsOpen(row)"
+        :aria-label="`Lihat ${quantityOf(row)} produk pesanan ${row.order_number}`"
+        @pointerdown="pressProducts(row)"
+        @click="toggleProducts(row, $event)"
+      >
+        <span class="flex items-center gap-1 whitespace-nowrap">{{ quantityOf(row) }} produk<AdminIcon name="chevron-down" :size="14" class="transition-transform duration-150 ease-out-strong" :class="productsOpen(row) && 'rotate-180'" /></span>
+        <span class="flex gap-1">
+          <template v-for="(item, i) in row.products.slice(0, 3)" :key="i">
+            <img v-if="item.image" :src="item.image" alt="" class="size-8 rounded-md border border-border object-cover" loading="lazy">
+            <span v-else class="grid size-8 place-items-center rounded-md border border-border text-secondary" aria-hidden="true"><AdminIcon name="box" :size="16" /></span>
+          </template>
+        </span>
+      </button>
     </template>
     <template #cell-status="{ row }">
-      <span class="inline-flex rounded-full px-3 py-1 text-label-sm" :class="orderBadge(row.status)">{{ ORDER_STATUS[row.status] || row.status }}</span>
-      <span v-if="row.hold" class="mt-1 flex items-center justify-center gap-1 whitespace-nowrap text-label-sm text-warning"><AdminIcon name="alert" :size="14" />{{ holdLabel(row.hold) }}</span>
-      <span v-if="carrierOf(row.carrier_status)" class="mt-1 flex items-center justify-center gap-1.5 text-label-sm text-secondary" title="Status paket dari Biteship">
+      <span class="inline-flex whitespace-nowrap rounded-full px-3 py-1 text-label-sm" :class="orderBadge(row.status)">{{ ORDER_STATUS[row.status] || row.status }}</span>
+      <span class="mt-1 block text-label-sm text-secondary">Bayar: {{ PAYMENT_STATUS[row.payment_status] || row.payment_status }}</span>
+      <span v-if="row.hold" class="mt-1 flex items-center justify-center gap-1 whitespace-nowrap text-label-sm text-warning max-lg:justify-start"><AdminIcon name="alert" :size="14" />{{ holdLabel(row.hold) }}</span>
+      <span v-if="carrierOf(row.carrier_status)" class="mt-1 flex items-center justify-center gap-1.5 text-label-sm text-secondary max-lg:justify-start" title="Status paket dari Biteship">
         <i class="size-1.5 rounded-full" :class="DOT_CLASS[carrierOf(row.carrier_status).tone]" aria-hidden="true"></i>{{ carrierOf(row.carrier_status).label }}
       </span>
     </template>
-    <template #cell-payment_status="{ row }"><span class="inline-flex whitespace-nowrap rounded-full px-3 py-1 text-label-sm" :class="paymentBadge(row.payment_status)">{{ PAYMENT_STATUS[row.payment_status] || row.payment_status }}</span></template>
-    <template #cell-created_at="{ row }"><span class="whitespace-nowrap">{{ formatDate(row.created_at) }}</span></template>
+    <template #cell-courier="{ row }">
+      <span class="block whitespace-nowrap">{{ row.courier.toUpperCase() }}</span>
+      <span class="block whitespace-nowrap text-label-sm text-secondary">{{ row.provider === 'biteship' ? 'Lewat Biteship' : row.provider ? 'Resi manual' : 'Belum diproses' }}</span>
+    </template>
+    <template #cell-service="{ row }"><span class="whitespace-nowrap">{{ row.service.toUpperCase() }}</span></template>
+    <template #cell-total="{ row }">
+      <span class="whitespace-nowrap">{{ rupiah(row.total) }}</span>
+      <!-- Penanda Rp1 juta ke atas yang belum ditinjau (D-132); merah dan teks berbeda bila lewat tenggat. -->
+      <span v-if="row.review?.pending" class="mt-1 flex items-center justify-center gap-1 whitespace-nowrap text-label-sm max-lg:justify-start" :class="reviewOverdue(row) ? 'text-error' : 'text-warning'" :title="`Tenggat tinjau ${formatDate(row.review.due_at)}`">
+        <AdminIcon name="alert" :size="14" />{{ reviewOverdue(row) ? 'Lewat tenggat' : 'Perlu ditinjau' }}
+      </span>
+    </template>
     <template #cell-actions="{ row }">
-      <div class="flex items-center justify-center gap-1"><IconAction v-if="canPrint(row)" icon="printer" label="Cetak resi" :subject="row.order_number" @click="printLabel(row)" /><IconAction icon="eye" label="Lihat detail" :subject="row.order_number" @click="open(row)" /></div>
+      <div class="inline-flex overflow-hidden rounded-lg shadow-sm">
+        <button type="button" class="min-h-10 cursor-pointer whitespace-nowrap bg-accent px-2.5 text-primary text-label-md transition-colors duration-150 hover:bg-accent-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary" :aria-label="`${rowAction(row).label} ${row.order_number}`" @click="rowAction(row).run()">{{ rowAction(row).label }}</button>
+        <button type="button" class="grid min-h-10 w-10 cursor-pointer place-items-center rounded-r-lg border border-accent bg-accent-tint-15 text-primary transition-colors duration-150 hover:bg-accent/35 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary" :aria-label="`Aksi lain ${row.order_number}`" aria-haspopup="true" :aria-expanded="menuOpen(row)" @pointerdown="pressMenu(row)" @click="toggleMenu(row, $event)">
+          <AdminIcon name="chevron-down" :size="16" class="transition-transform duration-200 ease-out-strong motion-reduce:transition-none" :class="menuOpen(row) && 'rotate-180'" />
+        </button>
+      </div>
     </template>
   </DataTable>
   <p class="mt-2 flex items-center gap-2 text-label-sm text-secondary"><i class="inline-block h-3 w-5 rounded" :class="HOLD_ROW" aria-hidden="true"></i>Baris berwarna: pesanan ditahan (Hold) karena pengajuan pembatalan atau ditahan staf. Buka detail untuk melepasnya.</p>
+
+  <!-- Ruang kosong supaya baris terakhir dan penomoran tidak tertutup bilah. -->
+  <div v-if="selectedIds.length" class="h-32 sm:h-24" aria-hidden="true"></div>
+
+  <div ref="productPop" popover role="dialog" aria-label="Produk dalam pesanan" class="product-pop fixed inset-auto m-0 max-h-72 w-80 max-w-[calc(100vw-1rem)] overflow-y-auto rounded-2xl border-0 bg-primary p-2 text-surface shadow-float" @toggle="syncProducts">
+    <p class="px-2 py-1 text-label-sm opacity-75">{{ productRow?.order_number }}</p>
+    <ul>
+      <li v-for="(item, i) in productRow?.products" :key="i" class="flex items-center gap-3 rounded-xl px-2 py-2">
+        <img v-if="item.image" :src="item.image" alt="" class="size-11 shrink-0 rounded-lg object-cover">
+        <span v-else class="grid size-11 shrink-0 place-items-center rounded-lg border border-current/30" aria-hidden="true"><AdminIcon name="box" :size="18" /></span>
+        <span class="min-w-0 flex-1 text-left">
+          <span class="block text-label-md">{{ item.name }}</span>
+          <span class="block text-label-sm opacity-75">{{ item.variant }}</span>
+        </span>
+        <span class="shrink-0 text-label-md tabular-nums">×{{ item.quantity }}</span>
+      </li>
+    </ul>
+  </div>
+
+  <div ref="menu" popover class="action-menu fixed inset-auto m-0 w-48 rounded-lg border border-border bg-surface p-2 text-primary shadow-float" @toggle="syncMenu">
+    <ul class="flex flex-col gap-1">
+      <li v-for="item in menuItems" :key="item.label">
+        <button type="button" class="flex min-h-10 w-full cursor-pointer items-center gap-2 whitespace-nowrap rounded-md px-2 text-label-md transition-colors duration-150 hover:bg-accent-tint-20 focus-visible:outline-2 focus-visible:outline-primary" @click="fromMenu(item.run)"><AdminIcon :name="item.icon" :size="16" />{{ item.label }}</button>
+      </li>
+    </ul>
+  </div>
 
   <AppModal ref="dialog" variant="read" size="4xl" :title="detail?.order_number || 'Detail pesanan'" subtitle="Detail pesanan" @close="onClose">
     <p v-if="detailError" role="alert" class="text-body-sm text-error">{{ detailError }}</p>
@@ -340,6 +501,13 @@ async function refresh() {
             <AdminIcon :name="copied ? 'check' : 'copy'" :size="16" />{{ copied ? 'Tersalin' : 'Salin' }}
           </button>
         </div>
+        <dl v-if="detail.driver" class="mt-space-sm grid gap-2 sm:grid-cols-2">
+          <div v-if="detail.driver.name"><dt class="text-secondary">Nama kurir</dt><dd class="text-label-md">{{ detail.driver.name }}</dd></div>
+          <div v-if="detail.driver.phone">
+            <dt class="text-secondary">WA kurir</dt>
+            <dd class="text-label-md"><a class="inline-flex min-h-10 items-center underline underline-offset-4" :href="customerWaLink(detail.driver.phone, `Halo, kami dari Tuffero terkait paket resi ${detail.waybill_id || detail.order_number}.`)" target="_blank" rel="noopener noreferrer">{{ detail.driver.phone }}</a></dd>
+          </div>
+        </dl>
         <dl v-if="shipment?.shipped_at || shipment?.delivered_at" class="mt-space-sm grid gap-2 sm:grid-cols-2">
           <div v-if="shipment.shipped_at"><dt class="text-secondary">Dikirim</dt><dd class="text-label-md">{{ formatDate(shipment.shipped_at) }}</dd></div>
           <div v-if="shipment.delivered_at"><dt class="text-secondary">Diterima</dt><dd class="text-label-md">{{ formatDate(shipment.delivered_at) }}</dd></div>
@@ -480,3 +648,66 @@ async function refresh() {
     </div>
   </AppModal>
 </template>
+
+<style scoped>
+/* Tema gelap: bilah massal cokelat berbingkai emas, bukan blok putih yang menyilaukan. */
+:global(html[data-theme='dark'] .bulk-dock) { --color-primary: #32251E; --color-surface: #F5F5F5; border: 1px solid #C6A15B; }
+.bulk-dock { bottom: 16px; }
+/* Selama ada pilihan, bilah ini menggantikan menu bawah HP (menu itu juga sudah bersembunyi saat kotak centang fokus). */
+@media (max-width: 767px) {
+    .bulk-dock { bottom: calc(10px + env(safe-area-inset-bottom)); }
+    :global(body:has(.bulk-dock) .admin-bnav:not(.is-open)), :global(body:has(.bulk-dock) .cs-launcher) { opacity: 0; visibility: hidden; pointer-events: none; }
+}
+/* HP: dua baris. Jumlah, Proses sekaligus, tutup; lalu tiga aksi satuan sama lebar. */
+@media (max-width: 639px) {
+    .bulk-dock { width: auto; gap: 6px; }
+    .bulk-dock::before { content: ''; order: 4; flex-basis: 100%; }
+    .bulk-dock :deep(> button) { order: 5; flex: 1 1 0; justify-content: center; gap: 4px; padding-inline: 6px; white-space: nowrap; }
+    .bulk-dock :deep(> button[data-main]) { order: 2; }
+    .bulk-dock > button[data-close] { order: 3; flex: none; }
+    .bulk-dock > p { order: 1; padding-inline: 0 2px; }
+}
+/* HP dan tablet: tiap pesanan satu kartu ringkas, bukan daftar label dan isi. */
+@media (max-width: 1023px) {
+    .orders-table :deep(tbody) { display: flex; flex-direction: column; gap: 10px; padding: 10px; }
+    .orders-table :deep(tr:has(> .cell-actions)) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'select order status' 'buyer buyer buyer' 'products products total' 'courier courier service' 'actions actions actions'; align-items: center; column-gap: 10px; row-gap: 10px; padding: 14px; border: 1px solid var(--color-border); border-radius: 18px; }
+    .orders-table :deep(:where(tr:has(> .cell-actions)) > td) { display: block; min-width: 0; padding: 0; text-align: left; }
+    .orders-table :deep(:where(tr:has(> .cell-actions)) > td::before) { content: none; }
+    .orders-table :deep(td.cell-select) { grid-area: select; }
+    .orders-table :deep(td.cell-order_number) { grid-area: order; }
+    .orders-table :deep(td.cell-status) { grid-area: status; align-self: start; text-align: right; }
+    .orders-table :deep(td.cell-status > span) { justify-content: flex-end; }
+    .orders-table :deep(td.cell-customer_name) { grid-area: buyer; padding-top: 10px; border-top: 1px solid var(--color-border); font-weight: 600; }
+    .orders-table :deep(td.cell-products) { grid-area: products; }
+    .orders-table :deep(td.cell-total) { grid-area: total; align-self: end; text-align: right; font-size: 1.05rem; font-weight: 700; }
+    .orders-table :deep(td.cell-total::before) { content: 'Total'; display: block; color: var(--color-secondary); font-size: 0.75rem; font-weight: 500; }
+    .orders-table :deep(td.cell-courier) { grid-area: courier; }
+    .orders-table :deep(td.cell-courier > span) { display: inline; margin-right: 6px; }
+    .orders-table :deep(td.cell-service) { grid-area: service; text-align: right; }
+    .orders-table :deep(td.cell-actions) { grid-area: actions; }
+    .orders-table :deep(td.cell-actions > div) { display: flex; }
+    .orders-table :deep(td.cell-actions > div > button:first-child) { flex: 1; min-height: 44px; }
+    .orders-table :deep(td.cell-actions > div > button:last-child) { width: 52px; min-height: 44px; }
+}
+.dock-enter-active, .dock-leave-active { transition: opacity 180ms ease, translate 220ms cubic-bezier(0.23, 1, 0.32, 1); }
+.dock-enter-from, .dock-leave-to { opacity: 0; translate: 0 16px; }
+@media (prefers-reduced-motion: reduce) { .dock-enter-from, .dock-leave-to { translate: 0; } }
+/* Tumbuh dari tombolnya (transform-origin diisi place()); tutupnya langsung. */
+.product-pop:popover-open { opacity: 1; scale: 1; transition: opacity 150ms cubic-bezier(0.23, 1, 0.32, 1), scale 150ms cubic-bezier(0.23, 1, 0.32, 1); }
+@starting-style { .product-pop:popover-open { opacity: 0; scale: 0.95; } }
+@media (prefers-reduced-motion: reduce) { .product-pop:popover-open { transition-property: opacity; } }
+
+/* Menu aksi terbuka dari atas, lalu isinya turun berurutan dan ikonnya membesar. */
+.action-menu:popover-open { scale: 1 1; transition: scale 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+.action-menu li { transition: opacity 180ms ease, translate 220ms cubic-bezier(0.23, 1, 0.32, 1); }
+.action-menu li :deep(svg) { transition: scale 220ms cubic-bezier(0.23, 1, 0.32, 1); }
+.action-menu li:nth-child(1), .action-menu li:nth-child(1) :deep(svg) { transition-delay: 60ms; }
+.action-menu li:nth-child(2), .action-menu li:nth-child(2) :deep(svg) { transition-delay: 110ms; }
+.action-menu li:nth-child(3), .action-menu li:nth-child(3) :deep(svg) { transition-delay: 150ms; }
+@starting-style {
+    .action-menu:popover-open { scale: 1 0; }
+    .action-menu:popover-open li { opacity: 0; translate: 0 -12px; }
+    .action-menu:popover-open li :deep(svg) { scale: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .action-menu:popover-open, .action-menu li, .action-menu li :deep(svg) { transition: none; } }
+</style>

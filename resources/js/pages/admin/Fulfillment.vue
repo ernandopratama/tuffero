@@ -118,7 +118,7 @@ const itemCount = (row) => row.items.reduce((sum, item) => sum + item.quantity, 
     <p class="text-label-md" role="status">{{ selectedIds.length }} pesanan dipilih</p>
     <p v-if="overLimit" class="text-body-sm text-error">Maksimal {{ BULK_LIMIT }} pesanan sekali cetak. Kurangi pilihan Anda.</p>
     <div class="ml-auto flex flex-wrap items-center gap-2">
-      <BulkOrderActions :ids="selectedIds" @done="onBulkDone" />
+      <BulkOrderActions :ids="selectedIds" :printable="labelIds" @done="onBulkDone" />
       <button type="button" :disabled="overLimit" class="inline-flex min-h-10 items-center gap-2 rounded-full bg-accent px-4 text-label-md hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60" @click="openBulk('AdminPickList', selectedIds)">
         <AdminIcon name="receipt" :size="16" />Daftar ambil
       </button>

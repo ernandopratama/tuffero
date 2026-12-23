@@ -73,6 +73,7 @@ class OrderController extends Controller
             'created_at' => $order->created_at,
             // Pelacakan paket (kartu Lacak Paket): nomor resi diisi admin saat paket diserahkan ke kurir; waktu tiap tahap dari riwayat status pesanan kita.
             'shipment' => $order->shipment?->only(['waybill_id', 'status', 'shipped_at', 'delivered_at', 'updated_at']),
+            'driver' => $order->shipment?->visibleDriver(),
             // Jumlah foto bukti terima kurir (D-236); berkasnya lewat deliveryProof() dengan akses yang sama.
             'delivery_proof_count' => count((array) $order->shipment?->delivery_proofs),
             'timeline' => $order->histories
@@ -200,7 +201,7 @@ class OrderController extends Controller
 
         $events = $order->shipment ? $tracker->sync($order->shipment) : null;
 
-        return $this->success('Tracking retrieved.', ['available' => $events !== null, 'events' => $events ?? []]);
+        return $this->success('Tracking retrieved.', ['available' => $events !== null, 'events' => $events ?? [], 'driver' => $order->shipment?->visibleDriver()]);
     }
 
     /** Satu foto bukti terima kurir untuk pemilik pesanan (D-236): akses sama dengan halaman pesanan; index di luar daftar = 404. */

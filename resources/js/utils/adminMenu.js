@@ -23,10 +23,10 @@ const MENU = [
             { label: 'Gudang', icon: 'warehouse', any: ['warehouses.view'], to: { name: 'AdminWarehouses' } },
             { label: 'Pembayaran', icon: 'wallet', any: ['payments.view'], to: { name: 'AdminPayments' } },
             { label: 'Pelanggan', icon: 'user', any: ['customers.view'], to: { name: 'AdminCustomers' } },
-            { label: 'Pelanggan Diblokir', short: 'Blokir', icon: 'shield', any: ['customer_blocks.view'], to: { name: 'AdminCustomerBlocks' } },
+            { label: 'Pelanggan Diblokir', short: 'Blokir', icon: 'ban', any: ['customer_blocks.view'], to: { name: 'AdminCustomerBlocks' } },
             { label: 'Pembatalan', icon: 'x', any: ['orders.cancel_request', 'orders.cancel', 'cancellations.view'], to: { name: 'AdminCancellations' } },
             { label: 'Refund', icon: 'undo', any: ['refunds.view'], to: { name: 'AdminRefunds' } },
-            { label: 'Retur Masuk', short: 'Retur', icon: 'box', any: ['refunds.receive'], to: { name: 'AdminRefundReturns' } },
+            { label: 'Retur Masuk', short: 'Retur', icon: 'inbox', any: ['refunds.receive'], to: { name: 'AdminRefundReturns' } },
             { label: 'Retur & Tukar', short: 'Tukar', icon: 'redo', any: ['refunds.view'], to: { name: 'AdminReplacements' } },
             { label: 'FAQ Chat', icon: 'chat', any: ['faqs.manage'], to: { name: 'AdminFaqs' } },
             { label: 'Template Balasan', short: 'Template', icon: 'mail', any: ['templates.manage'], to: { name: 'AdminReplyTemplates' } },
@@ -37,7 +37,7 @@ const MENU = [
         items: [
             { label: 'Produk dan Harga', short: 'Produk', icon: 'tag', any: ['products.view'], to: { name: 'AdminProducts' } },
             { label: 'Kategori', icon: 'layers', any: ['products.view'], to: { name: 'AdminCategories' } },
-            { label: 'Stok', icon: 'warehouse', any: ['stock.view'], to: { name: 'AdminStock' } },
+            { label: 'Stok', icon: 'boxes', any: ['stock.view'], to: { name: 'AdminStock' } },
         ],
     },
     {
@@ -61,12 +61,12 @@ const MENU = [
         label: 'Konten Marketing',
         items: [
             { label: 'Draf Konten', short: 'Draf', icon: 'edit', any: ['marketing_drafts.view'], to: { name: 'AdminMarketingDrafts' } },
-            { label: 'Riset Tren', short: 'Riset', icon: 'search', any: ['marketing_drafts.view'], to: { name: 'AdminTrendReports' } },
-            { label: 'Performa Konten', short: 'Performa', icon: 'chart', any: ['marketing_drafts.manage', 'marketing_drafts.approve', 'content_metrics.manage'], to: { name: 'AdminContentMetrics' } },
-            { label: 'Performa Akun', short: 'Akun', icon: 'users', any: ['marketing_drafts.manage', 'marketing_drafts.approve', 'content_metrics.manage', 'social_metrics.manage'], to: { name: 'AdminSocialMetrics' } },
+            { label: 'Riset Tren', short: 'Riset', icon: 'trend', any: ['marketing_drafts.view'], to: { name: 'AdminTrendReports' } },
+            { label: 'Performa Konten', short: 'Performa', icon: 'activity', any: ['marketing_drafts.manage', 'marketing_drafts.approve', 'content_metrics.manage'], to: { name: 'AdminContentMetrics' } },
+            { label: 'Performa Akun', short: 'Akun', icon: 'user-chart', any: ['marketing_drafts.manage', 'marketing_drafts.approve', 'content_metrics.manage', 'social_metrics.manage'], to: { name: 'AdminSocialMetrics' } },
             { label: 'Generator Caption', short: 'Caption', icon: 'sparkles', any: ['marketing_drafts.manage'], to: { name: 'AdminCaptionGenerator' } },
-            { label: 'Generator Skrip VO', short: 'Skrip VO', icon: 'edit', any: ['marketing_drafts.manage'], to: { name: 'AdminVoScript' } },
-            { label: 'Data Pelajaran VO', short: 'Data VO', icon: 'document', any: ['vo_knowledge.manage'], to: { name: 'AdminVoKnowledge' } },
+            { label: 'Generator Skrip VO', short: 'Skrip VO', icon: 'mic', any: ['marketing_drafts.manage'], to: { name: 'AdminVoScript' } },
+            { label: 'Data Pelajaran VO', short: 'Data VO', icon: 'database', any: ['vo_knowledge.manage'], to: { name: 'AdminVoKnowledge' } },
             { label: 'Studio Video', short: 'Studio', icon: 'video', any: ['studio.manage', 'studio.brand', 'studio.approve', 'studio.shared'], to: { name: 'AdminStudioVideo' } },
         ],
     },
@@ -74,21 +74,21 @@ const MENU = [
         // D-188: Instagram @alurkisahcerita, terpisah dari data Tuffero.
         label: 'Alur Kisah Cerita',
         items: [
-            { label: 'Ringkasan AKC', short: 'AKC', icon: 'document', any: ['akc.view'], to: { name: 'AdminAkc' } },
-            { label: 'Cerita', icon: 'edit', any: ['akc.view'], to: { name: 'AdminAkcStories' } },
-            { label: 'Studio Video AKC', short: 'Video', icon: 'video', any: ['akc.view'], to: { name: 'AdminStudioVideoAkc' } },
-            { label: 'Riset AI', short: 'Riset', icon: 'sparkles', any: ['akc.view'], to: { name: 'AdminAkcResearch' } },
+            { label: 'Ringkasan AKC', short: 'AKC', icon: 'clipboard', any: ['akc.view'], to: { name: 'AdminAkc' } },
+            { label: 'Cerita', icon: 'book', any: ['akc.view'], to: { name: 'AdminAkcStories' } },
+            { label: 'Studio Video AKC', short: 'Video', icon: 'clapper', any: ['akc.view'], to: { name: 'AdminStudioVideoAkc' } },
+            { label: 'Riset AI', short: 'Riset', icon: 'bulb', any: ['akc.view'], to: { name: 'AdminAkcResearch' } },
             { label: 'Generator Caption', short: 'Caption', icon: 'copy', any: ['akc.view'], to: { name: 'AdminAkcCaptions' } },
-            { label: 'Metrik', icon: 'chart', any: ['akc.metrics'], to: { name: 'AdminAkcMetrics' } },
-            { label: 'Profil Niche', short: 'Niche', icon: 'user', any: ['akc.view'], to: { name: 'AdminAkcProfile' } },
+            { label: 'Metrik', icon: 'gauge', any: ['akc.metrics'], to: { name: 'AdminAkcMetrics' } },
+            { label: 'Profil Niche', short: 'Niche', icon: 'target', any: ['akc.view'], to: { name: 'AdminAkcProfile' } },
         ],
     },
     {
         label: 'Laporan',
         items: [
             { label: 'Laporan', icon: 'chart', any: ['reports.view', 'reports.view_summary'], to: { name: 'AdminReports' } },
-            { label: 'Pengunjung', icon: 'users', any: ['visitors.view'], to: { name: 'AdminVisitors' } },
-            { label: 'Audit Log', icon: 'shield', any: ['audit.view'], to: { name: 'AdminAudit' } },
+            { label: 'Pengunjung', icon: 'cursor', any: ['visitors.view'], to: { name: 'AdminVisitors' } },
+            { label: 'Audit Log', icon: 'history', any: ['audit.view'], to: { name: 'AdminAudit' } },
         ],
     },
     {
@@ -97,7 +97,7 @@ const MENU = [
         items: [
             { label: 'Ringkasan SEO', short: 'SEO', icon: 'search', any: ['reports.view'], to: { name: 'AdminSeo' } },
             { label: 'Konten dan Pratinjau', short: 'Pratinjau', icon: 'eye', any: ['reports.view'], to: { name: 'AdminSeoContent' } },
-            { label: 'Search Console', short: 'Google', icon: 'chart', any: ['reports.view'], to: { name: 'AdminSeoGoogle' } },
+            { label: 'Search Console', short: 'Google', icon: 'globe', any: ['reports.view'], to: { name: 'AdminSeoGoogle' } },
         ],
     },
     {
@@ -106,11 +106,11 @@ const MENU = [
             { label: 'Pengguna', icon: 'users', any: ['users.manage'], to: { name: 'AdminUsers' } },
             { label: 'Sesi Aktif Staf', short: 'Sesi', icon: 'clock', any: ['users.manage'], to: { name: 'AdminStaffSessions' } },
             { label: 'Persetujuan', icon: 'check', any: ['approvals.decide', 'products.manage', 'stock.adjust', 'vouchers.manage', 'users.manage'], to: { name: 'AdminApprovals' } },
-            { label: 'Permintaan Data', short: 'Data', icon: 'document', any: ['privacy.manage'], to: { name: 'AdminPrivacyRequests' } },
-            { label: 'Role dan Izin', short: 'Role', icon: 'shield', any: ['roles.manage'], to: { name: 'AdminRoles' } },
+            { label: 'Permintaan Data', short: 'Data', icon: 'file-down', any: ['privacy.manage'], to: { name: 'AdminPrivacyRequests' } },
+            { label: 'Role dan Izin', short: 'Role', icon: 'key', any: ['roles.manage'], to: { name: 'AdminRoles' } },
             { label: 'Syarat dan Ketentuan', short: 'S&K', icon: 'document', any: ['terms.manage'], to: { name: 'AdminTerms' } },
             { label: 'Kebijakan Privasi', short: 'Privasi', icon: 'shield', any: ['terms.manage'], to: { name: 'AdminPrivacy' } },
-            { label: 'Sistem dan Server', short: 'Server', icon: 'chart', any: ['settings.manage'], to: { name: 'AdminSystem' } },
+            { label: 'Sistem dan Server', short: 'Server', icon: 'server', any: ['settings.manage'], to: { name: 'AdminSystem' } },
             { label: 'Pengaturan', icon: 'sliders', any: ['settings.manage', 'settings.manage_contact'], to: { name: 'AdminSettings' } },
         ],
     },
@@ -124,14 +124,14 @@ const AKC_MENU = [
     {
         label: 'Konten',
         items: [
-            { label: 'Cerita', icon: 'edit', any: ['akc.view'], to: { name: 'AdminAkcStories' } },
-            { label: 'Studio Video', short: 'Video', icon: 'video', any: ['akc.view'], to: { name: 'AdminStudioVideoAkc' } },
-            { label: 'Riset AI', short: 'Riset', icon: 'sparkles', any: ['akc.view'], to: { name: 'AdminAkcResearch' } },
+            { label: 'Cerita', icon: 'book', any: ['akc.view'], to: { name: 'AdminAkcStories' } },
+            { label: 'Studio Video', short: 'Video', icon: 'clapper', any: ['akc.view'], to: { name: 'AdminStudioVideoAkc' } },
+            { label: 'Riset AI', short: 'Riset', icon: 'bulb', any: ['akc.view'], to: { name: 'AdminAkcResearch' } },
             { label: 'Generator Caption', short: 'Caption', icon: 'copy', any: ['akc.view'], to: { name: 'AdminAkcCaptions' } },
         ],
     },
-    { label: 'Analisis', items: [{ label: 'Metrik', icon: 'chart', any: ['akc.metrics'], to: { name: 'AdminAkcMetrics' } }] },
-    { label: 'Pengaturan', items: [{ label: 'Profil Niche', short: 'Niche', icon: 'user', any: ['akc.view'], to: { name: 'AdminAkcProfile' } }] },
+    { label: 'Analisis', items: [{ label: 'Metrik', icon: 'gauge', any: ['akc.metrics'], to: { name: 'AdminAkcMetrics' } }] },
+    { label: 'Pengaturan', items: [{ label: 'Profil Niche', short: 'Niche', icon: 'target', any: ['akc.view'], to: { name: 'AdminAkcProfile' } }] },
 ];
 
 const AKC_OVERVIEW = { label: 'Ringkasan', icon: 'home', to: { name: 'AdminAkc' } };

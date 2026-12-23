@@ -269,6 +269,7 @@ class BiteshipShipmentService
             return true;
         }
 
+        $shipment->setDriver($payload['courier_driver_name'] ?? null, $payload['courier_driver_phone'] ?? null);
         $orders->applyCarrierUpdate($shipment, $status, $waybill);
 
         // Riwayat berikutnya harus segar dari Biteship, bukan dari cache 15 menit.
