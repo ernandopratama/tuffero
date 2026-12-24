@@ -102,13 +102,13 @@ class PaymentRefundService
     }
 
     /**
-     * Tombol "Kembalikan lewat Midtrans" tampil: saklar menyala, pengajuan disetujui dengan pilihan dana kembali, barang yang dikirim
-     * balik (bila ada) sudah diperiksa sesuai, belum pernah berhasil, dan metode bayar pesanan punya Refund API.
+     * Tombol "Kembalikan lewat Midtrans" tampil: saklar menyala, pengajuan disetujui dengan pilihan dana kembali, barang yang wajib
+     * kembali sudah diperiksa sesuai atau dikecualikan (D-270), belum pernah berhasil, dan metode bayar pesanan punya Refund API.
      */
     public function availableForRefund(Refund $refund): bool
     {
         return self::itemEnabled() && $refund->status === Refund::APPROVED && $refund->customer_choice === 'refund' && $refund->auto_refund_status !== 'done'
-            && $refund->goodsBackProblem(true) === null && $this->eligible($refund->order);
+            && $refund->goodsBackProblem() === null && $this->eligible($refund->order);
     }
 
     /**
@@ -118,18 +118,18 @@ class PaymentRefundService
      *
      * @return string `skipped` (tidak berlaku), `done`, atau `failed`
      */
-    public function attemptRefund(Refund $refund, User $actor, bool $goodsConfirmed = false): string
+    public function attemptRefund(Refund $refund, User $actor): string
     {
-        return DB::transaction(function () use ($refund, $actor, $goodsConfirmed) {
+        return DB::transaction(function () use ($refund, $actor) {
             $locked = Refund::whereKey($refund->id)->lockForUpdate()->firstOrFail();
             $order = Order::whereKey($locked->order_id)->lockForUpdate()->firstOrFail();
 
-            if (! $this->availableForRefund($locked)) {
-                return 'skipped';
+            if ($locked->status === Refund::APPROVED && ($problem = $locked->goodsBackProblem())) {
+                throw ValidationException::withMessages(['refund' => $problem]);
             }
 
-            if ($problem = $locked->goodsBackProblem($goodsConfirmed)) {
-                throw ValidationException::withMessages(['refund' => $problem]);
+            if (! $this->availableForRefund($locked)) {
+                return 'skipped';
             }
 
             $amount = $locked->totalRefund();
@@ -150,7 +150,7 @@ class PaymentRefundService
                 'status' => Refund::REFUNDED, 'refund_method' => 'midtrans', 'refund_reference' => 'Midtrans '.$result['via'], 'refunded_at' => now(), 'refunded_by_user_id' => $actor->id,
                 'auto_refund_status' => 'done', 'auto_refund_error' => null, 'auto_refund_at' => now(),
             ])->save();
-            $locked->logHistory(Refund::APPROVED, Refund::REFUNDED, 'midtrans_refund', $actor->id, $locked->goods_back_required && ! $locked->returnShipment ? 'Refund otomatis lewat Midtrans. Barang kirim balik dinyatakan sudah tiba oleh staf.' : 'Refund otomatis lewat Midtrans');
+            $locked->logHistory(Refund::APPROVED, Refund::REFUNDED, 'midtrans_refund', $actor->id, 'Refund otomatis lewat Midtrans');
             AuditLog::record('refund.item_auto_done', $locked, $context, $actor->id);
             $this->customers->refund($locked, 'refunded');
 

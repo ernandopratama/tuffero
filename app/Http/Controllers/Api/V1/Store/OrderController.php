@@ -93,12 +93,13 @@ class OrderController extends Controller
                 'needs_evidence' => $refund->status === Refund::AWAITING_EVIDENCE && $refund->evidence_status === 'insufficient',
                 'filed_at' => $refund->created_at,
                 'items' => $refund->items->map(fn ($line) => trim($line->orderItem->product_name_snapshot.' '.$line->orderItem->variant_name_snapshot).' × '.$line->quantity),
-                'has_shipment' => $refund->returnShipment !== null,
-                ...($refund->returnShipment ? [
+                'has_shipment' => $refund->returnShipment !== null && $refund->goods_waived_at === null,
+                ...($refund->returnShipment && $refund->goods_waived_at === null ? [
                     ...$refund->returnShipment->only(['courier_label', 'payer', 'fee', 'status', 'received_condition']),
                     'waybill_id' => $refund->returnShipment->labelReady() ? $refund->returnShipment->waybill_id : null,
                     'label_ready' => $refund->status === Refund::APPROVED && $refund->returnShipment->labelReady(),
                     'expires_at' => in_array($refund->returnShipment->status, RefundReturn::WAITING_PICKUP, true) ? $refund->returnShipment->expires_at : null,
+                    'send_by' => $refund->status === Refund::APPROVED && $refund->returnShipment->received_at === null ? $refund->returnShipment->send_by : null,
                 ] : []),
             ]),
             'can_cancel_now' => $cancelNow,

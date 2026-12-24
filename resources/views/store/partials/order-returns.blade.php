@@ -6,8 +6,9 @@
 		<dl>
 			<div><dt>{{ $c['returns']['items'] }}</dt><dd x-text="item.itemsText"></dd></div>
 			<div><dt>{{ $c['returns']['filed'] }}</dt><dd x-text="item.filedText"></dd></div>
-			<template x-if="item.has_shipment"><div><dt>{{ $c['returns']['courier'] }}</dt><dd x-text="item.courier_label"></dd></div></template>
-			<template x-if="item.has_shipment"><div><dt>{{ $c['returns']['fee'] }}</dt><dd x-text="item.feeText"></dd></div></template>
+			<template x-if="item.tracked"><div><dt>{{ $c['returns']['courier'] }}</dt><dd x-text="item.courier_label"></dd></div></template>
+			<template x-if="item.sendByText"><div><dt>{{ $c['returns']['sendBy'] }}</dt><dd x-text="item.sendByText"></dd></div></template>
+			<template x-if="item.tracked"><div><dt>{{ $c['returns']['fee'] }}</dt><dd x-text="item.feeText"></dd></div></template>
 			<template x-if="item.waybill_id"><div><dt>{{ $c['returns']['waybill'] }}</dt><dd class="tf-od-return-code" x-text="item.waybill_id"></dd></div></template>
 		</dl>
 		<template x-if="item.printable">

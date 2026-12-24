@@ -13,12 +13,16 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonInterface|null $issued_at
  * @property CarbonInterface|null $expires_at
  * @property CarbonInterface|null $received_at
+ * @property CarbonInterface|null $send_by
  */
 class RefundReturn extends Model
 {
     public const PENDING = 'pending';
 
     public const EXPIRED = 'expired';
+
+    /** Tanpa resi Tuffero (saklar mati): pelanggan mengirim sendiri, jadi perjalanannya tidak terlacak (D-270). */
+    public const SELF_SENT = 'self_sent';
 
     /** Belum ada resi yang berlaku: Admin Toko boleh menerbitkan (lagi). */
     public const ISSUABLE = [self::PENDING, self::EXPIRED, 'cancelled', 'rejected', 'courier_not_found'];
@@ -36,6 +40,8 @@ class RefundReturn extends Model
             'issued_at' => 'datetime',
             'expires_at' => 'datetime',
             'received_at' => 'datetime',
+            'send_by' => 'datetime',
+            'reminded_at' => 'datetime',
         ];
     }
 

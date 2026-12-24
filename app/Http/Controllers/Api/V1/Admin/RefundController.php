@@ -63,8 +63,8 @@ class RefundController extends Controller
         return $this->success('Refund retrieved.', $this->row($refund) + [
             'description' => $refund->description,
             'return' => ($return = $refund->returnShipment) ? [
-                ...$return->only(['courier_label', 'fee', 'payer', 'status', 'waybill_id', 'issued_at', 'expires_at', 'received_at', 'received_condition', 'received_note']),
-                'can_issue' => $refund->status === Refund::APPROVED && $return->received_at === null && in_array($return->status, RefundReturn::ISSUABLE, true),
+                ...$return->only(['courier_label', 'fee', 'payer', 'status', 'waybill_id', 'issued_at', 'expires_at', 'send_by', 'received_at', 'received_condition', 'received_note']),
+                'can_issue' => $refund->status === Refund::APPROVED && $refund->goods_waived_at === null && $return->received_at === null && in_array($return->status, RefundReturn::ISSUABLE, true),
             ] : null,
             'contact_preference' => $refund->contact_preference,
             'requester_email' => $refund->requester_email,
@@ -88,12 +88,12 @@ class RefundController extends Controller
             'received_at' => $this->refunds->receivedAt($refund->order)?->toIso8601String(),
             // Ongkir yang dibayar pelanggan (tarif penuh dikurangi potongan gratis ongkir, D-126).
             'order_shipping_fee' => (int) $refund->order->shipping_fee - (int) $refund->order->shipping_discount,
-            // Ongkir bisa ikut hanya untuk salah kirim atau barang kurang, dan sekali per pesanan; server memeriksa ulang saat menyetujui.
-            'shipping_eligible' => $refund->status === Refund::UNDER_REVIEW
-                && $refund->customer_choice === 'refund'
-                && in_array($refund->reason_type, Refund::SHIPPING_REASONS, true)
-                && $refund->order->shipping_fee - $refund->order->shipping_discount > 0
-                && ! Refund::where('order_id', $refund->order_id)->whereKeyNot($refund->id)->whereIn('status', Refund::CLAIMING)->where('shipping_amount', '>', 0)->exists(),
+            // Bagian ongkir awal bila seluruh nilai yang diminta disetujui (D-270); dihitung ulang server saat menyetujui.
+            'shipping_estimate' => $refund->isOpen() ? $this->refunds->shippingShare($refund, $refund->requested_amount) : $refund->shipping_amount,
+            // Pengecualian kirim balik (D-270).
+            'can_waive_goods' => $refund->canWaiveGoods(),
+            'goods_waived_at' => $refund->goods_waived_at,
+            'goods_waived_note' => $refund->goods_waived_note,
             'payment_status' => $refund->order->payment_status,
             'items' => $refund->items->map(fn ($line) => [
                 'name' => $line->orderItem->product_name_snapshot,
@@ -144,15 +144,14 @@ class RefundController extends Controller
     {
         $validated = $request->validate([
             'approved_amount' => ['required', 'integer', 'min:1'],
-            'include_shipping' => ['nullable', 'boolean'],
             'note' => ['nullable', 'string', 'max:300'],
         ], ['approved_amount.required' => 'Nilai yang disetujui wajib diisi.', 'approved_amount.min' => 'Nilai disetujui minimal Rp1.', 'note.max' => 'Catatan maksimal 300 karakter.']);
 
-        $approved = $this->refunds->approve($refund, (int) $validated['approved_amount'], (bool) ($validated['include_shipping'] ?? false), $this->clean($validated['note'] ?? null), $request->user());
+        $approved = $this->refunds->approve($refund, (int) $validated['approved_amount'], $this->clean($validated['note'] ?? null), $request->user());
 
         // Persetujuan sudah tersimpan; Biteship yang gagal tidak membatalkannya. Resi bisa dibuat lagi dari rincian refund.
         $problem = null;
-        if ($approved->returnShipment) {
+        if ($approved->needsGoodsBack() && in_array($approved->returnShipment?->status, RefundReturn::ISSUABLE, true)) {
             try {
                 $this->returns->issue($approved, $request->user());
             } catch (ValidationException $e) {
@@ -161,6 +160,17 @@ class RefundController extends Controller
         }
 
         return $this->success('Refund approved.', ['label_problem' => $problem]);
+    }
+
+    /** Pengecualian kirim balik per pengajuan oleh Admin Toko, dengan alasan (D-270). */
+    public function waiveGoods(Request $request, Refund $refund): JsonResponse
+    {
+        $validated = $request->validate(['note' => ['required', 'string', 'max:200']], ['note.required' => 'Alasan pengecualian wajib diisi.', 'note.max' => 'Alasan maksimal 200 karakter.']);
+        $note = $this->clean($validated['note']) ?? throw ValidationException::withMessages(['note' => 'Alasan pengecualian wajib diisi.']);
+
+        $this->refunds->waiveGoods($refund, $note, $request->user());
+
+        return $this->success('Return waived.');
     }
 
     public function returnLabel(Request $request, Refund $refund): JsonResponse
@@ -177,7 +187,7 @@ class RefundController extends Controller
         $search = $request->string('search')->trim()->toString();
 
         $page = RefundReturn::with('refund.order:id,order_number,customer_name', 'refund.items.orderItem')
-            ->when($done, fn ($query) => $query->whereNotNull('received_at'), fn ($query) => $query->whereNull('received_at')->whereHas('refund', fn ($refund) => $refund->where('status', Refund::APPROVED)))
+            ->when($done, fn ($query) => $query->whereNotNull('received_at'), fn ($query) => $query->whereNull('received_at')->whereHas('refund', fn ($refund) => $refund->where('status', Refund::APPROVED)->whereNull('goods_waived_at')))
             ->when($search !== '', fn ($query) => $query->where(fn ($inner) => $inner
                 ->where('waybill_id', 'like', "%{$search}%")
                 ->orWhereHas('refund', fn ($refund) => $refund->where('refund_number', 'like', "%{$search}%")
@@ -217,7 +227,7 @@ class RefundController extends Controller
             ...$return->only(['courier_label', 'payer', 'status', 'waybill_id', 'issued_at', 'expires_at', 'received_at', 'received_condition', 'received_note']),
             'received_by' => $return->receivedBy?->name,
             // Sama seperti RefundDetail: pemeriksa pertama, atau Admin Toko yang memutuskan ulang barang bermasalah.
-            'can_check' => $refund->status === Refund::APPROVED && ($return->received_at === null || ($return->received_condition === 'problem' && $request->user()->can('refunds.decide'))),
+            'can_check' => $refund->status === Refund::APPROVED && $refund->goods_waived_at === null && ($return->received_at === null || ($return->received_condition === 'problem' && $request->user()->can('refunds.decide'))),
             'can_view_refund' => $request->user()->can('refunds.view'),
             'items' => $refund->items->map(fn ($line) => ['name' => $line->orderItem->product_name_snapshot, 'variant' => $line->orderItem->variant_name_snapshot, 'quantity' => $line->quantity])->values(),
             'evidence_files' => collect($refund->evidence_files ?? [])->map(fn (array $file, int $i) => ['url' => "/api/v1/admin/refund-returns/{$refund->public_ref}/evidence/{$i}", 'video' => str_starts_with($file['mime'], 'video/')])->all(),
@@ -271,10 +281,9 @@ class RefundController extends Controller
         $validated = $request->validate([
             'reference' => ['required', 'string', 'max:100'],
             'note' => ['nullable', 'string', 'max:300'],
-            'goods_received' => ['nullable', 'boolean'],
         ], ['reference.required' => 'Referensi transfer wajib diisi (bukan nomor rekening).', 'reference.max' => 'Referensi maksimal 100 karakter.', 'note.max' => 'Catatan maksimal 300 karakter.']);
 
-        $this->refunds->markRefunded($refund, $this->clean($validated['reference']) ?? '', $this->clean($validated['note'] ?? null), $request->user(), (bool) ($validated['goods_received'] ?? false));
+        $this->refunds->markRefunded($refund, $this->clean($validated['reference']) ?? '', $this->clean($validated['note'] ?? null), $request->user());
 
         return $this->success('Refund completed.');
     }
@@ -282,7 +291,7 @@ class RefundController extends Controller
     /** Dana dikembalikan lewat Refund API Midtrans (D-246). Gagal = pesan ke CS untuk transfer manual. */
     public function autoRefund(Request $request, Refund $refund): JsonResponse
     {
-        $result = $this->payments->attemptRefund($refund, $request->user(), $request->boolean('goods_received'));
+        $result = $this->payments->attemptRefund($refund, $request->user());
 
         return match ($result) {
             'done' => $this->success('Refund completed via Midtrans.'),
@@ -308,9 +317,7 @@ class RefundController extends Controller
             'refund_method' => $refund->refund_method,
             'return_fee' => $refund->return_fee,
             // Null = tanpa pengiriman balik; true = menunggu barang diterima dan dinyatakan sesuai (D-239).
-            // D-246: tanpa resi Tuffero, staf menyatakan sendiri barang kirim balik sudah tiba sebelum menyelesaikan.
-            'goods_confirm_required' => $refund->goods_back_required && ! $refund->returnShipment,
-            'awaiting_goods' => $refund->returnShipment ? ! $refund->returnShipment->isGood() : null,
+            'awaiting_goods' => $refund->needsGoodsBack() ? $refund->goodsBackProblem() !== null : null,
             'total_refund' => $refund->totalRefund(),
             'due_at' => $refund->due_at,
             'is_overdue' => $refund->isOverdue(),

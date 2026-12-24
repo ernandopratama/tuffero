@@ -76,9 +76,16 @@ export const REFUND_STATUS = {
 export const REFUND_CHOICE = { refund: 'Dana dikembalikan', resend: 'Kirim ulang', voucher: 'Voucher' };
 export const refundStatusLabel = (status, method) => (status === 'refunded' ? ({ resend: 'Kirim ulang selesai', voucher: 'Voucher diberikan' }[method] || REFUND_STATUS.refunded) : REFUND_STATUS[status]);
 export const REFUND_STATUS_TONE = { submitted: 'warn', awaiting_evidence: 'warn', under_review: 'info', approved: 'info', refunded: 'ok', rejected: 'bad', cancelled: 'neutral' };
+// Badge di daftar Pesanan (D-269): awalan menurut pilihan pelanggan (D-249), lalu posisi barang bila ada yang dikirim balik.
+const REFUND_GOODS = { waiting: ['Menunggu barang', 'info'], received: ['Barang diterima', 'info'], problem: ['Barang bermasalah', 'bad'] };
+export function refundBadge({ status, choice, method, goods }) {
+    const [label, tone] = REFUND_GOODS[goods] || [refundStatusLabel(status, method), REFUND_STATUS_TONE[status]];
+    return { label: `${choice === 'refund' ? 'Refund' : 'Retur'}: ${label}`, tone };
+}
 // Status paket retur dari Biteship (D-239); pending dan expired buatan sistem.
 export const RETURN_STATUS = {
     pending: 'Resi belum dibuat',
+    self_sent: 'Menunggu kiriman pelanggan',
     expired: 'Resi kedaluwarsa',
     confirmed: 'Menunggu dijemput kurir',
     scheduled: 'Menunggu dijemput kurir',

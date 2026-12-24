@@ -78,9 +78,15 @@ class ItemAutoRefundTest extends TestCase
         $refund = Refund::latest('id')->firstOrFail();
 
         $this->actingAs($this->cs)->postJson("/api/v1/admin/refunds/{$refund->public_ref}/evidence", ['result' => 'received', 'channel' => 'website', 'note' => 'Lengkap'])->assertOk();
-        $this->actingAs($this->admin)->postJson("/api/v1/admin/refunds/{$refund->public_ref}/approve", ['approved_amount' => 40000])->assertOk();
+        $this->actingAs($this->admin)->postJson("/api/v1/admin/refunds/{$refund->public_ref}/approve", ['approved_amount' => 40000, 'note' => 'Sebagian masih utuh'])->assertOk();
 
         return $refund->fresh();
+    }
+
+    /** Barang rusak wajib kembali dan diperiksa Gudang dulu (D-270). */
+    private function goodsArrive(Refund $refund): void
+    {
+        $this->actingAs($this->staff('warehouse'))->postJson("/api/v1/admin/refunds/{$refund->public_ref}/received", ['condition' => 'good'])->assertOk();
     }
 
     private function detail(Refund $refund): array
@@ -106,15 +112,17 @@ class ItemAutoRefundTest extends TestCase
         $refund = $this->approved('qris');
         $order = $refund->order;
 
-        $this->assertTrue($this->detail($refund)['auto_refund_available']);
+        $this->assertFalse($this->detail($refund)['auto_refund_available']);
         $this->actingAs($this->staff('marketing'))->postJson("/api/v1/admin/refunds/{$refund->public_ref}/auto-refund")->assertForbidden();
-        // Barang rusak wajib kembali dulu (D-246): tanpa resi Tuffero, staf menyatakan barang sudah tiba.
+        // Sebelum barang diperiksa Gudang, Midtrans tidak dipanggil.
         $this->actingAs($this->cs)->postJson("/api/v1/admin/refunds/{$refund->public_ref}/auto-refund")->assertUnprocessable()->assertJsonValidationErrors('refund');
         Http::assertNothingSent();
-        $this->actingAs($this->cs)->postJson("/api/v1/admin/refunds/{$refund->public_ref}/auto-refund", ['goods_received' => true])->assertOk();
+        $this->goodsArrive($refund);
+        $this->assertTrue($this->detail($refund)['auto_refund_available']);
+        $this->actingAs($this->cs)->postJson("/api/v1/admin/refunds/{$refund->public_ref}/auto-refund")->assertOk();
 
         Http::assertSentCount(1);
-        Http::assertSent(fn ($sent) => str_ends_with($sent->url(), "/v2/{$order->order_number}/refund") && $sent['refund_key'] === $refund->refund_number && $sent['amount'] === 40000);
+        Http::assertSent(fn ($sent) => str_ends_with($sent->url(), "/v2/{$order->order_number}/refund") && $sent['refund_key'] === $refund->refund_number && $sent['amount'] === $refund->totalRefund() && $refund->totalRefund() > 40000);
         $refund->refresh();
         $this->assertSame([Refund::REFUNDED, 'midtrans', 'done'], [$refund->status, $refund->refund_method, $refund->auto_refund_status]);
         // Per barang: status pesanan tidak berubah.
@@ -130,13 +138,14 @@ class ItemAutoRefundTest extends TestCase
         $this->enable();
         Http::fake([self::REFUND_URL => Http::response(['status_code' => '412', 'status_message' => 'Merchant cannot modify the status of the transaction'])]);
         $refund = $this->approved('gopay');
+        $this->goodsArrive($refund);
 
-        $this->actingAs($this->cs)->postJson("/api/v1/admin/refunds/{$refund->public_ref}/auto-refund", ['goods_received' => true])->assertUnprocessable();
+        $this->actingAs($this->cs)->postJson("/api/v1/admin/refunds/{$refund->public_ref}/auto-refund")->assertUnprocessable();
         $refund->refresh();
         $this->assertSame([Refund::APPROVED, 'failed'], [$refund->status, $refund->auto_refund_status]);
         $this->assertStringContainsString('cannot modify', $refund->auto_refund_error);
 
-        $this->actingAs($this->cs)->postJson("/api/v1/admin/refunds/{$refund->public_ref}/refunded", ['reference' => 'TRF-1', 'goods_received' => true])->assertOk();
+        $this->actingAs($this->cs)->postJson("/api/v1/admin/refunds/{$refund->public_ref}/refunded", ['reference' => 'TRF-1'])->assertOk();
         $this->assertSame('manual_transfer', $refund->fresh()->refund_method);
     }
 

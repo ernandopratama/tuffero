@@ -25,6 +25,7 @@ use App\Services\CustomerNotifier;
 use App\Services\OrderReviewService;
 use App\Services\OrderStatusService;
 use App\Services\PhoneOtpService;
+use App\Services\RefundReturnService;
 use App\Services\RefundService;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\ReplyTemplateSeeder;
@@ -224,10 +225,11 @@ class CustomerNotificationTest extends TestCase
         $cs = $this->staff('customer-service');
 
         $service->recordEvidence($refund, 'received', 'whatsapp', 'Video lengkap', $cs);
-        $service->approve($refund, $refund->requested_amount, false, null, $this->staff('owner'));
-        $service->markRefunded($refund, 'TRF-001', null, $cs, true);
+        $service->approve($refund, $refund->requested_amount, null, $this->staff('owner'));
+        app(RefundReturnService::class)->receive($refund, 'good', null, $cs);
+        $service->markRefunded($refund, 'TRF-001', null, $cs);
 
-        $this->assertSame(['refund_submitted', 'refund_approved', 'refund_paid_manual_transfer'], $this->queuedKeys());
+        $this->assertSame(['refund_submitted', 'refund_send_back', 'refund_paid_manual_transfer'], $this->queuedKeys());
         $this->assertSame($refund->refund_number, Mail::queued(CustomerOrderUpdate::class)->first()->reference);
     }
 
@@ -240,13 +242,14 @@ class CustomerNotificationTest extends TestCase
 
         $service->recordEvidence($refund, 'received', 'whatsapp', 'Video lengkap', $cs);
         $service->choose($refund, 'voucher', null, $cs);
-        $service->approve($refund->fresh(), $refund->requested_amount, false, null, $this->staff('owner'));
-        $service->markRefunded($refund->fresh(), 'VCR-001', null, $cs, true);
+        $service->approve($refund->fresh(), $refund->requested_amount, null, $this->staff('owner'));
+        app(RefundReturnService::class)->receive($refund->fresh(), 'good', null, $cs);
+        $service->markRefunded($refund->fresh(), 'VCR-001', null, $cs);
 
         // Diajukan sebagai refund, lalu pelanggan memilih voucher: pesan berikutnya memakai teks retur.
-        $this->assertSame(['refund_submitted', 'return_approved', 'refund_paid_voucher'], $this->queuedKeys());
+        $this->assertSame(['refund_submitted', 'refund_send_back', 'refund_paid_voucher'], $this->queuedKeys());
         $subjects = DB::table('customer_notifications')->orderBy('id')->pluck('message')->map(fn ($m) => __("customer_mail.messages.{$m}.subject", ['ref' => 'RF', 'order' => 'TF'], 'id'));
-        $this->assertSame(['Pengajuan refund RF diterima', 'Retur RF disetujui', 'Voucher pengganti retur RF sudah diberikan'], $subjects->all());
+        $this->assertSame(['Pengajuan refund RF diterima', 'Pengajuan RF disetujui, barang perlu dikirim balik', 'Voucher pengganti retur RF sudah diberikan'], $subjects->all());
     }
 
     public function test_a_return_chosen_in_the_form_is_confirmed_as_a_return(): void
@@ -877,7 +880,7 @@ class CustomerNotificationTest extends TestCase
         $this->assertSame(['cancellation_submitted', 'cancellation_submitted'], DB::table('customer_notifications')->pluck('message')->all());
     }
 
-    public function test_verified_guest_gets_only_the_refund_submission_on_whatsapp(): void
+    public function test_verified_guest_gets_the_submission_and_the_send_back_instruction_on_whatsapp(): void
     {
         Mail::fake();
         Queue::fake();
@@ -888,12 +891,13 @@ class CustomerNotificationTest extends TestCase
 
         $service->recordEvidence($refund, 'insufficient', 'whatsapp', 'Resi tidak terlihat', $cs);
         $service->recordEvidence($refund, 'received', 'whatsapp', 'Video lengkap', $cs);
-        $service->approve($refund, $refund->requested_amount, false, null, $this->staff('owner'));
-        $service->markRefunded($refund, 'TRF-001', null, $cs, true);
+        $service->approve($refund, $refund->requested_amount, null, $this->staff('owner'));
+        app(RefundReturnService::class)->receive($refund, 'good', null, $cs);
+        $service->markRefunded($refund, 'TRF-001', null, $cs);
 
         Mail::assertNothingQueued();
-        Queue::assertPushed(SendCustomerWhatsApp::class, 1);
-        $this->assertSame(['refund_submitted'], DB::table('customer_notifications')->pluck('message')->all());
+        Queue::assertPushed(SendCustomerWhatsApp::class, 2);
+        $this->assertSame(['refund_submitted', 'refund_send_back'], DB::table('customer_notifications')->pluck('message')->all());
     }
 
     public function test_member_still_gets_every_message_by_email(): void

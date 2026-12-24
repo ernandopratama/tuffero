@@ -121,7 +121,7 @@ class CustomerNotifier
     }
 
     /**
-     * @param  'submitted'|'approved'|'rejected'|'refunded'|'evidence_insufficient'|'return_label'  $stage
+     * @param  'submitted'|'approved'|'rejected'|'refunded'|'evidence_insufficient'|'return_label'|'send_back'|'send_reminder'|'send_expired'  $stage
      * @param  int|null  $sequence  untuk kejadian yang bisa berulang (video kurang lengkap, resi retur baru): urutan ke berapa
      */
     public function refund(Refund $refund, string $stage, ?int $sequence = null): void
@@ -159,8 +159,8 @@ class CustomerNotifier
         AuditLog::record('customer_notification.resent', $order, ['event' => $notification->event_key, 'message' => $notification->message], $actor->id);
     }
 
-    /** Satu-satunya pesan otomatis ke tamu (D-160, D-208, resi retur D-239, pesanan sampai D-264). Selain ini hanya member; tamu dikabari CS secara manual. */
-    private const GUEST_MESSAGES = ['order_approved', 'order_shipped', 'cancellation_submitted', 'refund_submitted', 'return_submitted', 'refund_return_label', 'order_delivered'];
+    /** Satu-satunya pesan otomatis ke tamu (D-160, D-208, resi retur D-239, pesanan sampai D-264, batas kirim balik D-270). Selain ini hanya member; tamu dikabari CS secara manual. */
+    private const GUEST_MESSAGES = ['order_approved', 'order_shipped', 'cancellation_submitted', 'refund_submitted', 'return_submitted', 'refund_return_label', 'refund_send_back', 'refund_send_reminder', 'refund_send_expired', 'order_delivered'];
 
     private function send(Order $order, string $key, string $message, ?string $reference = null): void
     {

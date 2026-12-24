@@ -23,7 +23,8 @@ const GUIDE = {
     wrong_item: 'Pastikan barang yang kembali adalah barang yang salah terkirim, dengan jumlah sesuai daftar.',
     damaged: 'Cocokkan kerusakan barang dengan foto dan video bukti pelanggan. Barang yang ternyata utuh atau berbeda dicatat bermasalah.',
     not_fit_for_consumption: 'Cocokkan kondisi produk dengan bukti pelanggan (bocor, berjamur, kemasan rusak, atau lewat tanggal). Jangan dicicipi; cukup periksa kemasan dan isi.',
-    return_unopened: 'Retur produk utuh (pengajuan lama): produk harus utuh dan segel belum dibuka.',
+    other: 'Cocokkan barang dengan cerita, foto, dan video bukti pelanggan, dengan jumlah sesuai daftar.',
+    return_unopened: 'Retur produk utuh: produk harus utuh dan segel belum dibuka.',
 };
 const press = 'transition-[transform,translate,scale,background-color,color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
 const card = 'rounded-3xl border border-border bg-surface p-space-md shadow-card sm:p-space-lg';

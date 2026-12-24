@@ -863,10 +863,10 @@ export const orderPage = () => mix(reviewForm(), {
             const review = item.has_shipment ? 'review' : 'claimReview';
             const paid = { resend: 'resent', voucher: 'voucher' }[item.refund_method] ?? 'refunded';
             const stage = { submitted: review, awaiting_evidence: item.needs_evidence ? 'evidence' : review, under_review: review, refunded: paid, rejected: 'rejected', cancelled: 'closed' }[item.refund_status]
-                ?? (!item.has_shipment ? 'approved' : item.received_condition === 'good' ? 'checked' : item.received_condition || item.status === 'delivered' ? 'arrived' : printable ? 'ready' : item.status === 'expired' ? 'expired' : item.label_ready ? 'transit' : 'preparing');
+                ?? (!item.has_shipment ? 'approved' : item.status === 'self_sent' && !item.received_condition ? 'sendSelf' : item.received_condition === 'good' ? 'checked' : item.received_condition || item.status === 'delivered' ? 'arrived' : printable ? 'ready' : item.status === 'expired' ? 'expired' : item.label_ready ? 'transit' : 'preparing');
             const date = item.expires_at ? wib(item.expires_at, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
 
-            return { ...item, printable, heading: (item.has_shipment ? words.title : words.claimTitle).replace(':ref', item.refund_number), itemsText: item.items.join(', '), filedText: wib(item.filed_at, { day: 'numeric', month: 'long', year: 'numeric' }).replace(' WIB', ''), text: words.stages[stage].replace(':date', date), feeText: !item.has_shipment ? '' : item.payer === 'store' ? words.byStore : words.deducted.replace(':fee', rupiah(item.fee)) };
+            return { ...item, printable, tracked: item.has_shipment && item.status !== 'self_sent', sendByText: item.send_by ? wib(item.send_by, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '', heading: (item.has_shipment ? words.title : words.claimTitle).replace(':ref', item.refund_number), itemsText: item.items.join(', '), filedText: wib(item.filed_at, { day: 'numeric', month: 'long', year: 'numeric' }).replace(' WIB', ''), text: words.stages[stage].replace(':date', date), feeText: !item.has_shipment ? '' : item.payer === 'store' ? words.byStore : words.deducted.replace(':fee', rupiah(item.fee)) };
         });
     },
     labelBusy: false,

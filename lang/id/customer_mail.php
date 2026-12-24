@@ -102,7 +102,23 @@ return [
         'refund_return_label' => [
             'subject' => 'Resi retur :ref siap dicetak',
             'status' => 'Retur :ref disetujui. Resi pengembalian sudah bisa diunduh.',
-            'next' => 'Buka Cek Pesanan, masukkan nomor pesanan dan nomor HP Anda, lalu unduh atau cetak resi retur dan tempel di paket. Kurir menjemput di alamat pengiriman pesanan. Resi berlaku 3 hari.',
+            'next' => 'Buka Cek Pesanan, masukkan nomor pesanan dan nomor HP Anda, lalu unduh atau cetak resi retur dan tempel di paket. Kurir menjemput di alamat pengiriman pesanan. Resi berlaku 3 hari, dan barang harus dikirim dalam 7 hari sejak disetujui. Dana atau produk pengganti diproses setelah barang kami terima dan periksa.',
+        ],
+        // D-270: barang wajib kembali lebih dulu. Dipakai refund maupun retur, jadi kalimatnya netral.
+        'refund_send_back' => [
+            'subject' => 'Pengajuan :ref disetujui, barang perlu dikirim balik',
+            'status' => 'Pengajuan :ref untuk pesanan :order disetujui.',
+            'next' => 'Kirim barang ke gudang Tuffero di Malang dalam 7 hari. CS menghubungi Anda untuk alamat dan cara kirimnya. Dana atau produk pengganti diproses setelah barang kami terima dan periksa.',
+        ],
+        'refund_send_reminder' => [
+            'subject' => 'Batas kirim balik barang :ref hampir habis',
+            'status' => 'Barang untuk pengajuan :ref (pesanan :order) belum kami terima, dan batas kirimnya tinggal 2 hari.',
+            'next' => 'Kirim barang sebelum batasnya lewat supaya pengajuan tidak dibatalkan. Bila resi sudah tidak berlaku atau kurir belum datang, segera hubungi CS. Bila barang sudah dikirim, abaikan pesan ini.',
+        ],
+        'refund_send_expired' => [
+            'subject' => 'Pengajuan :ref dibatalkan',
+            'status' => 'Pengajuan :ref untuk pesanan :order dibatalkan karena barang tidak dikirim balik dalam 7 hari sejak disetujui.',
+            'next' => 'Hubungi CS bila barang sebenarnya sudah dikirim atau kurir tidak datang menjemput.',
         ],
         'refund_rejected' => [
             'subject' => 'Refund :ref tidak disetujui',

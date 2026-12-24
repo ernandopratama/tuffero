@@ -306,8 +306,8 @@ class StoreSite
     }
 
     /**
-     * Kebijakan retur D-246: retur produk utuh dihapus; yang bisa dikembalikan hanya barang bermasalah (rusak, salah kirim, tidak layak
-     * konsumsi), paling lambat 7 hari setelah diterima (D-043), dijemput kurir dengan ongkir Tuffero.
+     * Kebijakan retur untuk barang bermasalah (D-246, D-270). Retur produk utuh (3 hari, ongkir pelanggan) syaratnya berbeda dan hanya
+     * dijelaskan di S&K. Barang bermasalah: rusak, salah kirim, atau tidak layak konsumsi, paling lambat 7 hari setelah diterima (D-043), dijemput kurir dengan ongkir Tuffero.
      *
      * @return array<string, mixed>
      */
