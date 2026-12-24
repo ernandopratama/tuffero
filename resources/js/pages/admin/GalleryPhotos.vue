@@ -14,7 +14,7 @@ import AddButton from '../../components/ui/AddButton.vue';
 // Foto di halaman Galeri toko (D-083). Kunci kategori = tab ikon di toko.
 const CATEGORIES = { nastar: 'Nastar', macaron: 'Macaron', pia: 'Pia', snack: 'Camilan' };
 const COLUMNS = [
-    { key: 'photo', label: 'Foto' },
+    { key: 'photo', label: 'Foto', card: 'corner' },
     { key: 'title', label: 'Judul' },
     { key: 'category', label: 'Kategori' },
     { key: 'sort_order', label: 'Urutan' },

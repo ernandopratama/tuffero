@@ -490,8 +490,8 @@ onMounted(load);
           <p v-if="!product.variants.length" class="mt-space-md flex items-start gap-2 rounded-2xl border border-dashed border-border bg-background/70 p-4 text-body-sm text-secondary">
             <AdminIcon name="info" :size="16" class="mt-0.5 shrink-0" />Belum ada varian. Produk butuh minimal satu varian aktif sebelum dipublikasikan.
           </p>
-          <div v-else class="relative mt-space-md overflow-x-auto rounded-2xl border border-border">
-            <table class="w-full min-w-[640px] text-center text-body-sm">
+          <div v-else class="@container relative mt-space-md overflow-x-auto rounded-2xl border border-border max-md:rounded-none max-md:border-0">
+            <table class="w-full min-w-[640px] text-center text-body-sm max-md:[--card-pad:0px] @max-xl:card-table">
               <caption class="sr-only">Varian dan harga {{ product.name }}</caption>
               <thead class="bg-background/70 text-label-sm uppercase tracking-wide text-secondary">
                 <tr>
@@ -505,19 +505,19 @@ onMounted(load);
               </thead>
               <tbody class="divide-y divide-border">
                 <tr v-for="item in product.variants" :key="item.id" class="transition-colors duration-150 hover:bg-accent-tint-12">
-                  <td class="whitespace-nowrap px-4 py-3 font-mono">{{ item.sku }}</td>
-                  <td class="px-4 py-3 text-label-md">{{ item.name }}</td>
-                  <td class="px-4 py-3">
+                  <td data-label="SKU" class="whitespace-nowrap px-4 py-3 font-mono">{{ item.sku }}</td>
+                  <td data-card="title" class="px-4 py-3 text-label-md">{{ item.name }}</td>
+                  <td data-label="Harga jual" class="px-4 py-3">
                     <span class="block whitespace-nowrap text-label-md tabular-nums">{{ rupiah.format(item.price) }}</span>
                     <span v-if="item.compare_at_price" class="block whitespace-nowrap text-body-sm tabular-nums text-secondary line-through">{{ rupiah.format(item.compare_at_price) }}</span>
                   </td>
-                  <td class="whitespace-nowrap px-4 py-3 tabular-nums">{{ item.weight_gram }} g</td>
-                  <td class="px-4 py-3">
+                  <td data-label="Berat" class="whitespace-nowrap px-4 py-3 tabular-nums">{{ item.weight_gram }} g</td>
+                  <td data-label="Status" class="px-4 py-3">
                     <span class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-label-sm" :class="item.is_active ? 'bg-success-surface text-success' : 'bg-secondary-tint-12 text-secondary'">
                       <i class="size-1.5 rounded-full" :class="item.is_active ? 'bg-success' : 'bg-secondary'" aria-hidden="true"></i>{{ item.is_active ? 'Aktif' : 'Nonaktif' }}
                     </span>
                   </td>
-                  <td v-if="canManage" class="px-4 py-3"><IconAction icon="edit" label="Ubah varian" :subject="item.name" @click="openVariant(item)" /></td>
+                  <td v-if="canManage" data-card="actions" class="px-4 py-3"><IconAction icon="edit" label="Ubah varian" :subject="item.name" @click="openVariant(item)" /></td>
                 </tr>
               </tbody>
             </table>
@@ -536,8 +536,8 @@ onMounted(load);
             <AdminIcon name="info" :size="16" class="mt-0.5 shrink-0" />Harga jual varian tidak berubah. Pelanggan membayar harga setelah diskon. Diskon yang berlaku bersamaan ditumpuk, tetapi total potongan paling banyak {{ product.max_discount_percent }}% dari harga jual (atur di Pengaturan, bagian Diskon).
           </p>
           <p v-if="!discountRows.length" class="mt-space-md rounded-2xl border border-dashed border-border p-4 text-center text-body-sm text-secondary">Belum ada diskon.</p>
-          <div v-else class="relative mt-space-md overflow-x-auto rounded-2xl border border-border">
-            <table class="w-full min-w-[720px] text-center text-body-sm">
+          <div v-else class="@container relative mt-space-md overflow-x-auto rounded-2xl border border-border max-md:rounded-none max-md:border-0">
+            <table class="w-full min-w-[720px] text-center text-body-sm max-md:[--card-pad:0px] @max-xl:card-table">
               <caption class="sr-only">Diskon produk {{ product.name }}</caption>
               <thead class="bg-background/70 text-label-sm uppercase tracking-wide text-secondary">
                 <tr>
@@ -551,25 +551,25 @@ onMounted(load);
               </thead>
               <tbody class="divide-y divide-border">
                 <tr v-for="entry in discountRows" :key="entry.id" class="transition-colors duration-150 hover:bg-accent-tint-12">
-                  <td class="px-4 py-3 text-label-md">{{ entry.variant.name }}</td>
-                  <td class="px-4 py-3">{{ AUDIENCES[entry.audience] }}</td>
-                  <td class="px-4 py-3">
+                  <td data-card="title" class="px-4 py-3 text-label-md">{{ entry.variant.name }}</td>
+                  <td data-label="Untuk" class="px-4 py-3">{{ AUDIENCES[entry.audience] }}</td>
+                  <td data-label="Diskon" class="px-4 py-3">
                     <span class="block whitespace-nowrap text-label-md tabular-nums">{{ discountLabel(entry) }}</span>
                     <span class="block whitespace-nowrap text-body-sm tabular-nums text-secondary">jadi {{ rupiah.format(discountedPrice(entry)) }}</span>
                   </td>
-                  <td class="px-4 py-3 text-body-sm">
+                  <td data-label="Berlaku" class="px-4 py-3 text-body-sm">
                     <template v-if="entry.starts_at || entry.ends_at">
                       <span class="block whitespace-nowrap">{{ entry.starts_at ? formatDate(entry.starts_at) : 'Sekarang' }}</span>
                       <span class="block whitespace-nowrap text-secondary">sampai {{ entry.ends_at ? formatDate(entry.ends_at) : 'tanpa batas' }}</span>
                     </template>
                     <span v-else class="text-secondary">Selalu berlaku</span>
                   </td>
-                  <td class="px-4 py-3">
+                  <td data-label="Status" class="px-4 py-3">
                     <span class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-label-sm" :class="entry.is_active ? 'bg-success-surface text-success' : 'bg-secondary-tint-12 text-secondary'">
                       <i class="size-1.5 rounded-full" :class="entry.is_active ? 'bg-success' : 'bg-secondary'" aria-hidden="true"></i>{{ entry.is_active ? 'Aktif' : 'Nonaktif' }}
                     </span>
                   </td>
-                  <td v-if="canManage" class="px-4 py-3"><IconAction icon="edit" label="Ubah diskon" :subject="entry.variant.name" @click="openDiscount(entry)" /></td>
+                  <td v-if="canManage" data-card="actions" class="px-4 py-3"><IconAction icon="edit" label="Ubah diskon" :subject="entry.variant.name" @click="openDiscount(entry)" /></td>
                 </tr>
               </tbody>
             </table>

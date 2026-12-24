@@ -226,8 +226,8 @@ onBeforeUnmount(() => {
             <div v-for="table in [{ id: 'q', title: 'Kueri teratas', head: 'Kueri', rows: report.queries }, { id: 'p', title: 'Halaman teratas', head: 'Halaman', rows: report.pages }]" :key="table.id" class="min-w-0">
               <h3 class="text-label-md">{{ table.title }}</h3>
               <p v-if="!table.rows.length" class="mt-2 text-body-sm text-secondary">Belum ada data.</p>
-              <div v-else class="relative mt-2 overflow-x-auto">
-                <table class="w-full text-body-sm">
+              <div v-else class="@container relative mt-2 overflow-x-auto">
+                <table class="w-full text-body-sm [--card-pad:0px] @max-md:card-table">
                   <thead>
                     <tr class="border-b border-border text-left text-secondary">
                       <th scope="col" class="py-2 pr-3 font-medium">{{ table.head }}</th>
@@ -237,11 +237,11 @@ onBeforeUnmount(() => {
                     </tr>
                   </thead>
                   <tbody>
-                    <tr v-for="row in table.rows" :key="row.key" class="border-b border-border last:border-0">
-                      <td class="max-w-[16rem] py-2 pr-3 [overflow-wrap:anywhere]" :title="row.key">{{ table.id === 'p' ? shortPage(row.key) : row.key }}</td>
-                      <td class="px-2 py-2 text-right tabular-nums">{{ num(row.clicks) }}</td>
-                      <td class="px-2 py-2 text-right tabular-nums">{{ num(row.impressions) }}</td>
-                      <td class="py-2 pl-2 text-right tabular-nums">{{ String(row.position).replace('.', ',') }}</td>
+                    <tr v-for="row in table.rows" :key="row.key" class="border-b border-border @md:last:border-0">
+                      <td data-card="title" class="max-w-[16rem] py-2 pr-3 [overflow-wrap:anywhere]" :title="row.key">{{ table.id === 'p' ? shortPage(row.key) : row.key }}</td>
+                      <td data-label="Klik" class="px-2 py-2 text-right tabular-nums">{{ num(row.clicks) }}</td>
+                      <td data-label="Tayangan" class="px-2 py-2 text-right tabular-nums">{{ num(row.impressions) }}</td>
+                      <td data-label="Posisi" class="py-2 pl-2 text-right tabular-nums">{{ String(row.position).replace('.', ',') }}</td>
                     </tr>
                   </tbody>
                 </table>

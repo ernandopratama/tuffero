@@ -11,7 +11,7 @@ const dateFormat = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeS
 const COLUMNS = [
     { key: 'created_at', label: 'Waktu' },
     { key: 'actor', label: 'Pelaku' },
-    { key: 'action', label: 'Aksi' },
+    { key: 'action', label: 'Aksi', card: 'title' },
     { key: 'target', label: 'Objek' },
     { key: 'changes', label: 'Perubahan' },
     { key: 'ip_address', label: 'IP' },

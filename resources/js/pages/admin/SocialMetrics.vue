@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue';
 import FaIcon from '../../components/FaIcon.vue';
+import IconAction from '../../components/ui/IconAction.vue';
 import SocialAudienceModal from '../../components/marketing/SocialAudienceModal.vue';
 import SocialConnectionsCard from '../../components/marketing/SocialConnectionsCard.vue';
 import SocialRecordModal from '../../components/marketing/SocialRecordModal.vue';
@@ -247,21 +248,23 @@ async function removeAudience(snapshot) {
           <section v-if="comparison.length" :class="card" aria-labelledby="compare-title">
             <h2 id="compare-title" class="flex items-center gap-2 font-heading text-headline-sm"><FaIcon name="scale-balanced" :size="16" class="text-secondary" />Perbandingan</h2>
             <p class="mt-1 text-body-sm text-secondary">Hanya angka yang sepadan di kedua akun.</p>
-            <table class="mt-4 w-full text-body-sm">
-              <caption class="sr-only">Perbandingan Instagram dan TikTok</caption>
-              <thead>
-                <tr class="text-left">
-                  <th scope="col" class="pb-2 font-normal"><span class="sr-only">Angka</span></th>
-                  <th v-for="name in shown" :key="name" scope="col" class="pb-2 text-right font-medium"><span class="inline-flex items-center gap-1.5"><FaIcon :name="PLATFORM_ICON[name]" :size="12" />{{ PLATFORMS[name] }}</span></th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-border">
-                <tr v-for="row in comparison" :key="row.label">
-                  <th scope="row" class="py-3 text-left font-normal text-secondary"><span class="inline-flex items-center gap-2"><FaIcon :name="row.icon" :size="12" />{{ row.label }}</span></th>
-                  <td v-for="(cell, i) in row.cells" :key="i" class="py-3 text-right font-medium tabular-nums">{{ cell }}</td>
-                </tr>
-              </tbody>
-            </table>
+            <div class="@container mt-4">
+              <table class="w-full text-body-sm [--card-pad:0px] @max-md:card-table">
+                <caption class="sr-only">Perbandingan Instagram dan TikTok</caption>
+                <thead>
+                  <tr class="text-left">
+                    <th scope="col" class="pb-2 font-normal"><span class="sr-only">Angka</span></th>
+                    <th v-for="name in shown" :key="name" scope="col" class="pb-2 text-right font-medium"><span class="inline-flex items-center gap-1.5"><FaIcon :name="PLATFORM_ICON[name]" :size="12" />{{ PLATFORMS[name] }}</span></th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-border">
+                  <tr v-for="row in comparison" :key="row.label">
+                    <th scope="row" data-card="title" class="py-3 text-left font-normal text-secondary"><span class="inline-flex items-center gap-2"><FaIcon :name="row.icon" :size="12" />{{ row.label }}</span></th>
+                    <td v-for="(cell, i) in row.cells" :key="i" :data-label="PLATFORMS[shown[i]]" data-card="stat" class="py-3 text-right font-medium tabular-nums">{{ cell }}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </section>
         </div>
 
@@ -348,8 +351,8 @@ async function removeAudience(snapshot) {
         <section :class="card" class="min-w-0" aria-labelledby="history-title">
           <h2 id="history-title" class="mb-3 flex items-center gap-2 font-heading text-headline-sm"><FaIcon name="calendar-check" :size="16" class="text-secondary" />Riwayat catatan {{ noun }}</h2>
           <p v-if="!data.records.length" class="rounded-2xl bg-background px-4 py-6 text-center text-body-sm text-secondary">Belum ada catatan {{ noun }} dalam {{ days }} hari terakhir.</p>
-          <div v-else class="relative -mx-2 overflow-x-auto px-2">
-            <table class="w-full min-w-[640px] text-body-sm">
+          <div v-else class="@container relative -mx-2 overflow-x-auto px-2">
+            <table class="w-full min-w-[640px] text-body-sm [--card-pad:0px] @max-xl:card-table">
               <caption class="sr-only">Riwayat catatan akun</caption>
               <thead class="text-left text-secondary">
                 <tr>
@@ -364,24 +367,24 @@ async function removeAudience(snapshot) {
               </thead>
               <tbody class="divide-y divide-border">
                 <tr v-for="row in data.records" :key="row.id ?? `${row.platform}-${row.period_end}`">
-                  <td class="whitespace-nowrap py-3 pr-3">
+                  <td data-card="title" class="whitespace-nowrap py-3 pr-3">
                     {{ formatDay(row.period_end) }}
                     <span v-if="row.is_test" class="ml-1 inline-flex items-center gap-1 rounded-full bg-info-surface px-2 py-0.5 text-label-sm text-info"><FaIcon name="flask" :size="10" />TES</span>
                     <span v-if="row.note" class="ml-1 inline-block max-w-full break-words rounded-xl bg-background px-2 py-0.5 align-middle text-label-sm text-secondary">{{ row.note }}</span>
                   </td>
-                  <td class="px-3 py-3"><span class="inline-flex items-center gap-1.5"><FaIcon :name="PLATFORM_ICON[row.platform]" :size="12" />{{ PLATFORMS[row.platform] }}</span></td>
-                  <td class="px-3 py-3 text-right tabular-nums">{{ formatNumber(row.followers_total) }}</td>
-                  <td class="px-3 py-3 text-right tabular-nums">{{ formatNumber(row.views) }}</td>
-                  <td class="px-3 py-3 text-right tabular-nums">{{ formatNumber(interactions(row)) }}</td>
-                  <td class="px-3 py-3 text-right tabular-nums">{{ formatNumber(row.profile_visits) }}</td>
-                  <td v-if="canManage" class="whitespace-nowrap py-1 pl-3 text-right">
+                  <td data-label="Akun" class="px-3 py-3"><span class="inline-flex items-center gap-1.5"><FaIcon :name="PLATFORM_ICON[row.platform]" :size="12" />{{ PLATFORMS[row.platform] }}</span></td>
+                  <td data-label="Followers" data-card="stat" class="px-3 py-3 text-right tabular-nums">{{ formatNumber(row.followers_total) }}</td>
+                  <td data-label="Views" data-card="stat" class="px-3 py-3 text-right tabular-nums">{{ formatNumber(row.views) }}</td>
+                  <td data-label="Interaksi" data-card="stat" class="px-3 py-3 text-right tabular-nums">{{ formatNumber(interactions(row)) }}</td>
+                  <td data-label="Kunjungan profil" data-card="stat" class="px-3 py-3 text-right tabular-nums">{{ formatNumber(row.profile_visits) }}</td>
+                  <td v-if="canManage" data-card="actions" class="whitespace-nowrap py-1 pl-3 text-right">
                     <template v-if="confirming === row.id">
                       <button type="button" :disabled="busy" class="min-h-10 cursor-pointer rounded-full bg-error px-3 text-label-md text-surface hover:bg-error/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60" @click="remove(row)">Hapus</button>
                       <button type="button" class="min-h-10 cursor-pointer rounded-full px-3 text-label-md hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" @click="confirming = ''">Batal</button>
                     </template>
                     <template v-else-if="row.id">
-                      <button type="button" class="size-10 cursor-pointer rounded-full text-secondary transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]" :aria-label="`Ubah catatan ${PLATFORMS[row.platform]} ${formatDay(row.period_end)}`" @click="record(row)"><FaIcon name="pen-to-square" :size="14" class="mx-auto" /></button>
-                      <button type="button" class="size-10 cursor-pointer rounded-full text-error transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-error-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]" :aria-label="`Hapus catatan ${PLATFORMS[row.platform]} ${formatDay(row.period_end)}`" @click="confirming = row.id"><FaIcon name="trash" :size="14" class="mx-auto" /></button>
+                      <IconAction icon="edit" label="Ubah" :subject="`catatan ${PLATFORMS[row.platform]} ${formatDay(row.period_end)}`" @click="record(row)" />
+                      <IconAction icon="trash" tone="danger" label="Hapus" :subject="`catatan ${PLATFORMS[row.platform]} ${formatDay(row.period_end)}`" @click="confirming = row.id" />
                     </template>
                   </td>
                 </tr>

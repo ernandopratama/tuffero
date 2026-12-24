@@ -695,7 +695,8 @@ async function refresh() {
 @container (width < 64rem) {
     .orders-table :deep(tbody) { display: flex; flex-direction: column; gap: 10px; padding: 10px; }
     .orders-table :deep(tr:has(> .cell-actions)) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'select order status' 'buyer buyer buyer' 'products products total' 'courier courier service' 'actions actions actions'; align-items: center; column-gap: 10px; row-gap: 10px; padding: 14px; border: 1px solid var(--color-border); border-radius: 18px; }
-    .orders-table :deep(:where(tr:has(> .cell-actions)) > td) { display: block; min-width: 0; padding: 0; text-align: left; }
+    .orders-table :deep(:where(tr:has(> .cell-actions)) > td) { position: static; display: block; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; text-align: left; }
+    .orders-table :deep(td .whitespace-nowrap) { white-space: nowrap; }
     .orders-table :deep(:where(tr:has(> .cell-actions)) > td::before) { content: none; }
     .orders-table :deep(td.cell-select) { grid-area: select; }
     .orders-table :deep(td.cell-order_number) { grid-area: order; }
@@ -704,7 +705,7 @@ async function refresh() {
     .orders-table :deep(td.cell-customer_name) { grid-area: buyer; padding-top: 10px; border-top: 1px solid var(--color-border); font-weight: 600; }
     .orders-table :deep(td.cell-products) { grid-area: products; }
     .orders-table :deep(td.cell-total) { grid-area: total; align-self: end; text-align: right; font-size: 1.05rem; font-weight: 700; }
-    .orders-table :deep(td.cell-total::before) { content: 'Total'; display: block; color: var(--color-secondary); font-size: 0.75rem; font-weight: 500; }
+    .orders-table :deep(td.cell-total::before) { content: 'Total'; position: static; display: block; width: auto; color: var(--color-secondary); font-size: 0.75rem; font-weight: 500; }
     .orders-table :deep(td.cell-courier) { grid-area: courier; }
     .orders-table :deep(td.cell-courier > span) { display: inline; margin-right: 6px; }
     .orders-table :deep(td.cell-service) { grid-area: service; text-align: right; }

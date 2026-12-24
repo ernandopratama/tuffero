@@ -85,6 +85,45 @@
     }
 }
 
+/* Tabel jadi kartu di ruang sempit (HP). Pakai dengan varian wadah: `@max-3xl:card-table` pada <table>, `@container` pada pembungkusnya.
+   Sel: `data-label` = label di kiri isi. `data-card` = title (kepala kartu), stat (angka, dua kolom), corner (pojok kanan atas), actions, empty.
+   `[--card-pad:0px]` bila pembungkus tabel tidak berbingkai. :where() menjaga spesifisitas rendah supaya halaman bisa menimpa (Orders.vue). */
+@utility card-table {
+    display: block;
+    min-width: 0;
+    & > thead { display: none; }
+    & > tbody { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: var(--card-pad, 10px); }
+    & > tbody > tr { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; column-gap: 12px; padding: 12px 14px; border: 1px solid var(--color-border); border-radius: 18px; }
+    & > tbody > tr > :is(td, th) { position: relative; display: block; grid-column: 1 / -1; min-width: 0; max-width: none; min-height: 2rem; padding: 6px 0 6px 6.5rem; text-align: left; overflow-wrap: anywhere; white-space: normal; }
+    & > tbody > tr > :is(td, th)::before { content: attr(data-label); position: absolute; left: 0; top: 6px; width: 6rem; color: var(--color-secondary); font-size: 0.8125rem; font-weight: 400; line-height: 1.25rem; font-family: var(--font-sans); }
+    & > tbody > tr:has(> [data-card='empty']) { border: 0; }
+    & > tbody > tr > :is(td, th):where([data-card='title']) { order: -1; min-height: 0; margin-bottom: 6px; padding: 0 0 10px; border-bottom: 1px solid var(--color-border); font-weight: 600; }
+    & > tbody > tr:has(> [data-card='corner']) > :is(td, th):where([data-card='title']) { min-height: 3.25rem; padding-right: 3.5rem; }
+    & > tbody > tr > :is(td, th):where([data-card='stat']) { grid-column: auto; padding-left: 0; }
+    & > tbody > tr > :is(td, th):where([data-card='stat'])::before { position: static; display: block; width: auto; }
+    & > tbody > tr > :is(td, th):where([data-card='corner']) { position: absolute; top: 10px; right: 0; width: auto; min-height: 0; padding: 0; }
+    & > tbody > tr > :is(td, th):where([data-card='actions']) { min-height: 0; margin-top: 6px; padding: 8px 0 0; border-top: 1px solid var(--color-border); }
+    & > tbody > tr > :is(td, th):where([data-card='empty']) { padding: 2rem 0; text-align: center; }
+    & > tbody > tr > :is(td, th):where([data-card='title'], [data-card='corner'], [data-card='actions'], [data-card='empty'])::before { content: none; }
+    /* Isi sel dirancang rata tengah untuk tabel; di kartu semuanya rata kiri dan boleh turun baris. */
+    & > tbody > tr > :is(td, th) > * { max-width: 100%; }
+    & > tbody > tr > :is(td, th) > .mx-auto { margin-inline: 0; }
+    & > tbody > tr > :is(td, th) > .flex { flex-wrap: wrap; justify-content: flex-start; }
+    & > tbody > tr > :is(td, th)[data-card='actions'] { text-align: right; }
+    & > tbody > tr > :is(td, th)[data-card='corner'] > .flex { justify-content: flex-end; }
+    & > tbody > tr > :is(td, th)[data-card='actions'] > .flex { justify-content: flex-end; gap: 6px; }
+    & > tbody > tr > :is(td, th)[data-card='actions'] > .icon-action + .icon-action { margin-left: 6px; }
+    & > tbody > tr > :is(td, th) > .flex-col { align-items: flex-start; }
+    & > tbody > tr > :is(td, th) .truncate { overflow: visible; white-space: normal; }
+    /* Layar sentuh tidak punya tooltip, jadi di kartu tombol IconAction menampilkan teksnya. */
+    & > tbody > tr > :where([data-card='actions']) .icon-action { width: auto; max-width: 100%; height: auto; min-height: 2.5rem; gap: 6px; margin-block: 2px; padding-inline: 12px; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); }
+    & > tbody > tr > :where([data-card='actions']) .icon-action[data-tone='edit'] { background: var(--color-warning-surface); color: var(--color-warning); }
+    & > tbody > tr > :where([data-card='actions']) .icon-action[data-tone='view'] { background: var(--color-info-surface); color: var(--color-info); }
+    & > tbody > tr > :where([data-card='actions']) .icon-action[data-tone='danger'] { background: var(--color-error-surface); color: var(--color-error); }
+    & > tbody > tr > :where([data-card='actions']) .icon-action-label { display: inline; }
+    & > tbody > tr > :is(td, th) .whitespace-nowrap:where(:not(.rounded-full, .font-mono)) { white-space: normal; }
+}
+
 /* Reduced motion: hanya opacity, tanpa gerak posisi atau skala. */
 @media (prefers-reduced-motion: reduce) {
     *, ::before, ::after {

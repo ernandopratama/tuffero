@@ -303,19 +303,19 @@ const limiterLabel = (name) => LIMITER[name] || name;
         <h2 id="limit-title" class="font-heading text-headline-sm">Batas akses terlewati</h2>
         <p class="text-body-sm text-secondary">IP yang terkena batas permintaan (429). Disimpan 14 hari.<template v-if="data.ip_masked"> IP disamarkan; IP lengkap hanya untuk Super Admin.</template></p>
         <p v-if="!data.rate_limits.length" class="mt-4 rounded-2xl bg-background px-4 py-6 text-center text-body-sm text-secondary">Tidak ada yang terkena batas di periode ini.</p>
-        <div v-else class="relative mt-4 overflow-x-auto">
-          <table class="w-full min-w-[32rem] text-left text-body-sm">
+        <div v-else class="@container relative mt-4 overflow-x-auto">
+          <table class="w-full min-w-[32rem] text-left text-body-sm [--card-pad:0px] @max-xl:card-table">
             <caption class="sr-only">Batas akses terlewati per IP</caption>
             <thead class="text-secondary"><tr><th scope="col" class="py-2 pr-3 font-medium">Batas</th><th scope="col" class="py-2 pr-3 font-medium">IP</th><th scope="col" class="py-2 pr-3 text-right font-medium">Kali</th><th scope="col" class="py-2 pr-3 font-medium">Terakhir</th><th v-if="canBlock" scope="col" class="py-2 font-medium"><span class="sr-only">Aksi</span></th></tr></thead>
             <tbody class="divide-y divide-border">
               <tr v-for="row in data.rate_limits" :key="`${row.limiter}-${row.ip}`">
-                <td class="py-2 pr-3">{{ limiterLabel(row.limiter) }}</td>
-                <td class="py-2 pr-3 font-mono">{{ row.ip }}</td>
-                <td class="py-2 pr-3 text-right font-semibold">{{ number(row.hits) }}</td>
-                <td class="whitespace-nowrap py-2 pr-3 text-secondary">{{ row.last_at ? timeAgo(row.last_at) : '-' }}</td>
-                <td v-if="canBlock" class="py-1 text-right">
+                <td data-card="title" class="py-2 pr-3">{{ limiterLabel(row.limiter) }}</td>
+                <td data-label="IP" class="py-2 pr-3 font-mono">{{ row.ip }}</td>
+                <td data-label="Kali" class="py-2 pr-3 text-right font-semibold">{{ number(row.hits) }}</td>
+                <td data-label="Terakhir" class="whitespace-nowrap py-2 pr-3 text-secondary">{{ row.last_at ? timeAgo(row.last_at) : '-' }}</td>
+                <td v-if="canBlock" data-card="actions" class="py-1 text-right">
                   <span v-if="row.blocked" class="rounded-full bg-error-surface px-2.5 py-1 text-label-md text-on-error-surface">Diblokir</span>
-                  <button v-else type="button" class="inline-flex min-h-10 cursor-pointer items-center rounded-full border border-secondary px-3 text-label-md hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary" :aria-label="`Blokir ${row.ip}`" @click="prefill(row.ip)">Blokir</button>
+                  <button v-else type="button" class="inline-flex min-h-10 cursor-pointer items-center rounded-full border border-secondary px-3 text-label-md hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary @max-xl:border-error/30 @max-xl:bg-error-surface @max-xl:text-error" :aria-label="`Blokir ${row.ip}`" @click="prefill(row.ip)">Blokir</button>
                 </td>
               </tr>
             </tbody>

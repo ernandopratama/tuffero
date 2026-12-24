@@ -142,16 +142,16 @@ onMounted(load);
       <p class="mb-3 text-body-sm text-secondary">Diurutkan dari yang paling perlu dilengkapi. Deskripsi diisi di halaman edit produk.</p>
 
       <p v-if="!data.products.length" class="rounded-2xl bg-secondary-tint-12 p-4 text-body-sm text-secondary">Belum ada produk yang tayang.</p>
-      <div v-else class="relative overflow-x-auto">
-        <table class="w-full">
+      <div v-else class="@container relative overflow-x-auto">
+        <table class="w-full [--card-pad:0px] @max-xl:card-table">
           <caption class="sr-only">Kelengkapan konten SEO tiap produk tayang</caption>
           <thead><tr><th scope="col" :class="th">Produk</th><th scope="col" :class="th">Skor</th><th scope="col" :class="th">Yang perlu dilengkapi</th><th scope="col" :class="`${th} text-right`"><span class="sr-only">Aksi</span></th></tr></thead>
           <tbody>
             <tr v-for="row in data.products" :key="row.id" class="border-t border-border">
-              <th scope="row" :class="`${td} text-left font-medium`">{{ row.name }}<span class="block text-label-md font-normal text-secondary">{{ row.category || 'Tanpa kategori' }}, {{ row.photos }} foto</span></th>
-              <td :class="td"><StatusBadge :tone="scoreTone(row.score)" size="sm">{{ row.score }}</StatusBadge></td>
-              <td :class="td"><span v-if="!row.issues.length" class="text-success">Lengkap</span><ul v-else class="list-disc pl-4"><li v-for="issue in row.issues" :key="issue">{{ issue }}</li></ul></td>
-              <td :class="`${td} whitespace-nowrap text-right`">
+              <th scope="row" data-card="title" :class="`${td} text-left font-medium`">{{ row.name }}<span class="block text-label-md font-normal text-secondary">{{ row.category || 'Tanpa kategori' }}, {{ row.photos }} foto</span></th>
+              <td data-label="Skor" :class="td"><StatusBadge :tone="scoreTone(row.score)" size="sm">{{ row.score }}</StatusBadge></td>
+              <td data-label="Perlu dilengkapi" :class="td"><span v-if="!row.issues.length" class="text-success">Lengkap</span><ul v-else class="list-disc pl-4"><li v-for="issue in row.issues" :key="issue">{{ issue }}</li></ul></td>
+              <td data-card="actions" :class="`${td} whitespace-nowrap text-right`">
                 <IconAction icon="eye" label="Pratinjau Google" :subject="row.name" @click="showPreview(row)" />
                 <IconAction icon="edit" label="Ubah produk" :subject="row.name" :to="{ name: 'AdminProductEdit', params: { id: row.id } }" />
               </td>

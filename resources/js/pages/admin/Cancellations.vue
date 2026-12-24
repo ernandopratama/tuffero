@@ -202,15 +202,7 @@ async function submitReject() {
     </template>
     <template #cell-actions="{ row }">
       <div class="flex items-center justify-center gap-1 max-lg:justify-start">
-        <a
-          v-if="auth.can('templates.manage') && contactLink(row)"
-          :href="contactLink(row)"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="inline-flex size-9 items-center justify-center rounded-full text-primary transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]"
-          :aria-label="`Hubungi pelanggan ${row.request_number} lewat WhatsApp`"
-          title="Hubungi pelanggan"
-        ><AdminIcon name="mail" :size="18" /></a>
+        <IconAction v-if="auth.can('templates.manage') && contactLink(row)" icon="mail" label="Hubungi pelanggan" :subject="`${row.request_number} lewat WhatsApp`" :href="contactLink(row)" />
         <IconAction icon="chat" label="Catatan dan balasan" :subject="row.request_number" @click="openNotes(row)" />
         <IconAction v-if="nextStep(row)" icon="check" tone="primary" :label="nextStep(row).label" :subject="row.request_number" :disabled="busy" @click="ask(row, nextStep(row).path, nextStep(row).label, 'Pengajuan lanjut ke tahap berikutnya dan tercatat atas nama Anda.' + (row.courier_active ? ' Order kurir di Biteship ikut dibatalkan; bila kurir sudah mengambil paket, ACC ditolak.' : ''))" />
         <IconAction v-if="canCancelCourier(row)" icon="truck" label="Batalkan order kurir (Biteship)" :subject="row.request_number" :disabled="busy" @click="ask(row, 'courier-cancel', 'Batalkan order kurir', 'Order kurir di Biteship dibatalkan lebih dulu. Bila kurir sudah mengambil paket, Biteship menolak dan tidak ada yang berubah. Pesanan baru dibatalkan saat ACC.')" />

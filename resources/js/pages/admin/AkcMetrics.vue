@@ -203,16 +203,16 @@ async function confirmDelete() {
       </form>
 
       <p v-if="!accounts.length" class="mt-space-md rounded-2xl bg-background px-4 py-6 text-center text-body-sm text-secondary">Belum ada catatan performa akun.</p>
-      <div v-else class="relative mt-space-md overflow-x-auto">
-        <table class="w-full min-w-[44rem] text-left text-body-sm tabular-nums">
+      <div v-else class="@container relative mt-space-md overflow-x-auto">
+        <table class="w-full min-w-[44rem] text-left text-body-sm tabular-nums [--card-pad:0px] @max-xl:card-table">
           <thead class="text-label-sm text-secondary">
             <tr><th scope="col" class="py-2 pr-3">Periode</th><th v-for="(label, key) in ACCOUNT_FIELDS" :key="key" scope="col" class="py-2 pr-3 text-right">{{ label }}</th><th v-if="canRecord" scope="col" class="py-2"><span class="sr-only">Aksi</span></th></tr>
           </thead>
           <tbody class="divide-y divide-border">
             <tr v-for="row in accounts" :key="row.id">
-              <td class="py-2 pr-3 whitespace-nowrap">{{ row.period_days }} hari s.d. {{ fmtDay(row.period_end) }}</td>
-              <td v-for="(label, key) in ACCOUNT_FIELDS" :key="key" class="py-2 pr-3 text-right">{{ fmt(row[key]) }}</td>
-              <td v-if="canRecord" class="py-1 text-right"><IconAction icon="trash" tone="danger" label="Hapus" :subject="`catatan ${row.period_days} hari ${fmtDay(row.period_end)}`" @click="askDelete('account', row.id, `${row.period_days} hari s.d. ${fmtDay(row.period_end)}`)" /></td>
+              <td data-card="title" class="py-2 pr-3 whitespace-nowrap">{{ row.period_days }} hari s.d. {{ fmtDay(row.period_end) }}</td>
+              <td v-for="(label, key) in ACCOUNT_FIELDS" :key="key" :data-label="label" data-card="stat" class="py-2 pr-3 text-right">{{ fmt(row[key]) }}</td>
+              <td v-if="canRecord" data-card="actions" class="py-1 text-right"><IconAction icon="trash" tone="danger" label="Hapus" :subject="`catatan ${row.period_days} hari ${fmtDay(row.period_end)}`" @click="askDelete('account', row.id, `${row.period_days} hari s.d. ${fmtDay(row.period_end)}`)" /></td>
             </tr>
           </tbody>
         </table>
