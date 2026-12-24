@@ -117,13 +117,7 @@ return [
         'refund_return_label' => [
             'subject' => 'Resi retur :ref siap dicetak',
             'status' => 'Retur :ref disetujui. Resi pengembalian sudah bisa diunduh.',
-            'next' => 'Buka Cek Pesanan, masukkan nomor pesanan dan nomor HP Anda, lalu unduh atau cetak resi retur dan tempel di paket. Kurir menjemput di alamat pengiriman pesanan. Resi berlaku 3 hari, dan barang harus dikirim dalam 7 hari sejak disetujui. Dana atau produk pengganti diproses setelah barang kami terima dan periksa.',
-        ],
-        // D-277: resi yang sama, tetapi pelanggan mengantar paketnya sendiri ke konter kurir.
-        'refund_return_label_drop_off' => [
-            'subject' => 'Resi retur :ref siap dicetak',
-            'status' => 'Retur :ref disetujui. Resi pengembalian sudah bisa diunduh.',
-            'next' => 'Buka Cek Pesanan, masukkan nomor pesanan dan nomor HP Anda, lalu unduh atau cetak resi retur dan tempel di paket. Antar paket ke konter atau drop point kurir yang tertera di resi; kurir tidak menjemput. Simpan bukti serah terima dari petugas. Barang harus diserahkan dalam 7 hari sejak disetujui. Dana atau produk pengganti diproses setelah barang kami terima dan periksa.',
+            'next' => 'Buka Cek Pesanan, masukkan nomor pesanan dan nomor HP Anda, lalu unduh atau cetak resi retur dan tempel di paket. Kurir menjemput paket di alamat pengiriman pesanan, jadi tidak perlu diantar ke kantor ekspedisi. Resi berlaku 3 hari; bila kurir belum datang sampai saat itu, hubungi CS untuk resi baru. Dana atau produk pengganti diproses setelah barang kami terima dan periksa.',
         ],
         // D-270: barang wajib kembali lebih dulu. Dipakai refund maupun retur, jadi kalimatnya netral.
         'refund_send_back' => [
@@ -134,12 +128,7 @@ return [
         'refund_send_reminder' => [
             'subject' => 'Batas kirim balik barang :ref hampir habis',
             'status' => 'Barang untuk pengajuan :ref (pesanan :order) belum kami terima, dan batas kirimnya tinggal 2 hari.',
-            'next' => 'Kirim barang sebelum batasnya lewat supaya pengajuan tidak dibatalkan. Bila resi sudah tidak berlaku atau kurir belum datang, segera hubungi CS. Bila barang sudah dikirim, abaikan pesan ini.',
-        ],
-        'refund_send_expired' => [
-            'subject' => 'Pengajuan :ref dibatalkan',
-            'status' => 'Pengajuan :ref untuk pesanan :order dibatalkan karena barang tidak dikirim balik dalam 7 hari sejak disetujui.',
-            'next' => 'Hubungi CS bila barang sebenarnya sudah dikirim atau kurir tidak datang menjemput.',
+            'next' => 'Serahkan barang ke kurir sebelum batasnya lewat. Bila resi sudah tidak berlaku atau kurir belum datang, segera hubungi CS. Bila barang sudah dikirim, abaikan pesan ini.',
         ],
         'refund_rejected' => [
             'subject' => 'Refund :ref tidak disetujui',

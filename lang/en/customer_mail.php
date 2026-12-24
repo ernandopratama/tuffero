@@ -116,13 +116,7 @@ return [
         'refund_return_label' => [
             'subject' => 'Return label :ref is ready to print',
             'status' => 'Return :ref was approved. The return label is ready to download.',
-            'next' => 'Open Check Order, enter your order number and phone number, then download or print the return label and attach it to the parcel. The courier picks it up at the order delivery address. The label is valid for 3 days, and the items must be sent within 7 days of approval. The refund or replacement is processed after we receive and check them.',
-        ],
-        // D-277: resi yang sama, tetapi pelanggan mengantar paketnya sendiri ke konter kurir.
-        'refund_return_label_drop_off' => [
-            'subject' => 'Return label :ref is ready to print',
-            'status' => 'Return :ref was approved. The return label is ready to download.',
-            'next' => 'Open Check Order, enter your order number and phone number, then download or print the return label and attach it to the parcel. Take the parcel to a counter or drop point of the courier shown on the label; the courier will not pick it up. Keep the hand-over receipt. The items must be handed over within 7 days of approval. The refund or replacement is processed after we receive and check them.',
+            'next' => 'Open Check Order, enter your order number and phone number, then download or print the return label and attach it to the parcel. The courier picks the parcel up at the order delivery address, so you do not need to take it to a courier office. The label is valid for 3 days; if the courier has not come by then, contact customer service for a new one. The refund or replacement is processed after we receive and check them.',
         ],
         // D-270: the goods must come back first. Used for refunds and returns, so the wording is neutral.
         'refund_send_back' => [
@@ -133,12 +127,7 @@ return [
         'refund_send_reminder' => [
             'subject' => 'The deadline to send back :ref is close',
             'status' => 'We have not received the items for request :ref (order :order), and 2 days are left to send them.',
-            'next' => 'Send the items before the deadline so the request is not cancelled. If the label is no longer valid or the courier has not come, contact customer service right away. If you have already sent them, ignore this message.',
-        ],
-        'refund_send_expired' => [
-            'subject' => 'Request :ref was cancelled',
-            'status' => 'Request :ref for order :order was cancelled because the items were not sent back within 7 days of approval.',
-            'next' => 'Contact customer service if you did send the items or the courier never came to pick them up.',
+            'next' => 'Hand the items to the courier before the deadline. If the label is no longer valid or the courier has not come, contact customer service right away. If you have already sent them, ignore this message.',
         ],
         'refund_rejected' => [
             'subject' => 'Refund :ref was not approved',

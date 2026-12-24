@@ -110,7 +110,7 @@ class BiteshipShipmentService
             'origin_contact_phone' => $this->localPhone((string) ($address['phone'] ?? $order->customer_phone)),
             'origin_address' => Order::addressLine($address),
             'origin_postal_code' => (int) ($address['postal_code'] ?? 0),
-            'origin_collection_method' => $return->collection_method,
+            'origin_collection_method' => 'pickup',
             'destination_contact_name' => 'Tuffero Bakery',
             'destination_contact_phone' => $warehouse->phone,
             'destination_address' => $warehouse->address,

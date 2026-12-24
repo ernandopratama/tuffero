@@ -72,7 +72,7 @@ class CustomerOrderUpdate extends Mailable implements ShouldQueue
             // Pesanan sampai (D-264): langsung ke form penilaian, sama dengan tautan WhatsApp.
             $this->messageKey === 'order_delivered' => $order->reviewUrl($locale),
             // Menilai dan mengunduh resi retur butuh akses penuh, jadi tetap lewat Cek Pesanan.
-            in_array($this->messageKey, ['review_reminder', 'refund_return_label', 'refund_return_label_drop_off'], true) => $order->lookupUrl($locale),
+            in_array($this->messageKey, ['review_reminder', 'refund_return_label'], true) => $order->lookupUrl($locale),
             default => $order->statusUrl($locale),
         };
     }

@@ -127,7 +127,7 @@ class CustomerNotifier
     }
 
     /**
-     * @param  'submitted'|'approved'|'rejected'|'refunded'|'evidence_insufficient'|'return_label'|'return_label_drop_off'|'send_back'|'send_reminder'|'send_expired'  $stage
+     * @param  'submitted'|'approved'|'rejected'|'refunded'|'evidence_insufficient'|'return_label'|'send_back'|'send_reminder'  $stage
      * @param  int|null  $sequence  untuk kejadian yang bisa berulang (video kurang lengkap, resi retur baru): urutan ke berapa
      */
     public function refund(Refund $refund, string $stage, ?int $sequence = null): void
@@ -166,7 +166,7 @@ class CustomerNotifier
     }
 
     /** Satu-satunya pesan otomatis ke tamu (D-160, D-208, resi retur D-239, pesanan sampai D-264, batas kirim balik D-270, pembayaran diterima D-271). Selain ini hanya member; tamu dikabari CS secara manual. */
-    private const GUEST_MESSAGES = ['order_paid', 'order_approved', 'order_shipped', 'cancellation_submitted', 'refund_submitted', 'return_submitted', 'refund_return_label', 'refund_return_label_drop_off', 'refund_send_back', 'refund_send_reminder', 'refund_send_expired', 'order_delivered'];
+    private const GUEST_MESSAGES = ['order_paid', 'order_approved', 'order_shipped', 'cancellation_submitted', 'refund_submitted', 'return_submitted', 'refund_return_label', 'refund_send_back', 'refund_send_reminder', 'order_delivered'];
 
     private function send(Order $order, string $key, string $message, ?string $reference = null): void
     {
