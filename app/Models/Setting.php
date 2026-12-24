@@ -70,6 +70,7 @@ class Setting extends Model
         // Nama template Meta: huruf kecil, angka, garis bawah (aturan penamaan Meta).
         'notifications.customer_whatsapp_template' => ['nullable', 'string', 'max:100', 'regex:/^[a-z0-9_]+$/'],
         'notifications.customer_whatsapp_delivered_template' => ['nullable', 'string', 'max:100', 'regex:/^[a-z0-9_]+$/'],
+        'notifications.customer_whatsapp_paid_template' => ['nullable', 'string', 'max:100', 'regex:/^[a-z0-9_]+$/'],
         'notifications.customer_whatsapp_shipped_template' => ['nullable', 'string', 'max:100', 'regex:/^[a-z0-9_]+$/'],
     ];
 

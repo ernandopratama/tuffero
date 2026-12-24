@@ -306,6 +306,43 @@ class RefundTest extends TestCase
         $this->assertSame('email', $refund->fresh()->contact_preference);
     }
 
+    public function test_the_customer_can_open_their_own_evidence_through_a_short_lived_link(): void
+    {
+        Storage::fake('local');
+        $order = $this->received();
+        $refund = $this->filed($order);
+        $this->upload($refund->public_ref, $this->video())->assertCreated();
+        $url = "/api/v1/orders/{$order->public_ref}";
+
+        $this->flushSession();
+        $this->withSession(["order_view.{$order->public_ref}" => true])->getJson($url)->assertOk()->assertJsonPath('data.returns.0.detail', null);
+        $this->flushSession();
+        $this->postJson('/api/v1/orders/lookup', ['order_number' => $order->order_number, 'contact' => self::EMAIL])->assertOk()->assertJsonPath('data.section', null);
+        $link = $this->getJson($url)->assertOk()->assertJsonPath('data.returns.0.detail.evidence.0.video', true)->json('data.returns.0.detail.evidence.0.url');
+
+        $this->flushSession();
+        $this->get($link)->assertOk()->assertHeader('Content-Type', 'video/mp4');
+        $this->get($link, ['Range' => 'bytes=0-9'])->assertStatus(206);
+        $this->get(strtok($link, '?'))->assertForbidden();
+        $this->get(str_replace("{$refund->public_ref}/0", "{$refund->public_ref}/1", $link))->assertForbidden();
+        $this->travel(3)->hours();
+        $this->get($link)->assertForbidden();
+    }
+
+    public function test_check_order_accepts_a_request_number_only_with_the_matching_contact(): void
+    {
+        $order = $this->received();
+        $refund = $this->filed($order);
+        $this->flushSession();
+
+        $this->postJson('/api/v1/orders/lookup', ['order_number' => $refund->refund_number, 'contact' => 'orang@lain.test'])->assertNotFound();
+        $this->postJson('/api/v1/orders/lookup', ['order_number' => 'RF0000-000000', 'contact' => self::EMAIL])->assertNotFound();
+        $this->getJson("/api/v1/orders/{$order->public_ref}")->assertNotFound();
+        $this->postJson('/api/v1/orders/lookup', ['order_number' => strtolower($refund->refund_number), 'contact' => self::EMAIL])->assertOk()
+            ->assertJsonPath('data.public_ref', $order->public_ref)->assertJsonPath('data.section', 'retur');
+        $this->getJson("/api/v1/orders/{$order->public_ref}")->assertOk();
+    }
+
     public function test_the_order_page_shows_every_refund_without_internal_notes(): void
     {
         $order = $this->received(2);
@@ -325,8 +362,21 @@ class RefundTest extends TestCase
             ->assertJsonPath('data.returns.0.refund_number', $refund->refund_number)
             ->assertJsonPath('data.returns.0.refund_status', Refund::REJECTED)
             ->assertJsonPath('data.returns.0.has_shipment', false)
-            ->assertJsonCount(1, 'data.returns.0.items');
+            ->assertJsonCount(1, 'data.returns.0.items')
+            ->assertJsonPath('data.returns.0.detail.description', $refund->description)
+            ->assertJsonPath('data.returns.0.detail.reason_type', $refund->reason_type)
+            ->assertJsonPath('data.returns.0.detail.amounts', ['approved' => false, 'goods' => $refund->requested_amount]);
         $this->assertStringNotContainsString('Catatan', $response->getContent());
+
+        $refund->forceFill(['status' => Refund::APPROVED, 'approved_amount' => 50000, 'shipping_amount' => 4000, 'return_fee' => 1000])->save();
+        $this->getJson($url)->assertJsonPath('data.returns.0.detail.amounts', ['approved' => true, 'goods' => 50000, 'shipping' => 4000, 'return_fee' => 1000, 'total' => 53000]);
+
+        // Dibuka lewat tautan pesan (D-272): status tetap ada, isi pengajuan tidak.
+        $this->flushSession();
+        $this->withSession(["order_view.{$order->public_ref}" => true])->getJson($url)->assertOk()
+            ->assertJsonPath('data.returns.0.refund_status', Refund::APPROVED)
+            ->assertJsonPath('data.returns.0.detail', null)
+            ->assertDontSee($refund->description);
     }
 
     public function test_evidence_is_deleted_75_days_after_the_request_is_closed(): void

@@ -24,8 +24,11 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use RuntimeException;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
@@ -39,7 +42,7 @@ class OrderController extends Controller
     {
         $order = Order::with('items.variant.product.images', 'items.review.photos', 'shipment', 'histories')->where('public_ref', $ref)->first();
 
-        if (! $order || ! $this->canAccess($request, $order)) {
+        if (! $order || ! $this->canView($request, $order)) {
             return $this->error('Order not found.', [], 404);
         }
 
@@ -47,7 +50,7 @@ class OrderController extends Controller
         // Belum dibayar: batal langsung tanpa persetujuan (D-138). Bila tidak tersedia (mati atau batas tercapai), jalur pengajuan ke CS tetap.
         $cancelNow = $cancellations->canCancelUnpaid($order);
 
-        return $this->success('Order retrieved.', [
+        $data = [
             'order_number' => $order->order_number,
             'status' => $order->status,
             'payment_status' => $order->payment_status,
@@ -95,12 +98,34 @@ class OrderController extends Controller
                 'items' => $refund->items->map(fn ($line) => trim($line->orderItem->product_name_snapshot.' '.$line->orderItem->variant_name_snapshot).' × '.$line->quantity),
                 'has_shipment' => $refund->returnShipment !== null && $refund->goods_waived_at === null,
                 ...($refund->returnShipment && $refund->goods_waived_at === null ? [
-                    ...$refund->returnShipment->only(['courier_label', 'payer', 'fee', 'status', 'received_condition']),
-                    'waybill_id' => $refund->returnShipment->labelReady() ? $refund->returnShipment->waybill_id : null,
+                    ...$refund->returnShipment->only(['courier_label', 'collection_method', 'payer', 'fee', 'status', 'received_condition']),
+                    'waybill_id' => $refund->returnShipment->activeWaybill(),
                     'label_ready' => $refund->status === Refund::APPROVED && $refund->returnShipment->labelReady(),
                     'expires_at' => in_array($refund->returnShipment->status, RefundReturn::WAITING_PICKUP, true) ? $refund->returnShipment->expires_at : null,
                     'send_by' => $refund->status === Refund::APPROVED && $refund->returnShipment->received_at === null ? $refund->returnShipment->send_by : null,
                 ] : []),
+                'customer_choice' => $refund->customer_choice,
+                'needs_goods_back' => $refund->needsGoodsBack(),
+                'decided_at' => $refund->decided_at,
+                'goods_received_at' => $refund->returnShipment?->isGood() ? $refund->returnShipment->received_at : null,
+                'completed_at' => $refund->refunded_at,
+                'lines' => $refund->items->map(fn ($line) => [
+                    ...$line->orderItem->only(['product_name_snapshot', 'variant_name_snapshot']),
+                    'quantity' => $line->quantity,
+                    'photo' => ($path = $order->items->firstWhere('id', $line->order_item_id)?->variant?->product?->images->first()?->path) ? '/storage/'.$path : null,
+                ]),
+                // Isi pengajuan pelanggan sendiri; alasan penolakan dan catatan staf tidak ikut (D-245).
+                'detail' => [
+                    ...$refund->only(['reason_type', 'description']),
+                    // Tautan bertanda tangan 2 jam: <img> dan <video> tidak bisa membawa token pesanan tamu.
+                    'evidence' => collect($refund->evidence_files ?? [])->values()->map(fn (array $file, int $i) => [
+                        'url' => URL::temporarySignedRoute('refund.evidence', now()->addHours(2), ['refund' => $refund->public_ref, 'index' => $i], false),
+                        'video' => str_starts_with($file['mime'], 'video/'),
+                    ]),
+                    'amounts' => $refund->customer_choice !== 'refund' ? null : (in_array($refund->status, [Refund::APPROVED, Refund::REFUNDED], true)
+                        ? ['approved' => true, 'goods' => $refund->approved_amount, 'shipping' => $refund->shipping_amount, 'return_fee' => $refund->return_fee, 'total' => $refund->totalRefund()]
+                        : ['approved' => false, 'goods' => $refund->requested_amount]),
+                ],
             ]),
             'can_cancel_now' => $cancelNow,
             // Pembatalan menunggu gateway (A1, 22 Des 2026): tombol bayar dan batal disembunyikan, sistem mencoba ulang tiap menit.
@@ -130,7 +155,9 @@ class OrderController extends Controller
                 // Ulasan yang disembunyikan admin tidak tampil lagi, juga bagi penulisnya.
                 'review' => $item->review?->is_published ? [...$item->review->only(['rating', 'body']), 'photos' => $item->review->photos->map->present()->values()] : null,
             ]),
-        ]);
+        ];
+
+        return $this->success('Order retrieved.', $this->canAccess($request, $order) ? $data : $this->withoutPersonalData($data));
     }
 
     /**
@@ -197,13 +224,13 @@ class OrderController extends Controller
     {
         $order = Order::with('shipment')->where('public_ref', $ref)->first();
 
-        if (! $order || ! $this->canAccess($request, $order)) {
+        if (! $order || ! $this->canView($request, $order)) {
             return $this->error('Order not found.', [], 404);
         }
 
         $events = $order->shipment ? $tracker->sync($order->shipment) : null;
 
-        return $this->success('Tracking retrieved.', ['available' => $events !== null, 'events' => $events ?? [], 'driver' => $order->shipment?->visibleDriver()]);
+        return $this->success('Tracking retrieved.', ['available' => $events !== null, 'events' => $events ?? [], 'driver' => $this->canAccess($request, $order) ? $order->shipment?->visibleDriver() : null]);
     }
 
     /** Satu foto bukti terima kurir untuk pemilik pesanan (D-236): akses sama dengan halaman pesanan; index di luar daftar = 404. */
@@ -214,6 +241,22 @@ class OrderController extends Controller
         abort_unless(is_string($path) && Storage::disk('local')->exists($path), 404);
 
         return Storage::disk('local')->response($path, "bukti-terima-{$order->order_number}-".($index + 1).'.webp', ['Content-Type' => 'image/webp', 'Cache-Control' => 'private, max-age=600', 'X-Content-Type-Options' => 'nosniff']);
+    }
+
+    /** Riwayat paket retur dari kurir. Tidak disimpan ke database: cache dan batas harian BiteshipTracker cukup karena hanya dimuat saat pelanggan membukanya. */
+    public function returnTracking(Request $request, string $ref, string $number, BiteshipTracker $tracker): JsonResponse
+    {
+        $order = Order::where('public_ref', $ref)->first();
+        $refund = $order && $this->canView($request, $order) ? $order->refunds()->where('refund_number', $number)->whereNull('goods_waived_at')->with('returnShipment')->first() : null;
+        $waybill = $refund?->returnShipment?->activeWaybill();
+
+        if (! $waybill) {
+            return $this->error('Waybill not found.', [], 404);
+        }
+
+        $events = $tracker->history((string) $refund->returnShipment->courier_code, $waybill);
+
+        return $this->success('Tracking retrieved.', ['available' => filled($events), 'events' => $events ?? []]);
     }
 
     /** Data resi retur untuk pemilik pesanan (D-239): akses sama dengan halaman pesanan. Gambar labelnya dibuat di browser. */
@@ -373,6 +416,16 @@ class OrderController extends Controller
             : 'mailto:'.$value.'?subject='.rawurlencode(__('store.cancelContact.subject', $params, $locale)).'&body='.rawurlencode($message);
     }
 
+    /** Satu foto atau video bukti untuk pelanggan; hak aksesnya diperiksa di show(), yang menerbitkan tautan bertanda tangan ini. Range didukung supaya video bisa digeser. */
+    public function returnEvidence(Refund $refund, int $index): BinaryFileResponse
+    {
+        $file = ($refund->evidence_files ?? [])[$index] ?? null;
+        abort_unless($file && Storage::disk('local')->exists($file['path']), 404);
+
+        return response()->file(Storage::disk('local')->path($file['path']), ['Content-Type' => $file['mime'], 'Cache-Control' => 'private, max-age=600', 'X-Content-Type-Options' => 'nosniff']);
+    }
+
+    /** Menerima nomor pesanan (TF) atau nomor pengajuan (RF); kontaknya tetap harus cocok dengan pesanannya. */
     public function lookup(Request $request): JsonResponse
     {
         $validated = $request->validate([
@@ -380,7 +433,9 @@ class OrderController extends Controller
             'contact' => ['required', 'string', 'max:190'],
         ]);
 
-        $order = Order::findForContact($validated['order_number'], $validated['contact']);
+        $number = strtoupper(trim($validated['order_number']));
+        $byRefund = str_starts_with($number, 'RF');
+        $order = Order::findForContact($byRefund ? (string) Refund::where('refund_number', $number)->first()?->order?->order_number : $number, $validated['contact']);
 
         if (! $order) {
             return $this->error('Order not found.', [], 404);
@@ -388,7 +443,42 @@ class OrderController extends Controller
 
         $request->session()->put("order_access.{$order->public_ref}", true);
 
-        return $this->success('Order found.', ['public_ref' => $order->public_ref]);
+        return $this->success('Order found.', ['public_ref' => $order->public_ref, 'section' => $byRefund ? 'retur' : null]);
+    }
+
+    /** Melihat status saja: pemegang akses penuh, atau pembuka tautan bertanda tangan dari pesan otomatis (D-272). */
+    private function canView(Request $request, Order $order): bool
+    {
+        return $this->canAccess($request, $order) || $request->session()->get("order_view.{$order->public_ref}") === true;
+    }
+
+    /**
+     * Tampilan dari tautan pesan (D-272): status, barang, dan resi tetap ada; data pribadi disamarkan dan semua tindakan dimatikan.
+     * Endpoint tindakan tetap memakai canAccess, jadi ini bukan satu-satunya penjaga.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function withoutPersonalData(array $data): array
+    {
+        $name = Str::before(trim((string) $data['customer_name']), ' ');
+        $address = (array) $data['shipping_address'];
+
+        return [
+            ...$data,
+            'limited' => true,
+            'customer_name' => $name,
+            'customer_email' => null,
+            'customer_phone' => null,
+            'shipping_address' => ['recipient' => $name, 'phone' => '***', 'street' => '***', 'district' => '***', 'city' => $address['city'] ?? '', 'province' => $address['province'] ?? '', 'postal_code' => ''],
+            'driver' => null,
+            'delivery_proof_count' => 0,
+            'can_cancel_now' => false,
+            'can_change_method' => false,
+            'can_cancel' => false,
+            'returns' => $data['returns']->map(fn (array $return) => [...$return, 'label_ready' => false, 'detail' => null]),
+            'items' => $data['items']->map(fn (array $item) => [...$item, 'can_review' => false]),
+        ];
     }
 
     private function canAccess(Request $request, Order $order): bool

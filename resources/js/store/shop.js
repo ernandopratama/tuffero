@@ -4,6 +4,7 @@ import { addressPicker, mix } from './addressPicker';
 import { guestCaptcha, phoneOtp } from './phoneOtp';
 import { reviewForm } from './reviewForm';
 import { pageData } from './site';
+import { copyText } from './copy';
 import { clearStoredVouchers, voucherPicker } from './voucherPicker';
 
 export const rupiah = (n) => `Rp${Number(n).toLocaleString('id-ID')}`;
@@ -647,6 +648,8 @@ const STEP_INDEX = { pending_payment: 1, paid: 2, processing: 2, shipped: 3, com
 const FLOW_INDEX = { pending_payment: 1, paid: 2, processing: 2, shipped: 2, completed: 3 };
 const STAGE_INDEX = { paid: 1, processing: 1, shipped: 2, completed: 4 };
 const VIEW = { awaiting_approval: 'review', rejected: 'closed', pending_payment: 'pay', expired: 'expired', paid: 'progress', processing: 'progress', shipped: 'progress', completed: 'done', cancelled: 'closed', refunded: 'closed' };
+// Tahap pengajuan retur/refund -> lencana di halaman retur; tahap yang tidak disebut = 'process'.
+const RETURN_BADGE = { claimReview: 'review', review: 'review', evidence: 'action', ready: 'action', readyDrop: 'action', issued: 'action', sendSelf: 'action', expired: 'action', resent: 'done', voucher: 'done', refunded: 'done', rejected: 'rejected', closed: 'closed' };
 const locale = () => (document.documentElement.lang === 'en' ? 'en-GB' : 'id-ID');
 // Toko di Malang: waktu ditampilkan dalam WIB apa pun zona waktu perangkat.
 const wib = (value, options) => `${new Date(value).toLocaleString(locale(), { timeZone: 'Asia/Jakarta', ...options })} WIB`;
@@ -719,6 +722,8 @@ export const orderPage = () => mix(reviewForm(), {
         const t = window.location.hash.startsWith('#t=') ? window.location.hash.slice(3) : '';
         return t ? { 'X-Order-Token': t } : {};
     },
+    // Dibuka dari tautan pesan (D-272): data pribadi disamarkan dan tindakan dimatikan oleh server.
+    get isLimited() { return this.shown && !!this.order.limited; },
     get shown() { return !this.loading && !this.notFound && !this.failed && !!this.order; },
     get hasDiscount() { return (this.order?.discount_total ?? 0) > 0; },
     get discountText() { return '-' + rupiah(this.order.discount_total); },
@@ -846,11 +851,14 @@ export const orderPage = () => mix(reviewForm(), {
         return "--route:" + { paid: 0, processing: 0, shipped, completed: 1 }[this.trackStatus];
     },
     // Riwayat Biteship berbahasa Inggris: terjemahkan yang dikenal, sisanya tampil apa adanya.
-    hubNote(note) {
+    hubNote(note, courier = this.courierText) {
         const known = this.track.hubNotes?.[note];
         if (known) return known;
         const confirmed = this.track.hubConfirmed && note.match(/^Courier order is confirmed\. .+ has been notified to pick up\. Pickup Number: (\S+)$/);
-        return confirmed ? this.track.hubConfirmed.replace(':courier', this.courierText).replace(':number', confirmed[1]) : note;
+        return confirmed ? this.track.hubConfirmed.replace(':courier', courier).replace(':number', confirmed[1]) : note;
+    },
+    hubRows(events, courier) {
+        return events.map((event, i) => ({ ...event, note: this.hubNote(event.note, courier), latest: i === 0, time: wib(event.at, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }));
     },
     get hasHub() { return this.hubEvents.length > 0; },
     get hubLoading() { return this.hubState === 'loading'; },
@@ -858,16 +866,80 @@ export const orderPage = () => mix(reviewForm(), {
     // Pengajuan refund (D-245) dan barang retur (D-239). Kalimatnya mengikuti tahap refund lebih dulu, baru status paketnya.
     get returnCards() {
         const words = this.words.returns;
-        return (this.order?.returns ?? []).map((item) => {
+        const returns = this.order?.returns ?? [];
+        return returns.map((item) => {
             const printable = item.label_ready && !!item.expires_at;
             const review = item.has_shipment ? 'review' : 'claimReview';
             const paid = { resend: 'resent', voucher: 'voucher' }[item.refund_method] ?? 'refunded';
             const stage = { submitted: review, awaiting_evidence: item.needs_evidence ? 'evidence' : review, under_review: review, refunded: paid, rejected: 'rejected', cancelled: 'closed' }[item.refund_status]
-                ?? (!item.has_shipment ? 'approved' : item.status === 'self_sent' && !item.received_condition ? 'sendSelf' : item.received_condition === 'good' ? 'checked' : item.received_condition || item.status === 'delivered' ? 'arrived' : printable ? 'ready' : item.status === 'expired' ? 'expired' : item.label_ready ? 'transit' : 'preparing');
+                ?? (!item.has_shipment ? 'approved' : item.status === 'self_sent' && !item.received_condition ? 'sendSelf' : item.received_condition === 'good' ? 'checked' : item.received_condition || item.status === 'delivered' ? 'arrived' : printable ? (item.collection_method === 'drop_off' ? 'readyDrop' : 'ready') : item.status === 'expired' ? 'expired' : !item.waybill_id ? 'preparing' : item.expires_at ? 'issued' : 'transit');
             const date = item.expires_at ? wib(item.expires_at, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
 
-            return { ...item, printable, tracked: item.has_shipment && item.status !== 'self_sent', sendByText: item.send_by ? wib(item.send_by, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '', heading: (item.has_shipment ? words.title : words.claimTitle).replace(':ref', item.refund_number), itemsText: item.items.join(', '), filedText: wib(item.filed_at, { day: 'numeric', month: 'long', year: 'numeric' }).replace(' WIB', ''), text: words.stages[stage].replace(':date', date), feeText: !item.has_shipment ? '' : item.payer === 'store' ? words.byStore : words.deducted.replace(':fee', rupiah(item.fee)) };
+            return { ...item, printable, tracked: item.has_shipment && item.status !== 'self_sent', sendByText: item.send_by ? wib(item.send_by, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '', heading: item.customer_choice === 'refund' ? words.kindRefund : words.kindReturn, badge: RETURN_BADGE[stage] ?? 'process', badgeText: words.badges[RETURN_BADGE[stage] ?? 'process'], steps: this.returnSteps(item, paid), rows: this.returnRows(item), openDetail: returns.length === 1, evidence: (item.detail?.evidence ?? []).map((file, i) => ({ ...file, label: (file.video ? words.openVideo : words.openPhoto).replace(':n', i + 1) })), lines: item.lines.map((line) => ({ ...line, name: productName({ product_name: line.product_name_snapshot, variant_name: line.variant_name_snapshot }) })), text: words.stages[stage].replace(':date', date), methodText: item.collection_method === 'drop_off' ? words.dropOff : words.pickup, feeText: !item.has_shipment ? '' : item.payer === 'store' ? words.byStore : words.deducted.replace(':fee', rupiah(item.fee)) };
         });
+    },
+    // Riwayat paket retur per nomor pengajuan, dimuat saat "Lacak paket" dibuka. Di luar returnCards supaya kartu tidak dirender ulang.
+    returnTracks: {},
+    returnTrackState(item) { return this.returnTracks[item.refund_number]?.state; },
+    returnTrackEvents(item) { return this.returnTracks[item.refund_number]?.events ?? []; },
+    async loadReturnTrack(item, event) {
+        const number = item.refund_number;
+        if (!event.target.open || ['loading', 'ready'].includes(this.returnTrackState(item))) return;
+        this.returnTracks[number] = { state: 'loading' };
+        try {
+            const { data } = await api.get(`/orders/${this.ref}/returns/${number}/tracking`, this.headers());
+            this.returnTracks[number] = { state: data.data.available ? 'ready' : 'failed', events: this.hubRows(data.data.events, item.courier_label) };
+        } catch {
+            this.returnTracks[number] = { state: 'failed' };
+        }
+    },
+    copyReturnWaybill(item, event) { return this.copyNumber(item.waybill_id, event.currentTarget.previousElementSibling); },
+    // Bukti yang sedang dibuka di dialog. Dikosongkan saat ditutup supaya video berhenti.
+    proof: null,
+    openProof(file) { this.proof = file; this.$refs.proofDialog.showModal(); },
+    closeProof() { this.$refs.proofDialog.close(); },
+    clearProof() { this.proof = null; },
+    proofBackdrop(event) { if (event.target === this.$refs.proofDialog) this.closeProof(); },
+    // Langkah pengajuan. Barang yang wajib kembali punya langkah sendiri; ditolak dan ditutup berhenti di langkah terakhirnya.
+    returnSteps(item, paid) {
+        const words = this.words.returns.steps;
+        const day = (value) => (value ? wib(value, { day: 'numeric', month: 'short' }).replace(' WIB', '') : '');
+        const status = item.refund_status;
+        const steps = [{ label: words.filed, at: item.filed_at, done: true }];
+        if (status === 'rejected') steps.push({ label: words.rejected, at: item.decided_at, stop: true });
+        else {
+            const approved = ['approved', 'refunded'].includes(status) || !!item.decided_at;
+            if (approved || status !== 'cancelled') steps.push({ label: words.approved, at: item.decided_at, done: approved });
+            if (status === 'cancelled') steps.push({ label: words.closed, stop: true });
+            else {
+                if (item.goods_received_at || (item.needs_goods_back && status !== 'refunded')) steps.push({ label: words.received, at: item.goods_received_at, done: !!item.goods_received_at });
+                steps.push({ label: status === 'refunded' ? words[paid] : words.finish, at: item.completed_at, done: status === 'refunded' });
+            }
+        }
+        const current = steps.findIndex((step) => !step.done && !step.stop);
+
+        return steps.map((step, i) => ({ ...step, key: i, day: day(step.at), current: i === current, css: { 'is-done': !!step.done, 'is-stop': !!step.stop, 'is-now': i === current }, aria: i === current ? 'step' : null }));
+    },
+    // Isi pengajuan; null dari server bila halaman dibuka lewat tautan pesan (D-272).
+    returnRows(item) {
+        const words = this.words.returns;
+        const { detail } = item;
+        if (!detail) return [];
+        const choice = item.customer_choice === 'resend' ? ({ wrong_item: 'exchange', missing_item: 'missing' }[detail.reason_type] ?? 'resend') : item.customer_choice;
+        const rows = [
+            [words.filed, wib(item.filed_at, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })],
+            [words.reason, words.reasons[detail.reason_type]],
+            [words.choice, words.choices[choice]],
+        ];
+        if (detail.amounts && !detail.amounts.approved) rows.push([words.requested, rupiah(detail.amounts.goods)]);
+        if (detail.amounts?.approved) {
+            rows.push([words.goods, rupiah(detail.amounts.goods)]);
+            if (detail.amounts.shipping) rows.push([words.shippingBack, rupiah(detail.amounts.shipping)]);
+            if (detail.amounts.return_fee) rows.push([words.returnFee, `-${rupiah(detail.amounts.return_fee)}`]);
+            rows.push([words.total, rupiah(detail.amounts.total), true]);
+        }
+
+        return rows.map(([label, value, strong]) => ({ label, value, strong: !!strong }));
     },
     labelBusy: false,
     async withLabel(item, action) {
@@ -899,8 +971,7 @@ export const orderPage = () => mix(reviewForm(), {
         this.hubState = 'loading';
         try {
             const { data } = await api.get(`/orders/${this.ref}/tracking`, this.headers());
-            const events = data.data.events.map((event, i) => ({ ...event, note: this.hubNote(event.note), latest: i === 0, time: wib(event.at, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) }));
-            this.hubEvents = events;
+            this.hubEvents = this.hubRows(data.data.events);
             this.order.driver = data.data.driver;
             this.hubState = data.data.available ? 'ready' : 'failed';
         } catch {
@@ -930,10 +1001,11 @@ export const orderPage = () => mix(reviewForm(), {
         });
     },
     eventClass(event) { return { "is-done": event.done, "is-now": event.current }; },
-    get shareUrl() { return "https://wa.me/?text=" + encodeURIComponent(this.track.shareText.replace(":number", this.order.order_number) + " " + window.location.href); },
-    async copyWaybill() {
-        await navigator.clipboard.writeText(this.waybill);
-        this.$store.toast.show(this.track.waybillCopied);
+    get shareUrl() { return "https://wa.me/?text=" + encodeURIComponent(this.track.shareText.replace(":number", this.order.order_number) + " " + this.trackUrl); },
+    copyWaybill(event) { return this.copyNumber(this.waybill, event.currentTarget.previousElementSibling); },
+    async copyNumber(number, source) {
+        const done = await copyText(number, source);
+        this.$store.toast.show(done ? this.track.waybillCopied : this.words.link.copySelected, done ? 'success' : 'info');
     },
     hasVariant(item) { return item.variant_name && item.variant_name !== 'Standar'; },
     qtyEach(item) { return `${item.quantity} × ${rupiah(item.unit_price)}`; },
@@ -1098,34 +1170,57 @@ export const orderPage = () => mix(reviewForm(), {
             if (e.response?.status === 422) this.load();
         }
     },
-    get linkUrl() { return window.location.href; },
+    // Tanpa token (dibuka lewat Cek Pesanan) alamat halaman ini hanya berlaku di sesi ini, jadi yang disalin tautan Cek Pesanan berisi nomor pesanan (D-262).
+    get lookupUrl() { return `${window.location.origin}/cek-pesanan?lang=${document.documentElement.lang === 'en' ? 'en' : 'id'}&no=${encodeURIComponent(this.order.order_number)}`; },
+    get trackUrl() { return this.hasToken ? window.location.href : this.lookupUrl; },
+    // Member membuka halaman ini dengan akunnya sendiri, jadi alamatnya tetap berlaku untuknya.
+    get linkUrl() { return this.order?.is_guest ? this.trackUrl : window.location.href; },
+    get linkWaUrl() { return 'https://wa.me/?text=' + encodeURIComponent(this.words.link.waText.replace(':number', this.order.order_number) + ' ' + this.linkUrl); },
     get hasToken() { return window.location.hash.startsWith('#t=') && window.location.hash.length > 3; },
     get needsLinkSave() { return this.view === 'pay' && !!this.order?.is_guest && this.hasToken && !this.linkSaved; },
+    // Modal juga dipakai saat tombol salin di halaman gagal: tautannya tampil dan terpilih untuk disalin manual.
+    manualUrl: '',
+    get showLinkDialog() { return this.needsLinkSave || !!this.manualUrl; },
+    get linkFieldUrl() { return this.manualUrl || this.linkUrl; },
+    get linkLocked() { return this.needsLinkSave && !this.linkCopied && !this.linkCopyFailed; },
+    get linkStatus() { return this.linkCopied ? this.words.link.saved : (this.linkLocked ? this.words.link.locked : ''); },
+    get linkNextText() { return this.needsLinkSave ? this.words.link.next : this.words.link.close; },
     get linkCopyText() { return this.linkCopied ? this.words.link.copied : this.words.link.copy; },
-    openLink() { this.linkCopied = false; this.linkCopyFailed = false; this.$nextTick(() => { const d = this.$refs.linkDialog; if (d && !d.open) { d.showModal(); d.querySelector('.tf-lm-copy')?.focus(); } }); },
-    // Modal tidak bisa ditutup Esc atau klik latar; hanya tombol X, dan X baru aktif setelah tautan disalin (tombol salin, atau salin manual bila tombol gagal).
+    openLink() {
+        this.linkCopied = false;
+        this.linkCopyFailed = !!this.manualUrl;
+        this.$nextTick(() => {
+            const d = this.$refs.linkDialog;
+            if (!d || d.open) return;
+            d.showModal();
+            if (this.manualUrl) this.$refs.linkField.select();
+            else d.querySelector('h2').focus();
+        });
+    },
+    // Sebelum membayar, tamu menyimpan tautannya dulu (WhatsApp atau salin). Bila penyalinan gagal, tombol Lanjut tetap aktif supaya tidak terjebak.
     closeLink() {
-        if (!this.linkCopied) return;
-        try { localStorage.setItem(`tf-link-saved-${this.ref}`, '1'); } catch { /* abaikan */ }
+        if (this.linkLocked) return;
         this.$refs.linkDialog?.close();
+        if (this.manualUrl) { this.manualUrl = ''; return; }
+        try { localStorage.setItem(`tf-link-saved-${this.ref}`, '1'); } catch { /* abaikan */ }
         this.linkSaved = true;
     },
     markLinkCopied() { this.linkCopied = true; this.linkCopyFailed = false; },
     async copyLinkField() {
         this.linkCopyFailed = false;
-        try {
-            await navigator.clipboard.writeText(window.location.href);
-            this.markLinkCopied();
-        } catch {
-            this.linkCopyFailed = true;
-            this.$refs.linkField?.select();
+        if (await copyText(this.linkFieldUrl, this.$refs.linkField)) this.markLinkCopied();
+        else this.linkCopyFailed = true;
+    },
+    async copyOrShow(url) {
+        if (await copyText(url)) {
+            this.$store.toast.show(this.words.copied);
+            return true;
         }
+        this.manualUrl = url;
+        return false;
     },
-    async copyLink() {
-        await navigator.clipboard.writeText(window.location.href);
-        this.copied = true;
-        this.$store.toast.show(this.words.copied);
-    },
+    async copyLink() { if (await this.copyOrShow(this.linkUrl)) this.copied = true; },
+    copyTrack() { return this.copyOrShow(this.trackUrl); },
 });
 
 // D-264: form penilaian dari tautan bertanda tangan; datanya sudah ada di halaman, tanpa memuat pesanan.
@@ -1166,7 +1261,7 @@ export const lookupPage = () => ({
         this.error = '';
         try {
             const { data } = await api.post('/orders/lookup', this.form);
-            window.location.href = `/pesanan/${data.data.public_ref}`;
+            window.location.href = `/pesanan/${data.data.public_ref}${data.data.section ? `/${data.data.section}` : ''}`;
         } catch (e) {
             const status = e.response?.status;
             this.busy = false;

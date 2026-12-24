@@ -6,7 +6,7 @@ import StatusBadge from '../../components/ui/StatusBadge.vue';
 import TableToolbar from '../../components/ui/TableToolbar.vue';
 import { useDataTable } from '../../composables/useDataTable';
 import { formatDate } from '../../utils/datetime';
-import { REFUND_REASON, RETURN_STATUS } from '../../utils/orderLabels';
+import { REFUND_REASON, returnStatusLabel } from '../../utils/orderLabels';
 
 // Barang retur yang dikirim balik pelanggan (D-239), untuk Gudang dan Admin Toko. Tanpa nominal dan kontak pelanggan (D-041).
 // Pemeriksaan dilakukan di halaman rincian (foto bukti ikut tampil), bukan dari daftar.
@@ -22,7 +22,7 @@ const TABS = [{ value: '', label: 'Belum diperiksa' }, { value: '1', label: 'Sud
 const { rows, meta, page, perPage, search, filter, loading, error, load } = useDataTable('/admin/refund-returns', { filters: { done: '' } });
 
 const toneOf = (row) => (row.received_condition === 'good' ? 'ok' : row.received_condition === 'problem' ? 'bad' : row.status === 'delivered' ? 'warn' : 'neutral');
-const statusOf = (row) => (row.received_condition === 'good' ? 'Sesuai' : row.received_condition === 'problem' ? 'Bermasalah' : RETURN_STATUS[row.status] || row.status);
+const statusOf = (row) => (row.received_condition === 'good' ? 'Sesuai' : row.received_condition === 'problem' ? 'Bermasalah' : returnStatusLabel(row));
 
 const press = 'transition-[transform,translate,scale,background-color,color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
 </script>

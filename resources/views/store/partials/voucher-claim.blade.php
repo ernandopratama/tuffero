@@ -1,5 +1,5 @@
 {{-- Daftar voucher yang perlu diklaim (komponen vouchersPage). Dipakai halaman Voucher dan halaman kampanye. $c = teks voucher, $showEmpty = tampilkan keadaan kosong. --}}
-<template x-if="loading"><p class="tf-shop-note" role="status">{{ $c['loading'] }}</p></template>
+<template x-if="loading"><div class="tf-acct-skel is-tix" role="status"><span class="visually-hidden">{{ $c['loading'] }}</span><div></div><div></div></div></template>
 <template x-if="failed">
 	<div class="tf-auth-notice" role="alert">
 		{{ $c['failed'] }}
@@ -8,28 +8,17 @@
 </template>
 @if ($showEmpty ?? true)
 	<template x-if="isEmpty">
-		<div class="tf-shop-card tf-account-section">
-			<h2>{{ $c['emptyTitle'] }}</h2>
-			<p class="tf-shop-note">{{ $c['emptyText'] }}</p>
-			<a href="{{ $site->route('products') }}" class="tf-btn tf-account-cta">{{ $c['shop'] }}</a>
-		</div>
+		@include('store.partials.empty-state', ['art' => 'voucher', 'title' => $c['emptyTitle'], 'text' => $c['emptyText'], 'href' => $site->route('products'), 'cta' => $c['shop']])
 	</template>
 @endif
-<template x-if="showSignIn"><p class="tf-shop-note">{{ $c['signInHint'] }}</p></template>
+<template x-if="showSignIn"><p class="tf-tix-signin">{{ $site->lineIcon('user', 20) }}<span>{{ $c['signInHint'] }}</span><a href="{{ $site->route('account') }}">{{ $c['signInCta'] }}</a></p></template>
 <template x-if="notice"><p class="tf-shop-note" role="status"><span x-text="notice"></span> <a href="{{ $site->route('myVouchers') }}" class="tf-shop-link">{{ $c['mine'] }}</a></p></template>
 <template x-if="error"><p class="tf-shop-issue" role="alert" x-text="error"></p></template>
+<template x-if="showHint"><p class="tf-shop-note">{{ $c['tearHint'] }}</p></template>
 <template x-if="hasItems">
-	<ul class="tf-voucher-list tf-voucher-page">
+	<ul class="tf-tix-list">
 		<template x-for="v in items" :key="v.code">
-			<li :class="cardClass(v)">
-				<div>
-					<span class="tf-ship-badge" x-show="v.kind === 'shipping'">{{ $site->lineIcon('truck', 12) }} {{ $c['shippingTag'] }}</span>
-					<strong x-text="title(v)"></strong>
-					<span x-text="description(v)"></span>
-					<small x-text="meta(v)"></small>
-				</div>
-				<button type="button" class="tf-btn" :disabled="!canClaim(v)" @click="claim(v)" x-text="actionText(v)"></button>
-			</li>
+			@include('store.partials.voucher-ticket', ['action' => $c['claim']])
 		</template>
 	</ul>
 </template>

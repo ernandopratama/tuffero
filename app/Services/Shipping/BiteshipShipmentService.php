@@ -110,7 +110,7 @@ class BiteshipShipmentService
             'origin_contact_phone' => $this->localPhone((string) ($address['phone'] ?? $order->customer_phone)),
             'origin_address' => Order::addressLine($address),
             'origin_postal_code' => (int) ($address['postal_code'] ?? 0),
-            'origin_collection_method' => 'pickup',
+            'origin_collection_method' => $return->collection_method,
             'destination_contact_name' => 'Tuffero Bakery',
             'destination_contact_phone' => $warehouse->phone,
             'destination_address' => $warehouse->address,
@@ -264,6 +264,7 @@ class BiteshipShipmentService
             // Bukan pengiriman pesanan: mungkin barang retur (D-239).
             if ($return = RefundReturn::where('provider_order_id', $biteshipId)->first()) {
                 app(RefundReturnService::class)->applyCarrierUpdate($return, $status, $waybill);
+                Cache::forget("biteship:tracking:{$return->courier_code}:{$return->waybill_id}");
             }
 
             return true;

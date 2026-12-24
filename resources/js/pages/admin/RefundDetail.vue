@@ -10,7 +10,7 @@ import PageHeader from '../../components/ui/PageHeader.vue';
 import api from '../../utils/api';
 import { apiError } from '../../utils/apiError';
 import { formatDate, timeAgo } from '../../utils/datetime';
-import { REFUND_CHOICE, REFUND_REASON, REFUND_STATUS, REFUND_STATUS_TONE, RETURN_STATUS, TONE_CLASS, refundStatusLabel, rupiah } from '../../utils/orderLabels';
+import { COLLECTION_METHOD, REFUND_CHOICE, REFUND_REASON, REFUND_STATUS, REFUND_STATUS_TONE, TONE_CLASS, refundStatusLabel, returnStatusLabel, rupiah } from '../../utils/orderLabels';
 import { useAuthStore } from '../../stores/auth';
 
 // Rincian satu pengajuan refund sebagai halaman (sebelumnya modal). Dua kolom: kiri isi pengajuan (masalah, barang, bukti, komunikasi,
@@ -29,7 +29,7 @@ const actionError = ref('');
 const labelProblem = ref('');
 const mode = ref(null);
 
-const form = reactive({ choice: 'refund', result: 'received', channel: 'whatsapp', checks: [false, false, false, false], note: '', amount: 0, reason: '', reference: '' });
+const form = reactive({ choice: 'refund', result: 'received', channel: 'whatsapp', checks: [false, false, false, false], note: '', amount: 0, reason: '', reference: '', method: 'pickup' });
 
 // Pedoman pemeriksaan bukti unboxing (BUSINESS_RULES): mulai dari nomor resi, paket tersegel, sampai isi paket.
 const CHECKLIST = [
@@ -153,6 +153,7 @@ async function act(path, body, toast) {
         form.note = '';
         form.reason = '';
         form.reference = '';
+        form.method = 'pickup';
         form.checks = [false, false, false, false];
         await load({ quiet: true });
 
@@ -168,13 +169,15 @@ async function act(path, body, toast) {
 const contacted = () => act('contacted', { note: form.note || null }, 'Pelanggan ditandai sudah dihubungi.');
 const evidence = (result) => act('evidence', { result, channel: form.channel, note: form.note }, result === 'received' ? 'Bukti lengkap, diteruskan ke Admin Toko.' : 'Bukti ditandai kurang lengkap.');
 const approve = async () => {
-    const data = await act('approve', { approved_amount: Number(form.amount), note: form.note || null }, `${words.value.name} disetujui.`);
+    const data = await act('approve', { approved_amount: Number(form.amount), note: form.note || null, collection_method: form.method }, `${words.value.name} disetujui.`);
     if (data?.label_problem) labelProblem.value = data.label_problem;
 };
 // D-270: nilai lebih kecil dari yang diminta wajib beralasan.
 const lowered = computed(() => Number(form.amount) < (detail.value?.requested_amount ?? 0));
 const waiveGoods = () => act('waive-goods', { note: form.note }, 'Kirim balik dikecualikan.');
-const issueLabel = () => act('return-label', {}, 'Resi retur dibuat.');
+const issueLabel = () => act('return-label', { collection_method: form.method }, 'Resi retur dibuat.');
+// Resi dibuat saat disetujui atau lewat "Buat resi retur"; keduanya memilih cara kirim dulu (D-277).
+const picksMethod = computed(() => mode.value === 'label' || (mode.value === 'approve' && shipBack.value?.status !== undefined && shipBack.value.status !== 'self_sent' && !detail.value.goods_waived_at));
 const received = (condition) => act('received', { condition, note: form.note || null }, condition === 'good' ? `Barang sesuai, ${words.value.ready}.` : 'Barang ditandai bermasalah.');
 const reject = () => act('reject', { reason: form.reason }, `${words.value.name} ditolak.`);
 const cancel = () => act('cancel', { note: form.note }, 'Pengajuan dibatalkan.');
@@ -274,7 +277,7 @@ const doneText = computed(() => {
               <button v-if="['submitted', 'awaiting_evidence'].includes(detail.status) && canProcess" type="button" :disabled="busy" :aria-expanded="mode === 'evidence'" :class="detail.status === 'submitted' ? outlineBtn : primaryBtn" @click="choose('evidence')"><AdminIcon name="video" :size="16" />Periksa bukti</button>
               <button v-if="detail.status === 'under_review' && canDecide" type="button" :disabled="busy" :aria-expanded="mode === 'approve'" :class="primaryBtn" @click="choose('approve')"><AdminIcon name="check" :size="16" />Setujui</button>
               <button v-if="detail.status === 'approved' && canProcess && !waitingGoods" type="button" :disabled="busy" :aria-expanded="mode === 'refunded'" :class="primaryBtn" @click="choose('refunded')"><AdminIcon name="wallet" :size="16" />{{ finish.button }}</button>
-              <button v-if="waitingGoods && shipBack.can_issue && canDecide" type="button" :disabled="busy" :class="primaryBtn" @click="issueLabel"><AdminIcon name="truck" :size="16" />{{ busy ? 'Membuat...' : 'Buat resi retur' }}</button>
+              <button v-if="waitingGoods && shipBack.can_issue && canDecide" type="button" :disabled="busy" :aria-expanded="mode === 'label'" :class="primaryBtn" @click="choose('label')"><AdminIcon name="truck" :size="16" />Buat resi retur</button>
               <button v-if="canCheck" type="button" :disabled="busy" :aria-expanded="mode === 'received'" :class="outlineBtn" @click="choose('received')"><AdminIcon name="box" :size="16" />Periksa barang</button>
               <button v-if="detail.can_waive_goods && canDecide" type="button" :disabled="busy" :aria-expanded="mode === 'waive'" :class="outlineBtn" @click="choose('waive')">Kecualikan kirim balik</button>
               <div class="flex flex-wrap gap-2">
@@ -297,7 +300,17 @@ const doneText = computed(() => {
               mode="out-in"
             >
               <form v-if="mode" :key="mode" class="mt-space-md space-y-3 rounded-2xl border border-border bg-background/60 p-4" @submit.prevent>
-                <template v-if="mode === 'contacted'">
+                <fieldset v-if="picksMethod">
+                  <legend class="text-label-md">Cara pelanggan mengirim barang</legend>
+                  <label v-for="(label, value) in COLLECTION_METHOD" :key="value" class="mt-1 flex min-h-11 cursor-pointer items-center gap-2 text-body-sm"><input v-model="form.method" type="radio" name="rf-method" :value="value" class="size-4 shrink-0 accent-[var(--color-primary)]">{{ label }}</label>
+                  <p class="mt-1 text-label-sm text-secondary">{{ form.method === 'drop_off' ? 'Pastikan pelanggan setuju dan ada konter kurir ini di dekatnya. Resi berlaku sampai batas kirim balik. Bila Biteship menolak, buat lagi dengan Dijemput kurir.' : 'Kurir datang ke alamat pengiriman pesanan. Resi berlaku 3 hari.' }}</p>
+                </fieldset>
+
+                <template v-if="mode === 'label'">
+                  <button type="button" :disabled="busy" :class="primaryBtn" @click="issueLabel"><AdminIcon name="truck" :size="16" />{{ busy ? 'Membuat...' : `Buat resi ${shipBack.courier_label}` }}</button>
+                </template>
+
+                <template v-else-if="mode === 'contacted'">
                   <p class="text-body-sm">{{ isReturn ? 'Untuk retur produk utuh, konfirmasi ke CS wajib sebelum barang dikembalikan.' : 'Tandai setelah Anda menghubungi pelanggan dan menjelaskan cara mengirim bukti unboxing.' }}</p>
                   <label class="block text-label-md">Catatan (opsional)<input v-model="form.note" maxlength="300" :class="field"></label>
                   <button type="button" :disabled="busy" :class="primaryBtn" @click="contacted"><AdminIcon name="check" :size="16" />{{ busy ? 'Menyimpan...' : 'Tandai sudah dihubungi' }}</button>
@@ -457,7 +470,8 @@ const doneText = computed(() => {
           <dl class="mt-space-sm grid gap-x-6 gap-y-3 text-body-sm sm:grid-cols-2">
             <div><dt class="text-secondary">Kurir</dt><dd>{{ shipBack.courier_label }}</dd></div>
             <div v-if="shipBack.status !== 'self_sent'"><dt class="text-secondary">Ongkir</dt><dd>{{ rupiah(shipBack.fee) }}, {{ shipBack.payer === 'customer' ? 'dipotong dari dana pelanggan' : 'ditanggung Tuffero' }}</dd></div>
-            <div><dt class="text-secondary">Status paket</dt><dd>{{ RETURN_STATUS[shipBack.status] || shipBack.status }}</dd></div>
+            <div><dt class="text-secondary">Status paket</dt><dd>{{ returnStatusLabel(shipBack) }}</dd></div>
+            <div v-if="shipBack.issued_at && !shipBack.can_issue"><dt class="text-secondary">Cara kirim</dt><dd>{{ COLLECTION_METHOD[shipBack.collection_method] }}</dd></div>
             <div v-if="shipBack.waybill_id"><dt class="text-secondary">Resi</dt><dd class="break-all font-mono">{{ shipBack.waybill_id }}</dd></div>
             <div v-if="shipBack.expires_at && !shipBack.received_at"><dt class="text-secondary">Berlaku sampai</dt><dd>{{ formatDate(shipBack.expires_at) }}</dd></div>
             <div v-if="shipBack.send_by && !shipBack.received_at"><dt class="text-secondary">Batas kirim balik</dt><dd>{{ formatDate(shipBack.send_by) }}</dd></div>

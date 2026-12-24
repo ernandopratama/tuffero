@@ -40,25 +40,31 @@ class CustomerNotifier
 {
     public function __construct(private CustomerWhatsApp $whatsapp) {}
 
+    /** Pembayaran dikonfirmasi gateway (D-271): hanya tamu, supaya memegang nomor pesanannya. Referensinya total yang dibayar. */
+    public function paid(Order $order): void
+    {
+        if ($order->user_id === null) {
+            $this->send($order, "order:{$order->order_number}:paid", 'order_paid', 'Rp'.number_format((int) $order->total, 0, ',', '.'));
+        }
+    }
+
     /**
-     * Pesanan Diproses atau Dikirim dan nomor resi sudah ada. Satu pesan per pesanan: kuncinya tanpa nomor resi, jadi koreksi resi
-     * atau pemicu yang berulang (webhook, Tandai Dikirim) tidak mengirim lagi. Tanpa resi: tidak dikirim, menunggu resi tersedia.
+     * Pesanan Dikirim dan nomor resi sudah ada (D-271: bukan lagi saat resi dibuat). Satu pesan per pesanan: kuncinya tanpa nomor resi,
+     * jadi koreksi resi atau pemicu yang berulang (webhook, Tandai Dikirim) tidak mengirim lagi. Tanpa resi: tidak dikirim, menunggu resi tersedia.
      */
     public function shipped(Order $order, ?string $waybill): void
     {
-        if (blank($waybill) || ! in_array($order->status, [Order::PROCESSING, Order::SHIPPED], true)) {
+        if (blank($waybill) || $order->status !== Order::SHIPPED) {
             return;
         }
 
         $this->send($order, "order:{$order->order_number}:shipped", 'order_shipped', $waybill);
     }
 
-    /** Pesanan Selesai: tamu diajak menilai produk (D-264). Member sudah punya Penilaian Saya dan pengingatnya. */
+    /** Pesanan Selesai: ajakan menilai produk. Tamu lewat tautan bertanda tangan (D-264), member lewat email ke Penilaian Saya (D-271). */
     public function delivered(Order $order): void
     {
-        if ($order->user_id === null) {
-            $this->send($order, "order:{$order->order_number}:delivered", 'order_delivered');
-        }
+        $this->send($order, "order:{$order->order_number}:delivered", $order->user_id === null ? 'order_delivered' : 'order_delivered_member');
     }
 
     /**
@@ -121,7 +127,7 @@ class CustomerNotifier
     }
 
     /**
-     * @param  'submitted'|'approved'|'rejected'|'refunded'|'evidence_insufficient'|'return_label'|'send_back'|'send_reminder'|'send_expired'  $stage
+     * @param  'submitted'|'approved'|'rejected'|'refunded'|'evidence_insufficient'|'return_label'|'return_label_drop_off'|'send_back'|'send_reminder'|'send_expired'  $stage
      * @param  int|null  $sequence  untuk kejadian yang bisa berulang (video kurang lengkap, resi retur baru): urutan ke berapa
      */
     public function refund(Refund $refund, string $stage, ?int $sequence = null): void
@@ -159,8 +165,8 @@ class CustomerNotifier
         AuditLog::record('customer_notification.resent', $order, ['event' => $notification->event_key, 'message' => $notification->message], $actor->id);
     }
 
-    /** Satu-satunya pesan otomatis ke tamu (D-160, D-208, resi retur D-239, pesanan sampai D-264, batas kirim balik D-270). Selain ini hanya member; tamu dikabari CS secara manual. */
-    private const GUEST_MESSAGES = ['order_approved', 'order_shipped', 'cancellation_submitted', 'refund_submitted', 'return_submitted', 'refund_return_label', 'refund_send_back', 'refund_send_reminder', 'refund_send_expired', 'order_delivered'];
+    /** Satu-satunya pesan otomatis ke tamu (D-160, D-208, resi retur D-239, pesanan sampai D-264, batas kirim balik D-270, pembayaran diterima D-271). Selain ini hanya member; tamu dikabari CS secara manual. */
+    private const GUEST_MESSAGES = ['order_paid', 'order_approved', 'order_shipped', 'cancellation_submitted', 'refund_submitted', 'return_submitted', 'refund_return_label', 'refund_return_label_drop_off', 'refund_send_back', 'refund_send_reminder', 'refund_send_expired', 'order_delivered'];
 
     private function send(Order $order, string $key, string $message, ?string $reference = null): void
     {

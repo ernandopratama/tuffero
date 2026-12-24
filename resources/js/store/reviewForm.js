@@ -88,13 +88,13 @@ export const reviewForm = () => ({
             this.reviewBusy = '';
         }
     },
-    // Satu tombol untuk semua barang yang belum dinilai (halaman pesanan: reviewItems). Barang tanpa bintang dilewati;
+    // Satu tombol untuk semua barang yang belum dinilai dalam satu pesanan. Barang tanpa bintang dilewati;
     // dikirim berurutan (satu ulasan per permintaan, sama seperti tombol per barang) dan berhenti di galat pertama.
-    async sendAllReviews() {
-        const keys = this.reviewItems.filter((item) => !item.review).map((item) => this.formKey(item));
+    async sendAllReviews(items = this.reviewItems, busy = 'all') {
+        const keys = items.filter((item) => !item.review).map((item) => this.formKey(item));
         const rated = keys.filter((key) => this.rateOf(key));
         if (!rated.length) { this.fail(keys[0] || '', this.words.review.pick); return; }
-        this.reviewBusy = 'all';
+        this.reviewBusy = busy;
         this.fail('', '');
         let sent = 0;
         try {

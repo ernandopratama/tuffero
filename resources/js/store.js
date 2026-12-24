@@ -18,9 +18,11 @@ import { cartPage, checkoutPage, lookupPage, orderPage, reviewPage } from './sto
 import { initSite, pageData, scrollToHash } from './store/site';
 import { accountVouchersPage, vouchersPage } from './store/vouchers';
 import { countdown } from './store/promo';
+import { tearDirective } from './store/tear';
 import { toastStore } from './store/toast';
 
 const shared = pageData('tf-store-data');
+Alpine.directive('tear', tearDirective);
 Alpine.store('toast', toastStore(shared.toast));
 Alpine.store('cart', cartStore(shared.cartCount, shared.cart, Alpine.store('toast')));
 Object.entries({

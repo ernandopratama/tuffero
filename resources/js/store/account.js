@@ -180,6 +180,12 @@ export const accountPage = () => mix(phoneVerify(), {
     get lastLabel() { return this.lastOrder ? orderLabel(this.words, this.lastOrder) : ''; },
     get lastClass() { return this.lastOrder ? `is-st-${this.lastOrder.status}` : ''; },
     get lastHref() { return this.lastOrder ? `/pesanan/${this.lastOrder.public_ref}` : '#'; },
+    get lastCount() { return this.lastOrder ? this.words.itemCount.replace('{n}', this.lastOrder.item_count) : ''; },
+    // Tahap yang sudah dicapai (0 = belum dibayar). Batal, kedaluwarsa, dan refund tidak punya garis perjalanan.
+    get railStep() { return { pending_payment: 0, paid: 1, processing: 2, shipped: 3, completed: 4 }[this.lastOrder?.status] ?? -1; },
+    get hasRail() { return this.railStep >= 0; },
+    get railClass() { return { 'is-complete': this.railStep === 4 }; },
+    stepClass(n) { return { 'is-done': n <= this.railStep }; },
     get showNoOrders() { return !this.lastOrder && this.ordersLoaded; },
     get showNoAddress() { return !this.mainAddress && this.addressesLoaded; },
     get addressText() { return this.mainAddress ? `${this.mainAddress.label} · ${this.mainAddress.street}, ${this.mainAddress.city}` : ''; },
@@ -296,7 +302,8 @@ export const accountOrdersPage = () => ({
     get showPages() { return !!this.meta && this.meta.last_page > 1; },
     get pageText() { return this.meta ? `${this.meta.current_page} / ${this.meta.last_page}` : ''; },
     href(order) { return `/pesanan/${order.public_ref}`; },
-    meta2(order) { return `${orderDate(order)} · ${this.words.items.replace('{n}', order.item_count)}`; },
+    orderDate,
+    countText(order) { return this.words.items.replace('{n}', order.item_count); },
     label(order) { return orderLabel(this.words, order); },
     // Pengajuan batal: `open` (diproses) memakai badge sendiri dan menggantikan status; `rejected` ditampilkan di samping status.
     statusClass(order) { return `is-st-${order.status}`; },
@@ -349,12 +356,21 @@ export const accountReviewsPage = () => mix(reviewForm(), {
     setTab(key) { if (key !== this.tab) { this.tab = key; this.savedNote = ''; this.load(); } },
     get isEmpty() { return !this.loading && !this.failed && !this.items.length; },
     get hasItems() { return !this.loading && !this.failed && this.items.length > 0; },
-    get emptyText() { return this.tab === 'done' ? this.words.emptyDone : this.words.emptyPending; },
+    get isEmptyPending() { return this.isEmpty && this.tab === 'pending'; },
+    get isEmptyDone() { return this.isEmpty && this.tab === 'done'; },
     get showPages() { return !!this.meta && this.meta.last_page > 1; },
     get pageText() { return this.meta ? `${this.meta.current_page} / ${this.meta.last_page}` : ''; },
     itemName(item) { return item.variant_name && item.variant_name !== item.product_name ? `${item.product_name} ${item.variant_name}` : item.product_name; },
     orderText(item) { return this.words.order.replace('{n}', item.order_number); },
     formKey(item) { return `${item.ref}|${item.sku}`; },
+    rateWord(item) { return this.words.rateWords[this.rateOf(this.formKey(item))]; },
+    ratedCount(group) { return group.items.filter((item) => this.rateOf(this.formKey(item))).length; },
+    progressText(group) { return this.words.progress.replace('{n}', this.ratedCount(group)).replace('{total}', group.items.length); },
+    progressStyle(group) { return `transform: scaleX(${this.ratedCount(group) / group.items.length})`; },
+    // Satu kartu per pesanan; server mengirim barang satu pesanan berurutan dan tidak memecahnya antar halaman.
+    get groups() {
+        return [...new Set(this.items.map((item) => item.ref))].map((ref) => ({ ref, items: this.items.filter((item) => item.ref === ref) }));
+    },
     reviewTarget(key) { const [ref, sku] = key.split('|'); return { ref, sku, headers: {} }; },
     async reviewSaved() {
         this.savedNote = this.words.saved;

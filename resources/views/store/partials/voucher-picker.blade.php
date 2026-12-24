@@ -22,19 +22,19 @@
 				<button type="submit" class="tf-btn" :disabled="voucherBusy">{{ $v['add'] }}</button>
 			</form>
 			<template x-if="voucherError"><p class="tf-shop-issue" role="alert" x-text="voucherError"></p></template>
-			<template x-if="vouchersLoaded && !vouchers.length"><p class="tf-shop-note">{{ $v['empty'] }}</p></template>
+			<template x-if="vouchersLoaded && !vouchers.length">@include('store.partials.empty-state', ['art' => 'voucher', 'title' => $v['empty'], 'text' => null, 'href' => null])</template>
 			<ul class="tf-vpick-list">
 				<template x-for="v in vouchers" :key="v.code">
 					<li :class="pickClass(v)">
 						<label>
-							<input type="checkbox" :checked="isPicked(v)" :disabled="pickBlocked(v)" @change="togglePick(v)">
 							<span class="tf-vpick-text">
 								<span class="tf-ship-badge" x-show="isShippingVoucher(v)">{{ $site->lineIcon('truck', 12) }} {{ $v['shippingTag'] }}</span>
 								<strong x-text="voucherTitle(v)"></strong>
 								<small x-text="voucherMeta(v)"></small>
 								<em :class="pickNoteClass(v)" x-text="pickNote(v)"></em>
+								<span class="tf-vpick-tag" :hidden="!v.stackable">{{ $v['stackTag'] }}</span>
 							</span>
-							<span class="tf-vpick-tag" :hidden="!v.stackable">{{ $v['stackTag'] }}</span>
+							<span class="tf-vpick-stub"><input type="checkbox" :checked="isPicked(v)" :disabled="pickBlocked(v)" @change="togglePick(v)"></span>
 						</label>
 					</li>
 				</template>

@@ -1,3 +1,4 @@
+import { copyText } from './copy';
 import api from './api';
 import { pageData } from './site';
 import { shrinkPhoto } from './reviewForm';
@@ -300,7 +301,7 @@ export const refundPage = () => ({
     pickContact(channel) { api.patch(`/refunds/${this.done.public_ref}/contact`, { contact_preference: channel }).catch(() => {}); },
 
     async copyNumber() {
-        await navigator.clipboard.writeText(this.done.refund_number);
+        if (!await copyText(this.done.refund_number)) { this.$store.toast.show(this.done.refund_number, 'info'); return; }
         this.copied = true;
         this.$store.toast.show(this.words.copied);
     },

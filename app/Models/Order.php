@@ -231,6 +231,18 @@ class Order extends Model
         return url(URL::temporarySignedRoute('review.guest', now()->addDays(30), ['ref' => $this->public_ref, 'lang' => $locale], false));
     }
 
+    /** Tautan di pesan otomatis (D-272): langsung ke status pesanan tanpa data pribadi, berlaku 30 hari. */
+    public function statusUrl(string $locale): string
+    {
+        return url(URL::temporarySignedRoute('order.open', now()->addDays(30), ['ref' => $this->public_ref, 'lang' => $locale], false));
+    }
+
+    /** Cek Pesanan dengan nomor pesanan terisi; data tetap butuh nomor HP atau email yang cocok (D-050, D-262). */
+    public function lookupUrl(string $locale): string
+    {
+        return url('/cek-pesanan').'?lang='.$locale.'&no='.rawurlencode($this->order_number);
+    }
+
     /**
      * Pesanan hanya ditemukan bila nomor dan kontak (email atau HP) cocok. Dipakai Cek Pesanan dan chat (AUTH-14).
      */

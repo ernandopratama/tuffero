@@ -4,13 +4,14 @@
 @section('content')
 	@php($name = $x['name'][$locale])
 	<main class="tf-wrap tf-shop tf-rvp">
+		@include('store.partials.back-button', ['href' => $x['path'], 'label' => $p['backToProduct']])
 		<div class="tf-rvp-head">
 			@if ($x['photos'])
 				<img src="{{ $x['photos'][0]['src'] }}" alt="" width="72" height="72" decoding="async">
 			@endif
 			<div>
 				<h1>{{ $p['allReviewsTitle'] }}</h1>
-				<a href="{{ $x['path'] }}">{{ $name }} · {{ $p['backToProduct'] }}</a>
+				<p>{{ $name }}</p>
 			</div>
 		</div>
 
@@ -27,7 +28,7 @@
 			@endif
 
 			@if ($reviews->isEmpty())
-				<p class="tf-pd-source">{{ $p['buyerEmpty'] }}</p>
+				@include('store.partials.empty-state', ['art' => 'star', 'title' => $p['buyerEmptyTitle'], 'text' => $p['buyerEmpty'], 'href' => null])
 			@else
 				<ul class="tf-pd-reviews">
 					@foreach ($reviews as $r)

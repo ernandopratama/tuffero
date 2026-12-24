@@ -172,6 +172,79 @@ class RefundReturnTest extends TestCase
         $this->assertSame(0, Refund::firstOrFail()->return_fee);
     }
 
+    public function test_the_customer_tracks_the_return_parcel_and_keeps_the_waybill_after_it_arrives(): void
+    {
+        Http::fake(['api.biteship.com/v1/trackings/RET-1/couriers/sicepat' => Http::response(['success' => true, 'history' => [
+            ['note' => 'Diterima di hub Malang', 'status' => 'dropping_off', 'updated_at' => '2026-12-24T10:00:00+07:00'],
+            ['note' => 'Diambil kurir', 'status' => 'picked', 'updated_at' => '2026-12-23T10:00:00+07:00'],
+        ]])]);
+        $this->fakeBiteship();
+        $refund = $this->reviewed();
+        $url = "/api/v1/orders/{$refund->order->public_ref}";
+        $track = "{$url}/returns/{$refund->refund_number}/tracking";
+        $this->postJson('/api/v1/orders/lookup', ['order_number' => $refund->order->order_number, 'contact' => self::EMAIL])->assertOk();
+        $this->getJson($track)->assertNotFound();
+
+        $this->act($this->admin, $refund, 'approve', ['approved_amount' => 50000])->assertOk();
+        $this->getJson($track)->assertOk()->assertJsonPath('data.available', true)->assertJsonPath('data.events.0.note', 'Diterima di hub Malang');
+
+        $this->webhook('bt-ret-1', 'delivered');
+        $this->act($this->warehouse, $refund, 'received', ['condition' => 'good'])->assertOk();
+        $this->getJson($url)->assertOk()->assertJsonPath('data.returns.0.waybill_id', 'RET-1')->assertJsonPath('data.returns.0.label_ready', false);
+
+        // Tautan pesan (D-272) boleh melihat nomor dan riwayat, orang lain tidak.
+        $this->flushSession();
+        $this->app['auth']->forgetGuards();
+        $this->getJson($track)->assertNotFound();
+        $this->withSession(["order_view.{$refund->order->public_ref}" => true])->getJson($track)->assertOk();
+    }
+
+    public function test_an_expired_return_waybill_is_not_shown_or_tracked(): void
+    {
+        $this->fakeBiteship();
+        $refund = $this->approved();
+        RefundReturn::where('refund_id', $refund->id)->update(['status' => RefundReturn::EXPIRED]);
+        $url = "/api/v1/orders/{$refund->order->public_ref}";
+        $this->postJson('/api/v1/orders/lookup', ['order_number' => $refund->order->order_number, 'contact' => self::EMAIL])->assertOk();
+
+        $this->getJson($url)->assertOk()->assertJsonPath('data.returns.0.waybill_id', null);
+        $this->getJson("{$url}/returns/{$refund->refund_number}/tracking")->assertNotFound();
+    }
+
+    public function test_the_store_admin_or_super_admin_can_choose_a_drop_point_instead_of_pickup(): void
+    {
+        Mail::fake();
+        $this->fakeBiteship();
+        $refund = $this->reviewed();
+        $body = ['approved_amount' => 50000, 'collection_method' => 'drop_off'];
+        $this->act($this->cs, $refund, 'approve', $body)->assertForbidden();
+        $this->act($this->admin, $refund, 'approve', ['collection_method' => 'kurir'] + $body)->assertJsonValidationErrors('collection_method');
+        $this->act($this->admin, $refund, 'approve', $body)->assertOk()->assertJsonPath('data.label_problem', null);
+
+        Http::assertSent(fn (Request $r) => ($r['reference_id'] ?? null) === $refund->refund_number && $r['origin_collection_method'] === 'drop_off');
+        Mail::assertQueued(CustomerOrderUpdate::class, fn ($mail) => $mail->messageKey === 'refund_return_label_drop_off');
+        $return = $refund->returnShipment()->first();
+        $this->assertTrue($return->expires_at->equalTo($return->send_by));
+        $this->postJson('/api/v1/orders/lookup', ['order_number' => $refund->order->order_number, 'contact' => self::EMAIL])->assertOk();
+        $this->getJson("/api/v1/orders/{$refund->order->public_ref}")->assertOk()->assertJsonPath('data.returns.0.collection_method', 'drop_off')->assertJsonPath('data.returns.0.label_ready', true);
+
+        // Lewat 3 hari resi tetap berlaku. Setelah batas kirim, staf yang memutuskan: paket mungkin sudah di konter.
+        $service = app(RefundReturnService::class);
+        $this->travel(4)->days();
+        $this->assertSame(0, $service->expireDue());
+        $this->travel(4)->days();
+        $this->assertSame(1, $service->expireDue());
+        $this->assertSame(1, $service->closeOverdue()['flagged']);
+        $this->assertSame(Refund::APPROVED, $refund->fresh()->status);
+
+        // Super Admin menerbitkan ulang; tanpa pilihan berarti dijemput.
+        $super = User::factory()->create(['mfa_totp_confirmed_at' => now()]);
+        $super->assignRole('super-admin');
+        $this->act($super, $refund, 'return-label', ['collection_method' => 'lain'])->assertJsonValidationErrors('collection_method');
+        $this->act($super, $refund, 'return-label')->assertOk();
+        Http::assertSent(fn (Request $r) => ($r['reference_id'] ?? null) === $refund->refund_number.'-2' && $r['origin_collection_method'] === 'pickup');
+    }
+
     public function test_the_label_appears_only_after_approval_and_only_for_the_order_owner(): void
     {
         Mail::fake();

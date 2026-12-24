@@ -66,6 +66,7 @@ class SettingSeeder extends Seeder
         ['key' => 'notifications.customer_whatsapp_template', 'value' => null, 'type' => 'string', 'group' => 'notifications', 'is_public' => false],
         // Pesan resi (pesanan diproses + nomor resi) lewat WhatsApp untuk tamu terverifikasi: nama template diisi Super Admin.
         ['key' => 'notifications.customer_whatsapp_delivered_template', 'value' => null, 'type' => 'string', 'group' => 'notifications', 'is_public' => false],
+        ['key' => 'notifications.customer_whatsapp_paid_template', 'value' => null, 'type' => 'string', 'group' => 'notifications', 'is_public' => false],
         ['key' => 'notifications.customer_whatsapp_shipped_template', 'value' => null, 'type' => 'string', 'group' => 'notifications', 'is_public' => false],
     ];
 

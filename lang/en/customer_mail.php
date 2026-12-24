@@ -32,7 +32,21 @@ return [
             'button' => 'Open My Reviews',
             'path' => '/akun/penilaian',
         ],
-        // Pesanan diproses dan nomor resi sudah ada (dikirim sekali per pesanan).
+        // Pembayaran dikonfirmasi gateway, khusus tamu (D-271); :ref berisi total yang dibayar.
+        'order_paid' => [
+            'subject' => 'Payment for order :order received',
+            'status' => 'We have received your payment of :ref for order :order.',
+            'next' => 'We will send your tracking number once the order ships. See your order status any time with the link below.',
+            'reference_label' => 'Total',
+        ],
+        // Pesanan Selesai, khusus member (D-271).
+        'order_delivered_member' => [
+            'subject' => 'Order :order has been delivered',
+            'status' => 'Your order :order has been delivered.',
+            'next' => 'How were the products you received? Rate them on My Reviews after signing in. If there is any problem with your order, please contact us.',
+            'button' => 'Open My Reviews',
+            'path' => '/akun/penilaian',
+        ],
         // Pesanan Selesai, khusus tamu (D-264).
         'order_delivered' => [
             'subject' => 'Order :order has been delivered',
@@ -40,10 +54,11 @@ return [
             'next' => 'How were the products you received? Rate them with the button below. If there is any problem with your order, please contact us.',
             'button' => 'Rate Products',
         ],
+        // Pesanan Dikirim dan nomor resi sudah ada (sekali per pesanan).
         'order_shipped' => [
             'subject' => 'Order :order has shipped, tracking number :ref',
             'status' => 'Order :order has been processed and shipped with :courier, tracking number :ref.',
-            'next' => 'Track your parcel on the Check Order page with your order number and phone number, or on the :courier website with the tracking number above.',
+            'next' => 'Track your parcel with the link below, or on the :courier website with the tracking number above.',
             'reference_label' => 'Tracking number',
         ],
         // Pesanan yang menunggu persetujuan (D-132) disetujui Admin Toko; :ref berisi batas bayar (D-159).
@@ -102,6 +117,12 @@ return [
             'subject' => 'Return label :ref is ready to print',
             'status' => 'Return :ref was approved. The return label is ready to download.',
             'next' => 'Open Check Order, enter your order number and phone number, then download or print the return label and attach it to the parcel. The courier picks it up at the order delivery address. The label is valid for 3 days, and the items must be sent within 7 days of approval. The refund or replacement is processed after we receive and check them.',
+        ],
+        // D-277: resi yang sama, tetapi pelanggan mengantar paketnya sendiri ke konter kurir.
+        'refund_return_label_drop_off' => [
+            'subject' => 'Return label :ref is ready to print',
+            'status' => 'Return :ref was approved. The return label is ready to download.',
+            'next' => 'Open Check Order, enter your order number and phone number, then download or print the return label and attach it to the parcel. Take the parcel to a counter or drop point of the courier shown on the label; the courier will not pick it up. Keep the hand-over receipt. The items must be handed over within 7 days of approval. The refund or replacement is processed after we receive and check them.',
         ],
         // D-270: the goods must come back first. Used for refunds and returns, so the wording is neutral.
         'refund_send_back' => [

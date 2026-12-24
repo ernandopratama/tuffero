@@ -432,6 +432,31 @@ class StorefrontController extends Controller
         return view('store.pages.order', ['c' => $c, 'ref' => $ref, 'section' => $section, 'pay' => $pay, 'seo' => ['title' => $title, 'noindex' => true]]);
     }
 
+    /**
+     * D-272: tautan dari pesan otomatis. Nomor tamu tidak diverifikasi (D-208), jadi aksesnya hanya melihat status dengan data pribadi
+     * disamarkan (Store\OrderController::show). Pesanan yang belum dibayar tetap lewat Cek Pesanan, karena halaman bayar memuat data pemesan.
+     */
+    public function openOrder(Request $request, string $ref): RedirectResponse
+    {
+        $order = Order::where('public_ref', $ref)->first();
+
+        if (! $order || ! $request->hasValidSignature(false)) {
+            return redirect('/cek-pesanan');
+        }
+
+        $locale = app()->getLocale();
+        $owner = $order->user_id !== null && $order->user_id === $request->user()?->id;
+
+        if (! $owner && in_array($order->status, [Order::AWAITING_APPROVAL, Order::PENDING_PAYMENT], true)) {
+            return redirect($order->lookupUrl($locale));
+        }
+
+        $request->session()->put("order_view.{$ref}", true);
+
+        // Dialihkan supaya tanda tangan tidak tertinggal di alamat halaman.
+        return redirect("/pesanan/{$ref}?lang={$locale}");
+    }
+
     /** D-264: tautan tidak sah, kedaluwarsa, atau pesanan belum selesai diarahkan ke Cek Pesanan. */
     public function guestReview(Request $request, string $ref): View|RedirectResponse
     {

@@ -367,6 +367,18 @@ class ProductReviewTest extends TestCase
         $this->actingAs($this->staff('store-admin'))->getJson('/api/v1/account/reviews')->assertForbidden();
     }
 
+    public function test_my_reviews_never_splits_one_order_across_pages(): void
+    {
+        $customer = $this->member();
+        $item = $this->completedOrder($customer)->items()->firstOrFail();
+        foreach (range(1, 10) as $i) {
+            $item->replicate()->save();
+        }
+
+        $this->actingAs($customer)->getJson('/api/v1/account/reviews?status=pending')
+            ->assertOk()->assertJsonCount(11, 'data.items')->assertJsonPath('data.meta.last_page', 1);
+    }
+
     public function test_review_reminder_is_emailed_once_and_skips_guests_without_email(): void
     {
         Mail::fake();

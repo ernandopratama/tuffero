@@ -28,18 +28,22 @@ class AccountReviewController extends Controller
         $done = $request->query('status') === 'done';
         $userId = $request->user()->id;
 
-        $page = OrderItem::query()
-            ->whereHas('order', fn (Builder $order) => $order->where('user_id', $userId)->where('status', Order::COMPLETED))
+        // Halaman dibagi per pesanan, bukan per barang: semua barang satu pesanan dikirim dengan satu tombol.
+        $match = fn ($query) => $query
             ->whereHas('variant', fn (Builder $variant) => $variant->whereHas('product'))
             ->when($done,
-                fn (Builder $query) => $query->whereHas('review', fn (Builder $review) => $review->where('is_published', true)),
-                fn (Builder $query) => $query->whereDoesntHave('review', fn (Builder $review) => $review->where('is_auto', false)))
-            ->with(['order:id,public_ref,order_number,updated_at', 'variant.product.images', 'review.photos'])
+                fn ($item) => $item->whereHas('review', fn (Builder $review) => $review->where('is_published', true)),
+                fn ($item) => $item->whereDoesntHave('review', fn (Builder $review) => $review->where('is_auto', false)));
+
+        $page = Order::query()
+            ->where('user_id', $userId)->where('status', Order::COMPLETED)
+            ->whereHas('items', $match)
+            ->with(['items' => fn ($query) => $match($query)->with(['order:id,public_ref,order_number', 'variant.product.images', 'review.photos'])->latest('id')])
             ->latest('id')
             ->paginate(10);
 
         return $this->success('Reviews retrieved.', [
-            'items' => $page->getCollection()->map(fn (OrderItem $item) => [
+            'items' => $page->getCollection()->flatMap(fn (Order $order) => $order->items)->map(fn (OrderItem $item) => [
                 'ref' => $item->order->public_ref,
                 'order_number' => $item->order->order_number,
                 'sku' => $item->sku_snapshot,
