@@ -24,13 +24,19 @@ class UpdateSettingRequest extends FormRequest
     /** @return array<string, string> */
     public function messages(): array
     {
+        $key = $this->route('setting')->key;
+
         return [
             'value.required' => 'Nilai wajib diisi.',
             'value.integer' => 'Nilai harus berupa angka bulat.',
             'value.min' => 'Nilai terlalu kecil.',
             'value.max' => 'Nilai terlalu besar.',
             'value.email' => 'Email tidak valid.',
-            'value.regex' => 'Gunakan format internasional, contoh +6281234567890.',
+            'value.regex' => match (true) {
+                str_ends_with($key, '_template') => 'Hanya huruf kecil, angka, dan garis bawah, contoh tuffero_order_paid.',
+                $key === 'admin_access.days' => 'Tulis angka hari 1 sampai 7 dipisah koma, contoh 1,2,3,4,5,6.',
+                default => 'Gunakan format internasional, contoh +6281234567890.',
+            },
             'value.prohibited' => 'Pengaturan ini tidak bisa diubah.',
         ];
     }

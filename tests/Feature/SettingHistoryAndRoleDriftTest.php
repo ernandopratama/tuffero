@@ -98,4 +98,17 @@ class SettingHistoryAndRoleDriftTest extends TestCase
         $this->seed(RolePermissionSeeder::class);
         $this->assertSame($none, $drift()['store-admin']);
     }
+
+    public function test_a_wrong_format_names_the_format_of_that_setting(): void
+    {
+        $this->actingAs($this->user('super-admin'));
+
+        foreach ([
+            'notifications.customer_whatsapp_paid_template' => ['Tuffero Order-Paid', 'Hanya huruf kecil, angka, dan garis bawah, contoh tuffero_order_paid.'],
+            'admin_access.days' => ['1,9', 'Tulis angka hari 1 sampai 7 dipisah koma, contoh 1,2,3,4,5,6.'],
+            'contact.whatsapp_number' => ['0812', 'Gunakan format internasional, contoh +6281234567890.'],
+        ] as $key => [$value, $message]) {
+            $this->patchJson("/api/v1/admin/settings/{$key}", ['value' => $value])->assertUnprocessable()->assertJsonPath('errors.value.0', $message);
+        }
+    }
 }
