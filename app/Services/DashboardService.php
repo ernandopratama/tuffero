@@ -306,7 +306,7 @@ class DashboardService
         if ($user->can('refunds.decide')) {
             $add('refund_decide', Refund::where('status', Refund::UNDER_REVIEW)->count(), ':n refund menunggu keputusan Anda', 'warn', 'AdminRefunds');
             // D-239: disetujui, tetapi resinya gagal, batal, atau kedaluwarsa, atau barangnya dinyatakan bermasalah.
-            $add('refund_return_problem', Refund::where('status', Refund::APPROVED)->whereHas('returnShipment', fn (Builder $return) => $return
+            $add('refund_return_problem', Refund::where('status', Refund::APPROVED)->whereNull('goods_waived_at')->whereHas('returnShipment', fn (Builder $return) => $return
                 ->where('received_condition', 'problem')
                 ->orWhere(fn (Builder $open) => $open->whereNull('received_at')->whereIn('status', RefundReturn::ISSUABLE)))->count(), ':n retur perlu tindakan Anda (resi belum ada atau barang bermasalah)', 'bad', 'AdminRefunds');
         }

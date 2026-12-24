@@ -1,7 +1,7 @@
 @extends('store.layouts.app', ['legacy' => false])
 
 @section('content')
-	<script type="application/json" id="tf-account-data">{{ $site->json([...\Illuminate\Support\Arr::only($c, ['hello', 'title', 'errors', 'failed', 'tooMany', 'saved', 'verified', 'unverified', 'noPhone', 'complete', 'whatsapp']), 'passwordSaved' => $c['password']['saved'], 'status' => $pg['order']['status'], 'prompt' => $prompt, 'siteKey' => config('services.turnstile.site_key')]) }}</script>
+	<script type="application/json" id="tf-account-data">{{ $site->json([...\Illuminate\Support\Arr::only($c, ['hello', 'title', 'errors', 'failed', 'tooMany', 'saved', 'verified', 'unverified', 'noPhone', 'complete', 'whatsapp']), 'passwordSaved' => $c['password']['saved'], 'status' => $pg['order']['status'], 'itemCount' => $c['itemCount'], 'prompt' => $prompt, 'siteKey' => config('services.turnstile.site_key')]) }}</script>
 	<main class="tf-wrap tf-shop tf-acct" x-data="accountPage">
 		{{-- Kepala halaman: inisial nama, sapaan, dan ringkasan isi halaman. --}}
 		<header class="tf-acct-hero">
@@ -36,13 +36,22 @@
 						</div>
 						<template x-if="lastOrder">
 							<a :href="lastHref" class="tf-acct-order">
-								<span class="tf-acct-order-top"><strong x-text="lastOrder.order_number"></strong><span class="tf-acct-pill" :class="lastClass" x-text="lastLabel"></span></span>
-								<span class="tf-acct-order-meta"><span x-text="orderDate(lastOrder)"></span><strong x-text="rupiah(lastOrder.total)"></strong></span>
+								<span class="tf-acct-order-top"><span class="tf-acct-order-no" x-text="lastOrder.order_number"></span><span class="tf-acct-pill" :class="lastClass" x-text="lastLabel"></span></span>
+								<span class="tf-acct-order-sum"><strong x-text="rupiah(lastOrder.total)"></strong><span class="tf-acct-order-go" aria-hidden="true">@include('store.partials.account-icon', ['name' => 'chevron'])</span></span>
+								<span class="tf-acct-order-meta"><span x-text="orderDate(lastOrder)"></span><span x-text="lastCount"></span></span>
+								{{-- Perjalanan pesanan; status sudah dibacakan lewat lencana, jadi garis ini disembunyikan dari pembaca layar. --}}
+								<span class="tf-acct-rail" :class="railClass" aria-hidden="true" x-show="hasRail">
+									@foreach ($c['orderSteps'] as $n => $step)
+										<span :class="stepClass({{ $n + 1 }})">{{ $step }}</span>
+									@endforeach
+								</span>
 							</a>
 						</template>
 						<template x-if="showNoOrders"><p class="tf-acct-empty">{{ $c['noOrders'] }}</p></template>
-						<a href="{{ $site->route('orders') }}" class="tf-acct-more">{{ $c['allOrders'] }}@include('store.partials.account-icon', ['name' => 'arrow'])</a>
-						<a href="{{ $site->route('myReviews') }}" class="tf-acct-more">{{ $c['myReviews'] }}@include('store.partials.account-icon', ['name' => 'arrow'])</a>
+						<div class="tf-acct-quick">
+							<a href="{{ $site->route('orders') }}">@include('store.partials.account-icon', ['name' => 'order'])<span>{{ $c['allOrders'] }}</span></a>
+							<a href="{{ $site->route('myReviews') }}">@include('store.partials.account-icon', ['name' => 'star'])<span>{{ $c['myReviews'] }}</span></a>
+						</div>
 					</section>
 					<section class="tf-acct-tile" aria-labelledby="ac-t-address">
 						<div class="tf-acct-tile-head">

@@ -127,7 +127,8 @@
 										</label>
 									</template>
 								</div>
-								<p class="tf-shop-note">{{ $c['choiceHint'] }} <span x-show="needsReturn">{{ $c['choiceAfterReturn'] }}</span></p>
+								<p class="tf-shop-note">{{ $c['choiceHint'] }} <span x-show="sendsBack">{{ $c['choiceAfterReturn'] }}</span></p>
+								<p class="tf-shop-note" x-show="reason === 'return_unopened'">{{ $c['unopenedNote'] }}</p>
 							</fieldset>
 
 							<div class="tf-auth-field">
@@ -195,10 +196,11 @@
 								<span>{{ $c['termsLabel'] }} <a href="{{ $site->route('contact') }}#syarat" target="_blank" rel="noopener">{{ $c['termsLink'] }}</a> {{ $c['termsTail'] }}</span>
 							</label>
 
-							<template x-if="returnFee">
+							<template x-if="hasBreakdown">
 								<dl class="tf-refund-break">
 									<div><dt>{{ $c['return']['items'] }}</dt><dd x-text="itemsText"></dd></div>
-									<div><dt>{{ $c['return']['fee'] }}</dt><dd x-text="returnFeeText"></dd></div>
+									<div x-show="shippingBack"><dt>{{ $c['return']['shipping'] }}</dt><dd x-text="shippingBackText"></dd></div>
+									<div x-show="returnFee"><dt>{{ $c['return']['fee'] }}</dt><dd x-text="returnFeeText"></dd></div>
 								</dl>
 							</template>
 							<div class="tf-refund-total">

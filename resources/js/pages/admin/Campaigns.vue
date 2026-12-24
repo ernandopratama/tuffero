@@ -332,8 +332,8 @@ onMounted(load);
       <section class="mt-space-lg border-t border-border pt-space-md" aria-labelledby="cp-items">
         <h3 id="cp-items" class="font-heading text-headline-sm">Produk dalam kampanye</h3>
         <p v-if="!campaignItems.length" class="mt-space-sm rounded-2xl border border-dashed border-border p-4 text-center text-body-sm text-secondary">Belum ada produk.</p>
-        <div v-else class="relative mt-space-sm overflow-x-auto rounded-2xl border border-border">
-          <table class="w-full min-w-[560px] text-center text-body-sm">
+        <div v-else class="@container relative mt-space-sm overflow-x-auto rounded-2xl border border-border max-md:rounded-none max-md:border-0">
+          <table class="w-full min-w-[560px] text-center text-body-sm max-md:[--card-pad:0px] @max-xl:card-table">
             <caption class="sr-only">Produk dalam kampanye</caption>
             <thead class="bg-background/70 text-label-sm uppercase tracking-wide text-secondary">
               <tr>
@@ -346,15 +346,15 @@ onMounted(load);
             </thead>
             <tbody class="divide-y divide-border">
               <tr v-for="entry in campaignItems" :key="entry.id" class="transition-colors duration-150 hover:bg-accent-tint-12">
-                <td class="px-4 py-3"><span class="block text-label-md">{{ entry.label }}</span><span class="block tabular-nums text-secondary">{{ rupiah.format(entry.price) }}</span></td>
-                <td class="px-4 py-3">{{ AUDIENCES[entry.audience] }}</td>
-                <td class="whitespace-nowrap px-4 py-3 text-label-md tabular-nums">{{ valueLabel(entry) }}</td>
-                <td class="px-4 py-3">
+                <td data-card="title" class="px-4 py-3"><span class="block text-label-md">{{ entry.label }}</span><span class="block tabular-nums text-secondary">{{ rupiah.format(entry.price) }}</span></td>
+                <td data-label="Untuk" class="px-4 py-3">{{ AUDIENCES[entry.audience] }}</td>
+                <td data-label="Diskon" class="whitespace-nowrap px-4 py-3 text-label-md tabular-nums">{{ valueLabel(entry) }}</td>
+                <td data-label="Status" class="px-4 py-3">
                   <span class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-label-sm" :class="entry.is_active ? 'bg-success-surface text-success' : 'bg-secondary-tint-12 text-secondary'">
                     <i class="size-1.5 rounded-full" :class="entry.is_active ? 'bg-success' : 'bg-secondary'" aria-hidden="true"></i>{{ entry.is_active ? 'Aktif' : 'Nonaktif' }}
                   </span>
                 </td>
-                <td v-if="canManage" class="px-4 py-3"><IconAction icon="edit" label="Ubah diskon" :subject="entry.label" @click="editItem(entry)" /></td>
+                <td v-if="canManage" data-card="actions" class="px-4 py-3"><IconAction icon="edit" label="Ubah diskon" :subject="entry.label" @click="editItem(entry)" /></td>
               </tr>
             </tbody>
           </table>

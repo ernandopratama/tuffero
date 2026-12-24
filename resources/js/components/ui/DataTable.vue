@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import AdminIcon from '../AdminIcon.vue';
 
 // Tabel admin yang dipakai ulang: kartu modern, kerangka saat memuat, keadaan error dan kosong, serta penomoran halaman.
-// Isi sel dapat diganti lewat slot `cell-<key>` (props: row). Kolom: { key, label, class?, cellClass?, srOnly? }.
+// Isi sel dapat diganti lewat slot `cell-<key>` (props: row). Kolom: { key, label, class?, cellClass?, srOnly?, card? }. `card`: peran di kartu HP (title, stat, corner), lihat `card-table` di admin.css.
 // `class` berlaku untuk judul dan sel; `cellClass` (bila ada) menggantikannya khusus untuk sel isi.
 const props = defineProps({
     columns: { type: Array, required: true },
@@ -24,14 +24,14 @@ const props = defineProps({
 });
 // Kelas statis (bukan hasil rakitan string) supaya Tailwind mendeteksinya.
 // Tabel lebar (min-w >= 760px) jadi kartu bila wadahnya di bawah 1024px (@5xl), sisanya di bawah 768px (@3xl).
-const STACK = {
-    narrow: { table: '@max-3xl:block @max-3xl:min-w-0', head: '@max-3xl:hidden', block: '@max-3xl:block', skel: '@max-3xl:block @max-3xl:py-2', row: '@max-3xl:block @max-3xl:px-4 @max-3xl:py-3', cell: '@max-3xl:block @max-3xl:px-0 @max-3xl:py-1.5 @max-3xl:text-left @max-3xl:before:mb-0.5 @max-3xl:before:block @max-3xl:before:text-label-sm @max-3xl:before:uppercase @max-3xl:before:tracking-wide @max-3xl:before:text-secondary @max-3xl:before:content-[attr(data-label)]' },
-    wide: { table: '@max-5xl:block @max-5xl:min-w-0', head: '@max-5xl:hidden', block: '@max-5xl:block', skel: '@max-5xl:block @max-5xl:py-2', row: '@max-5xl:block @max-5xl:px-4 @max-5xl:py-3', cell: '@max-5xl:block @max-5xl:px-0 @max-5xl:py-1.5 @max-5xl:text-left @max-5xl:before:mb-0.5 @max-5xl:before:block @max-5xl:before:text-label-sm @max-5xl:before:uppercase @max-5xl:before:tracking-wide @max-5xl:before:text-secondary @max-5xl:before:content-[attr(data-label)]' },
-};
+const STACK = { narrow: '@max-3xl:card-table', wide: '@max-5xl:card-table' };
 const page = defineModel('page', { type: Number, default: 1 });
 const perPage = defineModel('perPage', { type: Number, default: 25 });
 const emit = defineEmits(['retry']);
-const sc = computed(() => (props.stack ? STACK[Number(props.minWidth.match(/\d+/)?.[0] ?? 0) >= 760 ? 'wide' : 'narrow'] : {}));
+const cardClass = computed(() => (props.stack ? STACK[Number(props.minWidth.match(/\d+/)?.[0] ?? 0) >= 760 ? 'wide' : 'narrow'] : ''));
+// Peran sel di kartu HP: kolom ber-`card` dipakai apa adanya; selain itu kolom pertama yang berlabel jadi kepala kartu.
+const titleKey = computed(() => (props.columns.find((c) => c.card === 'title') ?? props.columns.find((c) => !c.srOnly && !c.card))?.key);
+const cardRole = (c) => c.card ?? ({ select: 'corner', actions: 'actions' }[c.key] ?? (c.key === titleKey.value ? 'title' : undefined));
 
 const from = computed(() => (props.meta.total ? (props.meta.current_page - 1) * perPage.value + 1 : 0));
 const to = computed(() => Math.min(props.meta.total, props.meta.current_page * perPage.value));
@@ -55,27 +55,27 @@ const pages = computed(() => {
 
     <template v-else>
       <div class="@container relative overflow-x-auto" :aria-busy="loading">
-        <table class="w-full text-center text-body-sm" :class="[minWidth, sc.table]">
+        <table class="w-full text-center text-body-sm" :class="[minWidth, cardClass]">
           <caption class="sr-only">{{ caption }}</caption>
-          <thead class="bg-background/70 text-label-sm uppercase tracking-wide text-secondary" :class="sc.head">
+          <thead class="bg-background/70 text-label-sm uppercase tracking-wide text-secondary">
             <tr>
               <th v-for="c in columns" :key="c.key" scope="col" class="whitespace-nowrap px-3 py-3.5 2xl:px-5" :class="c.class">
                 <slot :name="`head-${c.key}`"><span :class="c.srOnly ? 'sr-only' : ''">{{ c.label }}</span></slot>
               </th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-border" :class="sc.block">
+          <tbody class="divide-y divide-border">
             <template v-if="loading">
-              <tr v-for="n in 5" :key="n" aria-hidden="true" :class="sc.block">
-                <td v-for="c in columns" :key="c.key" class="px-3 py-4 2xl:px-5" :class="sc.skel"><span class="block h-4 animate-pulse-soft rounded-full bg-secondary-tint-12" :class="c.srOnly ? 'mx-auto w-12' : 'mx-auto w-4/5'"></span></td>
+              <tr v-for="n in 5" :key="n" aria-hidden="true">
+                <td v-for="c in columns" :key="c.key" class="px-3 py-4 2xl:px-5" :data-card="cardRole(c)"><span class="block h-4 animate-pulse-soft rounded-full bg-secondary-tint-12" :class="c.srOnly ? 'mx-auto w-12' : 'mx-auto w-4/5'"></span></td>
               </tr>
             </template>
-            <tr v-else-if="!rows.length" :class="sc.block">
-              <td :colspan="columns.length" class="px-5 py-12 text-center text-secondary" :class="sc.block">{{ emptyText }}</td>
+            <tr v-else-if="!rows.length">
+              <td :colspan="columns.length" class="px-5 py-12 text-center text-secondary" data-card="empty">{{ emptyText }}</td>
             </tr>
             <template v-else>
-              <tr v-for="row in rows" :key="row[rowKey]" class="transition-colors duration-150 hover:bg-accent-tint-12" :class="[sc.row, rowClass?.(row)]">
-                <td v-for="c in columns" :key="c.key" class="px-3 py-3.5 2xl:px-5" :class="[c.cellClass ?? c.class, sc.cell]" :data-label="stack && !c.srOnly ? c.label : undefined">
+              <tr v-for="row in rows" :key="row[rowKey]" class="transition-colors duration-150 hover:bg-accent-tint-12" :class="rowClass?.(row)">
+                <td v-for="c in columns" :key="c.key" class="px-3 py-3.5 2xl:px-5" :class="c.cellClass ?? c.class" :data-label="c.srOnly ? undefined : c.label" :data-card="cardRole(c)">
                   <slot :name="`cell-${c.key}`" :row="row">{{ row[c.key] }}</slot>
                 </td>
               </tr>

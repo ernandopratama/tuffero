@@ -12,9 +12,11 @@ use Illuminate\Support\Facades\Http;
  * (`connection.channels`, ConnectionChannels) mengizinkan WhatsApp. Nama template diisi Super Admin di Pengaturan, tidak di kode.
  * - Pembatalan dan refund (`notifications.customer_whatsapp_template`): {{1}} nomor pesanan, {{2}} status.
  * - Nomor resi (`notifications.customer_whatsapp_shipped_template`): {{1}} nomor pesanan, {{2}} kurir, {{3}} nomor resi,
- *   {{4}} tautan Cek Pesanan (tanpa token). Tanpa alamat atau data pribadi lain.
+ *   {{4}} tautan status pesanan bertanda tangan (D-272). Tanpa alamat atau data pribadi lain.
  * - Pesanan sampai (`notifications.customer_whatsapp_delivered_template`, D-264): {{1}} nomor pesanan, {{2}} tautan penilaian
  *   bertanda tangan.
+ * - Pembayaran diterima (`notifications.customer_whatsapp_paid_template`, D-271): {{1}} nomor pesanan, {{2}} total, {{3}} tautan
+ *   status pesanan.
  * Bahasa mengikuti pesanan. Diuji ke Meta sungguhan 30 Nov 2026: kedua template sampai dalam bahasa id dan en.
  */
 class CustomerWhatsApp
@@ -24,6 +26,8 @@ class CustomerWhatsApp
     public const SHIPPED_TEMPLATE = 'notifications.customer_whatsapp_shipped_template';
 
     public const DELIVERED_TEMPLATE = 'notifications.customer_whatsapp_delivered_template';
+
+    public const PAID_TEMPLATE = 'notifications.customer_whatsapp_paid_template';
 
     public static function enabled(): bool
     {
@@ -62,8 +66,8 @@ class CustomerWhatsApp
         $ref = (string) $notification->reference;
 
         $values = match ($notification->message) {
-            // `no` hanya mengisi kolom nomor pesanan; data pesanan tetap butuh nomor HP atau email yang cocok (D-050).
-            'order_shipped' => [$order->order_number, CustomerNotifier::courier($order), $ref, url('/cek-pesanan').'?lang='.$locale.'&no='.rawurlencode($order->order_number)],
+            'order_paid' => [$order->order_number, $ref, $order->statusUrl($locale)],
+            'order_shipped' => [$order->order_number, CustomerNotifier::courier($order), $ref, $order->statusUrl($locale)],
             'order_delivered' => [$order->order_number, $order->reviewUrl($locale)],
             default => [$order->order_number, trans("customer_mail.messages.{$notification->message}.status", ['order' => $order->order_number, 'ref' => $ref], $locale)],
         };
@@ -88,6 +92,7 @@ class CustomerWhatsApp
     private function template(string $message): string
     {
         $key = match ($message) {
+            'order_paid' => self::PAID_TEMPLATE,
             'order_shipped' => self::SHIPPED_TEMPLATE,
             'order_delivered' => self::DELIVERED_TEMPLATE,
             default => self::TEMPLATE,

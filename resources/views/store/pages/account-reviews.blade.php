@@ -2,7 +2,7 @@
 
 {{-- Penilaian Saya (member): barang dari pesanan Selesai yang belum dinilai (form) dan ulasan yang sudah tayang. --}}
 @section('content')
-	<script type="application/json" id="tf-reviews-data">{{ $site->json(['tabs' => $c['tabs'], 'order' => $c['order'], 'saved' => $c['saved'], 'review' => $r]) }}</script>
+	<script type="application/json" id="tf-reviews-data">{{ $site->json(['tabs' => $c['tabs'], 'order' => $c['order'], 'saved' => $c['saved'], 'rateWords' => $c['rateWords'], 'progress' => $c['progress'], 'review' => $r]) }}</script>
 	<main class="tf-wrap tf-shop tf-acct tf-rva" x-data="accountReviewsPage">
 		@include('store.partials.account-head', ['title' => $c['title'], 'back' => $c['back'], 'icon' => 'star'])
 
@@ -20,20 +20,31 @@
 				<button type="button" class="tf-shop-link" @click="retry">{{ $c['retry'] }}</button>
 			</div>
 		</template>
-		<template x-if="isEmpty">
-			<div class="tf-shop-card tf-account-section tf-acct-emptybox">
-				<span class="tf-acct-ico is-lg">@include('store.partials.account-icon', ['name' => 'star'])</span>
-				<p class="tf-shop-note" x-text="emptyText"></p>
-			</div>
-		</template>
+		@foreach (['pending' => 'isEmptyPending', 'done' => 'isEmptyDone'] as $key => $getter)
+			<template x-if="{{ $getter }}">
+				@include('store.partials.empty-state', ['art' => 'star', 'title' => $c['empty'.ucfirst($key).'Title'], 'text' => $c['empty'.ucfirst($key)], 'href' => $site->route('products'), 'cta' => $c['shop']])
+			</template>
+		@endforeach
 		<template x-if="hasItems">
 			<div style="display: contents">
-				<ul class="tf-shop-card tf-account-section tf-rva-list tf-od-rate">
-					<template x-for="item in items" :key="item.ref + item.sku">
-						<li>
+				<template x-for="group in groups" :key="group.ref">
+				<section class="tf-rva-order">
+					<header class="tf-rva-head">
+						<h2 x-text="orderText(group.items[0])"></h2>
+						<template x-if="tab === 'pending'">
+							<div>
+								<p aria-live="polite" x-text="progressText(group)"></p>
+								<span class="tf-rva-bar" aria-hidden="true"><i :style="progressStyle(group)"></i></span>
+							</div>
+						</template>
+					</header>
+					<ul class="tf-rva-list">
+					<template x-for="item in group.items" :key="item.sku">
+						{{-- Komentar dan foto baru tampil setelah bintang dipilih: barang tanpa bintang memang tidak ikut terkirim. --}}
+						<li :class="{ 'is-rated': rateOf(formKey(item)) }">
 							<div class="tf-rva-item">
 								<template x-if="item.photo"><img :src="item.photo" alt="" width="64" height="64" loading="lazy" decoding="async"></template>
-								<span><a :href="item.path" x-text="itemName(item)"></a><em x-text="orderText(item)"></em></span>
+								<span><a :href="item.path" x-text="itemName(item)"></a><template x-if="!item.review"><em x-text="rateWord(item)"></em></template></span>
 							</div>
 							<template x-if="item.review">
 								<div class="tf-rva-done">
@@ -49,11 +60,22 @@
 								</div>
 							</template>
 							<template x-if="!item.review">
-								@include('store.partials.review-form', ['r' => $r])
+								@include('store.partials.review-form', ['r' => $r, 'single' => false])
 							</template>
 						</li>
 					</template>
-				</ul>
+					</ul>
+					<template x-if="tab === 'pending'">
+						<div class="tf-rva-send">
+							<button type="button" class="tf-btn" :disabled="reviewBusy === group.ref" :aria-busy="reviewBusy === group.ref" @click="sendAllReviews(group.items, group.ref)">
+								<span x-show="reviewBusy !== group.ref">{{ $r['send'] }}</span>
+								<span x-show="reviewBusy === group.ref">{{ $r['sending'] }}</span>
+							</button>
+							<p x-show="group.items.length > 1">{{ $r['sendAllHint'] }}</p>
+						</div>
+					</template>
+				</section>
+				</template>
 				<template x-if="showPages">
 					<nav class="tf-account-pages" aria-label="{{ $c['pages'] }}">
 						<button type="button" class="tf-shop-link" :disabled="meta.current_page <= 1" @click="prev">{{ $c['prev'] }}</button>

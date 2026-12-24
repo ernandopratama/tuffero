@@ -94,7 +94,7 @@ class CustomerBlockTest extends TestCase
 
     private function approve(Refund $refund): void
     {
-        app(RefundService::class)->approve($refund, 50000, false, null, $this->staff('owner'));
+        app(RefundService::class)->approve($refund, 50000, null, $this->staff('owner'));
     }
 
     /** @return list<Order> */

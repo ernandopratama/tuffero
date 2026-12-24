@@ -25,7 +25,7 @@ const TYPE_OPTIONS = Object.fromEntries(Object.entries(MOVEMENTS).map(([key, val
 
 const COLUMNS = [
     { key: 'created_at', label: 'Waktu' },
-    { key: 'product', label: 'Produk' },
+    { key: 'product', label: 'Produk', card: 'title' },
     { key: 'type', label: 'Jenis' },
     { key: 'quantity_change', label: 'Stok' },
     { key: 'reserved_change', label: 'Dipesan' },

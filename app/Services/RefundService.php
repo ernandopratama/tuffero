@@ -2,10 +2,12 @@
 
 namespace App\Services;
 
+use App\Models\AuditLog;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Refund;
 use App\Models\RefundItem;
+use App\Models\RefundReturn;
 use App\Models\Setting;
 use App\Models\User;
 use App\Notifications\StaffEvent;
@@ -17,13 +19,14 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Refund barang bermasalah (D-043, D-044, D-246) dan retur produk utuh (D-097, hanya pengajuan lama: dihapus D-246). Sistem tidak pernah menyetujui apa pun otomatis dan
+ * Refund barang bermasalah (D-043, D-044, D-246) dan retur produk utuh (D-097, dibuka lagi D-270). Sistem tidak pernah menyetujui apa pun otomatis dan
  * tidak memindahkan uang: transfer manual di luar sistem (D-031), nomor rekening tidak disimpan. Foto dan video
  * bukti diunggah di form (disk privat, D-244) atau dikirim ke WhatsApp atau email admin.
  *
  * Alur: submitted (CS menghubungi pelanggan) -> awaiting_evidence (CS memeriksa video) -> under_review (Admin Toko memutuskan, D-239)
  * -> approved (CS mencatat transfer) -> refunded. Ditolak atau dibatalkan dari tahap mana pun sebelum disetujui; pengajuan dengan
  * pengiriman balik (RefundReturnService) juga bisa ditolak setelah disetujui selama dananya belum dikembalikan.
+ * Dana atau pengganti baru boleh diberikan setelah barang diterima dan sesuai, kecuali barang kurang atau dikecualikan Admin Toko (D-270).
  */
 class RefundService
 {
@@ -293,14 +296,13 @@ class RefundService
     }
 
     /**
-     * Admin Toko menyetujui dengan nilai barang yang boleh lebih kecil dari yang diminta, tidak pernah lebih besar. Ongkir yang dibayar pelanggan
-     * ikut dikembalikan hanya bila Admin Toko memilihnya, kesalahan ada di Tuffero (salah kirim atau barang kurang), dan ongkir pesanan itu
-     * belum dikembalikan di pengajuan lain. Ongkir retur yang ditanggung pelanggan dipotong di sini (D-239); resinya dibuat sesudahnya
+     * Admin Toko menyetujui dengan nilai barang yang boleh lebih kecil dari yang diminta (alasannya wajib), tidak pernah lebih besar. Bagian
+     * ongkir awal ditambahkan server (D-270). Ongkir retur yang ditanggung pelanggan dipotong di sini (D-239); resinya dibuat sesudahnya
      * lewat RefundReturnService::issue.
      */
-    public function approve(Refund $refund, int $amount, bool $includeShipping, ?string $note, User $actor): Refund
+    public function approve(Refund $refund, int $amount, ?string $note, User $actor): Refund
     {
-        return $this->step($refund, [Refund::UNDER_REVIEW], function (Refund $locked) use ($amount, $includeShipping, $note, $actor) {
+        return $this->step($refund, [Refund::UNDER_REVIEW], function (Refund $locked) use ($amount, $note, $actor) {
             if ($locked->evidence_status !== 'received') {
                 throw ValidationException::withMessages(['refund' => 'Video unboxing belum dinyatakan lengkap.']);
             }
@@ -309,42 +311,74 @@ class RefundService
                 throw ValidationException::withMessages(['approved_amount' => 'Nilai disetujui harus antara Rp1 dan jumlah yang diminta.']);
             }
 
-            $return = $locked->returnShipment;
+            if ($amount < $locked->requested_amount && blank($note)) {
+                throw ValidationException::withMessages(['note' => 'Tulis alasan nilai disetujui lebih kecil dari yang diminta.']);
+            }
+
+            // Kunci pesanan: dua persetujuan bersamaan untuk pesanan yang sama tidak mengembalikan ongkir melebihi yang dibayar.
+            Order::whereKey($locked->order_id)->lockForUpdate()->firstOrFail();
+
+            $return = $locked->needsGoodsBack() ? ($locked->returnShipment ?? $this->returns->expectSelfSent($locked)) : null;
             $returnFee = $return?->payer === 'customer' ? $return->fee : 0;
 
             if ($amount <= $returnFee) {
                 throw ValidationException::withMessages(['approved_amount' => 'Nilai disetujui harus lebih besar dari ongkir retur Rp'.number_format($returnFee, 0, ',', '.').' yang dipotong.']);
             }
 
-            $shipping = 0;
-
-            if ($includeShipping) {
-                $problem = $this->shippingProblem($locked);
-
-                if ($problem) {
-                    throw ValidationException::withMessages(['include_shipping' => $problem]);
-                }
-
-                // Hanya ongkir yang dibayar pelanggan; subsidi gratis ongkir tidak ikut dikembalikan (D-126).
-                $shipping = (int) $locked->order->shipping_fee - (int) $locked->order->shipping_discount;
-            }
-
+            $shipping = $this->shippingShare($locked, $amount);
             $locked->forceFill(['status' => Refund::APPROVED, 'approved_amount' => $amount, 'shipping_amount' => $shipping, 'return_fee' => $returnFee, 'decided_by_user_id' => $actor->id, 'decided_at' => now(), 'admin_note' => $note ?: $locked->admin_note])->save();
-            $this->history($locked, Refund::UNDER_REVIEW, Refund::APPROVED, 'admin', $actor->id, trim(($shipping ? 'Termasuk ongkir. ' : '').($note ?? '')));
-            // Dengan pengiriman balik, CS baru dikabari setelah barang diperiksa dan pelanggan dikabari saat resinya ada.
+            $this->history($locked, Refund::UNDER_REVIEW, Refund::APPROVED, 'admin', $actor->id, trim(($shipping ? 'Termasuk ongkir Rp'.number_format($shipping, 0, ',', '.').'. ' : '').($note ?? '')));
+            AuditLog::record('refund.approved', $locked, ['refund' => $locked->refund_number, 'requested' => $locked->requested_amount, 'approved' => $amount, 'shipping' => $shipping, 'return_fee' => $returnFee, 'note' => $note], $actor->id);
+
             if (! $return) {
-                $locked->customer_choice === 'refund'
-                    ? $this->notify(['customer-service'], 'refund_approved', $locked, "Refund {$locked->refund_number} disetujui, dana menunggu dikembalikan", 'Hubungi pelanggan untuk data rekening, lalu transfer manual')
-                    : $this->notify(['customer-service'], 'refund_approved', $locked, "Retur {$locked->refund_number} disetujui, {$locked->outcomeLabel()} menunggu diberikan", 'Hubungi pelanggan, lalu catat nomor resi atau kode voucher di rincian pengajuan');
-                $this->customers->refund($locked, 'approved');
+                $this->announceApproved($locked);
             } else {
-                // Batas sementara selama barang di perjalanan; dihitung ulang penuh saat barang diterima gudang (D-239).
-                $locked->forceFill(['due_at' => now()->addDays(RefundReturnService::LABEL_DAYS + self::payoutDays())])->save();
+                // CS dikabari lagi setelah barang diperiksa. Batas proses sementara; dihitung ulang penuh saat barang diterima (D-239).
+                $return->forceFill(['send_by' => now()->addDays(RefundReturnService::SEND_DAYS)])->save();
+                $locked->forceFill(['due_at' => now()->addDays(RefundReturnService::SEND_DAYS + self::payoutDays())])->save();
+
+                // Dengan resi Tuffero, pelanggan dikabari saat resinya ada.
+                if ($return->status === RefundReturn::SELF_SENT) {
+                    $this->notify(['customer-service'], 'refund_approved', $locked, "Pengajuan {$locked->refund_number} disetujui, barang harus dikirim balik", 'Hubungi pelanggan untuk alamat gudang dan cara kirim');
+                    $this->customers->refund($locked, 'send_back');
+                }
             }
 
             // D-122: retur produk utuh yang disetujui bisa melengkapi hitungan berturut-turut dan memblokir pembelian baru.
             $this->blocks->evaluate($locked);
         });
+    }
+
+    /**
+     * D-270: Admin Toko mengecualikan kirim balik untuk makanan rusak, basi, atau masalah lain yang tidak praktis dikirim. Bukti harus sudah
+     * lengkap dan alasannya wajib. Bila sudah disetujui, dana atau penggantinya langsung bisa diselesaikan CS; resi yang belum diambil dibatalkan.
+     */
+    public function waiveGoods(Refund $refund, string $note, User $actor): Refund
+    {
+        return $this->step($refund, [Refund::UNDER_REVIEW, Refund::APPROVED], function (Refund $locked) use ($note, $actor) {
+            if (! $locked->canWaiveGoods()) {
+                throw ValidationException::withMessages(['refund' => 'Kirim balik tidak bisa dikecualikan untuk pengajuan ini.']);
+            }
+
+            $this->returns->close($locked, 'Barang tidak perlu dikirim balik');
+            $locked->forceFill(['goods_waived_at' => now(), 'goods_waived_by_user_id' => $actor->id, 'goods_waived_note' => mb_substr($note, 0, 255)])->save();
+            $this->history($locked, $locked->status, $locked->status, 'admin', $actor->id, 'Dikecualikan dari kirim balik. '.$note);
+            AuditLog::record('refund.goods_waived', $locked, ['refund' => $locked->refund_number, 'reason' => $locked->reason_type, 'note' => $note], $actor->id);
+
+            if ($locked->status === Refund::APPROVED) {
+                $locked->forceFill(['due_at' => now()->addDays(self::payoutDays())])->save();
+                $this->announceApproved($locked);
+            }
+        });
+    }
+
+    /** Disetujui dan tidak menunggu barang: CS menyelesaikan, pelanggan dikabari. */
+    private function announceApproved(Refund $locked): void
+    {
+        $locked->customer_choice === 'refund'
+            ? $this->notify(['customer-service'], 'refund_approved', $locked, "Refund {$locked->refund_number} disetujui, dana menunggu dikembalikan", 'Hubungi pelanggan untuk data rekening, lalu transfer manual')
+            : $this->notify(['customer-service'], 'refund_approved', $locked, "Retur {$locked->refund_number} disetujui, {$locked->outcomeLabel()} menunggu diberikan", 'Hubungi pelanggan, lalu catat nomor resi atau kode voucher di rincian pengajuan');
+        $this->customers->refund($locked, 'approved');
     }
 
     /**
@@ -392,15 +426,11 @@ class RefundService
      * Dana sudah dikembalikan lewat transfer manual (D-031). Yang dicatat hanya referensi transfer, bukan nomor rekening.
      * Status pesanan tidak diubah: refund ini per barang dan bisa sebagian, berbeda dari pembatalan pesanan.
      */
-    public function markRefunded(Refund $refund, string $reference, ?string $note, User $actor, bool $goodsConfirmed = false): Refund
+    public function markRefunded(Refund $refund, string $reference, ?string $note, User $actor): Refund
     {
-        return $this->step($refund, [Refund::APPROVED], function (Refund $locked) use ($reference, $note, $actor, $goodsConfirmed) {
-            if ($problem = $locked->goodsBackProblem($goodsConfirmed)) {
+        return $this->step($refund, [Refund::APPROVED], function (Refund $locked) use ($reference, $note, $actor) {
+            if ($problem = $locked->goodsBackProblem()) {
                 throw ValidationException::withMessages(['refund' => $problem]);
-            }
-
-            if ($locked->goods_back_required && ! $locked->returnShipment) {
-                $note = trim('Barang kirim balik dinyatakan sudah tiba oleh staf. '.($note ?? ''));
             }
 
             $locked->forceFill([
@@ -408,6 +438,7 @@ class RefundService
                 'refunded_at' => now(), 'refunded_by_user_id' => $actor->id, 'admin_note' => $note ?: $locked->admin_note,
             ])->save();
             $this->history($locked, Refund::APPROVED, Refund::REFUNDED, 'admin', $actor->id, trim("Referensi: {$reference}. ".($note ?? '')));
+            AuditLog::record('refund.completed', $locked, ['refund' => $locked->refund_number, 'method' => $locked->refund_method, 'amount' => $locked->customer_choice === 'refund' ? $locked->totalRefund() : 0], $actor->id);
             $this->customers->refund($locked, 'refunded');
         });
     }
@@ -455,20 +486,32 @@ class RefundService
     }
 
     /**
-     * Alasan ongkir tidak bisa ikut dikembalikan, atau null bila boleh. Mengunci baris pesanan supaya dua persetujuan bersamaan untuk
-     * pesanan yang sama tidak sama-sama mengembalikan ongkirnya.
+     * Bagian ongkir awal yang ikut dikembalikan (D-270): ongkir yang dibayar pelanggan (tanpa subsidi gratis ongkir, D-126) sebanding nilai
+     * barang yang disetujui terhadap seluruh barang di pesanan, dibulatkan ke bawah. Hanya untuk dana kembali, dan jumlah semua pengajuan
+     * tidak melebihi ongkir yang dibayar. Panggil dengan baris pesanan terkunci bila hasilnya disimpan.
      */
-    public function shippingProblem(Refund $refund): ?string
+    public function shippingShare(Refund $refund, int $amount): int
     {
-        $order = Order::whereKey($refund->order_id)->lockForUpdate()->firstOrFail();
+        $order = $refund->order;
+        $paid = (int) $order->shipping_fee - (int) $order->shipping_discount;
+        $goods = (int) $order->items()->sum('line_total') - (int) $order->discount_total;
 
-        return match (true) {
-            $refund->customer_choice !== 'refund' => 'Ongkir hanya untuk pengembalian dana, bukan kirim ulang atau voucher.',
-            ! in_array($refund->reason_type, Refund::SHIPPING_REASONS, true) => 'Ongkir hanya dikembalikan bila kesalahan ada di Tuffero (salah kirim atau barang kurang).',
-            $order->shipping_fee - $order->shipping_discount < 1 => 'Pesanan ini tidak punya ongkir yang dibayar pelanggan.',
-            Refund::where('order_id', $order->id)->whereKeyNot($refund->id)->whereIn('status', Refund::CLAIMING)->where('shipping_amount', '>', 0)->exists() => 'Ongkir pesanan ini sudah dikembalikan di pengajuan lain.',
-            default => null,
-        };
+        if ($refund->customer_choice !== 'refund' || $paid < 1 || $goods < 1) {
+            return 0;
+        }
+
+        $returned = (int) Refund::where('order_id', $order->id)->whereKeyNot($refund->id)->whereIn('status', Refund::CLAIMING)->sum('shipping_amount');
+
+        return max(0, min(intdiv($paid * min($amount, $goods), $goods), $paid - $returned));
+    }
+
+    /** @return array{paid: int, left: int, goods: int} ongkir yang dibayar, sisanya yang belum dikembalikan, dan nilai semua barang */
+    private function shippingLeft(Order $order): array
+    {
+        $paid = max(0, (int) $order->shipping_fee - (int) $order->shipping_discount);
+        $returned = (int) Refund::where('order_id', $order->id)->whereIn('status', Refund::CLAIMING)->sum('shipping_amount');
+
+        return ['paid' => $paid, 'left' => max(0, $paid - $returned), 'goods' => (int) $order->items->sum('line_total') - (int) $order->discount_total];
     }
 
     /** Kode alasan pengajuan tidak bisa dibuat, atau null bila boleh. */
@@ -524,8 +567,11 @@ class RefundService
             'choices' => Refund::CHOICES_BY_REASON,
             'packing_reasons' => Refund::PACKING_REASONS,
             'received_at' => $received?->toIso8601String(),
-            // Semua jenis yang masih bisa diajukan memakai batas klaim 7 hari (D-043); retur produk utuh 3 hari sudah dihapus (D-246).
-            'windows' => $received ? ['claim' => $this->window($received, 'damaged')] : null,
+            // Barang bermasalah 7 hari (D-043); retur produk utuh 3 hari kalender (D-097, D-270).
+            'windows' => $received ? ['claim' => $this->window($received, 'damaged'), 'return' => $this->window($received, Refund::RETURN_REASON)] : null,
+            // Untuk perkiraan ongkir awal yang ikut kembali (D-270); server menghitung ulang saat disetujui.
+            'shipping' => $this->shippingLeft($order),
+            'send_back_reasons' => Refund::SEND_BACK_REASONS,
             'items' => $this->numbered($order)->map(fn ($item, int $number) => [
                 // Nomor baris dalam pesanan ini, bukan ID database (rute publik).
                 'id' => $number,

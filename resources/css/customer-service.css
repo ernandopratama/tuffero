@@ -6,9 +6,9 @@
         inset: 0;
         z-index: 155;
         display: block;
-        background: #2B1B1473;
-        -webkit-backdrop-filter: blur(6px);
-        backdrop-filter: blur(6px);
+        background: #2B1B14A6;
+        -webkit-backdrop-filter: blur(4px);
+        backdrop-filter: blur(4px);
         opacity: 0;
         visibility: hidden;
         pointer-events: none;
@@ -325,6 +325,8 @@
 }
 
 @media (max-width: 767px) {
+    /* Lembar chat di HP menutup hampir selayar: halaman di belakangnya tidak ikut bergulir. */
+    html:has(.cs-panel:not([style*='display: none'])) { overflow: hidden; }
     .cs-panel { right: 0; bottom: 0; left: 0; width: auto; height: 88dvh; border-width: 1px 0 0; border-radius: 20px 20px 0 0; transform-origin: 50% 100%; }
     .cs-panel-sparks { display: none; }
     .cs-head { padding-left: 96px; border-radius: 19px 19px 0 0; }

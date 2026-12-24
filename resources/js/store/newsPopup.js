@@ -7,7 +7,7 @@ import { pageData, reducedMotion } from './site';
 const OPEN_DELAY = 1200;
 const CLOSE_MS = 160;
 const AUTO_MS = 5000; // jeda tiap slide sebelum pindah sendiri; setelah slide terakhir popup menutup sendiri
-const CTA_MS = 440; // animasi klik tombol (420 ms di CSS) selesai dulu, baru pindah halaman
+const CTA_MS = 400; // animasi panah tombol (300 ms + jeda 100 ms di CSS) selesai dulu, baru pindah halaman
 
 const el = (tag, attrs = {}, children = []) => {
     const node = document.createElement(tag);
@@ -31,7 +31,7 @@ const icon = (d) => {
     return svg;
 };
 
-// Cincin progres di sekeliling titik aktif: lingkaran latar tipis + lingkaran isi yang terisi selama AUTO_MS (CSS, .is-on).
+// Cincin progres di sekeliling titik aktif: lingkaran latar tipis + lingkaran isi yang terisi selama AUTO_MS (arm() di open).
 const ring = () => {
     const ns = 'http://www.w3.org/2000/svg';
     const svg = document.createElementNS(ns, 'svg');
@@ -81,12 +81,16 @@ const slide = (item, index, total, words, lite) => {
     const href = item.cta && safeHref(item.cta.url);
     if (href) {
         const external = href.startsWith('https://');
-        // Panah ke atas, diputar CSS 45° (↗) lalu 90° (→) saat diklik.
-        const arrow = icon('M12 19V5M5 12l7-7 7 7');
-        arrow.setAttribute('class', 'tf-news-cta-icon');
+        // Dua panah: yang tampil keluar ke kanan atas, salinannya masuk dari kiri bawah.
+        const arrows = ['', ' is-copy'].map((copy) => {
+            const arrow = icon('M13.376 11.552l-.264-10.44-10.44-.24.024 2.28 6.96-.048L.2 12.56l1.488 1.488 9.432-9.432-.048 6.912 2.304.024z');
+            arrow.setAttribute('viewBox', '0 0 14 15');
+            arrow.setAttribute('class', `tf-news-cta-arrow${copy}`);
+            return arrow;
+        });
         body.append(el('a', { class: 'tf-news-cta', href, target: external ? '_blank' : null, rel: external ? 'noopener noreferrer' : null }, [
+            el('span', { class: 'tf-news-cta-icon' }, arrows),
             el('span', { text: item.cta.label }),
-            arrow,
         ]));
     }
 
@@ -147,21 +151,31 @@ const open = async (data) => {
         const target = Math.max(0, Math.min(ui.count - 1, i));
         ui.viewport.scrollTo({ left: target * width(), behavior: reducedMotion() ? 'auto' : 'smooth' });
     };
-    // Putar otomatis: pindah tiap AUTO_MS, tutup setelah slide terakhir. Berhenti selamanya begitu pengunjung menyentuh,
-    // menekan tombol, atau menggulir sendiri (pointerdown/keydown/wheel; geseran otomatis tidak dihitung), supaya tidak
-    // berpindah atau menutup saat sedang dibaca.
-    let timer = 0;
+    // Putar otomatis: saat cincin penuh, pindah ke slide berikutnya; di slide terakhir popup menutup. Cincin itu sendiri
+    // penghitung waktunya, jadi yang terlihat selalu sama dengan yang terjadi. Menekan atau menggeser menjeda, lalu hitungan
+    // diulang dari awal. Hanya keyboard yang menghentikannya, supaya pengguna keyboard dan pembaca layar tidak diburu waktu.
+    let countdown;
     let auto = true;
     let close;
     const arm = () => {
-        clearTimeout(timer);
+        countdown?.cancel();
         if (!auto) return;
-        timer = setTimeout(() => (index >= ui.count - 1 ? close() : go(index + 1)), AUTO_MS);
+        const fill = ui.dots[index]?.querySelector('.tf-news-ring-fill');
+        // Satu item saja tidak punya titik: hitungan tetap jalan tanpa cincin.
+        countdown = (fill ?? ui.dialog).animate(fill ? { strokeDashoffset: [100, 0] } : null, { duration: AUTO_MS, fill: 'forwards' });
+        countdown.onfinish = () => {
+            if (index >= ui.count - 1) { close(); return; }
+            go(index + 1);
+            arm(); // bila geserannya terputus di tengah jalan, dicoba lagi pada hitungan berikutnya
+        };
     };
-    ui.dialog.style.setProperty('--news-auto', `${AUTO_MS}ms`);
     // is-manual menyembunyikan cincin progres: tidak ada hitungan mundur lagi.
-    const stopAuto = () => { auto = false; clearTimeout(timer); ui.dialog.classList.add('is-manual'); };
-    ['pointerdown', 'keydown', 'wheel'].forEach((type) => ui.dialog.addEventListener(type, stopAuto, { passive: true, once: true }));
+    const stopAuto = () => { auto = false; countdown?.cancel(); ui.dialog.classList.add('is-manual'); };
+    ui.dialog.addEventListener('keydown', stopAuto, { once: true });
+    ui.dialog.addEventListener('pointerdown', () => countdown?.pause());
+    ['pointerup', 'pointercancel'].forEach((type) => ui.dialog.addEventListener(type, arm));
+    // Teks panjang yang sedang digulir mendapat waktu baca lagi.
+    ui.viewport.addEventListener('wheel', () => { if (ui.viewport.scrollHeight > ui.viewport.clientHeight + 1) arm(); }, { passive: true });
 
     let announced = 0;
     let armedFor = -1;
@@ -199,7 +213,7 @@ const open = async (data) => {
     ui.dialog.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
     ui.dialog.addEventListener('click', (e) => { if (e.target === ui.dialog) close(); });
 
-    // Tombol tujuan: klik biasa memutar animasi isi emas dulu, lalu membuka halaman. Klik dengan Ctrl/Cmd/Shift/Alt
+    // Tombol tujuan: klik biasa memutar animasi panah dulu, lalu membuka halaman. Klik dengan Ctrl/Cmd/Shift/Alt
     // (tab baru) dan tautan luar (_blank) tidak ditahan; gerak dikurangi langsung pindah.
     ui.dialog.addEventListener('click', (e) => {
         const cta = e.target.closest('.tf-news-cta');

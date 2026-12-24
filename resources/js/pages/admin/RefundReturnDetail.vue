@@ -6,7 +6,7 @@ import PageHeader from '../../components/ui/PageHeader.vue';
 import api from '../../utils/api';
 import { apiError } from '../../utils/apiError';
 import { formatDate } from '../../utils/datetime';
-import { REFUND_REASON, RETURN_STATUS, TONE_CLASS } from '../../utils/orderLabels';
+import { REFUND_REASON, TONE_CLASS, returnStatusLabel } from '../../utils/orderLabels';
 
 // Rincian satu barang retur untuk pemeriksa (Gudang dan Admin Toko), sebagai halaman. Tanpa nominal, kontak, dan alamat pelanggan
 // (D-041); foto dan video bukti pelanggan ikut supaya kondisi barang bisa dicocokkan. Form pemeriksaan pindah ke sini dari daftar.
@@ -23,7 +23,8 @@ const GUIDE = {
     wrong_item: 'Pastikan barang yang kembali adalah barang yang salah terkirim, dengan jumlah sesuai daftar.',
     damaged: 'Cocokkan kerusakan barang dengan foto dan video bukti pelanggan. Barang yang ternyata utuh atau berbeda dicatat bermasalah.',
     not_fit_for_consumption: 'Cocokkan kondisi produk dengan bukti pelanggan (bocor, berjamur, kemasan rusak, atau lewat tanggal). Jangan dicicipi; cukup periksa kemasan dan isi.',
-    return_unopened: 'Retur produk utuh (pengajuan lama): produk harus utuh dan segel belum dibuka.',
+    other: 'Cocokkan barang dengan cerita, foto, dan video bukti pelanggan, dengan jumlah sesuai daftar.',
+    return_unopened: 'Retur produk utuh: produk harus utuh dan segel belum dibuka.',
 };
 const press = 'transition-[transform,translate,scale,background-color,color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
 const card = 'rounded-3xl border border-border bg-surface p-space-md shadow-card sm:p-space-lg';
@@ -36,7 +37,7 @@ const statusText = computed(() => {
     if (d.received_condition === 'good') return 'Sesuai';
     if (d.received_condition === 'problem') return 'Bermasalah';
 
-    return RETURN_STATUS[d.status] || d.status;
+    return returnStatusLabel(d);
 });
 const totalQty = computed(() => (detail.value?.items || []).reduce((sum, item) => sum + item.quantity, 0));
 
@@ -136,7 +137,7 @@ async function check(condition) {
           <dl class="mt-space-sm grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-body-sm">
             <dt class="text-secondary">Kurir</dt><dd>{{ detail.courier_label }}</dd>
             <dt class="text-secondary">Resi</dt><dd class="break-all font-mono">{{ detail.waybill_id || 'Belum ada' }}</dd>
-            <dt class="text-secondary">Status paket</dt><dd>{{ RETURN_STATUS[detail.status] || detail.status }}</dd>
+            <dt class="text-secondary">Status paket</dt><dd>{{ returnStatusLabel(detail) }}</dd>
             <template v-if="detail.issued_at"><dt class="text-secondary">Resi terbit</dt><dd>{{ formatDate(detail.issued_at) }}</dd></template>
             <template v-if="detail.expires_at && !checked"><dt class="text-secondary">Berlaku sampai</dt><dd>{{ formatDate(detail.expires_at) }}</dd></template>
             <dt class="text-secondary">Ongkir</dt><dd>{{ detail.payer === 'customer' ? 'Ditanggung pelanggan' : 'Ditanggung Tuffero' }}</dd>

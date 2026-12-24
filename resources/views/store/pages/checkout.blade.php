@@ -21,10 +21,7 @@
 				</div>
 			</template>
 			<template x-if="empty">
-				<div class="tf-co-state">
-					<h2>{{ $cartWords['empty'] }}</h2>
-					<a href="{{ $site->route('products') }}" class="tf-btn">{{ $cartWords['browse'] }}</a>
-				</div>
+				@include('store.partials.empty-state', ['art' => 'bag', 'title' => $cartWords['empty'], 'text' => $cartWords['emptyHint'], 'href' => $site->route('products'), 'cta' => $cartWords['browse']])
 			</template>
 			<template x-if="blocked">
 				<div class="tf-co-state" role="alert">
@@ -327,8 +324,8 @@
 								{{ $site->lineIcon('lock', 16) }}<span x-text="submitText"></span>{{ $site->lineIcon('arrowRight', 18) }}
 							</button>
 							<div class="tf-co-links">
-								<button type="button" class="tf-co-back" @click="backToEdit">{{ $site->lineIcon('arrowLeft', 14) }} {{ $c['backToEdit'] }}</button>
-								<a href="{{ $site->route('cart') }}" class="tf-co-back" data-tf-back>{{ $c['backToCart'] }}</a>
+								@include('store.partials.back-button', ['click' => 'backToEdit', 'label' => $c['backToEdit']])
+								@include('store.partials.back-button', ['href' => $site->route('cart'), 'label' => $c['backToCart']])
 							</div>
 							<p class="tf-co-note">{{ $c['serverNote'] }}</p>
 						</div>

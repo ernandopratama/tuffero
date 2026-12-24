@@ -32,7 +32,21 @@ return [
             'button' => 'Buka Penilaian Saya',
             'path' => '/akun/penilaian',
         ],
-        // Pesanan diproses dan nomor resi sudah ada (dikirim sekali per pesanan).
+        // Pembayaran dikonfirmasi gateway, khusus tamu (D-271); :ref berisi total yang dibayar.
+        'order_paid' => [
+            'subject' => 'Pembayaran pesanan :order sudah diterima',
+            'status' => 'Pembayaran pesanan :order sebesar :ref sudah kami terima.',
+            'next' => 'Kami akan mengirim nomor resi setelah pesanan dikirim. Lihat status pesanan kapan saja lewat tautan di bawah.',
+            'reference_label' => 'Total',
+        ],
+        // Pesanan Selesai, khusus member (D-271).
+        'order_delivered_member' => [
+            'subject' => 'Pesanan :order sudah sampai',
+            'status' => 'Pesanan :order sudah sampai.',
+            'next' => 'Bagaimana produk yang Anda terima? Beri penilaian di halaman Penilaian Saya setelah masuk ke akun. Bila ada kendala dengan pesanan, silakan hubungi kami.',
+            'button' => 'Buka Penilaian Saya',
+            'path' => '/akun/penilaian',
+        ],
         // Pesanan Selesai, khusus tamu (D-264).
         'order_delivered' => [
             'subject' => 'Pesanan :order sudah sampai',
@@ -40,10 +54,11 @@ return [
             'next' => 'Bagaimana produk yang Anda terima? Beri penilaian lewat tombol di bawah. Bila ada kendala dengan pesanan, silakan hubungi kami.',
             'button' => 'Beri Penilaian',
         ],
+        // Pesanan Dikirim dan nomor resi sudah ada (sekali per pesanan).
         'order_shipped' => [
             'subject' => 'Pesanan :order sudah dikirim, nomor resi :ref',
             'status' => 'Pesanan :order sudah diproses dan dikirim lewat :courier dengan nomor resi :ref.',
-            'next' => 'Lacak paket di halaman Cek Pesanan dengan nomor pesanan dan nomor HP Anda, atau di situs :courier dengan nomor resi di atas.',
+            'next' => 'Lacak paket lewat tautan di bawah, atau di situs :courier dengan nomor resi di atas.',
             'reference_label' => 'Nomor resi',
         ],
         // Pesanan yang menunggu persetujuan (D-132) disetujui Admin Toko; :ref berisi batas bayar (D-159).
@@ -102,7 +117,29 @@ return [
         'refund_return_label' => [
             'subject' => 'Resi retur :ref siap dicetak',
             'status' => 'Retur :ref disetujui. Resi pengembalian sudah bisa diunduh.',
-            'next' => 'Buka Cek Pesanan, masukkan nomor pesanan dan nomor HP Anda, lalu unduh atau cetak resi retur dan tempel di paket. Kurir menjemput di alamat pengiriman pesanan. Resi berlaku 3 hari.',
+            'next' => 'Buka Cek Pesanan, masukkan nomor pesanan dan nomor HP Anda, lalu unduh atau cetak resi retur dan tempel di paket. Kurir menjemput di alamat pengiriman pesanan. Resi berlaku 3 hari, dan barang harus dikirim dalam 7 hari sejak disetujui. Dana atau produk pengganti diproses setelah barang kami terima dan periksa.',
+        ],
+        // D-277: resi yang sama, tetapi pelanggan mengantar paketnya sendiri ke konter kurir.
+        'refund_return_label_drop_off' => [
+            'subject' => 'Resi retur :ref siap dicetak',
+            'status' => 'Retur :ref disetujui. Resi pengembalian sudah bisa diunduh.',
+            'next' => 'Buka Cek Pesanan, masukkan nomor pesanan dan nomor HP Anda, lalu unduh atau cetak resi retur dan tempel di paket. Antar paket ke konter atau drop point kurir yang tertera di resi; kurir tidak menjemput. Simpan bukti serah terima dari petugas. Barang harus diserahkan dalam 7 hari sejak disetujui. Dana atau produk pengganti diproses setelah barang kami terima dan periksa.',
+        ],
+        // D-270: barang wajib kembali lebih dulu. Dipakai refund maupun retur, jadi kalimatnya netral.
+        'refund_send_back' => [
+            'subject' => 'Pengajuan :ref disetujui, barang perlu dikirim balik',
+            'status' => 'Pengajuan :ref untuk pesanan :order disetujui.',
+            'next' => 'Kirim barang ke gudang Tuffero di Malang dalam 7 hari. CS menghubungi Anda untuk alamat dan cara kirimnya. Dana atau produk pengganti diproses setelah barang kami terima dan periksa.',
+        ],
+        'refund_send_reminder' => [
+            'subject' => 'Batas kirim balik barang :ref hampir habis',
+            'status' => 'Barang untuk pengajuan :ref (pesanan :order) belum kami terima, dan batas kirimnya tinggal 2 hari.',
+            'next' => 'Kirim barang sebelum batasnya lewat supaya pengajuan tidak dibatalkan. Bila resi sudah tidak berlaku atau kurir belum datang, segera hubungi CS. Bila barang sudah dikirim, abaikan pesan ini.',
+        ],
+        'refund_send_expired' => [
+            'subject' => 'Pengajuan :ref dibatalkan',
+            'status' => 'Pengajuan :ref untuk pesanan :order dibatalkan karena barang tidak dikirim balik dalam 7 hari sejak disetujui.',
+            'next' => 'Hubungi CS bila barang sebenarnya sudah dikirim atau kurir tidak datang menjemput.',
         ],
         'refund_rejected' => [
             'subject' => 'Refund :ref tidak disetujui',

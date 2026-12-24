@@ -22,6 +22,22 @@ const writeStored = (codes) => {
 };
 export const clearStoredVouchers = () => writeStored([]);
 
+// Voucher Saya: pasang satu voucher ke keranjang. Pilihan lama dipertahankan bila server membolehkan digabung, kalau tidak diganti.
+// Melempar galat server bila voucher itu sendiri belum bisa dipakai; keranjang dan checkout tetap memeriksa ulang.
+export const applyStoredVoucher = async (code) => {
+    const check = (codes) => api.post('/vouchers/check', { codes });
+    const both = [...new Set([...readStored(), code])].slice(-MAX_VOUCHERS);
+    let codes = both;
+    try {
+        await check(both);
+    } catch (e) {
+        if (both.length === 1 || e.response?.status !== 422) throw e;
+        codes = [code];
+        await check(codes);
+    }
+    writeStored(codes);
+};
+
 export const voucherPicker = () => ({
     vouchers: [],
     vouchersLoaded: false,

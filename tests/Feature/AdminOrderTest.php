@@ -8,13 +8,16 @@ use App\Models\Order;
 use App\Models\OrderCancellationRequest as Request;
 use App\Models\PaymentEvent;
 use App\Models\Product;
+use App\Models\Refund;
 use App\Models\User;
 use App\Models\Warehouse;
 use App\Services\OrderStatusService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 class AdminOrderTest extends TestCase
@@ -75,6 +78,126 @@ class AdminOrderTest extends TestCase
     private function act(string $role, string $path, array $body = [], int $status = 200): void
     {
         $this->actingAs($this->staff($role))->postJson("/api/v1/admin/{$path}", $body)->assertStatus($status);
+    }
+
+    private function refund(Order $order, string $status, array $extra = []): Refund
+    {
+        return Refund::create([
+            'public_ref' => (string) str()->uuid(), 'refund_number' => sprintf('RF2612-%06d', Refund::count() + 1), 'order_id' => $order->id, 'idempotency_key' => str()->random(32),
+            'requester_email' => 'budi@example.com', 'contact_preference' => 'whatsapp', 'reason_type' => 'damaged', 'description' => 'Keterangan rahasia', 'requested_amount' => 43210,
+            'terms_version' => 'v1', 'terms_accepted_at' => now(), 'status' => $status, 'due_at' => now()->addDays(7), ...$extra,
+        ]);
+    }
+
+    private function goodsBack(Refund $refund, ?string $condition): void
+    {
+        $refund->returnShipment()->create(['courier_code' => 'jnt', 'service_code' => 'ez', 'courier_label' => 'J&T', 'fee' => 7000, 'payer' => 'store', 'weight_gram' => 500, 'pickup_address' => ['street' => 'Jl. Uji 1'], 'received_condition' => $condition]);
+    }
+
+    /** @return array<string, array{array<string, mixed>|null, string|null, array<string, mixed>|null}> */
+    public static function refundBadgeProvider(): array
+    {
+        $badge = fn (string $status, ?string $goods = null, string $choice = 'refund', ?string $method = null) => compact('status', 'choice', 'method', 'goods');
+
+        return [
+            'tanpa pengajuan' => [null, null, null],
+            'diajukan' => [['status' => 'submitted', 'goods_back_required' => true], null, $badge('submitted')],
+            'menunggu video' => [['status' => 'awaiting_evidence'], null, $badge('awaiting_evidence')],
+            'menunggu keputusan' => [['status' => 'under_review'], null, $badge('under_review')],
+            'disetujui tanpa kirim balik' => [['status' => 'approved'], null, $badge('approved')],
+            'barang wajib kembali tanpa resi Tuffero' => [['status' => 'approved', 'goods_back_required' => true], null, $badge('approved', 'waiting')],
+            'menunggu barang' => [['status' => 'approved'], '', $badge('approved', 'waiting')],
+            'barang sesuai' => [['status' => 'approved', 'customer_choice' => 'resend'], 'good', $badge('approved', 'received', 'resend')],
+            'barang bermasalah' => [['status' => 'approved'], 'problem', $badge('approved', 'problem')],
+            'selesai dengan voucher' => [['status' => 'refunded', 'customer_choice' => 'voucher', 'refund_method' => 'voucher'], 'good', $badge('refunded', null, 'voucher', 'voucher')],
+            'ditolak' => [['status' => 'rejected'], null, $badge('rejected')],
+            'dibatalkan' => [['status' => 'cancelled'], null, null],
+        ];
+    }
+
+    #[DataProvider('refundBadgeProvider')]
+    public function test_order_list_carries_the_refund_badge(?array $refund, ?string $condition, ?array $expected): void
+    {
+        $order = $this->paidOrder();
+
+        if ($refund) {
+            $created = $this->refund($order, $refund['status'], $refund);
+            if ($condition !== null) {
+                $this->goodsBack($created, $condition ?: null);
+            }
+        }
+
+        $response = $this->actingAs($this->staff('customer-service'))->getJson('/api/v1/admin/orders')->assertOk();
+        $this->assertEquals($expected ? ['number' => 'RF2612-000001', ...$expected, 'others' => 0] : null, $response->json('data.items.0.refund'));
+        // Tanpa data pribadi, alasan, atau nominal pengajuan.
+        foreach (['Keterangan rahasia', '43210', 'budi@example.com'] as $private) {
+            $this->assertStringNotContainsString($private, $response->getContent());
+        }
+    }
+
+    public function test_the_newest_active_request_wins_and_the_filter_matches_the_tab_counts(): void
+    {
+        $many = $this->paidOrder(1);
+        $this->refund($many, 'submitted');
+        $active = $this->refund($many, 'under_review');
+        $this->refund($many, 'rejected');
+        $this->refund($many, 'cancelled');
+        $closed = $this->paidOrder(1);
+        $this->refund($closed, 'rejected');
+        $latest = $this->refund($closed, 'refunded');
+        $cancelled = $this->paidOrder(1);
+        $this->refund($cancelled, 'cancelled');
+        $this->paidOrder(1);
+
+        $list = fn (string $query) => $this->actingAs($this->staff('store-admin'))->getJson('/api/v1/admin/orders'.$query)->assertOk();
+        $items = collect($list('')->assertJsonPath('data.meta.counts.all', 4)->json('data.items'))->keyBy('order_number');
+        $this->assertSame([$active->refund_number, 2], [$items[$many->order_number]['refund']['number'], $items[$many->order_number]['refund']['others']]);
+        $this->assertSame([$latest->refund_number, 1], [$items[$closed->order_number]['refund']['number'], $items[$closed->order_number]['refund']['others']]);
+
+        $running = $list('?refund=active')->assertJsonPath('data.meta.counts.all', 1)->assertJsonPath('data.meta.counts.to_ship', 1);
+        $this->assertSame([$many->order_number], array_column($running->json('data.items'), 'order_number'));
+        $all = $list('?refund=all')->assertJsonPath('data.meta.counts.all', 2);
+        $this->assertSame([$closed->order_number, $many->order_number], array_column($all->json('data.items'), 'order_number'));
+        $list('?refund=ngawur')->assertJsonPath('data.meta.total', 4);
+    }
+
+    public function test_without_refund_permission_the_badge_is_not_sent_and_the_filter_is_ignored(): void
+    {
+        $this->refund($this->paidOrder(1), 'submitted');
+        $this->paidOrder(1);
+        $viewer = User::factory()->create(['mfa_totp_confirmed_at' => now()]);
+        $viewer->assignRole(tap(Role::create(['name' => 'lihat-pesanan', 'guard_name' => 'web']))->givePermissionTo('orders.view'));
+
+        $response = $this->actingAs($viewer)->getJson('/api/v1/admin/orders?refund=active')->assertOk()->assertJsonPath('data.meta.total', 2);
+        $this->assertArrayNotHasKey('refund', $response->json('data.items.0'));
+        $this->assertArrayNotHasKey('refund', $response->json('data.items.1'));
+        $this->assertStringNotContainsString('RF2612-', $response->getContent());
+
+        foreach (['super-admin', 'owner', 'store-admin', 'customer-service'] as $role) {
+            $this->assertArrayHasKey('refund', $this->actingAs($this->staff($role))->getJson('/api/v1/admin/orders')->assertOk()->json('data.items.0'), $role);
+        }
+    }
+
+    public function test_refund_badges_do_not_add_queries_per_row(): void
+    {
+        $user = $this->staff('customer-service');
+        $count = function () use ($user): int {
+            $this->actingAs($user)->getJson('/api/v1/admin/orders')->assertOk();
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+            $this->actingAs($user)->getJson('/api/v1/admin/orders')->assertOk();
+            DB::disableQueryLog();
+
+            return count(DB::getQueryLog());
+        };
+        $add = fn () => $this->goodsBack($this->refund($this->paidOrder(1), 'approved'), null);
+
+        $add();
+        $one = $count();
+        $add();
+        $add();
+        $add();
+        $this->assertSame($one, $count());
     }
 
     /** @return array<string, array{string, string, int}> */

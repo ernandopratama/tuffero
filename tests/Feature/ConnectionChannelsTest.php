@@ -124,9 +124,9 @@ class ConnectionChannelsTest extends TestCase
     public function test_automatic_emails_follow_the_master(): void
     {
         foreach (['both' => 1, 'email' => 1, 'whatsapp' => 0, 'off' => 0] as $mode => $sent) {
-            Mail::fake();
             $this->mode($mode);
             $order = $this->paidOrder();
+            Mail::fake();
             // Email otomatis hanya untuk member; tamu lewat WhatsApp saja (D-160).
             $order->update(['user_id' => User::factory()->create()->id]);
             app(CancellationService::class)->submit($order, ['reason' => 'Salah pesan', 'channel' => 'email']);

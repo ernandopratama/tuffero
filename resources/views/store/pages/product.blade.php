@@ -41,7 +41,7 @@
 				<div class="tf-pd-gallery wow fadeInUp" data-wow-delay="0.05s">
 					{{-- Smartphone: tombol bulat di atas foto (kembali ke katalog, bagikan lewat WhatsApp, salin tautan); breadcrumb dan baris Bagikan disembunyikan (CSS). --}}
 					<div class="tf-pd-float">
-						<a href="{{ $site->route('products') }}" data-tf-back aria-label="{{ $p['back'] }}">{{ $site->lineIcon('arrowLeft', 22) }}</a>
+						@include('store.partials.back-button', ['href' => $site->route('products'), 'label' => $p['back'], 'compact' => true])
 						<span>
 							<a href="{{ $waHref }}" target="_blank" rel="noopener noreferrer" aria-label="{{ $p['shareWa'] }} ({{ $newTab }})">{{ $site->lineIcon('whatsapp', 22) }}</a>
 							<button type="button" aria-label="{{ $p['copyLink'] }}" @click="copyLink">{{ $site->lineIcon('link', 22) }}</button>

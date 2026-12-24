@@ -39,6 +39,7 @@ class OrderStatusService
             $locked->histories()->create(['status_type' => 'order', 'from_status' => Order::PENDING_PAYMENT, 'to_status' => Order::PAID, 'source' => $source]);
 
             $this->notifier->toRoles(['store-admin', 'warehouse'], new StaffEvent('order_paid', 'order', $locked->order_number, "Pesanan {$locked->order_number} sudah dibayar dan siap dikemas", $locked->customer_name));
+            $this->customers->paid($locked);
 
             return $locked;
         }, 3);
@@ -110,9 +111,6 @@ class OrderStatusService
             if ($locked->status === Order::PAID) {
                 $this->transition($locked, Order::PROCESSING, 'packing', $actor);
             }
-
-            // Pesan resi ke pelanggan bila resi sudah ada (resi Biteship bisa baru datang lewat webhook).
-            $this->customers->shipped($locked, $locked->shipment()->value('waybill_id'));
 
             return $locked;
         });
@@ -280,7 +278,7 @@ class OrderStatusService
 
             $shipment->save();
 
-            // Resi Biteship sering baru terisi lewat webhook: pesan resi dikirim saat resi pertama kali ada (sekali per pesanan).
+            // Resi Biteship sering baru terisi lewat webhook: pesan resi dikirim saat pesanan Dikirim dan resinya ada (sekali per pesanan).
             $this->customers->shipped($order, $shipment->waybill_id);
 
             if ($shipment->status === 'delivered' && $order->status === Order::SHIPPED) {

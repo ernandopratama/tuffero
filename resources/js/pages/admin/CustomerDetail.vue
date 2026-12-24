@@ -226,8 +226,8 @@ onMounted(load);
           <p class="text-body-sm text-secondary">10 pesanan terakhir. Rincian ada di menu Pesanan.</p>
         </div>
         <p v-if="!customer.orders.length" class="px-space-lg py-12 text-center text-body-sm text-secondary">Belum ada pesanan dari akun ini.</p>
-        <div v-else class="relative mt-space-md overflow-x-auto">
-          <table class="w-full min-w-[520px] text-center text-body-sm">
+        <div v-else class="@container relative mt-space-md overflow-x-auto">
+          <table class="w-full min-w-[520px] text-center text-body-sm @max-xl:card-table">
             <caption class="sr-only">Pesanan terbaru {{ customer.name }}</caption>
             <thead class="bg-background/70 text-label-sm uppercase tracking-wide text-secondary">
               <tr>
@@ -239,10 +239,10 @@ onMounted(load);
             </thead>
             <tbody class="divide-y divide-border">
               <tr v-for="order in customer.orders" :key="order.order_number" class="transition-colors duration-150 hover:bg-accent-tint-12">
-                <td class="whitespace-nowrap px-4 py-3 font-mono">{{ order.order_number }}</td>
-                <td class="whitespace-nowrap px-4 py-3 text-secondary">{{ date(order.created_at) }}</td>
-                <td class="px-4 py-3"><span class="inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-label-sm" :class="TONE_CLASS[ORDER_STATUS_TONE[order.status] || 'neutral']">{{ ORDER_STATUS[order.status] || order.status }}</span></td>
-                <td class="whitespace-nowrap px-4 py-3 text-label-md tabular-nums">{{ rupiah(order.total) }}</td>
+                <td data-card="title" class="whitespace-nowrap px-4 py-3 font-mono">{{ order.order_number }}</td>
+                <td data-label="Tanggal" class="whitespace-nowrap px-4 py-3 text-secondary">{{ date(order.created_at) }}</td>
+                <td data-label="Status" class="px-4 py-3"><span class="inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-label-sm" :class="TONE_CLASS[ORDER_STATUS_TONE[order.status] || 'neutral']">{{ ORDER_STATUS[order.status] || order.status }}</span></td>
+                <td data-label="Total" class="whitespace-nowrap px-4 py-3 text-label-md tabular-nums">{{ rupiah(order.total) }}</td>
               </tr>
             </tbody>
           </table>

@@ -1,7 +1,7 @@
 /* Popup berita beranda (D-085). Dimuat oleh resources/js/store/newsPopup.js hanya saat popup akan tampil,
    jadi tidak menambah CSS yang memblokir render halaman. Memakai variabel :root dari tuffero-landing.css.
    Tata letak: gambar besar mengisi bagian atas kartu, label jenis + tanggal di kotak kaca di atas gambar, judul,
-   teks, tombol selebar kartu, lalu navigasi carousel. Tombol tutup emas menempel di luar sudut kanan atas. */
+   teks, tombol rata kanan, lalu navigasi carousel. Tombol tutup emas menempel di luar sudut kanan atas. */
 
 dialog.tf-news{
 	--news-ink: var(--tf-ink, #2B1B14);
@@ -27,9 +27,8 @@ dialog.tf-news{
 	font-family: var(--tf-sans, "Be Vietnam Pro", sans-serif);
 	overflow: visible;
 }
-dialog.tf-news::backdrop{ background: rgb(43 27 20 / 0.55); }
-body:has(dialog.tf-news[open]){ overflow: hidden; }
-/* Ruang scrollbar tetap dipesan saat scroll dikunci, supaya halaman di belakang tidak bergeser. */
+dialog.tf-news::backdrop{ background: #2B1B14A6; -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); }
+/* Kunci gulir halaman: html:has(dialog[open]) di tuffero-landing.css. Ruang scrollbar tetap dipesan saat scroll dikunci, supaya halaman di belakang tidak bergeser. */
 html:has(dialog.tf-news[open]){ scrollbar-gutter: stable; }
 
 /* Masuk: naik sedikit dan membesar dari 0,96 (tidak pernah dari 0). Keluar lebih cepat dari masuk. */
@@ -161,64 +160,54 @@ dialog.tf-news.is-closing::backdrop{ animation: tf-news-fade 160ms ease-out reve
 .tf-news-title{ margin: 0 0 8px; color: var(--news-ink); font-family: var(--tf-serif, "EB Garamond", serif); font-size: 30px; font-weight: 500; line-height: 1.15; overflow-wrap: anywhere; }
 .tf-news-text{ margin: 0; color: var(--news-brown); font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; }
 
-/* Tombol pil rata kanan, tanpa bayangan: latar cokelat #6D4C3D, teks gading, ikon panah dalam lingkaran gading (miring ↗).
-   Saat DIKLIK (kelas .is-going dari newsPopup.js, bukan hover): lingkaran emas menyapu dari kiri sampai menutup tombol,
-   teks berubah gelap, panah berputar ke → di atas lingkaran gading, lalu halaman tujuan dibuka setelah animasi (CTA_MS). */
+/* From Uiverse.io by Creatlydev - https://uiverse.io/Creatlydev/silly-cat-86
+   MIT License, Copyright (c) Creatlydev (Samir Yangua Ruiz)
+   Disesuaikan: warna Tuffero, tinggi 48 px, rata kanan. Panah berganti saat disorot mouse, difokus keyboard, atau diklik
+   (.is-going dari newsPopup.js, supaya terlihat juga di layar sentuh sebelum halaman tujuan dibuka). */
 .tf-news-cta{
-	position: relative;
-	isolation: isolate;
-	overflow: hidden;
 	display: flex;
 	align-items: center;
-	justify-content: center;
 	gap: 12px;
-	width: min(100%, 340px); /* tidak selebar teks; rata kanan */
-	min-height: 52px;
+	width: fit-content;
+	max-width: 100%;
+	min-height: 48px;
 	margin: 20px 0 0 auto;
-	padding: 0 24px;
+	padding: 8px 24px 8px 12px;
 	box-sizing: border-box;
-	border: 2px solid var(--news-brown);
 	border-radius: 999px;
 	background: var(--news-brown);
-	color: var(--news-ivory);
+	color: #fff;
 	font-size: 16px;
 	font-weight: 600;
+	line-height: 1.25;
 	text-decoration: none;
 	-webkit-tap-highlight-color: transparent;
-	transition: transform 160ms ease-out, color 300ms ease, border-color 300ms ease;
+	transition: transform 160ms ease-out, background-color 300ms ease;
 }
-.tf-news-cta.is-going{ color: var(--news-ink); border-color: var(--news-gold); }
-.tf-news-cta::before{
-	content: "";
-	position: absolute;
-	z-index: -1;
-	top: 50%;
-	left: -100%;
-	width: 100%;
-	aspect-ratio: 1;
-	border-radius: 50%;
-	background: var(--news-gold);
-	transform: translateY(-50%);
-	transition: left 420ms var(--news-ease), transform 420ms var(--news-ease);
-}
-.tf-news-cta.is-going::before{ left: 0; transform: translateY(-50%) scale(1.5); }
 .tf-news-cta-icon{
+	position: relative;
+	display: grid;
 	flex: none;
-	width: 32px;
-	height: 32px;
-	padding: 7px;
-	box-sizing: border-box;
-	border: 1px solid var(--news-ivory);
+	place-items: center;
+	width: 30px;
+	height: 30px;
+	overflow: hidden;
 	border-radius: 50%;
-	fill: none;
-	stroke: currentColor;
-	stroke-width: 2;
-	stroke-linecap: round;
-	stroke-linejoin: round;
-	transform: rotate(45deg);
-	transition: transform 300ms linear, background-color 300ms linear, border-color 300ms linear;
+	background: #fff;
+	color: var(--news-brown);
 }
-.tf-news-cta.is-going .tf-news-cta-icon{ transform: rotate(90deg); border-color: transparent; background: var(--news-ivory); }
+.tf-news-cta-arrow{ width: 12px; height: 13px; fill: currentColor; }
+.tf-news-cta-arrow.is-copy{ position: absolute; transform: translate(-200%, 200%); }
+.tf-news-cta:is(:focus-visible, .is-going){ background: var(--news-ink); }
+.tf-news-cta:is(:focus-visible, .is-going) .tf-news-cta-icon{ color: var(--news-ink); }
+.tf-news-cta:is(:focus-visible, .is-going) .tf-news-cta-arrow{ transform: translate(200%, -200%); transition: transform 300ms ease-in-out; }
+.tf-news-cta:is(:focus-visible, .is-going) .tf-news-cta-arrow.is-copy{ transform: none; transition-delay: 100ms; }
+@media (hover: hover) and (pointer: fine){
+	.tf-news-cta:hover{ background: var(--news-ink); }
+	.tf-news-cta:hover .tf-news-cta-icon{ color: var(--news-ink); }
+	.tf-news-cta:hover .tf-news-cta-arrow{ transform: translate(200%, -200%); transition: transform 300ms ease-in-out; }
+	.tf-news-cta:hover .tf-news-cta-arrow.is-copy{ transform: none; transition-delay: 100ms; }
+}
 
 /* Padding kiri-kanan sama dengan slide, supaya panah sejajar dengan tepi gambar dan teks. */
 .tf-news-foot{ display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 20px var(--news-pad) 0; }
@@ -230,16 +219,14 @@ dialog.tf-news.is-closing::backdrop{ animation: tf-news-fade 160ms ease-out reve
 .tf-news-dot::after{ content: ""; position: absolute; inset: -9px; }
 .tf-news-dot.is-on::before{ transform: none; background: var(--news-gold); }
 
-/* Cincin progres (hitung mundur slide, selama --news-auto): di luar titik aktif, tidak mengubah tata letak. Berhenti dan
-   hilang begitu pengunjung mengambil alih (.is-manual). Dimulai dari atas, searah jarum jam, mengisi #6D4C3D. */
+/* Cincin progres (hitung mundur slide, digerakkan arm() di newsPopup.js): di luar titik aktif, tidak mengubah tata letak. Berhenti dan
+   hilang begitu keyboard dipakai (.is-manual). Dimulai dari atas, searah jarum jam, mengisi #6D4C3D. */
 .tf-news-ring{ position: absolute; top: 50%; left: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; overflow: visible; pointer-events: none; opacity: 0; transform: rotate(-90deg); }
 .tf-news-ring circle{ fill: none; stroke-width: 2; }
 .tf-news-ring-track{ stroke: var(--news-brown); opacity: 0.18; }
 .tf-news-ring-fill{ stroke: var(--news-brown); stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 100; }
 .tf-news-dot.is-on .tf-news-ring{ opacity: 1; }
-.tf-news-dot.is-on .tf-news-ring-fill{ animation: tf-news-ring var(--news-auto, 5s) linear forwards; }
 .tf-news.is-manual .tf-news-ring{ display: none; }
-@keyframes tf-news-ring{ to{ stroke-dashoffset: 0; } }
 
 /* HP: lembar dari bawah, bukan kotak di tengah layar yang menutupi isi halaman. Tombol tutup di atas lembar. */
 @media (max-width: 640px){
@@ -275,6 +262,5 @@ dialog.tf-news.is-closing::backdrop{ animation: tf-news-fade 160ms ease-out reve
 	dialog.tf-news.is-closing{ animation-name: tf-news-fade-out; }
 	@keyframes tf-news-fade-out{ to{ opacity: 0; } }
 	.tf-news-dot::before,
-	.tf-news-cta::before,
-	.tf-news-cta-icon{ transition: none; }
+	.tf-news-cta .tf-news-cta-arrow{ transition: none !important; }
 }

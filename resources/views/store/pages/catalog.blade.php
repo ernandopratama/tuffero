@@ -30,7 +30,7 @@
 		<div class="tf-cat-sticky">
 			<div class="tf-wrap tf-cat-find">
 				{{-- Tombol kembali ke beranda, hanya di smartphone (CSS). --}}
-				<a href="/" class="tf-cat-back" data-tf-back aria-label="{{ trans('store.pages.auth.backHome') }}">{{ $site->lineIcon('arrowLeft', 24) }}</a>
+				@include('store.partials.back-button', ['href' => '/', 'label' => trans('store.pages.auth.backHome'), 'compact' => true, 'class' => 'tf-cat-back'])
 				<form class="tf-cat-search" role="search" action="{{ $site->route('products') }}" @submit.prevent>
 					<label>{{ $site->icon('search', 20) }}<input x-model="query" type="search" name="q" autocomplete="off" enterkeyhint="search" placeholder="{{ $c['searchPlaceholder'] }}" aria-label="{{ $c['searchLabel'] }}"></label>
 					<button type="submit" aria-label="{{ $c['searchLabel'] }}">{{ $site->icon('search', 20) }}</button>
@@ -109,11 +109,7 @@
 					@endforeach
 				</div>
 				<template x-if="isEmpty">
-					<div class="tf-cat-empty">
-						<h2>{{ $c['emptyTitle'] }}</h2>
-						<p>{{ $c['emptyText'] }}</p>
-						<button type="button" class="tf-btn" @click="reset">{{ $c['reset'] }}</button>
-					</div>
+					@include('store.partials.empty-state', ['art' => 'search', 'title' => $c['emptyTitle'], 'text' => $c['emptyText'], 'href' => null, 'click' => 'reset', 'cta' => $c['reset']])
 				</template>
 
 				<template x-if="pageCount > 1">

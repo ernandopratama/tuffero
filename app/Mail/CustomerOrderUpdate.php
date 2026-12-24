@@ -44,7 +44,7 @@ class CustomerOrderUpdate extends Mailable implements ShouldQueue
                 'reference' => $this->reference,
                 // Pesan resi memakai label "Nomor resi"; pesan lain "Nomor pengajuan".
                 'referenceLabel' => trans()->has("customer_mail.messages.{$this->messageKey}.reference_label") ? $this->line('reference_label') : __('customer_mail.reference'),
-                // Id baris jejak: pendengar MessageSent memakainya untuk menandai `sent`. Tautan umum, tanpa token atau data pesanan.
+                // Id baris jejak: pendengar MessageSent memakainya untuk menandai `sent`. Alamat tautannya di checkUrl().
                 'notificationId' => $this->notificationId,
                 // Pesan boleh punya tautan dan label tombol sendiri (pengingat ulasan member ke Penilaian Saya); bawaannya Cek Pesanan.
                 'checkUrl' => $this->checkUrl(),
@@ -64,10 +64,17 @@ class CustomerOrderUpdate extends Mailable implements ShouldQueue
 
     private function checkUrl(): string
     {
-        // Pesanan sampai (D-264): langsung ke form penilaian, sama dengan tautan WhatsApp.
-        $order = $this->messageKey === 'order_delivered' ? Order::where('order_number', $this->orderNumber)->first() : null;
+        $locale = app()->getLocale();
+        $order = $this->hasLine('path') ? null : Order::where('order_number', $this->orderNumber)->first();
 
-        return $order?->reviewUrl(app()->getLocale()) ?? url($this->hasLine('path') ? $this->line('path') : '/cek-pesanan').'?lang='.app()->getLocale();
+        return match (true) {
+            $order === null => url($this->hasLine('path') ? $this->line('path') : '/cek-pesanan').'?lang='.$locale,
+            // Pesanan sampai (D-264): langsung ke form penilaian, sama dengan tautan WhatsApp.
+            $this->messageKey === 'order_delivered' => $order->reviewUrl($locale),
+            // Menilai dan mengunduh resi retur butuh akses penuh, jadi tetap lewat Cek Pesanan.
+            in_array($this->messageKey, ['review_reminder', 'refund_return_label', 'refund_return_label_drop_off'], true) => $order->lookupUrl($locale),
+            default => $order->statusUrl($locale),
+        };
     }
 
     private function hasLine(string $part): bool

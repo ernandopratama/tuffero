@@ -1,3 +1,4 @@
+import { copyText } from './copy';
 import api from './api';
 import { pageData } from './site';
 import { shrinkPhoto } from './reviewForm';
@@ -60,7 +61,7 @@ export const refundPage = () => ({
         if (this.$refs.rules && window.matchMedia('(max-width: 767px)').matches) this.$refs.rules.open = false;
         // Ganti jenis masalah: pilihan penyelesaian dan pernyataan membungkus diulang; barang rusak yang dikirim balik membuka petunjuknya.
         this.$watch('reason', () => {
-            this.choice = '';
+            this.choice = this.choiceOptions.length === 1 ? this.choiceOptions[0].value : '';
             this.packingAck = false;
             if (this.needsPacking) this.openPacking();
         });
@@ -76,11 +77,12 @@ export const refundPage = () => ({
     get orderLine() { return fill(this.words.orderLine, { n: this.order?.order_number ?? '' }); },
     get received() { return !!this.order?.received_at; },
     get windows() { return this.order?.windows; },
-    // Semua jenis yang bisa diajukan memakai batas klaim 7 hari (D-043); retur produk utuh 3 hari dihapus (D-246).
-    get windowOpen() { return !!this.windows && this.windows.claim.open; },
+    // Retur produk utuh 3 hari kalender (D-097), jenis lain 7 hari (D-043).
+    windowFor(reason) { return this.windows?.[reason === 'return_unopened' ? 'return' : 'claim']; },
+    get windowOpen() { return !!this.windowFor(this.reason)?.open; },
     get deadlineText() {
         if (!this.windows || !this.reason) return '';
-        const win = this.windows.claim;
+        const win = this.windowFor(this.reason);
         const date = new Date(win.closes_at).toLocaleString(this.locale, { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
         return fill(win.open ? this.words.windowOpen : this.words.windowClosed, { date });
@@ -99,12 +101,21 @@ export const refundPage = () => ({
     },
     get noRates() { return this.quoted && !this.quote.rates.some((rate) => rate.allowed); },
     get rate() { return this.rateOptions.find((rate) => rate.key === this.courier && rate.allowed) ?? null; },
-    // Semua jenis yang dikirim balik sejak D-246 ongkirnya ditanggung Tuffero, jadi dana refund tidak dipotong.
-    get payerNote() { return this.words.return.byStore; },
+    // Retur produk utuh ditanggung pelanggan dan dipotong dari dana; jenis lain ditanggung Tuffero (D-270).
+    get payerNote() { return this.reason === 'return_unopened' ? this.words.return.byCustomer : this.words.return.byStore; },
+    get sendsBack() { return !!this.order?.send_back_reasons?.includes(this.reason); },
+    // Bagian ongkir awal sebanding nilai barang (D-270), rumus yang sama dengan RefundService::shippingShare.
+    get shippingBack() {
+        const s = this.order?.shipping;
+        if (!s || this.choice !== 'refund' || s.goods < 1) return 0;
+        return Math.min(Math.floor((s.paid * Math.min(this.total, s.goods)) / s.goods), s.left);
+    },
+    get shippingBackText() { return rupiah(this.shippingBack); },
+    get hasBreakdown() { return this.returnFee > 0 || this.shippingBack > 0; },
     get returnFee() { return this.needsReturn && this.rate && this.quote.payer === 'customer' ? this.rate.fee : 0; },
     get returnFeeText() { return `-${rupiah(this.returnFee)}`; },
     get itemsText() { return rupiah(this.total); },
-    get totalText() { return rupiah(this.total - this.returnFee); },
+    get totalText() { return rupiah(this.total + this.shippingBack - this.returnFee); },
     get descriptionCount() { return `${this.description.length}/1000`; },
     get canSubmit() {
         return !this.busy && this.selected.length > 0 && !!this.reason && !!this.choice && this.windowOpen && this.description.trim().length >= 10 && this.terms
@@ -113,7 +124,7 @@ export const refundPage = () => ({
     get submitDisabled() { return !this.canSubmit; },
     get reasonOptions() {
         const allowed = this.order?.reasons ?? [];
-        return Object.entries(this.words.reasons).filter(([value]) => allowed.includes(value)).map(([value, label]) => ({ value, label, closed: !!this.windows && !this.windows.claim.open }));
+        return Object.entries(this.words.reasons).filter(([value]) => allowed.includes(value)).map(([value, label]) => ({ value, label, closed: !!this.windows && !this.windowFor(value).open }));
     },
     // Kirim ulang berarti tukar ke produk yang benar untuk salah kirim, dan kirim kekurangannya untuk barang kurang.
     get choiceOptions() {
@@ -290,7 +301,7 @@ export const refundPage = () => ({
     pickContact(channel) { api.patch(`/refunds/${this.done.public_ref}/contact`, { contact_preference: channel }).catch(() => {}); },
 
     async copyNumber() {
-        await navigator.clipboard.writeText(this.done.refund_number);
+        if (!await copyText(this.done.refund_number)) { this.$store.toast.show(this.done.refund_number, 'info'); return; }
         this.copied = true;
         this.$store.toast.show(this.words.copied);
     },

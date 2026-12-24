@@ -19,7 +19,7 @@
 		<!-- x-if: tiap langkah memudar masuk; fokus dipindah oleh enterStep -->
 		<template x-if="showForm">
 			<div class="tf-auth-panel">
-				<div class="tf-auth-top">@include('store.partials.home-button', ['label' => $a['backHome']])</div>
+				<div class="tf-auth-top">@include('store.partials.back-button', ['href' => '/', 'label' => $a['backHome']])</div>
 				<p class="tf-eyebrow">{{ $a['eyebrow'] }}</p>
 				<h1 x-text="words.title"></h1>
 				<p class="tf-auth-lead" x-text="leadText"></p>
@@ -100,10 +100,8 @@
 		<template x-if="showMethod">
 			<div class="tf-auth-panel">
 				<div class="tf-auth-top is-split">
-					<button type="button" class="tf-auth-back" :disabled="busy" @click="closeMethods">
-						<span aria-hidden="true">←</span> {{ $a['methods']['back'] }}
-					</button>
-					@include('store.partials.home-button', ['label' => $a['backHome']])
+					@include('store.partials.back-button', ['click' => 'closeMethods', 'disabled' => 'busy', 'label' => $a['methods']['back']])
+					@include('store.partials.back-button', ['href' => '/', 'label' => $a['backHome']])
 				</div>
 				<p class="tf-eyebrow">{{ $a['otp']['eyebrow'] }}<span x-show="whatsappRequired"> · <span x-text="stepText"></span></span></p>
 				<h1>{{ $a['methods']['title'] }}</h1>
@@ -136,10 +134,8 @@
 		<template x-if="showOtp">
 			<div class="tf-auth-panel">
 				<div class="tf-auth-top is-split">
-					<button type="button" class="tf-auth-back" @click="backToRegister">
-						<span aria-hidden="true">←</span> <span x-text="channelWords.change"></span>
-					</button>
-					@include('store.partials.home-button', ['label' => $a['backHome']])
+					@include('store.partials.back-button', ['click' => 'backToRegister', 'bindLabel' => 'channelWords.change'])
+					@include('store.partials.back-button', ['href' => '/', 'label' => $a['backHome']])
 				</div>
 				<p class="tf-eyebrow">{{ $a['otp']['eyebrow'] }}<span x-show="whatsappRequired"> · <span x-text="stepText"></span></span></p>
 				<h1 x-text="otpTitle"></h1>

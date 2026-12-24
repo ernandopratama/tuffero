@@ -25,6 +25,7 @@ use App\Services\CustomerNotifier;
 use App\Services\OrderReviewService;
 use App\Services\OrderStatusService;
 use App\Services\PhoneOtpService;
+use App\Services\RefundReturnService;
 use App\Services\RefundService;
 use Database\Seeders\DatabaseSeeder;
 use Database\Seeders\ReplyTemplateSeeder;
@@ -224,10 +225,11 @@ class CustomerNotificationTest extends TestCase
         $cs = $this->staff('customer-service');
 
         $service->recordEvidence($refund, 'received', 'whatsapp', 'Video lengkap', $cs);
-        $service->approve($refund, $refund->requested_amount, false, null, $this->staff('owner'));
-        $service->markRefunded($refund, 'TRF-001', null, $cs, true);
+        $service->approve($refund, $refund->requested_amount, null, $this->staff('owner'));
+        app(RefundReturnService::class)->receive($refund, 'good', null, $cs);
+        $service->markRefunded($refund, 'TRF-001', null, $cs);
 
-        $this->assertSame(['refund_submitted', 'refund_approved', 'refund_paid_manual_transfer'], $this->queuedKeys());
+        $this->assertSame(['refund_submitted', 'refund_send_back', 'refund_paid_manual_transfer'], $this->queuedKeys());
         $this->assertSame($refund->refund_number, Mail::queued(CustomerOrderUpdate::class)->first()->reference);
     }
 
@@ -240,13 +242,14 @@ class CustomerNotificationTest extends TestCase
 
         $service->recordEvidence($refund, 'received', 'whatsapp', 'Video lengkap', $cs);
         $service->choose($refund, 'voucher', null, $cs);
-        $service->approve($refund->fresh(), $refund->requested_amount, false, null, $this->staff('owner'));
-        $service->markRefunded($refund->fresh(), 'VCR-001', null, $cs, true);
+        $service->approve($refund->fresh(), $refund->requested_amount, null, $this->staff('owner'));
+        app(RefundReturnService::class)->receive($refund->fresh(), 'good', null, $cs);
+        $service->markRefunded($refund->fresh(), 'VCR-001', null, $cs);
 
         // Diajukan sebagai refund, lalu pelanggan memilih voucher: pesan berikutnya memakai teks retur.
-        $this->assertSame(['refund_submitted', 'return_approved', 'refund_paid_voucher'], $this->queuedKeys());
+        $this->assertSame(['refund_submitted', 'refund_send_back', 'refund_paid_voucher'], $this->queuedKeys());
         $subjects = DB::table('customer_notifications')->orderBy('id')->pluck('message')->map(fn ($m) => __("customer_mail.messages.{$m}.subject", ['ref' => 'RF', 'order' => 'TF'], 'id'));
-        $this->assertSame(['Pengajuan refund RF diterima', 'Retur RF disetujui', 'Voucher pengganti retur RF sudah diberikan'], $subjects->all());
+        $this->assertSame(['Pengajuan refund RF diterima', 'Pengajuan RF disetujui, barang perlu dikirim balik', 'Voucher pengganti retur RF sudah diberikan'], $subjects->all());
     }
 
     public function test_a_return_chosen_in_the_form_is_confirmed_as_a_return(): void
@@ -413,7 +416,7 @@ class CustomerNotificationTest extends TestCase
 
         $this->submitAnyStatus($order->fresh());
 
-        Mail::assertNothingQueued();
+        $this->assertSame(['order_paid'], $this->queuedKeys()); // sebelum emailnya dikosongkan
         Http::assertSentCount(1);
         Http::assertSent(fn ($sent) => $sent['to'] === '6281234567890');
     }
@@ -623,12 +626,12 @@ class CustomerNotificationTest extends TestCase
 
         $this->submitAnyStatus($this->paidGuestOrder());
 
-        Mail::assertNothingQueued();
+        $this->assertSame(['order_paid'], $this->queuedKeys());
         Queue::assertPushed(SendCustomerWhatsApp::class, 1);
-        $this->assertSame(['whatsapp'], DB::table('customer_notifications')->pluck('channel')->all());
+        $this->assertSame(['whatsapp'], DB::table('customer_notifications')->where('message', '!=', 'order_paid')->pluck('channel')->all());
     }
 
-    public function test_guest_without_otp_gets_only_the_four_messages_by_email(): void
+    public function test_guest_without_otp_gets_only_the_guest_messages_by_email(): void
     {
         Mail::fake();
         $service = app(CancellationService::class);
@@ -639,7 +642,7 @@ class CustomerNotificationTest extends TestCase
         $service->markRefunded($approved, $admin);
 
         // Batal belum dibayar, persetujuan, dan dana kembali dikabari CS manual, sama seperti tamu WhatsApp (D-160).
-        $this->assertSame(['cancellation_submitted'], $this->queuedKeys());
+        $this->assertSame(['order_paid', 'cancellation_submitted'], $this->queuedKeys());
     }
 
     public function test_guest_without_otp_gets_the_waybill_by_email(): void
@@ -647,9 +650,9 @@ class CustomerNotificationTest extends TestCase
         Mail::fake();
         $order = $this->paidGuestOrder();
 
-        app(OrderStatusService::class)->arrange($order, $this->staff('store-admin'), 'manual', 'MAN-011');
+        $this->shipManually($order, 'MAN-011');
 
-        $this->assertSame(['order_shipped'], $this->queuedKeys());
+        $this->assertSame(['order_paid', 'order_shipped'], $this->queuedKeys());
         Mail::assertQueued(CustomerOrderUpdate::class, fn (CustomerOrderUpdate $mail) => $mail->hasTo('budi@example.com') && $mail->reference === 'MAN-011');
     }
 
@@ -676,6 +679,13 @@ class CustomerNotificationTest extends TestCase
         return $order->shipment()->create(['provider' => 'biteship', 'provider_order_id' => 'bs-1', 'courier_code' => 'jnt', 'service_code' => 'ez', 'status' => 'confirmed', 'shipping_fee' => $order->shipping_fee]);
     }
 
+    private function shipManually(Order $order, string $waybill): void
+    {
+        $admin = $this->staff('store-admin');
+        app(OrderStatusService::class)->arrange($order->fresh(), $admin, 'manual', $waybill);
+        app(OrderStatusService::class)->markShipped($order->fresh(), $admin);
+    }
+
     public function test_no_waybill_means_no_message_and_the_first_waybill_sends_exactly_one(): void
     {
         Mail::fake();
@@ -697,7 +707,7 @@ class CustomerNotificationTest extends TestCase
         $html = $mail->render();
         $this->assertStringContainsString('JX123456', $html);
         $this->assertStringContainsString('J&amp;T', $html);
-        $this->assertStringContainsString('/cek-pesanan', $html);
+        $this->assertStringContainsString("/pesanan/{$order->public_ref}/buka?", $html);
         $this->assertStringNotContainsString('Jl. Rahasia', $html);
         $this->assertStringNotContainsString('081234567890', $html);
     }
@@ -711,13 +721,14 @@ class CustomerNotificationTest extends TestCase
         $this->assertSame(0, DB::table('customer_notifications')->count());
     }
 
-    public function test_manual_waybill_sends_one_message_when_processed(): void
+    public function test_manual_waybill_sends_one_message_when_shipped_not_when_processed(): void
     {
         Mail::fake();
         $order = $this->paidOrder();
         $admin = $this->staff('store-admin');
 
         app(OrderStatusService::class)->arrange($order, $admin, 'manual', 'MAN-001');
+        Mail::assertNothingQueued();
         app(OrderStatusService::class)->markShipped($order->fresh(), $admin);
 
         $this->assertSame(['order_shipped'], $this->queuedKeys());
@@ -732,7 +743,7 @@ class CustomerNotificationTest extends TestCase
         $order = $this->order(verifiedPhone: true);
         app(OrderStatusService::class)->markPaid($order);
 
-        app(OrderStatusService::class)->arrange($order->fresh(), $this->staff('store-admin'), 'manual', 'MAN-002');
+        $this->shipManually($order, 'MAN-002');
 
         Mail::assertNothingQueued();
         Http::assertSentCount(1);
@@ -740,7 +751,7 @@ class CustomerNotificationTest extends TestCase
             $values = array_column($sent['template']['components'][0]['parameters'], 'text');
 
             return $sent['template']['name'] === 'order_shipped' && $sent['to'] === '6281234567890'
-                && $values[0] === $order->order_number && $values[1] === 'J&T' && $values[2] === 'MAN-002' && str_contains($values[3], '/cek-pesanan?lang=id&no='.$order->order_number)
+                && $values[0] === $order->order_number && $values[1] === 'J&T' && $values[2] === 'MAN-002' && str_contains($values[3], "/pesanan/{$order->public_ref}/buka?") && str_contains($values[3], 'signature=')
                 && count($values) === 4;
         });
     }
@@ -753,21 +764,21 @@ class CustomerNotificationTest extends TestCase
         $order = $this->memberOrder();
         app(OrderStatusService::class)->markPaid($order);
 
-        app(OrderStatusService::class)->arrange($order->fresh(), $this->staff('store-admin'), 'manual', 'MAN-003');
+        $this->shipManually($order, 'MAN-003');
 
         Http::assertNothingSent();
         Mail::assertQueued(CustomerOrderUpdate::class, fn (CustomerOrderUpdate $mail) => $mail->hasTo('member@example.com') && $mail->messageKey === 'order_shipped');
     }
 
-    public function test_a_waybill_send_failure_does_not_undo_processing(): void
+    public function test_a_waybill_send_failure_does_not_undo_shipping(): void
     {
         Log::spy();
         $order = $this->paidOrder();
         Mail::shouldReceive('to')->andThrow(new RuntimeException('550 rejected budi@example.com'));
 
-        app(OrderStatusService::class)->arrange($order, $this->staff('store-admin'), 'manual', 'MAN-004');
+        $this->shipManually($order, 'MAN-004');
 
-        $this->assertSame(Order::PROCESSING, $order->fresh()->status);
+        $this->assertSame(Order::SHIPPED, $order->fresh()->status);
         $this->assertSame('MAN-004', $order->fresh()->shipment->waybill_id);
         $this->assertSame('failed', DB::table('customer_notifications')->value('status'));
     }
@@ -819,8 +830,8 @@ class CustomerNotificationTest extends TestCase
         $request = $this->submitAnyStatus($order->fresh());
 
         $this->assertNotNull($request->fresh(), 'Master koneksi tidak boleh menggagalkan pengajuan batal.');
-        $this->assertSame($expected ? [$expected] : [], DB::table('customer_notifications')->pluck('channel')->all());
-        $expected === 'mail' ? Mail::assertQueuedCount(1) : Mail::assertNothingQueued();
+        $this->assertSame($expected ? [$expected] : [], DB::table('customer_notifications')->where('message', '!=', 'order_paid')->pluck('channel')->all());
+        $this->assertSame($expected === 'mail' ? ['cancellation_submitted'] : [], array_values(array_diff($this->queuedKeys(), ['order_paid'])));
         $expected === 'whatsapp' ? Queue::assertPushed(SendCustomerWhatsApp::class, 1) : Queue::assertNotPushed(SendCustomerWhatsApp::class);
     }
 
@@ -833,7 +844,7 @@ class CustomerNotificationTest extends TestCase
         $order = $this->order(verifiedPhone: true);
         app(OrderStatusService::class)->markPaid($order);
 
-        app(OrderStatusService::class)->arrange($order->fresh(), $this->staff('store-admin'), 'manual', 'MAN-010');
+        $this->shipManually($order, 'MAN-010');
 
         // Mode email: tamu terverifikasi tidak dikirimi apa pun (tamu WhatsApp saja, D-160).
         Queue::assertNotPushed(SendCustomerWhatsApp::class);
@@ -877,7 +888,7 @@ class CustomerNotificationTest extends TestCase
         $this->assertSame(['cancellation_submitted', 'cancellation_submitted'], DB::table('customer_notifications')->pluck('message')->all());
     }
 
-    public function test_verified_guest_gets_only_the_refund_submission_on_whatsapp(): void
+    public function test_verified_guest_gets_the_submission_and_the_send_back_instruction_on_whatsapp(): void
     {
         Mail::fake();
         Queue::fake();
@@ -888,12 +899,13 @@ class CustomerNotificationTest extends TestCase
 
         $service->recordEvidence($refund, 'insufficient', 'whatsapp', 'Resi tidak terlihat', $cs);
         $service->recordEvidence($refund, 'received', 'whatsapp', 'Video lengkap', $cs);
-        $service->approve($refund, $refund->requested_amount, false, null, $this->staff('owner'));
-        $service->markRefunded($refund, 'TRF-001', null, $cs, true);
+        $service->approve($refund, $refund->requested_amount, null, $this->staff('owner'));
+        app(RefundReturnService::class)->receive($refund, 'good', null, $cs);
+        $service->markRefunded($refund, 'TRF-001', null, $cs);
 
         Mail::assertNothingQueued();
-        Queue::assertPushed(SendCustomerWhatsApp::class, 1);
-        $this->assertSame(['refund_submitted'], DB::table('customer_notifications')->pluck('message')->all());
+        Queue::assertPushed(SendCustomerWhatsApp::class, 2);
+        $this->assertSame(['refund_submitted', 'refund_send_back'], DB::table('customer_notifications')->pluck('message')->all());
     }
 
     public function test_member_still_gets_every_message_by_email(): void
@@ -1087,15 +1099,132 @@ b'])->assertStatus(422);
         $this->get($link)->assertRedirect('/cek-pesanan');
     }
 
-    public function test_delivered_message_is_for_guests_only_and_falls_back_to_email_with_the_link(): void
+    public function test_delivered_message_falls_back_to_email_for_guests_and_is_always_email_for_members(): void
     {
         Mail::fake();
+        Http::fake();
         $guest = $this->order();
         app(CustomerNotifier::class)->delivered($guest);
-        app(CustomerNotifier::class)->delivered($this->memberOrder());
+        $this->whatsappReady();
+        Setting::where('key', 'notifications.customer_whatsapp_delivered_template')->update(['value' => 'order_delivered']);
+        $member = $this->memberOrder();
+        app(CustomerNotifier::class)->delivered($member);
+        app(CustomerNotifier::class)->delivered($member);
 
-        Mail::assertQueued(CustomerOrderUpdate::class, 1);
-        $mail = Mail::queued(CustomerOrderUpdate::class)->first();
-        $this->assertStringContainsString("/nilai/{$guest->public_ref}?", $mail->render());
+        Http::assertNothingSent();
+        $this->assertSame(['order_delivered', 'order_delivered_member'], $this->queuedKeys());
+        [$toGuest, $toMember] = Mail::queued(CustomerOrderUpdate::class)->all();
+        $this->assertStringContainsString("/nilai/{$guest->public_ref}?", $toGuest->render());
+        $this->assertStringContainsString('/akun/penilaian', $toMember->render());
+        $this->assertStringNotContainsString('/nilai/', $toMember->render());
+    }
+
+    // ---- Pembayaran diterima (D-271): hanya tamu ----
+
+    public function test_guest_payment_sends_one_whatsapp_with_the_paid_template(): void
+    {
+        Mail::fake();
+        Http::fake(['graph.facebook.com/*' => Http::response(['messages' => [['id' => 'wamid.1']]])]);
+        $this->whatsappReady();
+        Setting::where('key', 'notifications.customer_whatsapp_paid_template')->update(['value' => 'order_paid']);
+        $order = $this->order();
+        Http::assertNothingSent();
+
+        app(OrderStatusService::class)->markPaid($order);
+        app(OrderStatusService::class)->markPaid($order->fresh());
+        app(CustomerNotifier::class)->paid($order->fresh());
+
+        Mail::assertNothingQueued();
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($sent) => $sent['template']['name'] === 'order_paid'
+            && array_slice($values = array_column($sent['template']['components'][0]['parameters'], 'text'), 0, 2) === [$order->order_number, 'Rp'.number_format($order->total, 0, ',', '.')]
+            && str_contains($values[2], "/pesanan/{$order->public_ref}/buka?"));
+    }
+
+    public function test_guest_payment_falls_back_to_email_and_members_get_nothing(): void
+    {
+        Mail::fake();
+        Http::fake();
+        $this->whatsappReady(); // template lain siap, template pembayaran masih kosong
+        app(OrderStatusService::class)->markPaid($this->order());
+        app(OrderStatusService::class)->markPaid($this->memberOrder());
+
+        Http::assertNothingSent();
+        $this->assertSame(['order_paid'], $this->queuedKeys());
+    }
+
+    public function test_a_failed_payment_message_does_not_undo_the_payment(): void
+    {
+        $order = $this->order();
+        Mail::shouldReceive('to')->andThrow(new RuntimeException('550 rejected'));
+
+        app(OrderStatusService::class)->markPaid($order);
+
+        $this->assertSame(Order::PAID, $order->fresh()->status);
+        $this->assertSame('failed', DB::table('customer_notifications')->value('status'));
+    }
+
+    // ---- Tautan pesan langsung ke status pesanan (D-272) ----
+
+    public function test_message_link_opens_the_status_without_personal_data_or_actions(): void
+    {
+        $order = $this->paidGuestOrder();
+        $this->shipManually($order, 'MAN-020');
+        $url = $order->statusUrl('id');
+        $this->flushSession();
+        auth()->logout();
+        $api = "/api/v1/orders/{$order->public_ref}";
+
+        $this->getJson($api)->assertNotFound();
+        $this->get(str_replace('signature=', 'signature=x', $url))->assertRedirect('/cek-pesanan');
+        $this->get("/pesanan/{$order->public_ref}/buka")->assertRedirect('/cek-pesanan');
+        $this->getJson($api)->assertNotFound();
+
+        $this->get($url)->assertRedirect("/pesanan/{$order->public_ref}?lang=id");
+        $response = $this->getJson($api)->assertOk()->assertJsonPath('data.status', Order::SHIPPED)->assertJsonPath('data.limited', true)
+            ->assertJsonPath('data.shipment.waybill_id', 'MAN-020')->assertJsonPath('data.customer_name', 'Budi')->assertJsonPath('data.shipping_address.city', 'Malang');
+        foreach (['Budi Uji', 'Jl. Rahasia', '81234567890', 'budi@example.com', 'Klojen', '65111'] as $private) {
+            $this->assertStringNotContainsString($private, $response->getContent());
+        }
+        $this->getJson("{$api}/tracking")->assertOk()->assertJsonPath('data.driver', null);
+
+        // Hanya melihat: tindakan dan berkas pribadi tetap tertutup.
+        foreach (['cancel', 'cancellation', 'payment', 'payment/sync', 'payment/reset', 'reviews'] as $action) {
+            $this->postJson("{$api}/{$action}")->assertNotFound();
+        }
+        $this->getJson("{$api}/delivery-proofs/0")->assertNotFound();
+
+        // Cek Pesanan dengan kontak yang cocok tetap membuka data lengkap.
+        $this->postJson('/api/v1/orders/lookup', ['order_number' => $order->order_number, 'contact' => '081234567890'])->assertOk();
+        $this->getJson($api)->assertOk()->assertJsonMissingPath('data.limited')->assertJsonPath('data.customer_email', 'budi@example.com');
+
+        $this->flushSession();
+        $this->travel(31)->days();
+        $this->get($url)->assertRedirect('/cek-pesanan');
+    }
+
+    public function test_message_link_of_an_unpaid_order_asks_for_the_contact_first_except_for_its_member(): void
+    {
+        $guest = $this->order();
+        $this->flushSession();
+        $this->get($guest->statusUrl('en'))->assertRedirect($guest->lookupUrl('en'));
+        $this->getJson("/api/v1/orders/{$guest->public_ref}")->assertNotFound();
+
+        $member = $this->memberOrder(); // masih masuk sebagai pemiliknya
+        $this->get($member->statusUrl('id'))->assertRedirect("/pesanan/{$member->public_ref}?lang=id");
+        $this->getJson("/api/v1/orders/{$member->public_ref}")->assertOk()->assertJsonMissingPath('data.limited');
+    }
+
+    public function test_email_buttons_open_the_status_directly_except_where_full_access_is_needed(): void
+    {
+        $order = $this->paidGuestOrder();
+        $button = fn (string $message) => html_entity_decode((new CustomerOrderUpdate($message, $order->order_number, 'X'))->locale('id')->render());
+
+        foreach (['order_paid', 'order_shipped', 'cancellation_submitted', 'refund_submitted'] as $message) {
+            $this->assertStringContainsString("/pesanan/{$order->public_ref}/buka?", $button($message), $message);
+        }
+        foreach (['review_reminder', 'refund_return_label'] as $message) {
+            $this->assertStringContainsString('/cek-pesanan?lang=id&no='.$order->order_number, $button($message), $message);
+        }
     }
 }

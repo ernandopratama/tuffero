@@ -25,7 +25,7 @@ class PromoSampleSeederTest extends TestCase
         $this->seed(CatalogDraftSeeder::class);
         $this->seed(PromoSampleSeeder::class);
 
-        $this->assertSame(6, Voucher::count());
+        $this->assertSame(8, Voucher::count());
         $this->assertSame(3, VariantDiscount::count());
 
         $shipping = Voucher::where('code', 'ONGKIR10K')->firstOrFail();
@@ -57,7 +57,7 @@ class PromoSampleSeederTest extends TestCase
         Voucher::where('code', 'HEMAT10')->update(['value' => 12, 'is_active' => false]);
         $this->seed(PromoSampleSeeder::class);
 
-        $this->assertSame(6, Voucher::count());
+        $this->assertSame(8, Voucher::count());
         $this->assertSame(3, VariantDiscount::count());
         $this->assertSame([12, false], [Voucher::where('code', 'HEMAT10')->value('value'), Voucher::where('code', 'HEMAT10')->value('is_active')]);
     }
@@ -70,7 +70,7 @@ class PromoSampleSeederTest extends TestCase
 
         $this->seed(PromoSampleSeeder::class);
 
-        $this->assertSame(6, Voucher::count());
+        $this->assertSame(8, Voucher::count());
         $this->assertSame(0, VariantDiscount::count());
         $this->assertSame(0, ProductVariant::count());
     }

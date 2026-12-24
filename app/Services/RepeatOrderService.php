@@ -44,12 +44,13 @@ class RepeatOrderService
 
     /**
      * @param  array<string, int>  $counts  hasil counts()
+     * @param  int|null  $threshold  hasil threshold(); kirim dari daftar supaya pengaturan tidak dibaca ulang tiap baris
      * @return array{completed_orders: int, repeat_order: bool}
      */
-    public static function present(?string $phone, array $counts): array
+    public static function present(?string $phone, array $counts, ?int $threshold = null): array
     {
         $completed = $phone ? ($counts[$phone] ?? 0) : 0;
 
-        return ['completed_orders' => $completed, 'repeat_order' => $completed >= self::threshold()];
+        return ['completed_orders' => $completed, 'repeat_order' => $completed >= ($threshold ?? self::threshold())];
     }
 }

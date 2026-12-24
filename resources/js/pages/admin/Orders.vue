@@ -21,7 +21,7 @@ import api from '../../utils/api';
 import { apiError } from '../../utils/apiError';
 import { useAuthStore } from '../../stores/auth';
 import { formatDate, timeAgo } from '../../utils/datetime';
-import { CANCELLATION_STATUS, CARRIER_STATUS, ORDER_STATUS, ORDER_STATUS_TONE, PAYMENT_STATUS, SHIPPING_STATUS, TONE_CLASS, rupiah } from '../../utils/orderLabels';
+import { CANCELLATION_STATUS, CARRIER_STATUS, ORDER_STATUS, ORDER_STATUS_TONE, PAYMENT_STATUS, SHIPPING_STATUS, TONE_CLASS, refundBadge, rupiah } from '../../utils/orderLabels';
 import PageHeader from '../../components/ui/PageHeader.vue';
 
 // Lencana status di ringkasan detail: warna penuh dan tegas (bukan pastel) supaya status terbaca sekilas.
@@ -73,9 +73,10 @@ const GROUPS = [
 
 // ?review=pending (dari peringatan tinjau) membuka daftar pesanan yang belum ditinjau (D-132).
 const route = useRoute();
-const { rows, meta, page, perPage, search, filter, loading, error, load } = useDataTable('/admin/orders', { filters: { group: '', payment_status: '', review: route.query.review === 'pending' ? 'pending' : '' } });
+const { rows, meta, page, perPage, search, filter, loading, error, load } = useDataTable('/admin/orders', { filters: { group: '', payment_status: '', refund: '', review: route.query.review === 'pending' ? 'pending' : '' } });
 watch(() => route.query.review, (value) => { filter.review = value === 'pending' ? 'pending' : ''; });
 const REVIEW_FILTER = { pending: 'Belum ditinjau' };
+const REFUND_FILTER = { active: 'Masih berjalan', all: 'Semua pengajuan' };
 const reviewOverdue = (row) => !!row.review?.pending && new Date(row.review.due_at) <= new Date();
 
 // Cetak Resi: resi sudah ada dan paket belum sampai (Diproses/Dikirim). Selesai/dibatalkan tidak perlu label baru.
@@ -152,10 +153,13 @@ async function addNote(row) {
     document.getElementById('order-tab-notes')?.scrollIntoView({ block: 'start' });
 }
 
+// Badge dan menu baris membuka rincian pengajuan yang sama; `row.refund` hanya ada untuk pemegang refunds.view.
+const refundRoute = ({ choice, number }) => ({ name: choice === 'refund' ? 'AdminRefundDetail' : 'AdminReplacementDetail', params: { number } });
 const menuItems = computed(() => [
     { label: 'Lihat detail', icon: 'eye', run: open },
     { label: 'Tambah catatan', icon: 'chat', run: addNote },
     ...(menuRow.value && canPrint(menuRow.value) ? [{ label: 'Cetak resi', icon: 'printer', run: printLabel }] : []),
+    ...(menuRow.value?.refund ? [{ label: menuRow.value.refund.choice === 'refund' ? 'Lihat refund' : 'Lihat retur', icon: menuRow.value.refund.choice === 'refund' ? 'undo' : 'redo', run: (row) => router.push(refundRoute(row.refund)) }] : []),
 ]);
 const quantityOf = (row) => row.products.reduce((sum, item) => sum + item.quantity, 0);
 
@@ -315,6 +319,7 @@ async function refresh() {
     <TableToolbar v-model="search" placeholder="Cari nomor, nama, email, atau HP">
       <FilterSelect v-model="filter.payment_status" label="Pembayaran" :options="PAYMENT_STATUS" />
       <FilterSelect v-if="auth.can('orders.review_alert')" v-model="filter.review" label="Tinjauan" :options="REVIEW_FILTER" />
+      <FilterSelect v-if="auth.can('refunds.view')" v-model="filter.refund" label="Refund/Retur" :options="REFUND_FILTER" />
     </TableToolbar>
   </div>
 
@@ -405,6 +410,15 @@ async function refresh() {
     <template #cell-status="{ row }">
       <span class="inline-flex whitespace-nowrap rounded-full px-3 py-1 text-label-sm" :class="orderBadge(row.status)">{{ ORDER_STATUS[row.status] || row.status }}</span>
       <span class="mt-1 block text-label-sm text-secondary">Bayar: {{ PAYMENT_STATUS[row.payment_status] || row.payment_status }}</span>
+      <!-- Pengajuan refund/retur (D-269); field `refund` hanya dikirim ke pemegang refunds.view. -->
+      <span v-if="row.refund" class="refund-badge mt-1 flex items-center justify-center gap-1 @max-5xl:justify-start">
+        <RouterLink
+          :to="refundRoute(row.refund)"
+          class="relative inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-label-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary pointer-coarse:after:absolute pointer-coarse:after:-inset-y-2.5 pointer-coarse:after:inset-x-0"
+          :class="TONE_CLASS[refundBadge(row.refund).tone]"
+        >{{ refundBadge(row.refund).label }}</RouterLink>
+        <span v-if="row.refund.others" class="text-label-sm text-secondary"><span aria-hidden="true">+{{ row.refund.others }}</span><span class="sr-only">dan {{ row.refund.others }} pengajuan lain</span></span>
+      </span>
       <span v-if="row.hold" class="mt-1 flex items-center justify-center gap-1 whitespace-nowrap text-label-sm text-warning @max-5xl:justify-start"><AdminIcon name="alert" :size="14" />{{ holdLabel(row.hold) }}</span>
       <span v-if="carrierOf(row.carrier_status)" class="mt-1 flex items-center justify-center gap-1.5 text-label-sm text-secondary @max-5xl:justify-start" title="Status paket dari Biteship">
         <i class="size-1.5 rounded-full" :class="DOT_CLASS[carrierOf(row.carrier_status).tone]" aria-hidden="true"></i>{{ carrierOf(row.carrier_status).label }}
@@ -681,7 +695,8 @@ async function refresh() {
 @container (width < 64rem) {
     .orders-table :deep(tbody) { display: flex; flex-direction: column; gap: 10px; padding: 10px; }
     .orders-table :deep(tr:has(> .cell-actions)) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'select order status' 'buyer buyer buyer' 'products products total' 'courier courier service' 'actions actions actions'; align-items: center; column-gap: 10px; row-gap: 10px; padding: 14px; border: 1px solid var(--color-border); border-radius: 18px; }
-    .orders-table :deep(:where(tr:has(> .cell-actions)) > td) { display: block; min-width: 0; padding: 0; text-align: left; }
+    .orders-table :deep(:where(tr:has(> .cell-actions)) > td) { position: static; display: block; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; text-align: left; }
+    .orders-table :deep(td .whitespace-nowrap) { white-space: nowrap; }
     .orders-table :deep(:where(tr:has(> .cell-actions)) > td::before) { content: none; }
     .orders-table :deep(td.cell-select) { grid-area: select; }
     .orders-table :deep(td.cell-order_number) { grid-area: order; }
@@ -690,7 +705,7 @@ async function refresh() {
     .orders-table :deep(td.cell-customer_name) { grid-area: buyer; padding-top: 10px; border-top: 1px solid var(--color-border); font-weight: 600; }
     .orders-table :deep(td.cell-products) { grid-area: products; }
     .orders-table :deep(td.cell-total) { grid-area: total; align-self: end; text-align: right; font-size: 1.05rem; font-weight: 700; }
-    .orders-table :deep(td.cell-total::before) { content: 'Total'; display: block; color: var(--color-secondary); font-size: 0.75rem; font-weight: 500; }
+    .orders-table :deep(td.cell-total::before) { content: 'Total'; position: static; display: block; width: auto; color: var(--color-secondary); font-size: 0.75rem; font-weight: 500; }
     .orders-table :deep(td.cell-courier) { grid-area: courier; }
     .orders-table :deep(td.cell-courier > span) { display: inline; margin-right: 6px; }
     .orders-table :deep(td.cell-service) { grid-area: service; text-align: right; }
@@ -698,6 +713,12 @@ async function refresh() {
     .orders-table :deep(td.cell-actions > div) { display: flex; }
     .orders-table :deep(td.cell-actions > div > button:first-child) { flex: 1; min-height: 44px; }
     .orders-table :deep(td.cell-actions > div > button:last-child) { width: 52px; min-height: 44px; }
+}
+/* Kartu HP dengan badge refund/retur: status turun ke baris sendiri supaya tidak menimpa nomor dan waktu pesanan. */
+@container (width < 36rem) {
+    .orders-table :deep(tr:has(> .cell-actions):has(.refund-badge)) { grid-template-areas: 'select order order' 'status status status' 'buyer buyer buyer' 'products products total' 'courier courier service' 'actions actions actions'; }
+    .orders-table :deep(tr:has(.refund-badge) > td.cell-status) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; text-align: left; }
+    .orders-table :deep(tr:has(.refund-badge) > td.cell-status > span) { margin-top: 0; justify-content: flex-start; }
 }
 .dock-enter-active, .dock-leave-active { transition: opacity 180ms ease, translate 220ms cubic-bezier(0.23, 1, 0.32, 1); }
 .dock-enter-from, .dock-leave-to { opacity: 0; translate: 0 16px; }
@@ -714,6 +735,7 @@ async function refresh() {
 .action-menu li:nth-child(1), .action-menu li:nth-child(1) :deep(svg) { transition-delay: 60ms; }
 .action-menu li:nth-child(2), .action-menu li:nth-child(2) :deep(svg) { transition-delay: 110ms; }
 .action-menu li:nth-child(3), .action-menu li:nth-child(3) :deep(svg) { transition-delay: 150ms; }
+.action-menu li:nth-child(4), .action-menu li:nth-child(4) :deep(svg) { transition-delay: 180ms; }
 @starting-style {
     .action-menu:popover-open { scale: 1 0; }
     .action-menu:popover-open li { opacity: 0; translate: 0 -12px; }

@@ -16,12 +16,7 @@
 		</header>
 
 		@if ($campaigns->isEmpty())
-			<div class="tf-shop-card tf-account-section tf-acct-emptybox">
-				<span class="tf-acct-ico is-lg">@include('store.partials.account-icon', ['name' => 'voucher'])</span>
-				<h2>{{ $c['emptyTitle'] }}</h2>
-				<p class="tf-shop-note">{{ $c['emptyText'] }}</p>
-				<a href="{{ $site->route('products') }}" class="tf-btn tf-account-cta">{{ $c['shop'] }}</a>
-			</div>
+			@include('store.partials.empty-state', ['art' => 'promo', 'title' => $c['emptyTitle'], 'text' => $c['emptyText'], 'href' => $site->route('products'), 'cta' => $c['shop']])
 		@else
 			<ul class="tf-campaign-list">
 				@foreach ($campaigns as $campaign)

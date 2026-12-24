@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Campaign;
 use App\Models\InventoryStock;
 use App\Models\Order;
 use App\Models\Product;
@@ -173,6 +174,33 @@ class VoucherClaimTest extends TestCase
 
         $this->assertSame(['AKTIF' => 'available', 'PAKAI' => 'used', 'LEWAT' => 'expired'], collect($items)->pluck('status', 'code')->all());
         $this->assertSame(['AKTIF', 'PAKAI', 'LEWAT'], collect($items)->pluck('code')->all());
+    }
+
+    public function test_voucher_pages_show_tear_tickets_and_the_order_page_explains_the_guest_link(): void
+    {
+        $this->withoutVite();
+
+        foreach (['id' => ['Ketuk atau sobek', 'Kirim ke WhatsApp saya', 'Lanjut ke pembayaran'], 'en' => ['Tap or tear', 'Send to my WhatsApp', 'Continue to payment']] as $lang => [$hint, $whatsapp, $next]) {
+            $this->get("/voucher?lang={$lang}")->assertOk()->assertSee('x-tear', false)->assertSee($hint);
+            $this->get("/pesanan/contoh?lang={$lang}")->assertOk()->assertSee('x-ref="linkDialog"', false)->assertSee($whatsapp)->assertSee($next);
+        }
+
+        // Voucher Saya memakai tiket yang sama; potongannya memasang voucher ke keranjang.
+        $this->actingAs($this->member())->get('/akun/voucher?lang=id')->assertOk()->assertSee('x-tear', false)->assertSee('ke keranjang');
+    }
+
+    public function test_empty_promo_and_voucher_pages_show_the_illustration_and_one_back_button_style(): void
+    {
+        $this->withoutVite();
+
+        $this->get('/promo')->assertOk()->assertSee('tf-ec-art', false)->assertSee('Belum ada promo');
+        $this->get('/voucher')->assertOk()->assertSee('tf-ec-art', false)->assertSee('tf-promo-hero', false)->assertSee('Voucher Tuffero');
+        $this->actingAs($this->member())->get('/akun/voucher')->assertOk()->assertSee('tf-ec-art', false)
+            ->assertSee('class="tf-back"', false);
+
+        $campaign = new Campaign(['title' => 'Promo Uji', 'starts_at' => now()->subDay(), 'ends_at' => now()->addDay(), 'is_flash' => false, 'is_active' => true]);
+        $campaign->forceFill(['slug' => 'promo-uji'])->save();
+        $this->get('/promo/promo-uji')->assertOk()->assertSee('href="/promo"', false)->assertSee('class="tf-back"', false)->assertSee('Produk promo menyusul.');
     }
 
     public function test_voucher_pages_render_and_the_wallet_page_needs_a_customer_login(): void

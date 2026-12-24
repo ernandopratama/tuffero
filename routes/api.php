@@ -139,6 +139,9 @@ Route::prefix('v1')->group(function () {
     Route::get('/settings/public', [SettingController::class, 'publicSettings'])->middleware('throttle:120,1');
     Route::get('/reviews', [CatalogController::class, 'reviews'])->middleware('throttle:120,1');
 
+    // Bukti pengajuan untuk pelanggan: tautannya diterbitkan OrderController::show setelah akses pesanan diperiksa.
+    Route::get('/refund-evidence/{refund}/{index}', [OrderController::class, 'returnEvidence'])->whereNumber('index')->middleware(['signed:relative', 'throttle:120,1'])->name('refund.evidence');
+
     // ------------------------------------------
     // Toko: keranjang dan pesanan tamu (session)
     // ------------------------------------------
@@ -152,6 +155,7 @@ Route::prefix('v1')->group(function () {
             Route::get('/orders/{ref}', [OrderController::class, 'show'])->whereUuid('ref');
             Route::get('/orders/{ref}/tracking', [OrderController::class, 'tracking'])->whereUuid('ref');
             Route::get('/orders/{ref}/delivery-proofs/{index}', [OrderController::class, 'deliveryProof'])->whereUuid('ref')->whereNumber('index');
+            Route::get('/orders/{ref}/returns/{number}/tracking', [OrderController::class, 'returnTracking'])->whereUuid('ref')->where('number', 'RF[0-9]{4}-[0-9]{6}');
             Route::get('/orders/{ref}/returns/{number}/label', [OrderController::class, 'returnLabel'])->whereUuid('ref')->where('number', 'RF[0-9]{4}-[0-9]{6}');
         });
         // Tiap panggilan bisa memotong saldo Biteship (D-075), jadi dibatasi lebih ketat daripada rute keranjang.
@@ -576,6 +580,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/cancel', [AdminRefundController::class, 'cancel'])->middleware('permission:refunds.process');
             Route::post('/approve', [AdminRefundController::class, 'approve'])->middleware('permission:refunds.decide');
             // D-239: resi retur dibuat ulang bila gagal atau kedaluwarsa; barang diperiksa Gudang atau Admin Toko.
+            Route::post('/waive-goods', [AdminRefundController::class, 'waiveGoods'])->middleware('permission:refunds.decide');
             Route::post('/return-label', [AdminRefundController::class, 'returnLabel'])->middleware(['permission:refunds.decide', 'throttle:10,1']);
             Route::post('/received', [AdminRefundController::class, 'received'])->middleware('permission:refunds.receive');
             Route::post('/reject', [AdminRefundController::class, 'reject'])->middleware('permission:refunds.decide');

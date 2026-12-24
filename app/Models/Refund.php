@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
  * @property CarbonInterface|null $contacted_at
  * @property CarbonInterface|null $decided_at
  * @property CarbonInterface|null $refunded_at
+ * @property CarbonInterface|null $goods_waived_at
  * @property list<array{path: string, mime: string}>|null $evidence_files
  */
 #[Hidden(['idempotency_key', 'ip_address', 'user_agent', 'evidence_files'])]
@@ -46,14 +47,17 @@ class Refund extends Model
     /** Belum diputuskan: masih bisa ditolak atau dibatalkan. */
     public const OPEN = [self::SUBMITTED, self::AWAITING_EVIDENCE, self::UNDER_REVIEW];
 
+    /** Belum selesai, termasuk yang sudah disetujui tetapi dana atau penggantinya belum diberikan. */
+    public const ACTIVE = [...self::OPEN, self::APPROVED];
+
     /** Dihitung sebagai jumlah barang yang sudah diklaim; yang ditolak atau dibatalkan dibebaskan lagi. */
     public const CLAIMING = [self::SUBMITTED, self::AWAITING_EVIDENCE, self::UNDER_REVIEW, self::APPROVED, self::REFUNDED];
 
-    /** Jenis masalah. `return_unopened` adalah retur produk utuh (D-097, tidak bisa diajukan lagi sejak D-246); selebihnya klaim barang bermasalah (D-043). */
+    /** Jenis masalah. `return_unopened` adalah retur produk utuh (D-097, ditutup D-246, dibuka lagi D-270); selebihnya klaim barang bermasalah (D-043). */
     public const REASONS = ['damaged', 'wrong_item', 'missing_item', 'not_fit_for_consumption', 'return_unopened', 'other'];
 
-    /** Jenis yang masih bisa diajukan pelanggan. Retur produk utuh dihapus (D-246); pengajuan lama tetap diproses. */
-    public const NEW_REASONS = ['damaged', 'wrong_item', 'missing_item', 'not_fit_for_consumption', 'other'];
+    /** Jenis yang bisa diajukan pelanggan. */
+    public const NEW_REASONS = self::REASONS;
 
     /** Pilihan pelanggan: dana dikembalikan, kirim ulang barang (untuk salah kirim berarti tukar ke produk yang benar), atau voucher pengganti. */
     public const CHOICES = ['refund', 'resend', 'voucher'];
@@ -65,21 +69,22 @@ class Refund extends Model
         'wrong_item' => ['resend', 'refund'],
         'missing_item' => ['resend', 'refund'],
         'other' => ['refund', 'resend', 'voucher'],
+        'return_unopened' => ['refund'],
     ];
 
     /** Jenis yang barangnya makanan rusak: pelanggan wajib menyatakan paham cara membungkus sebelum mengajukan (D-246). */
     public const PACKING_REASONS = ['damaged', 'not_fit_for_consumption'];
 
-    /** Jenis yang barangnya wajib dikirim balik sebelum dana atau produk pengganti diproses (D-246). */
-    public const SEND_BACK_REASONS = ['wrong_item', 'damaged', 'not_fit_for_consumption'];
+    /** Jenis yang barangnya wajib dikirim balik sebelum dana atau produk pengganti diproses (D-246, D-270). Hanya barang kurang yang cukup video. */
+    public const SEND_BACK_REASONS = ['wrong_item', 'damaged', 'not_fit_for_consumption', 'other', 'return_unopened'];
+
+    /** Jenis yang boleh dikecualikan Admin Toko dari kirim balik, per pengajuan dan dengan catatan (D-270). */
+    public const WAIVABLE_REASONS = ['damaged', 'not_fit_for_consumption', 'other'];
 
     /** D-249: pilihan yang tampil di menu Retur & Tukar; `refund` di menu Refund. */
     public const REPLACEMENT_CHOICES = ['resend', 'voucher'];
 
     public const RETURN_REASON = 'return_unopened';
-
-    /** Jenis masalah yang kesalahannya ada di Tuffero, sehingga ongkir yang dibayar pelanggan ikut dikembalikan bila pemutus refund memilihnya. */
-    public const SHIPPING_REASONS = ['wrong_item', 'missing_item'];
 
     protected $guarded = [];
 
@@ -106,6 +111,7 @@ class Refund extends Model
             'auto_refund_at' => 'datetime',
             'evidence_files' => 'array',
             'goods_back_required' => 'boolean',
+            'goods_waived_at' => 'datetime',
         ];
     }
 
@@ -117,7 +123,25 @@ class Refund extends Model
     /** Lewat batas proses dan belum selesai (hanya penanda, tidak mengubah apa pun). */
     public function isOverdue(): bool
     {
-        return in_array($this->status, [...self::OPEN, self::APPROVED], true) && $this->due_at->isPast();
+        return in_array($this->status, self::ACTIVE, true) && $this->due_at->isPast();
+    }
+
+    /**
+     * Posisi barang yang wajib dikirim balik selama pengajuan disetujui; null bila tidak ada barang yang ditunggu.
+     *
+     * @return 'waiting'|'received'|'problem'|null
+     */
+    public function goodsStage(): ?string
+    {
+        if ($this->status !== self::APPROVED || ! $this->needsGoodsBack()) {
+            return null;
+        }
+
+        return match ($this->returnShipment?->received_condition) {
+            'good' => 'received',
+            'problem' => 'problem',
+            default => 'waiting',
+        };
     }
 
     /** Yang diterima pelanggan: nilai barang (disetujui, atau diminta bila belum diputuskan) + ongkir pesanan yang ikut - ongkir retur (D-239). */
@@ -127,26 +151,36 @@ class Refund extends Model
     }
 
     /**
-     * Alasan dana atau produk pengganti belum boleh diberikan, atau null bila boleh. Dengan resi Tuffero (D-239), gudang yang
-     * menyatakan barang sesuai. Tanpa resi (saklar mati, pelanggan kirim sendiri), staf wajib menyatakan barang sudah tiba (D-246).
+     * Alasan dana atau produk pengganti belum boleh diberikan, atau null bila boleh. Barang harus diterima dan dinyatakan sesuai oleh
+     * pemegang izin `refunds.receive`, dengan resi Tuffero maupun dikirim sendiri; hanya pengecualian Admin Toko yang melewatinya (D-270).
      */
-    public function goodsBackProblem(bool $confirmed): ?string
+    public function goodsBackProblem(): ?string
     {
-        if ($this->returnShipment) {
-            return $this->returnShipment->isGood() ? null : 'Barang retur belum diterima dan diperiksa gudang.';
-        }
+        return ! $this->needsGoodsBack() || $this->returnShipment?->isGood() ? null : 'Barang retur belum diterima dan diperiksa gudang.';
+    }
 
-        return $this->goods_back_required && ! $confirmed ? 'Pastikan barang yang dikirim balik sudah tiba di gudang dan sesuai.' : null;
+    /** Barangnya harus kembali ke Tuffero: wajib menurut jenisnya atau sudah punya pengiriman balik, dan tidak dikecualikan. */
+    public function needsGoodsBack(): bool
+    {
+        return $this->goods_waived_at === null && ($this->goods_back_required || $this->returnShipment !== null);
+    }
+
+    /** Admin Toko masih boleh mengecualikan kirim balik: bukti sudah lengkap, dana belum keluar, dan barang belum diterima. */
+    public function canWaiveGoods(): bool
+    {
+        return in_array($this->status, [self::UNDER_REVIEW, self::APPROVED], true) && $this->evidence_status === 'received' && $this->needsGoodsBack()
+            && in_array($this->reason_type, self::WAIVABLE_REASONS, true) && ! $this->returnShipment?->received_at;
     }
 
     /**
-     * Disetujui dan boleh diselesaikan CS: tanpa pengiriman balik, atau barangnya sudah diperiksa dan sesuai (D-239).
+     * Disetujui dan boleh diselesaikan CS: tanpa pengiriman balik, dikecualikan (D-270), atau barangnya sudah diperiksa dan sesuai (D-239).
      *
      * @param  Builder<Refund>  $query
      */
     public function scopePayable(Builder $query): void
     {
-        $query->where('status', self::APPROVED)->whereDoesntHave('returnShipment', fn (Builder $return) => $return->whereNull('received_condition')->orWhere('received_condition', '<>', 'good'));
+        $query->where('status', self::APPROVED)->where(fn (Builder $ready) => $ready->whereNotNull('goods_waived_at')
+            ->orWhereDoesntHave('returnShipment', fn (Builder $return) => $return->whereNull('received_condition')->orWhere('received_condition', '<>', 'good')));
     }
 
     /** Satu baris riwayat pengajuan, lewat relasi pesanan supaya order_id terisi; refund_id menandainya milik pengajuan. */

@@ -9,7 +9,7 @@
 		body:has(> .tf-print-label) > *:not(.tf-print-label){ display: none !important; }
 		.tf-print-label{ display: block; width: 100mm; height: auto; margin: 0; }
 	</style>
-	<script type="application/json" id="tf-order-data">{{ $site->json(['ref' => $ref, 'section' => $section, 'words' => ['sections' => $c['sections'], 'status' => $c['status'], 'cancelStatus' => $c['cancel']['status'], 'cancelErrors' => $c['cancel']['errors'], 'tooMany' => $c['cancel']['tooMany'], 'review' => $c['review'], 'cancelDone' => $c['cancel']['done'], 'cancelHold' => $c['cancel']['hold'],'cancelFailed' => $c['cancel']['failed'], 'cancelNowErrors' => $c['cancel']['now']['errors'], 'cancelNowFailed' => $c['cancel']['now']['failed'], 'changeMethod' => $c['changeMethod'], 'payFailed' => $c['payFailed'], 'payExpired' => $c['payExpired'], ...\Illuminate\Support\Arr::only($c, ['payEyebrow', 'payBefore', 'reviewDue', 'how', 'products', 'shippingWith', 'expiredText', 'failedText', 'heading', 'carrierHeading', 'carrierStage', 'carrierEnd', 'thanks', 'stageLabel', 'stageState', 'itemsCount', 'doneTitle', 'itemsBadge', 'stillPending', 'checking', 'paidCheck', 'copy', 'copied', 'stages', 'link', 'proofAlt', 'returns']), 'track' => $c['track']], 'pay' => $pay]) }}</script>
+	<script type="application/json" id="tf-order-data">{{ $site->json(['ref' => $ref, 'section' => $section, 'words' => ['sections' => $c['sections'], 'status' => $c['status'], 'cancelStatus' => $c['cancel']['status'], 'cancelErrors' => $c['cancel']['errors'], 'tooMany' => $c['cancel']['tooMany'], 'review' => $c['review'], 'cancelDone' => $c['cancel']['done'], 'cancelHold' => $c['cancel']['hold'],'cancelFailed' => $c['cancel']['failed'], 'cancelNowErrors' => $c['cancel']['now']['errors'], 'cancelNowFailed' => $c['cancel']['now']['failed'], 'changeMethod' => $c['changeMethod'], 'payFailed' => $c['payFailed'], 'payExpired' => $c['payExpired'], ...\Illuminate\Support\Arr::only($c, ['payEyebrow', 'payBefore', 'reviewDue', 'how', 'products', 'shippingWith', 'expiredText', 'failedText', 'heading', 'carrierHeading', 'carrierStage', 'carrierEnd', 'thanks', 'stageLabel', 'stageState', 'itemsCount', 'doneTitle', 'itemsBadge', 'stillPending', 'checking', 'paidCheck', 'copy', 'copied', 'stages', 'link', 'proofAlt']), 'returns' => [...$c['returns'], 'reasons' => trans('store.pages.refund.reasons'), 'choices' => trans('store.pages.refund.choices')], 'track' => $c['track']], 'pay' => $pay]) }}</script>
 	<main class="tf-co tf-od" x-data="orderPage">
 		<template x-if="showFlow">
 			<div>@include('store.partials.flow-steps', ['steps' => $c['flow'], 'label' => $c['flowLabel'], 'variant' => 'inline'])</div>
@@ -33,21 +33,29 @@
 				</div>
 			</template>
 
+			{{-- D-272: dibuka dari tautan WhatsApp atau email. --}}
+			<template x-if="isLimited">
+				<p class="tf-od-muted tf-od-limited">{{ $c['limited'] }} <a :href="lookupUrl" class="tf-od-link">{{ $c['limitedCta'] }}</a></p>
+			</template>
+
 			{{-- D-252: /pesanan/{ref}/retur dan /pesanan/{ref}/penilaian. view = 'sub' sehingga tampilan status pesanan tidak ikut tampil. --}}
 			<template x-if="view === 'sub'">
 				<div class="tf-od-done tf-od-enter tf-od-sub">
-					<a :href="orderHref" class="tf-od-link tf-od-back">{{ $site->lineIcon('arrowLeft', 14) }} {{ $c['sections']['back'] }}</a>
-					<section class="tf-od-card">
+					@include('store.partials.back-button', ['bindHref' => 'orderHref', 'label' => $c['sections']['back'], 'class' => 'tf-od-back'])
+					<section :class="section === 'returns' ? 'tf-rq-page' : 'tf-od-card'">
 						<h1 class="tf-od-title" x-text="subTitle"></h1>
 						<p class="tf-od-muted">{{ $c['sections']['order'] }} <strong x-text="order.order_number"></strong></p>
 						<template x-if="section === 'returns'">
 							<div>
 								@include('store.partials.order-returns')
-								<template x-if="!returnCards.length"><p class="tf-od-sub-empty">{{ $c['sections']['returnsEmpty'] }}</p></template>
-								<div class="tf-od-sub-actions">@include('store.partials.order-refund-button')</div>
+								<template x-if="!returnCards.length">@include('store.partials.empty-state', ['art' => 'receipt', 'title' => $c['sections']['returnsEmptyTitle'], 'text' => $c['sections']['returnsEmpty'], 'href' => null])</template>
+								{{-- Tombol hanya bila masih ada barang yang bisa diajukan; selain itu cukup keterangan. --}}
+								<template x-if="order.refund_state === 'open'"><div class="tf-od-sub-actions">@include('store.partials.order-refund-button')</div></template>
+								<template x-if="order.refund_state === 'claimed'"><p class="tf-od-muted tf-rq-note">{{ $c['returns']['allClaimed'] }}</p></template>
+								<template x-if="order.refund_state === 'closed'"><p class="tf-od-muted tf-rq-note">{{ $c['refundClosed'] }}</p></template>
 							</div>
 						</template>
-						<template x-if="section === 'reviews' && !reviewItems.length"><p class="tf-od-sub-empty">{{ $c['sections']['reviewsEmpty'] }}</p></template>
+						<template x-if="section === 'reviews' && !reviewItems.length">@include('store.partials.empty-state', ['art' => 'star', 'title' => $c['sections']['reviewsEmptyTitle'], 'text' => $c['sections']['reviewsEmpty'], 'href' => null])</template>
 					</section>
 					<template x-if="section === 'reviews'">
 						<div>
@@ -378,7 +386,7 @@
 								<div class="tf-od-track-share">
 									<p>{{ $c['track']['share'] }}</p>
 									<div class="tf-od-track-share-actions">
-										<button type="button" class="tf-od-mini" @click="copyLink">{{ $site->lineIcon('copy', 14) }} {{ $c['track']['copyLink'] }}</button>
+										<button type="button" class="tf-od-mini" @click="copyTrack">{{ $site->lineIcon('copy', 14) }} {{ $c['track']['copyLink'] }}</button>
 										<a class="tf-od-mini is-wa" :href="shareUrl" target="_blank" rel="noopener noreferrer">{{ $site->lineIcon('send', 14) }} {{ $c['track']['shareWa'] }}</a>
 									</div>
 								</div>
@@ -397,7 +405,7 @@
 							<div class="tf-od-stack">
 								<a href="{{ $site->route('contact') }}" class="tf-od-ghost is-block">{{ $site->lineIcon('headset', 18) }} {{ $c['contactUs'] }}</a>
 								@include('store.partials.slide-button', ['label' => $c['copy'], 'block' => true])
-								<a href="/" class="tf-od-link" data-tf-back>{{ $site->lineIcon('arrowLeft', 14) }} {{ $c['home'] }}</a>
+								@include('store.partials.back-button', ['href' => '/', 'label' => $c['home']])
 							</div>
 						</aside>
 					</div>
@@ -454,7 +462,7 @@
 								{{-- Email pemesan ikut terisi di form: pembuka halaman ini sudah terbukti berhak melihat pesanannya. Form refund tetap memeriksa ulang.
 								     D-250: sama dengan Pesanan Saya, tombol mati bila semua barang sudah diajukan atau batas klaim lewat. --}}
 								@include('store.partials.order-refund-button')
-								<a href="{{ $site->route('products') }}" class="tf-od-link">{{ $c['browse'] }}</a>
+								@include('store.partials.back-button', ['href' => $site->route('products'), 'label' => $c['browse']])
 							</div>
 						</aside>
 					</div>
@@ -462,30 +470,33 @@
 			</template>
 		</div>
 
-		{{-- Tamu: tautan bertoken adalah satu-satunya kunci pesanan. Modal hanya bisa ditutup dengan X setelah tautan disalin; pilihan diingat per pesanan di perangkat ini. --}}
-		<template x-if="needsLinkSave">
-			<dialog x-ref="linkDialog" class="tf-lm" aria-labelledby="lm-title" aria-describedby="lm-lead" x-init="openLink" @cancel.prevent="">
+		{{-- Tamu: tautan bertoken adalah kunci pesanan. Sebelum membayar, tautan disimpan dulu (WhatsApp atau salin), baru tombol Lanjut aktif; diingat per pesanan di perangkat ini.
+		     Modal yang sama menampilkan tautan untuk disalin manual bila tombol salin di halaman gagal. --}}
+		<template x-if="showLinkDialog">
+			<dialog x-ref="linkDialog" class="tf-lm" aria-labelledby="lm-title" aria-describedby="lm-lead" x-init="openLink" @cancel.prevent="closeLink">
 				<div class="tf-lm-sheet">
-					<button type="button" class="tf-lm-close" aria-label="{{ $c['link']['close'] }}" :disabled="!linkCopied" @click="closeLink">{{ $site->lineIcon('close', 18) }}</button>
-					<div class="tf-lm-top">
-						<span class="tf-lm-badge" aria-hidden="true">{{ $site->lineIcon('link', 26) }}</span>
-						<p class="tf-lm-hint" role="status" x-show="!linkCopied"><span class="tf-lm-dot" aria-hidden="true"></span>{{ $c['link']['closeHint'] }}</p>
-					</div>
-					<h2 id="lm-title">{{ $c['link']['title'] }}</h2>
-					<p id="lm-lead" class="tf-lm-lead">{{ $c['link']['lead'] }}</p>
+					<h2 id="lm-title" tabindex="-1">{{ $c['link']['title'] }}</h2>
+					<p id="lm-lead" class="tf-lm-lead" x-text="needsLinkSave ? words.link.lead : words.link.manualLead"></p>
+					<template x-if="needsLinkSave">
+						<div class="tf-lm-way">
+							<p class="tf-lm-pick">{{ $c['link']['pick'] }}</p>
+							<a class="tf-lm-wa" :href="linkWaUrl" target="_blank" rel="noopener noreferrer" aria-describedby="lm-wa-hint" @click="markLinkCopied">{{ $site->lineIcon('whatsapp', 20) }}<span>{{ $c['link']['wa'] }}</span></a>
+							<p id="lm-wa-hint" class="tf-lm-small">{{ $c['link']['waHint'] }}</p>
+						</div>
+					</template>
 					<div class="tf-lm-field">
 						<label for="lm-url">{{ $c['link']['field'] }}</label>
 						<div class="tf-lm-url">
-							<input id="lm-url" x-ref="linkField" type="text" readonly :value="linkUrl" @focus="$event.target.select()" @copy="markLinkCopied">
-							<button type="button" class="tf-lm-copy" autofocus @click="copyLinkField">{{ $site->lineIcon('copy', 16) }} <span x-text="linkCopyText"></span></button>
+							<input id="lm-url" x-ref="linkField" type="text" readonly :value="linkFieldUrl" @focus="$event.target.select()" @copy="markLinkCopied">
+							<button type="button" class="tf-lm-copy" @click="copyLinkField">{{ $site->lineIcon('copy', 16) }} <span x-text="linkCopyText"></span></button>
 						</div>
 						<template x-if="linkCopyFailed"><p class="tf-shop-issue" role="alert">{{ $c['link']['copyFailed'] }}</p></template>
 					</div>
-					<ul class="tf-lm-points">
-						@foreach ($c['link']['points'] as $point)
-							<li>{{ $site->lineIcon('check', 16) }}<span>{{ $point }}</span></li>
-						@endforeach
-					</ul>
+					<p class="tf-lm-small">{{ $c['link']['privacy'] }}</p>
+					<div class="tf-lm-next">
+						<p role="status" :class="linkLocked ? '' : 'is-ok'" x-text="linkStatus"></p>
+						<button type="button" class="tf-btn" :disabled="linkLocked" @click="closeLink" x-text="linkNextText"></button>
+					</div>
 				</div>
 			</dialog>
 		</template>

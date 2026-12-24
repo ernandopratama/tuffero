@@ -38,14 +38,15 @@
 			</form>
 			@foreach ($bnGroups as $gi => [$groupTitle, $groupLinks])
 				<section class="tf-bnav-group" aria-labelledby="tf-bnav-group-{{ $gi }}">
-					<h2 id="tf-bnav-group-{{ $gi }}" class="tf-bnav-group-title">{{ $groupTitle }}</h2>
-					<ul class="tf-bnav-grid">
+					<h2 id="tf-bnav-group-{{ $gi }}" class="{{ $gi === 0 ? 'visually-hidden' : 'tf-bnav-group-title' }}">{{ $groupTitle }}</h2>
+					{{-- Belanja: kartu Promo dan Voucher (tiket) besar, lalu dua kartu mendatar. Tentang: daftar ringkas dua kolom. --}}
+					<ul class="{{ $gi === 0 ? 'tf-bnav-cards' : 'tf-bnav-list' }}">
 						@foreach ($groupLinks as [$href, $icon, $label])
 							<li>
 								@if ($href)
-									<a href="{{ $href }}" class="tf-bnav-tile" @click="go"@if ($bnPath === $href) aria-current="page"@endif><span>{{ $site->lineIcon($icon, 22) }}</span>{{ $label }}</a>
+									<a href="{{ $href }}" class="tf-bnav-tile" @click="go"@if ($bnPath === $href) aria-current="page"@endif><span>{{ $site->lineIcon($icon, 20) }}</span>{{ $label }}</a>
 								@else
-									<button type="button" class="tf-bnav-tile" @click="openChat"><span>{{ $site->lineIcon($icon, 22) }}</span>{{ $label }}</button>
+									<button type="button" class="tf-bnav-tile" @click="openChat"><span>{{ $site->lineIcon($icon, 20) }}</span>{{ $label }}</button>
 								@endif
 							</li>
 						@endforeach

@@ -9,7 +9,7 @@
 	<script type="application/json" id="tf-vouchers-data">{{ $site->json([...$c['claim'], 'customer' => $storeUser && ! $storeRole, 'signIn' => $site->route('account'), 'campaign' => $campaign->slug]) }}</script>
 	<script type="application/json" id="tf-promo-data">{{ $site->json(\Illuminate\Support\Arr::only($c, ['days', 'ended'])) }}</script>
 	<main class="tf-wrap tf-shop tf-campaign">
-		<a href="{{ $site->route('promos') }}" class="tf-promo-back" data-tf-back><span class="top-key"></span><span class="text">{{ $c['title'] }}</span><span class="bottom-key-1"></span><span class="bottom-key-2"></span></a>
+		@include('store.partials.back-button', ['href' => $site->route('promos'), 'label' => $c['title']])
 		<header class="tf-promo-head">
 			@if ($campaign->image_path)
 				<img class="tf-promo-banner" src="/storage/{{ $campaign->image_path }}" alt="{{ $campaign->title }}" width="1200" height="400" decoding="async">
@@ -35,7 +35,7 @@
 
 		<h2 class="tf-promo-h2">{{ $c['productsTitle'] }}</h2>
 		@if ($items->isEmpty())
-			<p class="tf-shop-note">{{ $c['noProducts'] }}</p>
+			@include('store.partials.empty-state', ['art' => 'promo', 'title' => $c['noProducts'], 'text' => $c['noProductsText'], 'href' => $site->route('products'), 'cta' => $c['shop']])
 		@else
 			<div class="tf-cat-grid">
 				@foreach ($items as $x)

@@ -224,7 +224,7 @@ class OrderHoldTest extends TestCase
 
         $this->assertSame('Pelanggan sudah dihubungi, lanjut kirim', OrderCancellationRequest::firstOrFail()->rejection_reason);
         $this->assertSame(1, AuditLog::where('action', 'order.hold_released')->count());
-        Mail::assertQueuedCount(2); // pengajuan diterima + pengajuan ditutup, tidak ada email ketiga
+        Mail::assertQueuedCount(3); // pembayaran diterima + pengajuan diterima + pengajuan ditutup, pelepasan kedua tidak mengirim lagi
     }
 
     public function test_order_without_hold_is_untouched(): void

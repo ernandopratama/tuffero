@@ -10,7 +10,7 @@
 		</nav>
 		<div class="tf-cartp-title">
 			{{-- Tombol kembali ke beranda, hanya di smartphone (CSS, gaya sama dengan katalog). --}}
-			<a href="/" class="tf-cat-back" data-tf-back aria-label="{{ trans('store.pages.auth.backHome') }}">{{ $site->lineIcon('arrowLeft', 24) }}</a>
+			@include('store.partials.back-button', ['href' => '/', 'label' => trans('store.pages.auth.backHome'), 'compact' => true, 'class' => 'tf-cat-back'])
 			<h1 class="tf-shop-title">{{ $c['title'] }}</h1>
 			<template x-if="filled"><span class="tf-cartp-count" x-text="countText"></span></template>
 		</div>
@@ -23,12 +23,7 @@
 			</div>
 		</template>
 		<template x-if="empty">
-			<div class="tf-cartp-empty">
-				@include('store.partials.empty-cart-art')
-				<h2>{{ $c['empty'] }}</h2>
-				<p>{{ $c['emptyHint'] }}</p>
-				<a href="{{ $site->route('products') }}" class="tf-btn">{{ $c['browse'] }}</a>
-			</div>
+			@include('store.partials.empty-state', ['art' => 'bag', 'title' => $c['empty'], 'text' => $c['emptyHint'], 'href' => $site->route('products'), 'cta' => $c['browse']])
 		</template>
 
 		<template x-if="filled">

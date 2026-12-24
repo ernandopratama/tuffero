@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\OrderStatusHistory;
+use App\Models\Refund;
 use App\Models\Warehouse;
 use App\Services\CancellationService;
 use App\Services\CustomerNotifier;
@@ -45,6 +46,9 @@ class OrderController extends Controller
         'cancelled' => [Order::REJECTED, Order::EXPIRED, Order::CANCELLED, Order::REFUNDED],
     ];
 
+    /** Pengajuan yang ditandai di daftar pesanan; yang dibatalkan tidak. */
+    private const REFUND_BADGE = [...Refund::ACTIVE, Refund::REFUNDED, Refund::REJECTED];
+
     /**
      * Resi Biteship massal (D-228): browser mengirim per 2 pesanan. Satu order Biteship bisa butuh sampai 25 detik (sambung 5 + tunggu 20),
      * jadi satu permintaan paling lama sekitar 50 detik, di bawah batas baca umum web server 60 detik.
@@ -57,6 +61,9 @@ class OrderController extends Controller
         $status = $request->string('status')->trim()->toString();
         $payment = $request->string('payment_status')->trim()->toString();
         $review = $request->user()->can('orders.review_alert');
+        // Badge dan filter refund/retur (D-269): tanpa izin ini datanya tidak dikirim dan filternya diabaikan.
+        $canRefund = $request->user()->can('refunds.view');
+        $refundStatuses = $canRefund ? (['active' => Refund::ACTIVE, 'all' => self::REFUND_BADGE][$request->string('refund')->toString()] ?? null) : null;
 
         $group = self::STATUS_GROUPS[$request->string('group')->toString()] ?? null;
 
@@ -64,6 +71,7 @@ class OrderController extends Controller
         $base = Order::query()
             ->when($review && $request->query('review') === 'pending', fn ($query) => $query->awaitingReview())
             ->when($payment !== '', fn ($query) => $query->where('payment_status', $payment))
+            ->when($refundStatuses !== null, fn ($query) => $query->whereHas('refunds', fn ($refund) => $refund->whereIn('status', $refundStatuses)))
             ->when($search !== '', fn ($query) => $query->where(fn ($inner) => $inner
                 ->where('order_number', 'like', "%{$search}%")
                 ->orWhere('customer_name', 'like', "%{$search}%")
@@ -76,11 +84,16 @@ class OrderController extends Controller
         }
 
         $page = $base->with('shipment:id,order_id,provider,status,waybill_id', 'reviewer:id,name', 'items.variant.product.images')->withHold()
+            ->when($canRefund, fn ($query) => $query->with([
+                'refunds' => fn ($refund) => $refund->select('id', 'order_id', 'refund_number', 'status', 'customer_choice', 'refund_method', 'goods_back_required', 'goods_waived_at')->whereIn('status', self::REFUND_BADGE)->latest('id'),
+                'refunds.returnShipment:id,refund_id,received_condition',
+            ]))
             ->when($status !== '', fn ($query) => $query->where('status', $status))
             ->when($group !== null, fn ($query) => $query->whereIn('status', $group))
             ->orderByDesc('id')
             ->paginate($this->perPage($request));
         $repeat = RepeatOrderService::counts($page->getCollection()->pluck('customer_phone'));
+        $repeatThreshold = RepeatOrderService::threshold();
 
         return $this->success('Orders retrieved.', [
             'items' => collect($page->items())->map(fn (Order $order) => [
@@ -96,17 +109,37 @@ class OrderController extends Controller
                 'service' => $order->shipping_service,
                 'provider' => $order->shipment?->provider,
                 ...$order->only(['order_number', 'customer_name', 'status', 'payment_status', 'shipping_status', 'total', 'created_at']),
-                ...RepeatOrderService::present($order->customer_phone, $repeat),
+                ...RepeatOrderService::present($order->customer_phone, $repeat, $repeatThreshold),
                 // Status paket dari Biteship (webhook); null bila belum ada pengiriman atau resi manual.
                 'carrier_status' => $order->shipment?->provider === 'biteship' ? $order->shipment->status : null,
                 // Tombol Cetak Resi di daftar: hanya tampil bila resi sudah ada.
                 'waybill_id' => $order->shipment?->waybill_id,
                 ...$this->presentReview($order, $review),
+                ...($canRefund ? ['refund' => $this->presentRefund($order)] : []),
                 // Penanda baris Hold (pengajuan batal terbuka atau hold manual). Tidak ada tombol di tabel.
                 'hold' => $order->hold(),
             ])->values(),
             'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(), 'counts' => $counts],
         ]);
+    }
+
+    /**
+     * Satu badge per pesanan: pengajuan terbaru yang masih berjalan, atau yang terbaru bila semua sudah selesai. Tanpa nominal, alasan, dan kontak.
+     *
+     * @return array{number: string, status: string, choice: string, method: string|null, goods: string|null, others: int}|null
+     */
+    private function presentRefund(Order $order): ?array
+    {
+        $refund = $order->refunds->first(fn (Refund $refund) => in_array($refund->status, Refund::ACTIVE, true)) ?? $order->refunds->first();
+
+        return $refund ? [
+            'number' => $refund->refund_number,
+            'status' => $refund->status,
+            'choice' => $refund->customer_choice,
+            'method' => $refund->refund_method,
+            'goods' => $refund->goodsStage(),
+            'others' => $order->refunds->count() - 1,
+        ] : null;
     }
 
     /**

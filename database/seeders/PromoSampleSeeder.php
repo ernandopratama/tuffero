@@ -24,6 +24,8 @@ class PromoSampleSeeder extends Seeder
         ['code' => 'MEMBER20', 'description' => 'Diskon 20% khusus member, perlu diklaim', 'type' => 'percent', 'value' => 20, 'min_subtotal' => 200000, 'max_discount' => 50000, 'audience' => 'member', 'quota' => 50, 'requires_claim' => true],
         ['code' => 'BARENG5K', 'description' => 'Bisa digabung dengan voucher lain', 'type' => 'fixed', 'value' => 5000, 'min_subtotal' => 75000, 'audience' => 'all', 'quota' => 100, 'stackable' => true],
         ['code' => 'ONGKIR10K', 'description' => 'Gratis ongkir hingga Rp10.000, khusus member', 'type' => 'fixed', 'kind' => 'shipping', 'value' => 10000, 'min_subtotal' => 100000, 'audience' => 'member', 'quota' => 100, 'limit_period' => 'month'],
+        ['code' => 'ONGKIR15K', 'description' => 'Gratis ongkir hingga Rp15.000, perlu diklaim', 'type' => 'fixed', 'kind' => 'shipping', 'value' => 15000, 'min_subtotal' => 200000, 'audience' => 'member', 'quota' => 100, 'requires_claim' => true],
+        ['code' => 'ONGKIR25K', 'description' => 'Gratis ongkir hingga Rp25.000 untuk belanja besar, perlu diklaim', 'type' => 'fixed', 'kind' => 'shipping', 'value' => 25000, 'min_subtotal' => 500000, 'audience' => 'member', 'quota' => 50, 'requires_claim' => true],
     ];
 
     /** @var list<array{sku: string, audience: string, type: string, value: int}> */

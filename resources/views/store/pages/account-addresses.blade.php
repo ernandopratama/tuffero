@@ -64,12 +64,7 @@
 				</template>
 
 				<template x-if="showEmpty">
-					<div class="tf-shop-card tf-account-section tf-acct-emptybox">
-						<span class="tf-acct-ico is-lg">@include('store.partials.account-icon', ['name' => 'address'])</span>
-						<h2>{{ $c['emptyTitle'] }}</h2>
-						<p class="tf-shop-note">{{ $c['emptyText'] }}</p>
-						<button type="button" class="tf-btn tf-account-cta" @click="openNew">{{ $c['add'] }}</button>
-					</div>
+					@include('store.partials.empty-state', ['art' => 'pin', 'title' => $c['emptyTitle'], 'text' => $c['emptyText'], 'href' => null, 'click' => 'openNew', 'cta' => $c['add']])
 				</template>
 
 				<template x-if="showList">
