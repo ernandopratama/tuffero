@@ -121,31 +121,26 @@ class RefundReturnService
     // ---------- resi ----------
 
     /** Menerbitkan resi di Biteship setelah ACC. Kunci baris refund: klik ganda tidak membuat dua order kurir. */
-    public function issue(Refund $refund, User $actor, string $method = RefundReturn::PICKUP): RefundReturn
+    public function issue(Refund $refund, User $actor): RefundReturn
     {
         // Tanpa pengulangan transaksi: di dalamnya ada panggilan ke Biteship.
-        return DB::transaction(function () use ($refund, $actor, $method) {
+        return DB::transaction(function () use ($refund, $actor) {
             [$locked, $return] = $this->lock($refund);
 
             if ($locked->status !== Refund::APPROVED || $locked->goods_waived_at !== null || $return->received_at !== null || ! in_array($return->status, RefundReturn::ISSUABLE, true)) {
                 throw ValidationException::withMessages(['refund' => 'Resi retur tidak bisa dibuat pada tahap ini. Muat ulang halaman.']);
             }
 
-            $return->collection_method = $method;
             $result = $this->biteship->createReturnOrder($return, $locked);
-            $drop = $method === RefundReturn::DROP_OFF;
-            $minimum = now()->addDays(self::LABEL_DAYS);
 
             $return->forceFill([
                 'status' => $result['status'], 'provider_order_id' => $result['provider_order_id'], 'waybill_id' => $result['waybill_id'],
-                'routing_code' => $result['routing_code'], 'issued_at' => now(),
-                // Paket di konter bisa belum dipindai, jadi resi drop point berlaku sampai batas kirim, bukan LABEL_DAYS.
-                'expires_at' => $drop ? ($return->send_by ?? now()->addDays(self::SEND_DAYS))->max($minimum) : $minimum,
+                'routing_code' => $result['routing_code'], 'issued_at' => now(), 'expires_at' => now()->addDays(self::LABEL_DAYS),
                 // Resi yang baru terbit mendekati batas tetap bisa dipakai penuh.
-                'send_by' => $return->send_by?->max($minimum),
+                'send_by' => $return->send_by?->max(now()->addDays(self::LABEL_DAYS)),
             ])->save();
 
-            $locked->logHistory($locked->status, $locked->status, 'admin', $actor->id, "Resi retur dibuat ({$return->courier_label}, ".($drop ? 'diantar ke drop point' : 'dijemput kurir').').');
+            $locked->logHistory($locked->status, $locked->status, 'admin', $actor->id, "Resi retur dibuat ({$return->courier_label}).");
             $this->announce($locked, $return);
 
             return $return;
@@ -202,15 +197,14 @@ class RefundReturnService
     }
 
     /**
-     * Terjadwal setelah expireDue (D-270): mengingatkan pelanggan REMIND_DAYS hari sebelum batas kirim, lalu membatalkan pengajuan yang
-     * barangnya tidak dikirim. Hanya resi yang kedaluwarsa tanpa diambil kurir yang dibatalkan otomatis; resi yang gagal dibuat atau
-     * dibatalkan kurir bukan salah pelanggan, dan barang yang dikirim sendiri atau ditaruh di drop point mungkin sudah di jalan, jadi diteruskan ke staf.
+     * Terjadwal setelah expireDue (D-270): mengingatkan pelanggan REMIND_DAYS hari sebelum batas kirim, lalu mengabari staf bila batasnya
+     * lewat. Tidak ada pembatalan otomatis (D-278): kurir yang tidak datang bukan salah pelanggan, jadi Admin Toko yang memutuskan.
      *
-     * @return array{reminded: int, cancelled: int, flagged: int}
+     * @return array{reminded: int, flagged: int}
      */
     public function closeOverdue(): array
     {
-        $count = ['reminded' => 0, 'cancelled' => 0, 'flagged' => 0];
+        $count = ['reminded' => 0, 'flagged' => 0];
         $due = RefundReturn::whereNull('received_at')->where('send_by', '<', now()->addDays(self::REMIND_DAYS))
             ->whereIn('status', [...RefundReturn::ISSUABLE, ...RefundReturn::WAITING_PICKUP, RefundReturn::SELF_SENT])
             ->whereHas('refund', fn ($refund) => $refund->where('status', Refund::APPROVED)->whereNull('goods_waived_at'))->with('refund')->get();
@@ -233,16 +227,6 @@ class RefundReturnService
                     $this->customers->refund($locked, 'send_reminder');
 
                     return 'reminded';
-                }
-
-                if ($return->status === RefundReturn::EXPIRED && $return->collection_method !== RefundReturn::DROP_OFF) {
-                    $locked->forceFill(['status' => Refund::CANCELLED])->save();
-                    $locked->logHistory(Refund::APPROVED, Refund::CANCELLED, 'system', null, 'Barang tidak dikirim balik sampai batas waktu.');
-                    AuditLog::record('refund.send_back_expired', $locked, ['refund' => $locked->refund_number, 'send_by' => $return->send_by->toDateTimeString()]);
-                    $this->notify(['store-admin', 'customer-service'], 'refund_return_problem', $locked, "Pengajuan {$locked->refund_number} dibatalkan, barang tidak dikirim sampai batas waktu");
-                    $this->customers->refund($locked, 'send_expired');
-
-                    return 'cancelled';
                 }
 
                 // Paket masih menunggu kurir: expireDue yang menutup resinya lebih dulu.
@@ -359,7 +343,7 @@ class RefundReturnService
     private function announce(Refund $refund, RefundReturn $return): void
     {
         if ($return->labelReady() && in_array($return->status, RefundReturn::WAITING_PICKUP, true)) {
-            $this->customers->refund($refund, $return->collection_method === RefundReturn::DROP_OFF ? 'return_label_drop_off' : 'return_label', $return->attempt);
+            $this->customers->refund($refund, 'return_label', $return->attempt);
         }
     }
 

@@ -102,9 +102,6 @@ export const RETURN_STATUS = {
     returned: 'Dikembalikan ke pengirim',
     disposed: 'Dimusnahkan kurir',
 };
-// D-277: menunggu diserahkan berarti dijemput kurir, atau diantar pelanggan ke drop point.
-export const COLLECTION_METHOD = { pickup: 'Dijemput kurir', drop_off: 'Antar ke drop point' };
-export const returnStatusLabel = ({ status, collection_method: method }) => (method === 'drop_off' && ['confirmed', 'scheduled', 'allocated', 'picking_up'].includes(status) ? 'Menunggu diantar ke drop point' : RETURN_STATUS[status] || status);
 
 export const REFUND_REASON = {
     damaged: 'Barang rusak',

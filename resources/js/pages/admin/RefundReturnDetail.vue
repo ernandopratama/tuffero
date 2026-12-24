@@ -6,7 +6,7 @@ import PageHeader from '../../components/ui/PageHeader.vue';
 import api from '../../utils/api';
 import { apiError } from '../../utils/apiError';
 import { formatDate } from '../../utils/datetime';
-import { REFUND_REASON, TONE_CLASS, returnStatusLabel } from '../../utils/orderLabels';
+import { REFUND_REASON, RETURN_STATUS, TONE_CLASS } from '../../utils/orderLabels';
 
 // Rincian satu barang retur untuk pemeriksa (Gudang dan Admin Toko), sebagai halaman. Tanpa nominal, kontak, dan alamat pelanggan
 // (D-041); foto dan video bukti pelanggan ikut supaya kondisi barang bisa dicocokkan. Form pemeriksaan pindah ke sini dari daftar.
@@ -37,7 +37,7 @@ const statusText = computed(() => {
     if (d.received_condition === 'good') return 'Sesuai';
     if (d.received_condition === 'problem') return 'Bermasalah';
 
-    return returnStatusLabel(d);
+    return RETURN_STATUS[d.status] || d.status;
 });
 const totalQty = computed(() => (detail.value?.items || []).reduce((sum, item) => sum + item.quantity, 0));
 
@@ -137,7 +137,7 @@ async function check(condition) {
           <dl class="mt-space-sm grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-body-sm">
             <dt class="text-secondary">Kurir</dt><dd>{{ detail.courier_label }}</dd>
             <dt class="text-secondary">Resi</dt><dd class="break-all font-mono">{{ detail.waybill_id || 'Belum ada' }}</dd>
-            <dt class="text-secondary">Status paket</dt><dd>{{ returnStatusLabel(detail) }}</dd>
+            <dt class="text-secondary">Status paket</dt><dd>{{ RETURN_STATUS[detail.status] || detail.status }}</dd>
             <template v-if="detail.issued_at"><dt class="text-secondary">Resi terbit</dt><dd>{{ formatDate(detail.issued_at) }}</dd></template>
             <template v-if="detail.expires_at && !checked"><dt class="text-secondary">Berlaku sampai</dt><dd>{{ formatDate(detail.expires_at) }}</dd></template>
             <dt class="text-secondary">Ongkir</dt><dd>{{ detail.payer === 'customer' ? 'Ditanggung pelanggan' : 'Ditanggung Tuffero' }}</dd>

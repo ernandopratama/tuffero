@@ -35,7 +35,6 @@
 				<template x-if="item.sendByText"><div><dt>{{ $c['returns']['sendBy'] }}</dt><dd x-text="item.sendByText"></dd></div></template>
 				<template x-if="item.tracked"><div><dt>{{ $c['returns']['courier'] }}</dt><dd x-text="item.courier_label"></dd></div></template>
 				<template x-if="item.tracked"><div><dt>{{ $c['returns']['fee'] }}</dt><dd x-text="item.feeText"></dd></div></template>
-				<template x-if="item.waybill_id"><div><dt>{{ $c['returns']['method'] }}</dt><dd x-text="item.methodText"></dd></div></template>
 				<template x-if="item.waybill_id"><div><dt>{{ $c['returns']['waybill'] }}</dt><dd class="tf-rq-code"><span x-text="item.waybill_id"></span><button type="button" class="tf-od-mini" @click="copyReturnWaybill(item, $event)">{{ $site->lineIcon('copy', 14) }} {{ $c['track']['copyWaybill'] }}</button></dd></div></template>
 			</dl>
 		</template>

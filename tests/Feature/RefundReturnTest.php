@@ -211,40 +211,6 @@ class RefundReturnTest extends TestCase
         $this->getJson("{$url}/returns/{$refund->refund_number}/tracking")->assertNotFound();
     }
 
-    public function test_the_store_admin_or_super_admin_can_choose_a_drop_point_instead_of_pickup(): void
-    {
-        Mail::fake();
-        $this->fakeBiteship();
-        $refund = $this->reviewed();
-        $body = ['approved_amount' => 50000, 'collection_method' => 'drop_off'];
-        $this->act($this->cs, $refund, 'approve', $body)->assertForbidden();
-        $this->act($this->admin, $refund, 'approve', ['collection_method' => 'kurir'] + $body)->assertJsonValidationErrors('collection_method');
-        $this->act($this->admin, $refund, 'approve', $body)->assertOk()->assertJsonPath('data.label_problem', null);
-
-        Http::assertSent(fn (Request $r) => ($r['reference_id'] ?? null) === $refund->refund_number && $r['origin_collection_method'] === 'drop_off');
-        Mail::assertQueued(CustomerOrderUpdate::class, fn ($mail) => $mail->messageKey === 'refund_return_label_drop_off');
-        $return = $refund->returnShipment()->first();
-        $this->assertTrue($return->expires_at->equalTo($return->send_by));
-        $this->postJson('/api/v1/orders/lookup', ['order_number' => $refund->order->order_number, 'contact' => self::EMAIL])->assertOk();
-        $this->getJson("/api/v1/orders/{$refund->order->public_ref}")->assertOk()->assertJsonPath('data.returns.0.collection_method', 'drop_off')->assertJsonPath('data.returns.0.label_ready', true);
-
-        // Lewat 3 hari resi tetap berlaku. Setelah batas kirim, staf yang memutuskan: paket mungkin sudah di konter.
-        $service = app(RefundReturnService::class);
-        $this->travel(4)->days();
-        $this->assertSame(0, $service->expireDue());
-        $this->travel(4)->days();
-        $this->assertSame(1, $service->expireDue());
-        $this->assertSame(1, $service->closeOverdue()['flagged']);
-        $this->assertSame(Refund::APPROVED, $refund->fresh()->status);
-
-        // Super Admin menerbitkan ulang; tanpa pilihan berarti dijemput.
-        $super = User::factory()->create(['mfa_totp_confirmed_at' => now()]);
-        $super->assignRole('super-admin');
-        $this->act($super, $refund, 'return-label', ['collection_method' => 'lain'])->assertJsonValidationErrors('collection_method');
-        $this->act($super, $refund, 'return-label')->assertOk();
-        Http::assertSent(fn (Request $r) => ($r['reference_id'] ?? null) === $refund->refund_number.'-2' && $r['origin_collection_method'] === 'pickup');
-    }
-
     public function test_the_label_appears_only_after_approval_and_only_for_the_order_owner(): void
     {
         Mail::fake();
@@ -526,12 +492,12 @@ class RefundReturnTest extends TestCase
         $this->assertNull($moving->fresh()->goods_waived_at);
     }
 
-    public function test_goods_not_sent_in_seven_days_cancel_the_request_after_one_reminder(): void
+    public function test_goods_not_sent_in_seven_days_go_to_staff_after_one_reminder(): void
     {
         Mail::fake();
         $this->fakeBiteship();
         $service = app(RefundReturnService::class);
-        $none = ['reminded' => 0, 'cancelled' => 0, 'flagged' => 0];
+        $none = ['reminded' => 0, 'flagged' => 0];
         $refund = $this->approved();
         $moving = $this->approved();
         $this->webhook('bt-ret-2', 'picked');
@@ -546,12 +512,14 @@ class RefundReturnTest extends TestCase
         Mail::assertQueued(CustomerOrderUpdate::class, fn ($mail) => $mail->messageKey === 'refund_send_reminder');
 
         $this->travel(2)->days();
-        $this->assertEquals(['cancelled' => 1] + $none, $service->closeOverdue());
+        $this->assertEquals(['flagged' => 1] + $none, $service->closeOverdue());
         $this->assertEquals($none, $service->closeOverdue());
-        $this->assertSame([Refund::CANCELLED, Refund::APPROVED], [$refund->fresh()->status, $moving->fresh()->status]);
-        Mail::assertQueued(CustomerOrderUpdate::class, fn ($mail) => $mail->messageKey === 'refund_send_expired');
+        $this->assertSame([Refund::APPROVED, Refund::APPROVED], [$refund->fresh()->status, $moving->fresh()->status]);
         $this->flushSession();
         $this->act($this->cs, $refund, 'refunded', ['reference' => 'TRF'])->assertUnprocessable();
+        // Kurir tidak datang: Admin Toko membuat resi jemput baru, juga setelah batasnya lewat.
+        $this->act($this->admin, $refund, 'return-label')->assertOk();
+        $this->assertSame('confirmed', $refund->returnShipment()->first()->status);
     }
 
     public function test_a_missed_deadline_that_is_not_the_customers_fault_goes_to_staff(): void
@@ -564,7 +532,7 @@ class RefundReturnTest extends TestCase
         $self = $this->approved(['return_courier' => null, 'return_service' => null, 'return_fee' => null]);
 
         $this->travel(8)->days();
-        $this->assertEquals(['reminded' => 0, 'cancelled' => 0, 'flagged' => 2], $service->closeOverdue());
+        $this->assertEquals(['reminded' => 0, 'flagged' => 2], $service->closeOverdue());
         $this->assertSame(0, $service->closeOverdue()['flagged']);
         $this->assertSame([Refund::APPROVED, Refund::APPROVED], [$failed->fresh()->status, $self->fresh()->status]);
         $this->assertSame(2, $this->admin->notifications()->where('data->event', 'refund_return_problem')->count());

@@ -22,9 +22,6 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  */
 class RefundController extends Controller
 {
-    /** Cara kirim resi retur (D-277), dipilih pemegang `refunds.decide`: Admin Toko dan Super Admin. */
-    private const COLLECTION_RULE = ['sometimes', 'in:'.RefundReturn::PICKUP.','.RefundReturn::DROP_OFF];
-
     use ApiResponse;
 
     public function __construct(private RefundService $refunds, private RefundReturnService $returns, private PaymentRefundService $payments) {}
@@ -66,7 +63,7 @@ class RefundController extends Controller
         return $this->success('Refund retrieved.', $this->row($refund) + [
             'description' => $refund->description,
             'return' => ($return = $refund->returnShipment) ? [
-                ...$return->only(['courier_label', 'collection_method', 'fee', 'payer', 'status', 'waybill_id', 'issued_at', 'expires_at', 'send_by', 'received_at', 'received_condition', 'received_note']),
+                ...$return->only(['courier_label', 'fee', 'payer', 'status', 'waybill_id', 'issued_at', 'expires_at', 'send_by', 'received_at', 'received_condition', 'received_note']),
                 'can_issue' => $refund->status === Refund::APPROVED && $refund->goods_waived_at === null && $return->received_at === null && in_array($return->status, RefundReturn::ISSUABLE, true),
             ] : null,
             'contact_preference' => $refund->contact_preference,
@@ -148,7 +145,6 @@ class RefundController extends Controller
         $validated = $request->validate([
             'approved_amount' => ['required', 'integer', 'min:1'],
             'note' => ['nullable', 'string', 'max:300'],
-            'collection_method' => self::COLLECTION_RULE,
         ], ['approved_amount.required' => 'Nilai yang disetujui wajib diisi.', 'approved_amount.min' => 'Nilai disetujui minimal Rp1.', 'note.max' => 'Catatan maksimal 300 karakter.']);
 
         $approved = $this->refunds->approve($refund, (int) $validated['approved_amount'], $this->clean($validated['note'] ?? null), $request->user());
@@ -157,7 +153,7 @@ class RefundController extends Controller
         $problem = null;
         if ($approved->needsGoodsBack() && in_array($approved->returnShipment?->status, RefundReturn::ISSUABLE, true)) {
             try {
-                $this->returns->issue($approved, $request->user(), $validated['collection_method'] ?? RefundReturn::PICKUP);
+                $this->returns->issue($approved, $request->user());
             } catch (ValidationException $e) {
                 $problem = collect($e->errors())->flatten()->first();
             }
@@ -179,8 +175,7 @@ class RefundController extends Controller
 
     public function returnLabel(Request $request, Refund $refund): JsonResponse
     {
-        $validated = $request->validate(['collection_method' => self::COLLECTION_RULE]);
-        $this->returns->issue($refund, $request->user(), $validated['collection_method'] ?? RefundReturn::PICKUP);
+        $this->returns->issue($refund, $request->user());
 
         return $this->success('Return label created.');
     }
@@ -207,7 +202,7 @@ class RefundController extends Controller
                 'order_number' => $return->refund->order->order_number,
                 'customer_name' => $return->refund->order->customer_name,
                 'reason_type' => $return->refund->reason_type,
-                ...$return->only(['courier_label', 'collection_method', 'waybill_id', 'status', 'received_at', 'received_condition', 'received_note']),
+                ...$return->only(['courier_label', 'waybill_id', 'status', 'received_at', 'received_condition', 'received_note']),
                 'items' => $return->refund->items->map(fn ($line) => ['name' => $line->orderItem->product_name_snapshot, 'variant' => $line->orderItem->variant_name_snapshot, 'quantity' => $line->quantity])->values(),
             ])->values(),
             'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
@@ -229,7 +224,7 @@ class RefundController extends Controller
             'reason_type' => $refund->reason_type,
             'refund_status' => $refund->status,
             'created_at' => $refund->created_at,
-            ...$return->only(['courier_label', 'collection_method', 'payer', 'status', 'waybill_id', 'issued_at', 'expires_at', 'received_at', 'received_condition', 'received_note']),
+            ...$return->only(['courier_label', 'payer', 'status', 'waybill_id', 'issued_at', 'expires_at', 'received_at', 'received_condition', 'received_note']),
             'received_by' => $return->receivedBy?->name,
             // Sama seperti RefundDetail: pemeriksa pertama, atau Admin Toko yang memutuskan ulang barang bermasalah.
             'can_check' => $refund->status === Refund::APPROVED && $refund->goods_waived_at === null && ($return->received_at === null || ($return->received_condition === 'problem' && $request->user()->can('refunds.decide'))),
