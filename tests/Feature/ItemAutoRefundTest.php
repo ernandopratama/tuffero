@@ -149,6 +149,29 @@ class ItemAutoRefundTest extends TestCase
         $this->assertSame('manual_transfer', $refund->fresh()->refund_method);
     }
 
+    public function test_a_lost_answer_is_done_only_when_midtrans_lists_this_refund_with_the_same_amount(): void
+    {
+        $this->enable();
+        $refund = $this->approved('qris');
+        $this->goodsArrive($refund);
+        $amount = $refund->fresh()->totalRefund();
+        $listed = fn (string $key, int $value) => ['status_code' => '200', 'transaction_status' => 'partial_refund', 'refunds' => [['refund_key' => $key, 'refund_amount' => "{$value}.00"]]];
+        Http::fake([
+            self::REFUND_URL => Http::sequence()->pushFailedConnection('timeout')->pushFailedConnection('timeout')->pushFailedConnection('timeout'),
+            'api.sandbox.midtrans.com/v2/*/status' => Http::sequence()->push($listed('REFUND-LAIN', $amount))->push($listed($refund->refund_number, $amount - 1))->push($listed($refund->refund_number, $amount)),
+        ]);
+        $url = "/api/v1/admin/refunds/{$refund->public_ref}/auto-refund";
+
+        // Refund lain di transaksi yang sama, atau jumlah yang berbeda, bukan bukti dana pengajuan ini sudah kembali.
+        foreach (range(1, 2) as $try) {
+            $this->actingAs($this->cs)->postJson($url)->assertUnprocessable();
+            $this->assertStringContainsString('Hasil belum pasti', $refund->fresh()->auto_refund_error);
+        }
+
+        $this->actingAs($this->cs)->postJson($url)->assertOk();
+        $this->assertSame([Refund::REFUNDED, 'midtrans', 'done'], [$refund->fresh()->status, $refund->fresh()->refund_method, $refund->fresh()->auto_refund_status]);
+    }
+
     public function test_virtual_accounts_and_non_refund_choices_are_not_offered(): void
     {
         $this->enable();

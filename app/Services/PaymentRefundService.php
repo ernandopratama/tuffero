@@ -76,7 +76,7 @@ class PaymentRefundService
             if (! $result['ok']) {
                 $locked->forceFill(['auto_refund_status' => 'failed', 'auto_refund_error' => mb_substr($result['message'], 0, 190), 'auto_refund_at' => now()])->save();
                 AuditLog::record('refund.auto_failed', $order, [...$context, 'error' => $result['message']], $actor?->id);
-                $this->notifier->toRoles(['store-admin'], new StaffEvent('refund_pending', 'cancellation', $locked->request_number, "Refund otomatis pesanan {$order->order_number} gagal. Kembalikan manual atau coba lagi", $result['message']), $actor);
+                $this->notifier->toRoles(['store-admin'], new StaffEvent('refund_pending', 'cancellation', $locked->request_number, "Refund otomatis pesanan {$order->order_number} gagal. Coba lagi, atau kembalikan manual bila tidak tercatat di Midtrans", $result['message']), $actor);
 
                 return 'failed';
             }
@@ -140,7 +140,7 @@ class PaymentRefundService
             if (! $result['ok']) {
                 $locked->forceFill(['auto_refund_status' => 'failed', 'auto_refund_error' => mb_substr($result['message'], 0, 190), 'auto_refund_at' => now()])->save();
                 AuditLog::record('refund.item_auto_failed', $locked, [...$context, 'error' => $result['message']], $actor->id);
-                $this->notifier->toRoles(['customer-service'], new StaffEvent('refund_approved', 'refund', $locked->refund_number, "Refund {$locked->refund_number} lewat Midtrans gagal. Transfer manual atau coba lagi", $result['message']), $actor);
+                $this->notifier->toRoles(['customer-service'], new StaffEvent('refund_approved', 'refund', $locked->refund_number, "Refund {$locked->refund_number} lewat Midtrans gagal. Coba lagi, atau transfer manual bila tidak tercatat di Midtrans", $result['message']), $actor);
 
                 return 'failed';
             }

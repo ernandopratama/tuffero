@@ -29,6 +29,8 @@ class AutoRefundTest extends TestCase
 
     private const CANCEL_URL = 'api.sandbox.midtrans.com/v2/*/cancel';
 
+    private const STATUS_URL = 'api.sandbox.midtrans.com/v2/*/status';
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -80,9 +82,9 @@ class AutoRefundTest extends TestCase
         return $this->actingAs($this->staff($role))->postJson("/api/v1/admin/{$path}")->assertStatus($status);
     }
 
-    private function fakeRefund(array $body = ['status_code' => '200', 'status_message' => 'Success, refund request is approved', 'transaction_status' => 'refund']): void
+    private function fakeRefund(array $body = ['status_code' => '200', 'status_message' => 'Success, refund request is approved', 'transaction_status' => 'refund'], string $statusAfter = 'settlement'): void
     {
-        Http::fake([self::REFUND_URL => Http::response($body), self::CANCEL_URL => Http::response(['status_code' => '200', 'transaction_status' => 'cancel'])]);
+        Http::fake([self::STATUS_URL => Http::response(['status_code' => '200', 'transaction_status' => $statusAfter]), self::REFUND_URL => Http::response($body), self::CANCEL_URL => Http::response(['status_code' => '200', 'transaction_status' => 'cancel'])]);
     }
 
     public function test_default_is_off_and_cancellation_waits_for_a_manual_refund(): void
@@ -225,13 +227,65 @@ class AutoRefundTest extends TestCase
         $this->act('store-admin', "cancellations/{$request->public_id}/approve");
 
         $this->assertSame('failed', $request->fresh()->auto_refund_status);
+        $this->assertStringContainsString('dashboard Midtrans sebelum transfer manual', $request->fresh()->auto_refund_error);
         $this->assertSame(Order::CANCELLED, Order::findOrFail($request->order_id)->status);
+    }
+
+    public function test_a_lost_answer_counts_as_refunded_when_midtrans_already_returned_the_money(): void
+    {
+        $this->enable();
+        Http::fake([self::REFUND_URL => Http::sequence()->pushFailedConnection('timeout'), self::STATUS_URL => Http::response(['status_code' => '200', 'transaction_status' => 'refund'])]);
+        $request = $this->validatedRequest('qris');
+
+        $this->act('store-admin', "cancellations/{$request->public_id}/approve");
+
+        $this->assertSame([Request::REFUNDED, 'done'], [$request->fresh()->status, $request->fresh()->auto_refund_status]);
+        $this->assertSame('refunded', Order::findOrFail($request->order_id)->payment_status);
+    }
+
+    public function test_a_lost_answer_is_uncertain_even_when_midtrans_does_not_show_the_refund_yet(): void
+    {
+        $this->enable();
+        Http::fake([self::REFUND_URL => Http::sequence()->pushFailedConnection('timeout'), self::STATUS_URL => Http::response(['status_code' => '200', 'transaction_status' => 'settlement'])]);
+        $request = $this->validatedRequest('qris');
+
+        $this->act('store-admin', "cancellations/{$request->public_id}/approve");
+
+        $this->assertSame('failed', $request->fresh()->auto_refund_status);
+        $this->assertStringContainsString('Hasil belum pasti', $request->fresh()->auto_refund_error);
+    }
+
+    public function test_duplicate_refund_key_is_done_or_uncertain_but_never_a_plain_rejection(): void
+    {
+        $this->enable();
+        $duplicate = ['status_code' => '406', 'status_message' => 'Duplicate refund ID'];
+        Http::fake([self::REFUND_URL => Http::response($duplicate), self::STATUS_URL => Http::sequence()
+            ->push(['status_code' => '200', 'transaction_status' => 'settlement'])
+            ->push(['status_code' => '200', 'transaction_status' => 'refund'])]);
+        $request = $this->validatedRequest('qris');
+
+        $this->act('store-admin', "cancellations/{$request->public_id}/approve");
+        $this->assertStringContainsString('Hasil belum pasti', $request->fresh()->auto_refund_error);
+
+        $this->act('store-admin', "cancellations/{$request->public_id}/auto-refund");
+        $this->assertSame('done', $request->fresh()->auto_refund_status);
+    }
+
+    public function test_a_void_with_a_lost_answer_is_done_when_the_card_transaction_is_cancelled(): void
+    {
+        $this->enable();
+        Http::fake([self::CANCEL_URL => Http::sequence()->pushFailedConnection('timeout'), self::STATUS_URL => Http::response(['status_code' => '200', 'transaction_status' => 'cancel'])]);
+        $request = $this->validatedRequest('credit_card', 'capture');
+
+        $this->act('store-admin', "cancellations/{$request->public_id}/approve");
+
+        $this->assertSame('done', $request->fresh()->auto_refund_status);
     }
 
     public function test_explicit_retry_reuses_the_same_refund_key_and_cannot_run_twice(): void
     {
         $this->enable();
-        Http::fake([self::REFUND_URL => Http::sequence()
+        Http::fake([self::STATUS_URL => Http::response(['status_code' => '200', 'transaction_status' => 'settlement']), self::REFUND_URL => Http::sequence()
             ->push(['status_code' => '500', 'status_message' => 'Insufficient balance'])
             ->push(['status_code' => '200', 'transaction_status' => 'refund'])]);
         $request = $this->validatedRequest('qris');
@@ -243,11 +297,11 @@ class AutoRefundTest extends TestCase
         $this->assertSame('done', $request->fresh()->auto_refund_status);
         $this->assertSame(Request::REFUNDED, $request->fresh()->status);
 
-        $keys = collect(Http::recorded())->map(fn ($pair) => $pair[0]['refund_key'])->all();
+        $keys = collect(Http::recorded(fn ($sent) => str_ends_with($sent->url(), '/refund')))->map(fn ($pair) => $pair[0]['refund_key'])->values()->all();
         $this->assertSame([$request->request_number, $request->request_number], $keys);
 
         $this->act('store-admin', "cancellations/{$request->public_id}/auto-refund", 422);
-        Http::assertSentCount(2);
+        Http::assertSentCount(3); // refund, cek status, refund
     }
 
     public function test_failed_retry_reports_the_reason(): void
@@ -274,7 +328,7 @@ class AutoRefundTest extends TestCase
         $this->assertSame(Request::REFUNDED, $request->fresh()->status);
 
         $this->act('store-admin', "cancellations/{$request->public_id}/auto-refund", 422);
-        Http::assertSentCount(1);
+        Http::assertSentCount(2); // refund dan cek status
     }
 
     public function test_retry_button_is_for_store_admin_and_super_admin_only(): void
@@ -287,7 +341,7 @@ class AutoRefundTest extends TestCase
         $this->act('owner', "cancellations/{$request->public_id}/auto-refund", 403);
         $this->act('customer-service', "cancellations/{$request->public_id}/auto-refund", 403);
         $this->act('warehouse', "cancellations/{$request->public_id}/auto-refund", 403);
-        Http::assertSentCount(1);
+        Http::assertSentCount(2); // refund dan cek status dari ACC, tidak bertambah
 
         $row = $this->actingAs($this->staff('store-admin'))->getJson('/api/v1/admin/cancellations')->json('data.items.0');
         $this->assertTrue($row['auto_refund_available']);

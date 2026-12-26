@@ -295,7 +295,7 @@ class RefundController extends Controller
 
         return match ($result) {
             'done' => $this->success('Refund completed via Midtrans.'),
-            'failed' => $this->error('Midtrans menolak refund. Transfer manual atau coba lagi.', ['refund' => [$refund->fresh()->auto_refund_error ?? 'Midtrans menolak refund.']], 422),
+            'failed' => $this->error('Refund lewat Midtrans gagal. Coba lagi, atau transfer manual bila tidak tercatat di Midtrans.', ['refund' => [$refund->fresh()->auto_refund_error ?? 'Midtrans menolak refund.']], 422),
             default => $this->error('Refund lewat Midtrans tidak berlaku untuk pengajuan ini.', [], 422),
         };
     }
