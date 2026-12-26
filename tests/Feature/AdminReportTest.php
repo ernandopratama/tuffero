@@ -246,13 +246,57 @@ class AdminReportTest extends TestCase
         $rows = $this->xlsxRows($response);
 
         $this->assertSame(['Periode', 'Pengajuan', 'Retur', 'Klaim', 'Ditolak', 'Kirim ulang', 'Voucher', 'Refund', 'Dana retur', 'Dana klaim', 'Total dana'], $rows[0]);
-        $this->assertCount(11, $rows); // judul + 10 bulan
-        $this->assertSame(array_map(fn ($r) => array_values($r), $screen), array_slice($rows, 1));
+        $this->assertCount(10, $screen); // layar menerima semua bulan; berkas hanya bulan yang ada datanya
+        $this->assertCount(2, $rows);
+        $this->assertSame(array_values($screen[0]), $rows[1]);
         $this->assertSame(['Nov 2026', 2, 1, 1, 0, 1, 0, 1, 40000, 0, 40000], $rows[1]);
 
         // Audit tanpa isi data; tidak ada data pelanggan di berkas.
         $this->assertDatabaseHas('audit_logs', ['action' => 'report.returns_export', 'actor_user_id' => $owner->id]);
         $this->assertStringNotContainsString('Budi Rahasia', json_encode($rows));
+    }
+
+    public function test_refund_detail_counts_by_submit_date_and_money_by_completion_date(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-11-15 05:00:00', 'UTC'));
+        $this->beforeApplicationDestroyed(fn () => $this->travelBack());
+        $this->paidOrder();
+        $order = Order::firstOrFail();
+        $item = $order->items()->firstOrFail();
+
+        // 31 Okt 17.00 UTC = 1 Nov 00.00 WIB (masuk); satu detik sebelumnya masih Oktober (tidak masuk).
+        $first = $this->claim($order, 'damaged', 'refund', 'refunded', '2026-10-31 17:00:00', '2026-11-02 17:00:00', 30000, 5000);
+        $first->forceFill(['auto_refund_status' => 'done'])->save();
+        $first->items()->create(['order_item_id' => $item->id, 'quantity' => 1, 'unit_price_snapshot' => 50000, 'line_amount' => 30000]);
+        $this->claim($order, 'damaged', 'refund', 'submitted', '2026-10-31 16:59:59');
+        $this->claim($order, 'wrong_item', 'resend', 'approved', '2026-11-04 01:00:00');
+        $this->claim($order, 'other', 'voucher', 'refunded', '2026-10-20 01:00:00', '2026-11-05 01:00:00', 15000);
+        $returned = $this->claim($order, 'return_unopened', 'refund', 'rejected', '2026-11-06 01:00:00');
+        $returned->returnShipment()->create([
+            'courier_code' => 'jnt', 'service_code' => 'ez', 'courier_label' => 'J&T', 'fee' => 12000, 'payer' => 'store', 'weight_gram' => 500,
+            'pickup_address' => [], 'status' => 'delivered', 'waybill_id' => 'RESI1', 'issued_at' => '2026-11-07 01:00:00',
+        ]);
+        $owner = $this->staff('owner');
+        $query = '?from=2026-11-01&to=2026-11-30&group=month';
+
+        $detail = $this->actingAs($owner)->getJson('/api/v1/admin/reports'.$query)->assertOk()->json('data.refund_detail');
+
+        $this->assertSame(['submitted' => 3, 'pending' => 0, 'approved' => 1, 'done' => 1, 'rejected' => 1, 'cancelled' => 0], $detail['totals']);
+        $this->assertSame(['Rusak', 1], [$detail['reasons'][0]['name'], $detail['reasons'][0]['done']]);
+        $this->assertSame(['total' => 35000, 'midtrans' => 35000, 'manual' => 0, 'return_fee_store' => 12000, 'return_fee_customer' => 0, 'voucher_count' => 1, 'voucher_value' => 15000, 'resend_count' => 0], $detail['money']);
+        $this->assertSame(['Nastar', 1, 1, 30000], [$detail['products'][0]['name'], $detail['products'][0]['submitted'], $detail['products'][0]['qty'], $detail['products'][0]['amount']]);
+        $this->assertSame(['claim_orders' => 1, 'paid_orders' => 1, 'percent' => 100], $detail['ratio']);
+        $this->assertSame(216, $detail['average_hours']); // (48 jam + 384 jam) / 2
+
+        $rows = $this->xlsxRows($this->actingAs($owner)->get('/api/v1/admin/reports/refunds-export'.$query)->assertOk());
+        $this->assertSame(['Status', 'Semua pengajuan', 3, 0, 1, 1, 1, 0, '', ''], $rows[1]);
+        $this->assertContains(['Dana', 'Total dana dikembalikan', '', '', '', '', '', '', '', 35000], $rows);
+        $this->assertStringNotContainsString('x@example.com', json_encode([$rows, $detail]));
+        $this->assertDatabaseHas('audit_logs', ['action' => 'report.refunds_export', 'actor_user_id' => $owner->id]);
+
+        $marketing = $this->staff('marketing');
+        $this->assertNull($this->actingAs($marketing)->getJson('/api/v1/admin/reports')->assertOk()->json('data.refund_detail'));
+        $this->actingAs($marketing)->getJson('/api/v1/admin/reports/refunds-export')->assertForbidden();
     }
 
     /** @return list<list<mixed>> */
@@ -286,7 +330,8 @@ class AdminReportTest extends TestCase
         $rows = $this->xlsxRows($this->actingAs($owner)->get('/api/v1/admin/reports/cancellations-export'.self::MONTHLY)->assertOk()
             ->assertHeader('Content-Disposition', 'attachment; filename=pesanan-dibatalkan-month-2026-02-01-sd-2026-11-30.xlsx'));
         $this->assertSame(['Periode', 'Dibatalkan', 'Belum dibayar', 'Sudah dibayar', 'Nilai terbayar', 'Dana dikembalikan'], $rows[0]);
-        $this->assertSame(array_map(fn ($r) => array_values($r), $data['cancellations']['rows']), array_slice($rows, 1));
+        $this->assertCount(2, $rows); // bulan tanpa pembatalan tidak ikut
+        $this->assertSame(array_values($data['cancellations']['rows'][0]), $rows[1]);
         $this->assertSame(['Nov 2026', 1, 0, 1, (int) $cancelled->total, 0], $rows[1]);
 
         $rows = $this->xlsxRows($this->actingAs($owner)->get('/api/v1/admin/reports/revenue-export'.self::MONTHLY)->assertOk());

@@ -6,9 +6,12 @@ use App\Models\Campaign;
 use App\Models\Order;
 use App\Models\PromoContent;
 use App\Models\Refund;
+use App\Models\RefundItem;
+use App\Models\RefundReturn;
 use App\Models\User;
 use App\Models\Voucher;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -17,6 +20,13 @@ use Illuminate\Support\Facades\DB;
  */
 class ReportService
 {
+    private const REASONS = [
+        'damaged' => 'Rusak', 'wrong_item' => 'Salah barang', 'missing_item' => 'Barang kurang',
+        'not_fit_for_consumption' => 'Tidak layak konsumsi', 'return_unopened' => 'Retur produk utuh', 'other' => 'Lainnya',
+    ];
+
+    private const CHOICES = ['refund' => 'Dana kembali', 'resend' => 'Kirim ulang atau tukar', 'voucher' => 'Voucher'];
+
     private const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 
     private const TZ = 'Asia/Jakarta';
@@ -60,6 +70,7 @@ class ReportService
             // Angka keuangan: hanya `reports.view` (tanpa izin baru). Marketing tidak menerimanya.
             'returns' => $money ? $this->returns($period, $buckets) : null,
             'cancellations' => $money ? $this->cancellations($period, $buckets) : null,
+            'refund_detail' => $money ? $this->refundDetail($period, $buckets) : null,
             'top_products' => $this->topProducts($range, $previous, $money),
             'vouchers' => $this->vouchers($now),
             'campaigns' => $this->campaigns($now),
@@ -321,6 +332,78 @@ class ReportService
                 'refunded_count' => $paid['return_count'] + $paid['claim_count'], 'refunded_return' => $paid['return'], 'refunded_claim' => $paid['claim'], 'refunded_total' => $paid['return'] + $paid['claim'],
             ];
         }, array_reverse($buckets ?? $this->buckets($period)));
+    }
+
+    /**
+     * Rincian refund dan retur seluruh periode tampil (D-279). Hitungan status, alasan, penyelesaian, produk, dan rasio memakai tanggal
+     * diajukan (status saat ini); dana, kirim ulang, voucher, dan lama proses memakai `refunded_at`, sama dengan rekap retur; ongkir
+     * kirim balik memakai tanggal resi terbit. Hanya angka dan nama produk, tanpa data pelanggan.
+     *
+     * @param  array{from: string, to: string, group: string}  $period
+     * @param  list<array{label: string, short: string, range: array{0: CarbonImmutable, 1: CarbonImmutable}}>|null  $buckets
+     * @return array<string, mixed>
+     */
+    public function refundDetail(array $period, ?array $buckets = null): array
+    {
+        $buckets ??= $this->buckets($period);
+        $range = [$buckets[0]['range'][0], $buckets[count($buckets) - 1]['range'][1]];
+
+        $cohort = Refund::whereBetween('created_at', $range)->selectRaw('reason_type, customer_choice, status, COUNT(*) AS n')
+            ->groupBy('reason_type', 'customer_choice', 'status')->toBase()->get();
+
+        $items = RefundItem::join('refunds', 'refunds.id', '=', 'refund_items.refund_id')
+            ->join('order_items', 'order_items.id', '=', 'refund_items.order_item_id')
+            ->whereBetween('refunds.created_at', $range)
+            ->selectRaw('order_items.product_name_snapshot AS name, refunds.status AS status, COUNT(DISTINCT refunds.id) AS n, SUM(refund_items.quantity) AS qty, SUM(refund_items.line_amount) AS amount')
+            ->groupBy('order_items.product_name_snapshot', 'refunds.status')->toBase()->get();
+        $products = $items->groupBy('name')->map(fn ($rows, $name) => ['name' => (string) $name] + $this->statusCounts($rows)
+            + ['qty' => (int) $rows->sum('qty'), 'amount' => (int) $rows->sum('amount')])
+            ->sortBy([['submitted', 'desc'], ['amount', 'desc'], ['name', 'asc']])->values()->all();
+
+        $done = Refund::where('status', Refund::REFUNDED)->whereBetween('refunded_at', $range)
+            ->get(['customer_choice', 'approved_amount', 'shipping_amount', 'return_fee', 'auto_refund_status', 'created_at', 'refunded_at']);
+        $value = fn (Refund $r) => (int) $r->approved_amount + $r->shipping_amount - $r->return_fee;
+        $paid = $done->where('customer_choice', 'refund');
+        $vouchers = $done->where('customer_choice', 'voucher');
+
+        $shipping = RefundReturn::whereBetween('issued_at', $range)->whereNotNull('waybill_id')->whereNotIn('status', RefundReturn::ISSUABLE)
+            ->selectRaw('payer, COALESCE(SUM(fee), 0) AS total')->groupBy('payer')->toBase()->pluck('total', 'payer');
+
+        $claimOrders = Refund::whereBetween('created_at', $range)->whereIn('status', Refund::CLAIMING)->distinct()->count('order_id');
+        $paidOrders = Order::whereBetween('paid_at', $range)->count();
+
+        return [
+            'totals' => $this->statusCounts($cohort),
+            'reasons' => array_map(fn (string $key) => ['name' => self::REASONS[$key]] + $this->statusCounts($cohort->where('reason_type', $key)), Refund::REASONS),
+            'choices' => array_map(fn (string $key) => ['name' => self::CHOICES[$key]] + $this->statusCounts($cohort->where('customer_choice', $key)), Refund::CHOICES),
+            'products' => $products,
+            'money' => [
+                'total' => $paid->sum($value),
+                'midtrans' => $paid->where('auto_refund_status', 'done')->sum($value),
+                'manual' => $paid->where('auto_refund_status', '!==', 'done')->sum($value),
+                'return_fee_store' => (int) ($shipping['store'] ?? 0),
+                'return_fee_customer' => (int) ($shipping['customer'] ?? 0),
+                'voucher_count' => $vouchers->count(),
+                'voucher_value' => $vouchers->sum($value),
+                'resend_count' => $done->where('customer_choice', 'resend')->count(),
+            ],
+            'ratio' => ['claim_orders' => $claimOrders, 'paid_orders' => $paidOrders, 'percent' => $paidOrders ? round($claimOrders / $paidOrders * 100, 2) : null],
+            'average_hours' => $done->isEmpty() ? null : (int) round($done->avg(fn (Refund $r) => $r->created_at->diffInMinutes($r->refunded_at) / 60)),
+        ];
+    }
+
+    /**
+     * @param  Collection<int, \stdClass>  $rows  baris berkolom `status` dan `n`
+     * @return array{submitted: int, pending: int, approved: int, done: int, rejected: int, cancelled: int}
+     */
+    private function statusCounts(Collection $rows): array
+    {
+        $count = fn (array $statuses) => (int) $rows->whereIn('status', $statuses)->sum('n');
+
+        return [
+            'submitted' => (int) $rows->sum('n'), 'pending' => $count(Refund::OPEN), 'approved' => $count([Refund::APPROVED]),
+            'done' => $count([Refund::REFUNDED]), 'rejected' => $count([Refund::REJECTED]), 'cancelled' => $count([Refund::CANCELLED]),
+        ];
     }
 
     /**

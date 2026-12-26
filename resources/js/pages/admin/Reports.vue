@@ -5,6 +5,8 @@ import { useAuthStore } from '../../stores/auth';
 import AdminIcon from '../../components/AdminIcon.vue';
 import MetricsCard from '../../components/dashboard/MetricsCard.vue';
 import ReportAiBox from '../../components/dashboard/ReportAiBox.vue';
+import ReportRecap from '../../components/dashboard/ReportRecap.vue';
+import ReportRefundDetail from '../../components/dashboard/ReportRefundDetail.vue';
 import RankChange from '../../components/dashboard/RankChange.vue';
 import DownloadButton from '../../components/ui/DownloadButton.vue';
 import PageHeader from '../../components/ui/PageHeader.vue';
@@ -16,6 +18,11 @@ import { formatDate } from '../../utils/datetime';
 const rupiah = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 });
 const STATUS = { live: 'Berjalan', upcoming: 'Akan datang', ended: 'Berakhir', inactive: 'Nonaktif' };
 const CONTENT = { banner: 'Banner', text: 'Teks promo', video: 'Video' };
+// [kunci, judul, rupiah?]
+const RETURN_COLUMNS = [['submitted', 'Pengajuan'], ['returns', 'Retur'], ['claims', 'Klaim'], ['rejected', 'Ditolak'], ['resend', 'Kirim ulang'], ['voucher', 'Voucher'], ['refunded_count', 'Refund'], ['refunded_return', 'Dana retur', true], ['refunded_claim', 'Dana klaim', true], ['refunded_total', 'Total dana', true]];
+const RETURN_TOTALS = [['submitted', 'Pengajuan'], ['rejected', 'Ditolak'], ['resend', 'Kirim ulang'], ['refunded_total', 'Total dana', true]];
+const CANCEL_COLUMNS = [['cancelled', 'Dibatalkan'], ['unpaid', 'Belum dibayar'], ['paid', 'Sudah dibayar'], ['paid_value', 'Nilai terbayar', true], ['refunded', 'Dana dikembalikan', true]];
+const CANCEL_TOTALS = [['cancelled', 'Dibatalkan'], ['paid', 'Sudah dibayar'], ['paid_value', 'Nilai terbayar', true], ['refunded', 'Dana dikembalikan', true]];
 
 const auth = useAuthStore();
 const data = ref(null);
@@ -178,7 +185,6 @@ const card = 'rounded-card border border-border bg-surface p-6 shadow-card';
 const th = 'px-3 py-2 text-left text-label-md font-medium text-secondary';
 const td = 'px-3 py-2 text-body-sm';
 // Kolom Periode tetap terlihat saat tabel rekap digulir ke samping di layar sempit.
-const stickyCol = 'sticky left-0 z-[1] bg-surface';
 </script>
 
 <template>
@@ -370,57 +376,34 @@ const stickyCol = 'sticky left-0 z-[1] bg-surface';
       </template>
 
       <template v-else-if="tab.key === 'retur'">
+        <section v-if="data.refund_detail" :class="card" aria-labelledby="refund-title">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="refund-title" class="font-heading text-headline-sm">Refund dan retur</h2>
+            <DownloadButton :loading="reportExporting.refunds" hint="rincian periode ini, format xlsx" @click="downloadReport('refunds', 'rincian-refund-retur')" />
+          </div>
+          <p v-if="reportExportError.refunds" role="alert" class="mt-2 text-body-sm text-error">{{ reportExportError.refunds }}</p>
+          <p class="mb-3 mt-2 text-body-sm text-secondary">Jumlah pengajuan dihitung menurut tanggal diajukan, dengan statusnya sekarang. Dana, voucher, kirim ulang, dan lama proses menurut tanggal selesai. Ongkir kirim balik menurut tanggal resi terbit.</p>
+          <ReportRefundDetail :detail="data.refund_detail" />
+        </section>
+
         <section v-if="data.returns" :class="card" aria-labelledby="returns-title">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <h2 id="returns-title" class="font-heading text-headline-sm">Rekap retur</h2>
-            <DownloadButton :loading="reportExporting.returns" :hint="`${data.returns.length} ${period.name}, format xlsx`" @click="downloadReport('returns', 'rekap-retur')" />
+            <DownloadButton :loading="reportExporting.returns" :hint="`hanya ${period.name} yang ada datanya, format xlsx`" @click="downloadReport('returns', 'rekap-retur')" />
           </div>
           <p v-if="reportExportError.returns" role="alert" class="mt-2 text-body-sm text-error">{{ reportExportError.returns }}</p>
           <p class="mb-3 text-body-sm text-secondary">Pengajuan dihitung di periode diajukan; dana dihitung di periode dikembalikan (sama dengan Dana dikembalikan di tab Ringkasan). Retur = produk utuh, klaim = barang bermasalah.</p>
-          <div class="relative overflow-x-auto">
-            <table class="w-full">
-              <thead><tr><th scope="col" :class="`${th} ${stickyCol}`">Periode</th><th scope="col" :class="`${th} text-right`">Pengajuan</th><th scope="col" :class="`${th} text-right`">Retur</th><th scope="col" :class="`${th} text-right`">Klaim</th><th scope="col" :class="`${th} text-right`">Ditolak</th><th scope="col" :class="`${th} text-right`">Kirim ulang</th><th scope="col" :class="`${th} text-right`">Voucher</th><th scope="col" :class="`${th} text-right`">Refund</th><th scope="col" :class="`${th} text-right`">Dana retur</th><th scope="col" :class="`${th} text-right`">Dana klaim</th><th scope="col" :class="`${th} text-right`">Total dana</th></tr></thead>
-              <tbody>
-                <tr v-for="row in data.returns" :key="row.label" class="border-t border-border">
-                  <th scope="row" :class="`${td} ${stickyCol} whitespace-nowrap text-left font-medium`">{{ row.label }}</th>
-                  <td :class="`${td} text-right tabular-nums`">{{ row.submitted }}</td>
-                  <td :class="`${td} text-right tabular-nums`">{{ row.returns }}</td>
-                  <td :class="`${td} text-right tabular-nums`">{{ row.claims }}</td>
-                  <td :class="`${td} text-right tabular-nums`">{{ row.rejected }}</td>
-                  <td :class="`${td} text-right tabular-nums`">{{ row.resend }}</td>
-                  <td :class="`${td} text-right tabular-nums`">{{ row.voucher }}</td>
-                  <td :class="`${td} text-right tabular-nums`">{{ row.refunded_count }}</td>
-                  <td :class="`${td} text-right tabular-nums`">{{ rupiah.format(row.refunded_return) }}</td>
-                  <td :class="`${td} text-right tabular-nums`">{{ rupiah.format(row.refunded_claim) }}</td>
-                  <td :class="`${td} text-right font-medium tabular-nums`">{{ rupiah.format(row.refunded_total) }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+          <ReportRecap :rows="data.returns" :columns="RETURN_COLUMNS" :totals="RETURN_TOTALS" :name="period.name" />
         </section>
 
         <section v-if="data.cancellations" :class="card" aria-labelledby="cancel-title">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <h2 id="cancel-title" class="font-heading text-headline-sm">Pesanan dibatalkan</h2>
-            <DownloadButton :loading="reportExporting.cancellations" :hint="`${data.cancellations.rows.length} ${period.name}, format xlsx`" @click="downloadReport('cancellations', 'pesanan-dibatalkan')" />
+            <DownloadButton :loading="reportExporting.cancellations" :hint="`hanya ${period.name} yang ada datanya, format xlsx`" @click="downloadReport('cancellations', 'pesanan-dibatalkan')" />
           </div>
           <p v-if="reportExportError.cancellations" role="alert" class="mt-2 text-body-sm text-error">{{ reportExportError.cancellations }}</p>
           <p class="mb-3 text-body-sm text-secondary">Data tersendiri, dihitung di periode pembatalan. Jumlah menunggu dana di bawah tidak terikat periode. Pesanan batal tidak masuk Pendapatan kotor maupun bersih, dan dananya tidak dihitung di Dana dikembalikan di tab Ringkasan. {{ data.cancellations.pending.count }} pesanan ({{ rupiah.format(data.cancellations.pending.value) }}) menunggu dana dikembalikan.</p>
-          <div class="relative overflow-x-auto">
-            <table class="w-full">
-              <thead><tr><th scope="col" :class="`${th} ${stickyCol}`">Periode</th><th scope="col" :class="`${th} text-right`">Dibatalkan</th><th scope="col" :class="`${th} text-right`">Belum dibayar</th><th scope="col" :class="`${th} text-right`">Sudah dibayar</th><th scope="col" :class="`${th} text-right`">Nilai terbayar</th><th scope="col" :class="`${th} text-right`">Dana dikembalikan</th></tr></thead>
-              <tbody>
-                <tr v-for="row in data.cancellations.rows" :key="row.label" class="border-t border-border">
-                  <th scope="row" :class="`${td} ${stickyCol} whitespace-nowrap text-left font-medium`">{{ row.label }}</th>
-                  <td :class="`${td} text-right tabular-nums`">{{ row.cancelled }}</td>
-                  <td :class="`${td} text-right tabular-nums`">{{ row.unpaid }}</td>
-                  <td :class="`${td} text-right tabular-nums`">{{ row.paid }}</td>
-                  <td :class="`${td} text-right tabular-nums`">{{ rupiah.format(row.paid_value) }}</td>
-                  <td :class="`${td} text-right tabular-nums`">{{ rupiah.format(row.refunded) }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+          <ReportRecap :rows="data.cancellations.rows" :columns="CANCEL_COLUMNS" :totals="CANCEL_TOTALS" :name="period.name" />
         </section>
       </template>
 

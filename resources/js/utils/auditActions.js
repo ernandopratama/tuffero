@@ -137,6 +137,7 @@ export const ACTIONS = {
     'seo.checklist_updated': 'Daftar cek SEO diubah',
     'report.sales_export': 'Ekspor penjualan diunduh',
     'report.returns_export': 'Rekap retur diunduh',
+    'report.refunds_export': 'Rincian refund dan retur diunduh',
     'report.cancellations_export': 'Rekap pembatalan diunduh',
     'report.ai_summary': 'Laporan AI dibuat',
     'report.revenue_export': 'Rekap pendapatan diunduh',
