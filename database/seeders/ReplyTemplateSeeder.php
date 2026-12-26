@@ -115,6 +115,57 @@ class ReplyTemplateSeeder extends Seeder
         ];
     }
 
+    /**
+     * Balasan cepat di Chat Pelanggan (D-283), dipanggil dengan "/". Hanya memakai {nama}, karena chat belum tentu tersambung ke pesanan.
+     *
+     * @return list<array{title: string, scope: string, body: string}>
+     */
+    public function chatTemplates(): array
+    {
+        return [
+            [
+                'title' => 'Chat: salam pembuka', 'scope' => 'chat',
+                'body' => 'Halo Kak {nama}, terima kasih sudah menghubungi Tuffero. Ada yang bisa kami bantu?',
+            ],
+            [
+                'title' => 'Chat: minta nomor pesanan', 'scope' => 'chat',
+                'body' => 'Boleh kami minta nomor pesanannya, Kak {nama}? Nomornya diawali TF dan ada di email atau WhatsApp pesanan.',
+            ],
+            [
+                'title' => 'Chat: sedang dicek', 'scope' => 'chat',
+                'body' => 'Baik Kak {nama}, kami cek dulu ya. Mohon ditunggu sebentar.',
+            ],
+            [
+                'title' => 'Chat: minta foto produk', 'scope' => 'chat',
+                'body' => 'Boleh kirim foto produk dan kemasannya di chat ini, Kak {nama}? Supaya bisa kami lihat kondisinya.',
+            ],
+            [
+                'title' => 'Chat: simpan video unboxing', 'scope' => 'chat',
+                'body' => 'Mohon simpan video unboxing paketnya ya, Kak {nama}. Bila perlu pengajuan refund atau retur, video dan foto bukti diunggah lewat form pengajuan, bukan lewat chat.',
+            ],
+            [
+                'title' => 'Chat: cara melacak pesanan', 'scope' => 'chat',
+                'body' => 'Kak {nama} bisa melihat status pesanan dan nomor resi di halaman Pesanan Saya atau Cek Pesanan di website.',
+            ],
+            [
+                'title' => 'Chat: keluhan diterima', 'scope' => 'chat',
+                'body' => 'Mohon maaf atas kendalanya, Kak {nama}. Laporan Kakak sudah kami terima dan akan kami periksa dulu.',
+            ],
+            [
+                'title' => 'Chat: keamanan akun', 'scope' => 'chat',
+                'body' => 'Kak {nama}, Tuffero tidak pernah meminta kode OTP, PIN, atau kata sandi Anda. Mohon jangan mengirimnya ke siapa pun, termasuk lewat chat ini.',
+            ],
+            [
+                'title' => 'Chat: masih ada yang bisa dibantu', 'scope' => 'chat',
+                'body' => 'Ada lagi yang bisa kami bantu, Kak {nama}?',
+            ],
+            [
+                'title' => 'Chat: penutup', 'scope' => 'chat',
+                'body' => 'Terima kasih, Kak {nama}. Semoga harinya menyenangkan. Bila ada pertanyaan lagi, silakan chat kami.',
+            ],
+        ];
+    }
+
     public function run(): void
     {
         if (! ReplyTemplate::query()->exists()) {
@@ -123,7 +174,7 @@ class ReplyTemplateSeeder extends Seeder
             }
         }
 
-        foreach ([...$this->guestTemplates(), ...$this->returnTemplates()] as $template) {
+        foreach ([...$this->guestTemplates(), ...$this->returnTemplates(), ...$this->chatTemplates()] as $template) {
             ReplyTemplate::firstOrCreate(['title' => $template['title']], [...$template, 'sort_order' => (int) ReplyTemplate::max('sort_order') + 1]);
         }
     }

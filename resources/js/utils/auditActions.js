@@ -82,6 +82,14 @@ export const ACTIONS = {
     'order.hold_released': 'Hold pesanan dilepas',
     'order.bulk_processed': 'Pesanan diterima (massal)',
     'order.bulk_arranged': 'Pesanan diproses Biteship (massal)',
+    'chat.viewed': 'Chat pelanggan dibuka',
+    'chat.order_linked': 'Pesanan disambungkan ke chat',
+    'chat.refund_form_sent': 'Form refund dikirim lewat chat',
+    'chat.whatsapp_sent': 'Pelanggan diajak ke WhatsApp CS',
+    'chat.closed': 'Chat pelanggan diakhiri CS',
+    'complaint.recorded': 'Laporan pelanggan dicatat CS',
+    'complaint.opened': 'Form refund atau retur dibuka CS',
+    'complaint.closed': 'Laporan pelanggan ditutup tanpa pengajuan',
     'refund.auto_done': 'Refund otomatis berhasil',
     'refund.auto_failed': 'Refund otomatis gagal',
     'refund.approved': 'Refund atau retur disetujui',
@@ -241,7 +249,7 @@ export const ACTIONS = {
 
 // Nama jenis sasaran untuk filter "Jenis objek" (nama kelas model di server).
 export const TARGET_TYPES = {
-    User: 'Akun', Role: 'Role', Permission: 'Izin', Setting: 'Pengaturan', Order: 'Pesanan', Refund: 'Refund',
+    User: 'Akun', Role: 'Role', Permission: 'Izin', Setting: 'Pengaturan', Order: 'Pesanan', Refund: 'Refund', Complaint: 'Laporan pelanggan', SupportChat: 'Chat pelanggan',
     Product: 'Produk', ProductVariant: 'Varian', ProductCategory: 'Kategori', ProductType: 'Jenis produk',
     ProductDiscount: 'Diskon', ProductImage: 'Foto produk', ProductReview: 'Ulasan produk', Review: 'Ulasan toko',
     Voucher: 'Voucher', Campaign: 'Kampanye', CampaignItem: 'Produk kampanye', InventoryStock: 'Stok', Warehouse: 'Gudang',

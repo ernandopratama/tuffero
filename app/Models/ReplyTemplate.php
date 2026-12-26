@@ -17,7 +17,7 @@ class ReplyTemplate extends Model
     public const ANY = 'any';
 
     // `return` = Retur & Tukar (kirim ulang, tukar produk, voucher), terpisah dari `refund` yang berujung uang kembali (D-251).
-    public const SCOPES = [self::ANY, 'order', 'refund', 'return', 'cancellation'];
+    public const SCOPES = [self::ANY, 'chat', 'order', 'refund', 'return', 'cancellation'];
 
     /** Variabel yang boleh dipakai di teks template. */
     public const VARIABLES = ['nama', 'no_pesanan', 'resi', 'status', 'no_refund', 'no_pengajuan'];

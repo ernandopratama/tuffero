@@ -101,6 +101,12 @@ class PaymentRefundService
         return (string) (Setting::where('key', 'refund.auto_refund_enabled')->value('value') ?? '0') === '1';
     }
 
+    /** Metode bayar asal yang akan menerima dana refund per barang lewat Midtrans, atau null bila dananya ditransfer manual (D-246). */
+    public function methodFor(Order $order): ?string
+    {
+        return self::itemEnabled() && $this->eligible($order) ? $this->paidEvent($order)?->payment_type : null;
+    }
+
     /**
      * Tombol "Kembalikan lewat Midtrans" tampil: saklar menyala, pengajuan disetujui dengan pilihan dana kembali, barang yang wajib
      * kembali sudah diperiksa sesuai atau dikecualikan (D-270), belum pernah berhasil, dan metode bayar pesanan punya Refund API.

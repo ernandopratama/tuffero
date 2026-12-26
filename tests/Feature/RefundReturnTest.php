@@ -15,6 +15,7 @@ use App\Models\Warehouse;
 use App\Services\RefundReturnService;
 use App\Services\RevenueService;
 use App\Services\Shipping\BiteshipShippingProvider;
+use App\Services\Shipping\ShippingProvider;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory;
@@ -23,12 +24,13 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
+use Tests\OpensRefundForm;
 use Tests\TestCase;
 
 /** D-239: resi retur Biteship setelah ACC Admin Toko. Tarif uji: SiCepat Rp11.000 per kg. */
 class RefundReturnTest extends TestCase
 {
-    use RefreshDatabase;
+    use OpensRefundForm, RefreshDatabase;
 
     private const EMAIL = 'budi@example.com';
 
@@ -78,6 +80,8 @@ class RefundReturnTest extends TestCase
 
     private function file(Order $order, array $override = [])
     {
+        $this->openForm($order);
+
         return $this->withHeader('Idempotency-Key', 'rf-'.str()->random(16))->postJson('/api/v1/refunds', [
             'order_number' => $order->order_number, 'contact' => self::EMAIL, 'reason_type' => 'wrong_item', 'customer_choice' => 'refund', 'evidence_count' => 1,
             'description' => 'Varian yang datang bukan yang dipesan.', 'contact_preference' => 'whatsapp', 'items' => [['id' => 1, 'quantity' => 1]], 'terms' => true,
@@ -131,7 +135,7 @@ class RefundReturnTest extends TestCase
 
     public function test_the_customer_picks_a_return_courier_and_the_server_recomputes_it(): void
     {
-        $order = $this->received();
+        $order = $this->openForm($this->received());
         $base = ['order_number' => $order->order_number, 'contact' => self::EMAIL];
 
         $lookup = $this->postJson('/api/v1/refunds/lookup', $base)->assertOk();
@@ -145,6 +149,15 @@ class RefundReturnTest extends TestCase
         $this->postJson('/api/v1/refunds/return-rates', ['contact' => 'orang.lain@example.com'] + $base + ['reason_type' => 'wrong_item', 'items' => [['id' => 1, 'quantity' => 1]]])->assertJsonValidationErrors(['order' => 'not_found']);
         $this->postJson('/api/v1/refunds/return-rates', $base + ['reason_type' => 'missing_item', 'items' => [['id' => 1, 'quantity' => 1]]])->assertJsonValidationErrors(['return' => 'return_not_needed']);
         $this->assertSame('customer', $this->postJson('/api/v1/refunds/return-rates', $base + ['reason_type' => 'return_unopened', 'items' => [['id' => 1, 'quantity' => 1]]])->assertOk()->json('data.payer'));
+
+        // D-280: perkiraan per kurir dipotong ongkir retur hanya bila pelanggan yang menanggungnya.
+        $total = fn (string $reason) => collect($this->postJson('/api/v1/refunds/return-rates', $base + ['reason_type' => $reason, 'items' => [['id' => 1, 'quantity' => 1]]])->assertOk()->json('data.rates'))->firstWhere('courier', 'sicepat')['total'];
+        $full = $rates['estimate']['total'];
+        $this->assertSame([$full, $full - self::FEE], [$total('wrong_item'), $total('return_unopened')]);
+
+        // D-284: termurah dulu, dan tautan peta hanya memuat kecamatan dan kota, bukan nama jalan.
+        $this->assertSame(['sicepat', 'jnt'], array_column($rates['rates'], 'courier'));
+        $this->assertSame('https://www.google.com/maps/search/?api=1&query=SiCepat+Ekspres+Klojen%2C+Malang', $rates['rates'][0]['nearby_url']);
 
         $this->file($order, ['return_courier' => null])->assertJsonValidationErrors(['return' => 'return_courier_required']);
         $this->file($order, ['return_service' => 'palsu'])->assertJsonValidationErrors(['return' => 'return_courier_required']);
@@ -197,6 +210,51 @@ class RefundReturnTest extends TestCase
         $this->app['auth']->forgetGuards();
         $this->getJson($track)->assertNotFound();
         $this->withSession(["order_view.{$refund->order->public_ref}" => true])->getJson($track)->assertOk();
+    }
+
+    public function test_only_the_cheapest_service_of_each_courier_can_be_used_for_a_return(): void
+    {
+        $order = $this->received();
+        $rate = fn (string $courier, string $service, int $fee) => ['courier' => $courier, 'service' => $service, 'label' => "{$courier} {$service}", 'courier_name' => $courier, 'service_name' => $service, 'fee' => $fee, 'etd' => '1', 'etd_unit' => 'days'];
+        $this->app->instance(ShippingProvider::class, new class([$rate('jnt', 'yes', 30000), $rate('sicepat', 'reg', 11000), $rate('jnt', 'ez', 9000), $rate('sicepat', 'best', 25000)]) implements ShippingProvider
+        {
+            public function __construct(private array $rates) {}
+
+            public function rates(array $address, int $weightGram, bool $toWarehouse = false): array
+            {
+                return $this->rates;
+            }
+        });
+        $this->openForm($order);
+
+        $rates = $this->postJson('/api/v1/refunds/return-rates', ['order_number' => $order->order_number, 'contact' => self::EMAIL, 'reason_type' => 'wrong_item', 'items' => [['id' => 1, 'quantity' => 1]]])->assertOk()->json('data.rates');
+        $this->assertSame([['jnt', 'ez', 9000], ['sicepat', 'reg', 11000]], array_map(fn (array $r) => [$r['courier'], $r['service'], $r['fee']], $rates));
+        $this->file($order, ['return_courier' => 'jnt', 'return_service' => 'yes'])->assertJsonValidationErrors(['return' => 'return_courier_required']);
+        $this->file($order, ['return_courier' => 'jnt', 'return_service' => 'ez'])->assertCreated();
+        $this->assertSame(9000, RefundReturn::firstOrFail()->fee);
+    }
+
+    public function test_the_courier_on_the_way_to_the_pickup_is_shown_only_to_the_order_owner(): void
+    {
+        Http::fake(['api.biteship.com/v1/trackings/RET-1/couriers/sicepat' => Http::response(['success' => true, 'courier' => ['driver_name' => '<b>Andi</b>', 'driver_phone' => '0812-3456-7000'], 'history' => [
+            ['note' => 'Kurir menuju lokasi', 'status' => 'picking_up', 'updated_at' => '2026-12-24T10:00:00+07:00'],
+        ]])]);
+        $this->fakeBiteship();
+        $refund = $this->approved();
+        $track = "/api/v1/orders/{$refund->order->public_ref}/returns/{$refund->refund_number}/tracking";
+        $this->postJson('/api/v1/orders/lookup', ['order_number' => $refund->order->order_number, 'contact' => self::EMAIL])->assertOk();
+
+        $this->getJson($track)->assertOk()->assertJsonPath('data.driver', null);
+        $this->webhook('bt-ret-1', 'picking_up');
+        $this->getJson($track)->assertOk()->assertJsonPath('data.driver', ['name' => 'Andi', 'phone' => '081234567000']);
+        $this->webhook('bt-ret-1', 'picked');
+        $this->getJson($track)->assertOk()->assertJsonPath('data.driver', null);
+
+        // Tautan pesan (D-272) melihat posisi paket, tetapi tidak nama dan nomor kurir.
+        RefundReturn::query()->update(['status' => 'picking_up']);
+        $this->flushSession();
+        $this->app['auth']->forgetGuards();
+        $this->withSession(["order_view.{$refund->order->public_ref}" => true])->getJson($track)->assertOk()->assertJsonPath('data.driver', null)->assertJsonPath('data.events.0.status', 'picking_up');
     }
 
     public function test_an_expired_return_waybill_is_not_shown_or_tracked(): void

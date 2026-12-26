@@ -16,6 +16,7 @@ use App\Http\Controllers\Api\V1\Admin\CaptionGeneratorController;
 use App\Http\Controllers\Api\V1\Admin\CategoryController;
 use App\Http\Controllers\Api\V1\Admin\ChatFaqController;
 use App\Http\Controllers\Api\V1\Admin\CommentController;
+use App\Http\Controllers\Api\V1\Admin\ComplaintController as AdminComplaintController;
 use App\Http\Controllers\Api\V1\Admin\CustomerBlockController;
 use App\Http\Controllers\Api\V1\Admin\CustomerController;
 use App\Http\Controllers\Api\V1\Admin\CustomerEmailController;
@@ -55,6 +56,7 @@ use App\Http\Controllers\Api\V1\Admin\SocialMetricController;
 use App\Http\Controllers\Api\V1\Admin\StaffSessionController;
 use App\Http\Controllers\Api\V1\Admin\StockController;
 use App\Http\Controllers\Api\V1\Admin\StudioVideoController;
+use App\Http\Controllers\Api\V1\Admin\SupportChatController as AdminSupportChatController;
 use App\Http\Controllers\Api\V1\Admin\SystemHealthController;
 use App\Http\Controllers\Api\V1\Admin\TermsController;
 use App\Http\Controllers\Api\V1\Admin\UserController;
@@ -81,10 +83,12 @@ use App\Http\Controllers\Api\V1\Store\CartController;
 use App\Http\Controllers\Api\V1\Store\ChatController;
 use App\Http\Controllers\Api\V1\Store\CheckoutController;
 use App\Http\Controllers\Api\V1\Store\CheckoutVoucherController;
+use App\Http\Controllers\Api\V1\Store\ComplaintController;
 use App\Http\Controllers\Api\V1\Store\OrderController;
 use App\Http\Controllers\Api\V1\Store\PhoneOtpController;
 use App\Http\Controllers\Api\V1\Store\RefundController as StoreRefundController;
 use App\Http\Controllers\Api\V1\Store\RegisterController;
+use App\Http\Controllers\Api\V1\Store\SupportChatController;
 use App\Http\Controllers\Api\V1\VideoEditorDraftController;
 use App\Http\Controllers\Api\V1\VideoWorkerController;
 use App\Http\Controllers\Api\V1\WhatsAppWebhookController;
@@ -169,7 +173,9 @@ Route::prefix('v1')->group(function () {
         Route::post('/phone-otp/send', [PhoneOtpController::class, 'send'])->middleware(['ip.block', 'throttle:phone-otp']);
         Route::post('/phone-otp/verify', [PhoneOtpController::class, 'verify'])->middleware(['ip.block', 'throttle:phone-otp']);
         Route::post('/orders/lookup', [OrderController::class, 'lookup'])->middleware('throttle:order-lookup');
+        Route::post('/complaints', [ComplaintController::class, 'store'])->middleware(['throttle:checkout', 'throttle:order-lookup']);
         Route::post('/refunds/lookup', [StoreRefundController::class, 'lookup'])->middleware('throttle:order-lookup');
+        Route::post('/refunds/estimate', [StoreRefundController::class, 'estimate'])->middleware('throttle:refund-estimate');
         Route::post('/refunds/return-rates', [StoreRefundController::class, 'returnRates'])->middleware(['throttle:order-lookup', 'throttle:shipping-rates']);
         Route::post('/refunds', [StoreRefundController::class, 'store'])->middleware('throttle:checkout');
         Route::post('/refunds/{ref}/evidence', [StoreRefundController::class, 'evidence'])->whereUuid('ref')->middleware('throttle:20,1,refund-evidence');
@@ -178,6 +184,13 @@ Route::prefix('v1')->group(function () {
         Route::post('/chat/ask', [ChatController::class, 'ask'])->middleware('throttle:chat-ai');
         Route::post('/chat/order-status', [ChatController::class, 'orderStatus'])->middleware('throttle:order-lookup');
         Route::post('/chat/shipping-rates', [ChatController::class, 'shippingRates'])->middleware('throttle:chat-rates');
+        // D-283: chat dengan CS. Dibaca berkala selama jendelanya terbuka, jadi batas bacanya longgar dan batas tulisnya ketat.
+        Route::get('/support-chat', [SupportChatController::class, 'show'])->middleware('throttle:support-chat-poll');
+        Route::post('/support-chat', [SupportChatController::class, 'start'])->middleware(['ip.block', 'throttle:support-chat-start']);
+        Route::post('/support-chat/messages', [SupportChatController::class, 'send'])->middleware(['ip.block', 'throttle:support-chat-send']);
+        Route::get('/support-chat/photos/{message}', [SupportChatController::class, 'photo'])->whereNumber('message')->middleware('throttle:support-chat-poll');
+        Route::post('/support-chat/read', [SupportChatController::class, 'read'])->middleware('throttle:support-chat-poll');
+        Route::post('/support-chat/end', [SupportChatController::class, 'end'])->middleware('throttle:support-chat-start');
         Route::post('/orders/{ref}/payment', [OrderController::class, 'payment'])->whereUuid('ref')->middleware('throttle:checkout');
         Route::post('/orders/{ref}/payment/sync', [OrderController::class, 'syncPayment'])->whereUuid('ref')->middleware('throttle:60,1');
         Route::post('/orders/{ref}/payment/reset', [OrderController::class, 'resetPayment'])->whereUuid('ref')->middleware('throttle:checkout');
@@ -558,6 +571,28 @@ Route::prefix('v1')->group(function () {
             });
         }
 
+        // D-283: hanya Customer Service dan Super Admin.
+        Route::middleware(['permission:chats.manage', 'mfa.enrolled'])->prefix('support-chats')->group(function () {
+            Route::get('/', [AdminSupportChatController::class, 'index']);
+            Route::get('/{chat}', [AdminSupportChatController::class, 'show']);
+            Route::get('/{chat}/messages', [AdminSupportChatController::class, 'messages']);
+            Route::get('/{chat}/templates', [AdminSupportChatController::class, 'templates']);
+            Route::get('/{chat}/photos/{message}', [AdminSupportChatController::class, 'photo'])->whereNumber('message');
+            Route::middleware('throttle:60,1,support-chat-staff')->group(function () {
+                Route::post('/{chat}/reply', [AdminSupportChatController::class, 'reply']);
+                Route::post('/{chat}/order', [AdminSupportChatController::class, 'linkOrder']);
+                Route::post('/{chat}/refund-form', [AdminSupportChatController::class, 'refundForm']);
+                Route::post('/{chat}/whatsapp', [AdminSupportChatController::class, 'whatsapp']);
+                Route::post('/{chat}/close', [AdminSupportChatController::class, 'close']);
+            });
+        });
+
+        Route::get('/complaints', [AdminComplaintController::class, 'index'])->middleware('permission:refunds.view');
+        Route::middleware(['permission:refunds.process', 'mfa.enrolled', 'throttle:30,1'])->prefix('complaints')->group(function () {
+            Route::post('/', [AdminComplaintController::class, 'store']);
+            Route::post('/{complaint}/open', [AdminComplaintController::class, 'open']);
+            Route::post('/{complaint}/close', [AdminComplaintController::class, 'close']);
+        });
         Route::middleware('permission:refunds.view')->group(function () {
             Route::get('/refunds', [AdminRefundController::class, 'index']);
             Route::get('/refunds/{refund}', [AdminRefundController::class, 'show']);

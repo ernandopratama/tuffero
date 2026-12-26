@@ -25,6 +25,8 @@ const MENU = [
             { label: 'Pelanggan', icon: 'user', any: ['customers.view'], to: { name: 'AdminCustomers' } },
             { label: 'Pelanggan Diblokir', short: 'Blokir', icon: 'ban', any: ['customer_blocks.view'], to: { name: 'AdminCustomerBlocks' } },
             { label: 'Pembatalan', icon: 'x', any: ['orders.cancel_request', 'orders.cancel', 'cancellations.view'], to: { name: 'AdminCancellations' } },
+            { label: 'Chat Pelanggan', short: 'Chat', icon: 'chat', any: ['chats.manage'], to: { name: 'AdminSupportChats' } },
+            { label: 'Laporan Pelanggan', short: 'Laporan', icon: 'alert', any: ['refunds.view'], to: { name: 'AdminComplaints' } },
             { label: 'Refund', icon: 'undo', any: ['refunds.view'], to: { name: 'AdminRefunds' } },
             { label: 'Retur Masuk', short: 'Retur', icon: 'inbox', any: ['refunds.receive'], to: { name: 'AdminRefundReturns' } },
             { label: 'Retur & Tukar', short: 'Tukar', icon: 'redo', any: ['refunds.view'], to: { name: 'AdminReplacements' } },

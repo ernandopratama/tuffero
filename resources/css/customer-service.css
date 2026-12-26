@@ -115,12 +115,19 @@
     .cs-launcher[data-status='idle']:active .cs-react { transform: scale(0.92); }
 }
 
-/* Tombol Kembali ke Atas berada di pojok yang sama: dinaikkan di atas maskot. */
-.tf:has(.cs-launcher) .tf-top { bottom: calc(var(--cs-bottom) + var(--cs-width) * 210 / 263 + 12px + env(safe-area-inset-bottom)); }
+/* Tombol Kembali ke Atas menempati pojok; saat muncul, maskot (dan gelembung CS) naik ke atasnya.
+   Lebarnya setinggi maskot dan satu sumbu; min-width supaya lebar 150 px saat hover tetap berlaku. */
+.tf:has(.cs-launcher) { --cs-size: calc(var(--cs-width) * 210 / 263); }
+.tf:has(.cs-launcher) .tf-top { right: calc(20px + (var(--cs-width) - var(--cs-size)) / 2); bottom: calc(var(--cs-bottom) + env(safe-area-inset-bottom)); min-width: var(--cs-size); height: var(--cs-size); border-radius: 999px; }
+.tf:has(.cs-launcher) .tf-top-icon { width: 16px; height: 21px; }
+/* Maskot yang sudah digeser sendiri (translate3d, chatDrag.js) tetap di tempatnya. `translate` tidak menimpa `transform` itu. */
+.tf:has(.tf-top.is-on) .cs-launcher:not([style*='translate3d']) { translate: 0 calc(-12px - var(--cs-size)); }
+@media (prefers-reduced-motion: no-preference) { .tf .cs-launcher { transition: translate 200ms cubic-bezier(0.23, 1, 0.32, 1); } }
 
 @media (max-width: 767px) {
     :root { --cs-bottom: 16px; }
     .cs-launcher { right: 16px; }
+    .tf:has(.cs-launcher) .tf-top { right: calc(16px + (var(--cs-width) - var(--cs-size)) / 2); }
     /* Navbar bawah smartphone (bilah tab 56px menempel di bawah): maskot dan tombol Kembali ke Atas berdiri 16px di atasnya. */
     .tf:has(.tf-bnav) { --cs-bottom: 72px; }
     /* Bar beli di halaman produk menempel di bawah: maskot dan tombol Kembali ke Atas naik bersama. Ditulis setelah aturan navbar agar menang. */

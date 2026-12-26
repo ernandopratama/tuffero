@@ -3069,11 +3069,9 @@ html:has(.tf-busy.is-busy) .tf-top, html:has(.tf-busy.is-busy) .cs-launcher{ vis
 .tf-od-cs-title{ margin: 0; font: 600 14px/20px var(--tf-sans); color: var(--tf-ink); }
 .tf-od-cs-actions{ display: flex; flex-wrap: wrap; gap: 10px; }
 .tf-od-cs-btn{ display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 16px; border: 1px solid var(--tf-line); border-radius: 10px; background: #fff; color: var(--tf-ink) !important; font: 600 14px/20px var(--tf-sans); text-decoration: none; transition: border-color 150ms ease, background-color 150ms ease, transform 160ms var(--tf-ease-out); }
-.tf-od-cs-btn.is-wa{ border-color: #1A8F4766; background: #1A8F4712; }
-.tf-od-cs-btn.is-wa svg{ color: #1A8F47; }
 .tf-od-cs-btn:active{ transform: scale(0.97); }
 .tf-od-cs-btn:focus-visible{ outline: 2px solid var(--tf-ink); outline-offset: 2px; }
-@media (hover: hover) and (pointer: fine){ .tf-od-cs-btn:hover{ border-color: var(--tf-gold); background: #C6A15B14; } .tf-od-cs-btn.is-wa:hover{ border-color: #1A8F47; background: #1A8F4720; } }
+@media (hover: hover) and (pointer: fine){ .tf-od-cs-btn:hover{ border-color: var(--tf-gold); background: #C6A15B14; } }
 @media (max-width: 599px){ .tf-od-cs-actions{ flex-direction: column; } .tf-od-cs-btn{ justify-content: center; } }
 
 /* Modal "pengajuan diterima" (D-155): dibuka setelah form batal terkirim. */
@@ -3877,7 +3875,7 @@ html .tf-hero-content.is-welcome{ padding-top: 44px; }
 .tf-refund-rules li > span:last-child{ padding-top: 7px; }
 
 /* Penanda langkah. */
-.tf .tf-refund-steps{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 6px; border: 1px solid var(--tf-line); border-radius: 999px; background: #fff; list-style: none; }
+.tf .tf-refund-steps{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 6px; border: 1px solid var(--tf-line); border-radius: 999px; background: #fff; list-style: none; }
 .tf-refund-steps li{ display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: 40px; padding: 0 10px; border-radius: 999px; color: var(--tf-brown); font: 500 13px/18px var(--tf-sans); transition: background-color 200ms ease, color 200ms ease; }
 .tf-refund-steps li > span:last-child{ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tf-refund-step-num{ flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #EFE6DA; font: 700 12px/1 var(--tf-sans); }
@@ -4302,6 +4300,26 @@ body{ padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inse
 /* Retur barang (D-239): pilihan kurir di form refund dan kartu resi di halaman pesanan. */
 .tf-refund-quote, .tf-refund .tf-shop-card > fieldset.tf-refund-set:not(:first-child){ margin-top: 16px; }
 .tf-refund-rate-note{ display: block; font-size: 13px; line-height: 18px; color: var(--tf-brown); }
+/* Penyelesaian dengan penjelasan dan nominal, serta kartu kurir pengembalian (D-280). */
+.tf-refund .tf-shop-rates label.tf-refund-choice{ align-items: flex-start; padding: 14px 16px; }
+.tf-refund-choice input{ width: 18px; height: 18px; margin: 2px 0 0; }
+.tf-refund-choice-body{ display: grid; flex: 1; gap: 4px; min-width: 0; }
+.tf-refund-choice-head{ display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 16px; }
+.tf-refund-choice-name{ font-weight: 600; }
+.tf-refund-choice-amount{ font: 500 14px/20px var(--tf-sans); color: var(--tf-brown); }
+.tf-refund-choice-amount.is-money{ font: 700 16px/22px var(--tf-sans); font-variant-numeric: tabular-nums; color: var(--tf-ink); }
+.tf-refund-choice small{ font: 400 13px/19px var(--tf-sans); color: var(--tf-brown); overflow-wrap: anywhere; }
+.tf-refund-retry{ min-height: 44px; }
+/* Kartu ekspedisi tanpa harga, dengan tautan cabang terdekat di bawahnya (D-284). */
+.tf-refund .tf-refund-courier .tf-rate-check{ margin-left: auto; }
+.tf-refund-nearby{ display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 4px; font: 600 14px/20px var(--tf-sans); color: var(--tf-ink); text-decoration: underline; text-underline-offset: 3px; }
+.tf-refund-nearby:focus-visible{ outline: 2px solid var(--tf-ink); outline-offset: 2px; border-radius: 4px; }
+.tf-refund-nearby svg{ flex: none; }
+@media (max-width: 600px){ .tf-refund .tf-refund-courier label.tf-rate{ grid-template-areas: "logo info check"; align-items: center; } }
+/* CSS lama memberi margin 2px ke semua span; di kartu ini teksnya harus sejajar. */
+.tf-refund-choice span, .tf-refund .tf-rate-info, .tf-refund .tf-rate-name, .tf-refund-nearby span{ margin-inline: 0; }
+/* Radio kurir disembunyikan, jadi fokus keyboard harus terlihat di kartunya, juga saat terpilih (.is-on mematikan outline). */
+.tf-refund .tf-shop-rates label:has(:focus-visible){ outline: 2px solid var(--tf-ink); outline-offset: 2px; }
 .tf-refund-break{ display: grid; gap: 6px; margin: 20px 0 0; font: 500 15px/22px var(--tf-sans); color: var(--tf-ink); }
 .tf-refund-break div{ display: flex; justify-content: space-between; gap: 16px; }
 .tf-refund-break dt, .tf-refund-break dd{ margin: 0; font-weight: 500; }
@@ -4363,6 +4381,12 @@ body{ padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inse
 .tf-rq-rows .is-total > *{ font-weight: 700; color: var(--tf-ink); }
 .tf-rq-ship{ padding: 16px; border-radius: 8px; background: var(--tf-ivory); }
 .tf-rq > .tf-od-return-actions{ margin-top: 0; }
+/* Posisi paket retur (D-284). */
+.tf-rq-pos{ display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; padding: 16px; border: 1px solid var(--tf-line); border-radius: 8px; }
+.tf-rq-pos-icon{ display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--tf-ivory); color: var(--tf-ink); }
+.tf-rq-pos strong{ display: block; overflow-wrap: anywhere; }
+.tf-rq-pos small{ font: 400 13px/18px var(--tf-sans); color: var(--tf-brown); }
+.tf-rq-pos-driver{ grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid var(--tf-line); }
 .tf-rq-more{ margin-bottom: -12px; border-top: 1px solid var(--tf-line); }
 .tf-rq-more.tf-rq-track:not(:last-child){ margin-bottom: 0; }
 .tf-rq-track + .tf-rq-more{ margin-top: 0; }

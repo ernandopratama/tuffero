@@ -103,6 +103,31 @@ return [
             'status' => 'Your payment for order :order arrived after the order was closed, and the money has been returned.',
             'next' => 'When it arrives depends on your bank or payment method. Contact customer service if you have not received it.',
         ],
+        // D-282: laporan ke CS sebelum form refund/retur dibuka.
+        'complaint_submitted' => [
+            'subject' => 'Report :ref received',
+            'status' => 'We have received report :ref for order :order, and it is waiting for customer service.',
+            'next' => 'Contact customer service with the Talk to customer service button in the website chat and mention number :ref for a faster reply. After customer service checks your report, we will let you know when the refund or return form is open.',
+            'reference_label' => 'Report number',
+            'button' => 'Open the report page',
+            'path' => '/ajukan-refund',
+        ],
+        'complaint_opened' => [
+            'subject' => 'The refund or return form for order :order is open',
+            'status' => 'Customer service has checked report :ref. The refund or return form for order :order is open for 3 days.',
+            'next' => 'Open the Request a Refund page, enter your order number and email or phone number, then complete the items, how you want it settled, and photo or video evidence within 3 days. The store admin decides after the evidence is checked.',
+            'reference_label' => 'Report number',
+            'button' => 'Complete the form',
+            'path' => '/ajukan-refund',
+        ],
+        'complaint_closed' => [
+            'subject' => 'Report :ref has been closed',
+            'status' => 'Customer service closed report :ref for order :order without a refund or return request.',
+            'next' => 'If the problem is not solved, contact customer service or make a new report on the Request a Refund page before the claim deadline.',
+            'reference_label' => 'Report number',
+            'button' => 'Open the report page',
+            'path' => '/ajukan-refund',
+        ],
         'refund_submitted' => [
             'subject' => 'Refund request :ref received',
             'status' => 'We have received refund request :ref for order :order.',

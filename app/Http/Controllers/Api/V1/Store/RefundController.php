@@ -32,7 +32,19 @@ class RefundController extends Controller
     /** Kurir dan ongkir untuk mengirim balik barang (D-239). Dipanggil lewat tombol, karena tiap panggilan bisa memotong saldo Biteship. */
     public function returnRates(Request $request, RefundService $refunds): JsonResponse
     {
-        $validated = $request->validate([
+        return $this->success('Return rates retrieved.', $refunds->returnRates($this->selection($request)));
+    }
+
+    /** Perkiraan dana kembali untuk barang yang dipilih (D-280). Pemilik dibuktikan seperti lookup; angkanya dihitung server. */
+    public function estimate(Request $request, RefundService $refunds): JsonResponse
+    {
+        return $this->success('Refund estimated.', $refunds->estimate($this->selection($request)));
+    }
+
+    /** @return array{order_number: string, contact: string, reason_type: string, items: list<array{id: int, quantity: int}>} */
+    private function selection(Request $request): array
+    {
+        return $request->validate([
             'order_number' => ['required', 'string', 'max:20'],
             'contact' => ['required', 'string', 'max:190'],
             'reason_type' => ['required', Rule::in(Refund::NEW_REASONS)],
@@ -40,8 +52,6 @@ class RefundController extends Controller
             'items.*.id' => ['required', 'integer'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:999'],
         ]);
-
-        return $this->success('Return rates retrieved.', $refunds->returnRates($validated));
     }
 
     public function store(Request $request, RefundService $refunds): JsonResponse
@@ -132,20 +142,18 @@ class RefundController extends Controller
     }
 
     /**
-     * Tautan WhatsApp dan email admin yang sudah memuat nomor refund; null bila kontaknya belum diisi di Pengaturan.
+     * Isi awal pesan chat CS (D-283) dan tautan email admin, keduanya memuat nomor refund; email null bila belum diisi di Pengaturan.
      *
-     * @return array{whatsapp: string|null, email: string|null}
+     * @return array{chat: string, email: string|null}
      */
     private function contactUrls(Refund $refund): array
     {
-        $contacts = Setting::whereIn('key', ['contact.admin_email', 'contact.whatsapp_number'])->pluck('value', 'key');
-        $text = rawurlencode("Pengajuan refund {$refund->refund_number}. ".($refund->evidence_files ? 'Bukti sudah diunggah di website.' : 'Video unboxing terlampir.'));
-        $phone = preg_replace('/\D/', '', (string) ($contacts['contact.whatsapp_number'] ?? ''));
-        $email = (string) ($contacts['contact.admin_email'] ?? '');
+        $email = (string) Setting::where('key', 'contact.admin_email')->value('value');
+        $text = __('store.refundContact', ['refund' => $refund->refund_number], $refund->order->locale === 'en' ? 'en' : 'id');
 
         return [
-            'whatsapp' => $phone !== '' ? "https://wa.me/{$phone}?text={$text}" : null,
-            'email' => $email !== '' ? "mailto:{$email}?subject={$text}" : null,
+            'chat' => $text,
+            'email' => $email !== '' ? "mailto:{$email}?subject=".rawurlencode($text) : null,
         ];
     }
 }

@@ -21,7 +21,7 @@ const fieldErrors = ref({});
 const blank = { title: '', body: '', scope: 'any', sort_order: '', is_active: true };
 const form = reactive({ ...blank });
 
-const SCOPES = { any: 'Semua halaman', order: 'Pesanan', refund: 'Refund', return: 'Retur & Tukar', cancellation: 'Pembatalan' };
+const SCOPES = { any: 'Semua halaman', chat: 'Chat website', order: 'Pesanan', refund: 'Refund', return: 'Retur & Tukar', cancellation: 'Pembatalan' };
 const press = 'transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
 const field = 'mt-1 block w-full rounded-2xl border border-secondary bg-surface px-3 py-2 text-body-md font-normal focus:outline-2 focus:outline-primary';
 
@@ -77,7 +77,7 @@ onMounted(load);
 
 <template>
   <div class="flex flex-wrap items-end justify-between gap-space-md">
-    <PageHeader title="Template Balasan" description="Teks siap pakai untuk membalas pelanggan lewat WhatsApp. Variabel diisi otomatis dari data pesanan. Sistem tidak mengirim pesan sendiri. Yang tidak dipakai dinonaktifkan, bukan dihapus. Setiap perubahan tercatat di Audit Log." />
+    <PageHeader title="Template Balasan" description="Teks siap pakai untuk membalas pelanggan lewat WhatsApp dan Chat Pelanggan (ketik / di kolom balas). Variabel diisi otomatis dari data pesanan. Sistem tidak mengirim pesan sendiri. Yang tidak dipakai dinonaktifkan, bukan dihapus. Setiap perubahan tercatat di Audit Log." />
     <AddButton label="Tambah template" @click="open()" />
   </div>
 
@@ -169,7 +169,7 @@ onMounted(load);
         <input v-model="form.is_active" type="checkbox" class="mt-0.5 size-4 accent-primary">
         <span>
           <span class="block text-label-md">Aktif</span>
-          <span class="block text-body-sm text-secondary">Tampil di pilihan "Balas pelanggan".</span>
+          <span class="block text-body-sm text-secondary">Tampil di pilihan "Balas pelanggan" dan di menu "/" chat.</span>
         </span>
       </label>
     </form>

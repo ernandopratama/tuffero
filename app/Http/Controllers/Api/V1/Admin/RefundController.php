@@ -62,6 +62,7 @@ class RefundController extends Controller
 
         return $this->success('Refund retrieved.', $this->row($refund) + [
             'description' => $refund->description,
+            'complaint_number' => $refund->complaint?->complaint_number,
             'return' => ($return = $refund->returnShipment) ? [
                 ...$return->only(['courier_label', 'fee', 'payer', 'status', 'waybill_id', 'issued_at', 'expires_at', 'send_by', 'received_at', 'received_condition', 'received_note']),
                 'can_issue' => $refund->status === Refund::APPROVED && $refund->goods_waived_at === null && $return->received_at === null && in_array($return->status, RefundReturn::ISSUABLE, true),

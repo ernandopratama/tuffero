@@ -209,6 +209,16 @@ class Refund extends Model
         return $this->belongsTo(Order::class);
     }
 
+    /**
+     * Laporan ke CS yang membuka pengajuan ini (D-282); null untuk pengajuan sebelum aturan itu.
+     *
+     * @return BelongsTo<Complaint, $this>
+     */
+    public function complaint(): BelongsTo
+    {
+        return $this->belongsTo(Complaint::class);
+    }
+
     /** @return MorphMany<AdminComment, $this> */
     public function comments(): MorphMany
     {

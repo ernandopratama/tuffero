@@ -155,6 +155,20 @@ const routes = [
                 props: { kind: 'privacy' },
                 meta: { permission: 'terms.manage' },
             },
+            // D-283: chat pelanggan dari website.
+            {
+                path: 'chat-pelanggan',
+                name: 'AdminSupportChats',
+                component: () => import('./pages/admin/SupportChats.vue'),
+                meta: { permission: 'chats.manage' },
+            },
+            // D-282: laporan masalah ke CS sebelum pengajuan refund/retur.
+            {
+                path: 'laporan-pelanggan',
+                name: 'AdminComplaints',
+                component: () => import('./pages/admin/Complaints.vue'),
+                meta: { permission: 'refunds.view' },
+            },
             {
                 path: 'refund',
                 name: 'AdminRefunds',

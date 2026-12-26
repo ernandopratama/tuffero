@@ -2,6 +2,8 @@
 @import 'tailwindcss/theme.css';
 @import 'tailwindcss/utilities.css' source(none);
 @import './customer-service.css';
+@import './support-chat.css';
+@import './dart-send.css';
 
 @source '../js';
 @source '../views';
