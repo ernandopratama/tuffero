@@ -8,6 +8,7 @@ use App\Models\PaymentEvent;
 use App\Models\WebhookRejection;
 use App\Notifications\StaffEvent;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -370,7 +371,8 @@ class MidtransService
     /**
      * Mengembalikan dana pesanan terbayar (D-138 tahap 4). Kartu berstatus capture dibatalkan (void; limit kartu kembali maksimal H+1
      * hari kerja), selebihnya Refund API penuh sebesar total pesanan dari database. `refund_key` tetap per pengajuan supaya percobaan
-     * ulang tidak mengembalikan dua kali. Hasil dibaca dari `status_code` di isi jawaban, bukan hanya status HTTP.
+     * ulang tidak mengembalikan dua kali. Hasil dibaca dari `status_code` di isi jawaban, bukan hanya status HTTP. Bila gagal, status
+     * transaksi dicek dulu ke Midtrans supaya dana yang sebenarnya sudah kembali tidak dikirim lagi secara manual.
      *
      * @return array{ok: bool, via: string, message: string}
      */
@@ -385,6 +387,26 @@ class MidtransService
         $request = fn () => Http::withBasicAuth((string) config('services.midtrans.server_key'), '')->acceptJson()->timeout(15)->connectTimeout(5);
         $code = fn ($response) => (int) ($response->json('status_code') ?? $response->status());
 
+        $failed = function (string $via, ?Response $response) use ($order, $refundKey, $amount, $void, $code): array {
+            $recorded = $this->moneyReturned($order, $refundKey, $amount, $void);
+
+            if ($recorded === true) {
+                return ['ok' => true, 'via' => $via, 'message' => ''];
+            }
+
+            // Ditolak dengan jelas = dana belum keluar. Tanpa jawaban, 406 (kunci sudah pernah dipakai), jawaban 200 yang tidak sesuai, atau
+            // galat server yang tidak bisa dicek statusnya = belum tentu, jadi staf harus melihat dashboard Midtrans dulu.
+            $answered = $response?->json('status_code') !== null;
+            $rejected = $answered && ! in_array($code($response), [200, 201, 406], true) && ($code($response) < 500 || $recorded === false);
+            $reason = (string) ($response?->json('status_message') ?? ($response ? 'Midtrans menolak permintaan' : 'Midtrans tidak dapat dihubungi'));
+
+            return ['ok' => false, 'via' => $via, 'message' => $rejected
+                ? mb_substr($reason, 0, 190)
+                : 'Hasil belum pasti, cek transaksi ini di dashboard Midtrans sebelum transfer manual ('.mb_substr($reason, 0, 90).')'];
+        };
+
+        $via = $void ? 'cancel' : 'refund';
+
         try {
             if ($void) {
                 $response = $request()->post($this->orderApiUrl($order->midtransOrderId(), 'cancel'));
@@ -395,8 +417,10 @@ class MidtransService
 
                 // 412: kartu sudah settlement sementara itu, jadi lanjut ke refund. Selain itu gagal.
                 if ($code($response) !== 412) {
-                    return ['ok' => false, 'via' => 'cancel', 'message' => mb_substr((string) $response->json('status_message', 'Midtrans menolak pembatalan'), 0, 190)];
+                    return $failed('cancel', $response);
                 }
+
+                $via = 'refund';
             }
 
             $response = $request()->post($this->orderApiUrl($order->midtransOrderId(), 'refund'), [
@@ -404,20 +428,51 @@ class MidtransService
                 'amount' => $amount ?? (int) $order->total,
                 'reason' => mb_substr($reason, 0, 255),
             ]);
-
-            // Sukses = 200 dan (bila disebut) status `refund` penuh; untuk pembatalan `partial_refund` berarti jumlahnya tidak penuh dan
-            // bukan yang diminta. Refund per barang memang sebagian, jadi `partial_refund` (atau `refund` bila totalnya genap) diterima.
-            $accepted = $partial ? [null, 'refund', 'partial_refund'] : [null, 'refund'];
-            if (in_array($code($response), [200, 201], true) && in_array($response->json('transaction_status'), $accepted, true)) {
-                return ['ok' => true, 'via' => 'refund', 'message' => ''];
-            }
-
-            return ['ok' => false, 'via' => 'refund', 'message' => mb_substr((string) $response->json('status_message', 'Midtrans menolak refund'), 0, 190)];
         } catch (Throwable $e) {
             Log::warning('Midtrans refund request failed', ['order' => $order->order_number, 'error' => $e->getMessage()]);
 
-            return ['ok' => false, 'via' => $void ? 'cancel' : 'refund', 'message' => 'Midtrans tidak dapat dihubungi.'];
+            return $failed($via, null);
         }
+
+        // Sukses = 200 dan (bila disebut) status `refund` penuh; untuk pembatalan `partial_refund` berarti jumlahnya tidak penuh dan
+        // bukan yang diminta. Refund per barang memang sebagian, jadi `partial_refund` (atau `refund` bila totalnya genap) diterima.
+        $accepted = $partial ? [null, 'refund', 'partial_refund'] : [null, 'refund'];
+        if (in_array($code($response), [200, 201], true) && in_array($response->json('transaction_status'), $accepted, true)) {
+            return ['ok' => true, 'via' => 'refund', 'message' => ''];
+        }
+
+        return $failed('refund', $response);
+    }
+
+    /**
+     * Ditanyakan ke API Status setelah permintaan pengembalian dana gagal: jawaban bisa hilang di jalan padahal dananya sudah keluar.
+     * Refund per barang dicocokkan dengan `refund_key` dan jumlahnya; pembatalan cukup status `refund` penuh atau `cancel` (void).
+     *
+     * @return bool|null null = tidak bisa dipastikan
+     */
+    private function moneyReturned(Order $order, string $refundKey, ?int $amount, bool $void): ?bool
+    {
+        try {
+            $response = Http::withBasicAuth((string) config('services.midtrans.server_key'), '')->acceptJson()->timeout(10)->connectTimeout(5)
+                ->get($this->statusApiUrl($order->midtransOrderId()));
+        } catch (Throwable $e) {
+            Log::warning('Midtrans refund status check failed', ['order' => $order->order_number, 'error' => $e->getMessage()]);
+
+            return null;
+        }
+
+        $status = $response->json('transaction_status');
+
+        if (! $response->successful() || ! is_string($status)) {
+            return null;
+        }
+
+        if ($amount === null) {
+            return $status === 'refund' || ($void && $status === 'cancel');
+        }
+
+        return in_array($status, ['refund', 'partial_refund'], true) && collect($response->json('refunds'))
+            ->contains(fn ($refund) => ($refund['refund_key'] ?? null) === $refundKey && (int) ($refund['refund_amount'] ?? 0) === $amount);
     }
 
     private function orderApiUrl(string $orderNumber, string $action): string

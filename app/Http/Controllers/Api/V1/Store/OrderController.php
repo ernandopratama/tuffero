@@ -85,7 +85,7 @@ class OrderController extends Controller
                 ->sortBy('id')
                 ->unique('to_status')
                 ->mapWithKeys(fn ($history) => [$history->to_status => $history->created_at]),
-            // Tombol Retur / Refund (D-250): open, claimed, closed, atau null; sama dengan Pesanan Saya.
+            // Tombol Retur / Refund (D-250, D-282): open, waiting, opened, claimed, closed, atau null; sama dengan Pesanan Saya.
             'refund_state' => $refunds->requestState($order),
             // Semua pengajuan refund (D-245). Pengiriman balik barang (D-239) hanya ada bila dikirim dengan resi Tuffero: statusnya, dan resi yang bisa diunduh setelah ACC Admin Toko.
             'returns' => $order->refunds()->with(['returnShipment', 'items.orderItem'])->latest('id')->get()->map(fn (Refund $refund) => [
@@ -136,10 +136,7 @@ class OrderController extends Controller
             'cancellation' => $cancellation ? [
                 ...$cancellation->only(['request_number', 'status', 'rejection_reason']),
                 // Tombol hubungi CS di halaman pesanan selama pengajuan masih berjalan.
-                'contact' => $cancellation->isOpen() ? [
-                    'whatsapp' => $this->contactUrl($order, $cancellation->request_number, 'whatsapp'),
-                    'email' => $this->contactUrl($order, $cancellation->request_number, 'email'),
-                ] : null,
+                'contact' => $cancellation->isOpen() ? $this->contact($order, $cancellation->request_number) : null,
             ] : null,
             'items' => $order->items->map(fn (OrderItem $item) => [
                 'sku' => $item->sku_snapshot,
@@ -243,7 +240,7 @@ class OrderController extends Controller
         return Storage::disk('local')->response($path, "bukti-terima-{$order->order_number}-".($index + 1).'.webp', ['Content-Type' => 'image/webp', 'Cache-Control' => 'private, max-age=600', 'X-Content-Type-Options' => 'nosniff']);
     }
 
-    /** Riwayat paket retur dari kurir. Tidak disimpan ke database: cache dan batas harian BiteshipTracker cukup karena hanya dimuat saat pelanggan membukanya. */
+    /** Riwayat paket retur dari kurir. Tidak disimpan ke database: cache dan batas harian BiteshipTracker cukup. Kurir hanya untuk pemilik pesanan, selama menuju penjemputan (D-284). */
     public function returnTracking(Request $request, string $ref, string $number, BiteshipTracker $tracker): JsonResponse
     {
         $order = Order::where('public_ref', $ref)->first();
@@ -254,9 +251,11 @@ class OrderController extends Controller
             return $this->error('Waybill not found.', [], 404);
         }
 
-        $events = $tracker->history((string) $refund->returnShipment->courier_code, $waybill);
+        $return = $refund->returnShipment;
+        $events = $tracker->history((string) $return->courier_code, $waybill);
+        $coming = $this->canAccess($request, $order) && in_array($return->status, RefundReturn::COURIER_COMING, true);
 
-        return $this->success('Tracking retrieved.', ['available' => filled($events), 'events' => $events ?? []]);
+        return $this->success('Tracking retrieved.', ['available' => filled($events), 'events' => $events ?? [], 'driver' => $coming ? $tracker->driver((string) $return->courier_code, $waybill) : null]);
     }
 
     /** Data resi retur untuk pemilik pesanan (D-239): akses sama dengan halaman pesanan. Gambar labelnya dibuat di browser. */
@@ -323,13 +322,10 @@ class OrderController extends Controller
             'channel' => $channel,
         ]);
 
-        // Tombol lanjut ke CS memakai saluran pilihan pelanggan; bila dimatikan master koneksi, saluran lain yang menyala, atau tidak ada.
-        $contactChannel = collect([$channel, $channel === 'email' ? 'whatsapp' : 'email'])->first(fn (string $candidate) => $this->contactUrl($order, $cancellation->request_number, $candidate) !== null);
-
         return $this->success('Cancellation requested.', [
             'request_number' => $cancellation->request_number,
-            'channel' => $contactChannel,
-            'contact_url' => $contactChannel ? $this->contactUrl($order, $cancellation->request_number, $contactChannel) : null,
+            'channel' => $channel,
+            'contact' => $this->contact($order, $cancellation->request_number),
         ], 201);
     }
 
@@ -391,29 +387,22 @@ class OrderController extends Controller
     }
 
     /**
-     * Tautan hanya membawa nomor pengajuan, tanpa data pribadi (D-043). Kontak dari Pengaturan.
+     * Isi awal pesan chat CS (D-283) dan tautan email admin: hanya nomor pesanan dan nomor pengajuan, tanpa data pribadi (D-043),
+     * dalam bahasa pesanan. Email yang dimatikan di master koneksi (D-156) tidak ditawarkan.
+     *
+     * @return array{chat: string, email: string|null}
      */
-    private function contactUrl(Order $order, string $requestNumber, string $channel): ?string
+    private function contact(Order $order, string $requestNumber): array
     {
-        // Master koneksi (D-156): saluran yang dimatikan tidak ditawarkan.
-        if (! ConnectionChannels::allows($channel)) {
-            return null;
-        }
-
-        $value = Setting::where('key', $channel === 'whatsapp' ? 'contact.whatsapp_number' : 'contact.admin_email')->value('value');
-
-        if (! $value) {
-            return null;
-        }
-
-        // Pesan templat memuat nomor pesanan dan nomor pengajuan saja (tanpa data pribadi), dalam bahasa pesanan.
         $locale = $order->locale === 'en' ? 'en' : 'id';
         $params = ['order' => $order->order_number, 'request' => $requestNumber];
         $message = __('store.cancelContact.message', $params, $locale);
+        $email = ConnectionChannels::email() ? Setting::where('key', 'contact.admin_email')->value('value') : null;
 
-        return $channel === 'whatsapp'
-            ? 'https://wa.me/'.preg_replace('/\D/', '', $value).'?text='.rawurlencode($message)
-            : 'mailto:'.$value.'?subject='.rawurlencode(__('store.cancelContact.subject', $params, $locale)).'&body='.rawurlencode($message);
+        return [
+            'chat' => $message,
+            'email' => $email ? 'mailto:'.$email.'?subject='.rawurlencode(__('store.cancelContact.subject', $params, $locale)).'&body='.rawurlencode($message) : null,
+        ];
     }
 
     /** Satu foto atau video bukti untuk pelanggan; hak aksesnya diperiksa di show(), yang menerbitkan tautan bertanda tangan ini. Range didukung supaya video bisa digeser. */

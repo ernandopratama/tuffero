@@ -104,6 +104,19 @@ class BiteshipTracker
         return $events;
     }
 
+    /**
+     * Kurir yang ditugaskan, dari pelacakan terakhir; null bila Biteship belum memberikannya.
+     *
+     * @return array{name: ?string, phone: ?string}|null
+     */
+    public function driver(string $courier, string $waybill): ?array
+    {
+        $cached = Cache::get("biteship:tracking:{$courier}:{$waybill}:driver");
+        $driver = is_array($cached) ? Shipment::cleanDriver($cached['name'] ?? null, $cached['phone'] ?? null) : null;
+
+        return $driver && array_filter($driver) ? $driver : null;
+    }
+
     /** @return list<array{note: string, status: string, at: string}>|null */
     private function fetch(string $courier, string $waybill): ?array
     {

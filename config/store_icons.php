@@ -47,6 +47,14 @@ return [
             'line' => true,
             'inner' => '<rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path>',
         ],
+        'smile' => [
+            'line' => true,
+            'inner' => '<circle cx="12" cy="12" r="10"></circle><path d="M8 14s1.5 2 4 2 4-2 4-2M9 9h.01M15 9h.01"></path>',
+        ],
+        'photo' => [
+            'line' => true,
+            'inner' => '<rect x="3" y="3" width="18" height="18" rx="3"></rect><circle cx="9" cy="9" r="1.6"></circle><path d="m21 15-4.5-4.5L6 21"></path>',
+        ],
         'clock' => [
             'line' => true,
             'inner' => '<circle cx="12" cy="12" r="10"></circle><path d="M12 6v6l4 2"></path>',

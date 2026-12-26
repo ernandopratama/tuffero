@@ -7,6 +7,7 @@ use App\Models\Order;
 use App\Models\OrderCancellationRequest;
 use App\Models\Refund;
 use App\Models\ReplyTemplate;
+use App\Models\SupportChat;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -72,6 +73,26 @@ class ReplyTemplateService
             'title' => $template->title,
             'text' => $this->fill($template->body, $values),
         ])->all();
+    }
+
+    /**
+     * Balasan cepat di Chat Pelanggan, dipanggil dengan "/". Tanpa pesanan tersambung hanya {nama} yang terisi; variabel lain
+     * dibiarkan supaya staf melihatnya sebelum mengirim.
+     *
+     * @return list<array{id: int, title: string, text: string}>
+     */
+    public function renderForChat(SupportChat $chat): array
+    {
+        $values = ['nama' => $chat->customerName()];
+        $scopes = [ReplyTemplate::ANY, 'chat'];
+        if ($chat->order) {
+            $values += $this->values($chat->order);
+            $scopes[] = 'order';
+        }
+
+        return ReplyTemplate::where('is_active', true)->whereIn('scope', $scopes)->orderBy('sort_order')->orderBy('id')->get()
+            ->map(fn (ReplyTemplate $template) => ['id' => $template->id, 'title' => $template->title, 'text' => $this->fill($template->body, $values)])
+            ->all();
     }
 
     /** Nomor WhatsApp pemesan untuk tautan wa.me (hanya angka, awalan 0 diganti 62); null bila tidak ada. */

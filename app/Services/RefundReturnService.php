@@ -55,7 +55,8 @@ class RefundReturnService
     // ---------- pelanggan ----------
 
     /**
-     * Tarif dari alamat kirim pesanan ke gudang. Ongkir yang ditanggung pelanggan harus lebih kecil dari nilai barang.
+     * Layanan termurah tiap ekspedisi dari alamat kirim pesanan ke gudang, termurah dulu (D-284). Ongkir yang ditanggung pelanggan
+     * harus lebih kecil dari nilai barang.
      *
      * @return array{payer: string, value: int, rates: list<array<string, mixed>>}
      */
@@ -66,11 +67,26 @@ class RefundReturnService
         return [
             'payer' => $payer,
             'value' => $value,
-            'rates' => array_map(
-                fn (array $rate) => $rate + ['allowed' => $payer === 'store' || $rate['fee'] < $value],
-                $this->shipping->rates($order->shipping_address, $weightGram, toWarehouse: true),
-            ),
+            'rates' => collect($this->shipping->rates($order->shipping_address, $weightGram, toWarehouse: true))
+                ->sortBy('fee')->unique('courier')->values()
+                ->map(fn (array $rate) => $rate + ['allowed' => $payer === 'store' || $rate['fee'] < $value, 'nearby_url' => $this->nearbyUrl($rate, $order->shipping_address)])
+                ->all(),
         ];
+    }
+
+    /**
+     * Pencarian Google Maps cabang ekspedisi di sekitar pelanggan (D-284): Biteship tidak memberi lokasi cabang. Hanya kecamatan dan kota,
+     * tanpa nama jalan, supaya alamat pelanggan tidak ikut terkirim ke Google.
+     *
+     * @param  array<string, mixed>  $rate
+     * @param  array<string, mixed>  $address
+     */
+    private function nearbyUrl(array $rate, array $address): string
+    {
+        $name = ['jnt' => 'J&T Express', 'sicepat' => 'SiCepat Ekspres'][$rate['courier']] ?? $rate['courier_name'];
+        $area = implode(', ', array_filter([$address['district'] ?? null, $address['city'] ?? null]));
+
+        return 'https://www.google.com/maps/search/?'.http_build_query(['api' => 1, 'query' => trim("{$name} {$area}")]);
     }
 
     /**

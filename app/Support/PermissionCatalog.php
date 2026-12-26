@@ -97,6 +97,7 @@ class PermissionCatalog
         'social_metrics.manage' => ['Konten dan marketing', 'Catat performa media sosial'],
         'terms.manage' => ['Konten dan marketing', 'Kelola Syarat dan Ketentuan dan Kebijakan Privasi'],
 
+        'chats.manage' => ['Customer Service', 'Baca dan balas chat pelanggan'],
         'faqs.manage' => ['Customer Service', 'Kelola FAQ chat'],
         'templates.manage' => ['Customer Service', 'Kelola template balasan'],
         'search.quick' => ['Customer Service', 'Pencarian cepat'],

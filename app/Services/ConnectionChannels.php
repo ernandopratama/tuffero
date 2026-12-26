@@ -42,9 +42,4 @@ class ConnectionChannels
     {
         return in_array(self::mode(), ['both', 'email'], true);
     }
-
-    public static function allows(string $channel): bool
-    {
-        return $channel === 'whatsapp' ? self::whatsapp() : self::email();
-    }
 }

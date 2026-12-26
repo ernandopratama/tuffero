@@ -24,11 +24,12 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Models\Role;
+use Tests\OpensRefundForm;
 use Tests\TestCase;
 
 class RefundTest extends TestCase
 {
-    use RefreshDatabase;
+    use OpensRefundForm, RefreshDatabase;
 
     private const EMAIL = 'budi@example.com';
 
@@ -95,6 +96,8 @@ class RefundTest extends TestCase
 
     private function submit(Order $order, array $override = [], ?string $key = null)
     {
+        $this->openForm($order);
+
         return $this->withHeader('Idempotency-Key', $key ?? 'rf-'.str()->random(16))->postJson('/api/v1/refunds', $this->body($order, $override));
     }
 
@@ -120,7 +123,7 @@ class RefundTest extends TestCase
 
         // Satu dari dua barang diajukan: masih bisa; keduanya diajukan: tombol mati.
         $this->filed($order);
-        $this->assertSame('open', $state($order)['refund_state']);
+        $this->assertSame('opened', $state($order)['refund_state']);
         $second = $this->filed($order);
         $this->assertSame(['claimed', null], [$state($order)['refund_state'], $state($order)['refund_contact']]);
         // Rincian pesanan memakai keadaan yang sama (D-250).
@@ -129,7 +132,7 @@ class RefundTest extends TestCase
 
         // Pengajuan yang dibatalkan tidak dihitung, jadi barangnya bisa diajukan lagi.
         $this->act($this->staff('customer-service'), $second, 'cancel', ['note' => 'Pelanggan menarik pengajuan'])->assertOk();
-        $this->assertSame('open', $state($order)['refund_state']);
+        $this->assertSame('opened', $state($order)['refund_state']);
     }
 
     public function test_goods_that_must_come_back_are_checked_even_without_a_tuffero_label(): void
@@ -195,8 +198,8 @@ class RefundTest extends TestCase
     {
         $order = $this->received();
 
-        $this->get("/pesanan/{$order->public_ref}")->assertOk()->assertSee('Ajukan Retur / Refund')->assertSee(':href="refundUrl"', false);
-        $this->get("/pesanan/{$order->public_ref}?lang=en")->assertOk()->assertSee('Request a Return / Refund');
+        $this->get("/pesanan/{$order->public_ref}")->assertOk()->assertSee('Hubungi CS untuk Retur / Refund')->assertSee(':href="refundUrl"', false);
+        $this->get("/pesanan/{$order->public_ref}?lang=en")->assertOk()->assertSee('Contact CS for a Return / Refund');
     }
 
     public function test_lookup_hides_whether_an_order_exists(): void
@@ -291,7 +294,7 @@ class RefundTest extends TestCase
 
     public function test_the_contact_channel_is_chosen_after_filing_by_the_same_session_only(): void
     {
-        $order = $this->received();
+        $order = $this->openForm($this->received());
         $body = array_diff_key($this->body($order), ['contact_preference' => 1]);
         $ref = $this->withHeader('Idempotency-Key', 'rf-tanpa-pilihan')->postJson('/api/v1/refunds', $body)->assertCreated()->json('data.public_ref');
         $refund = Refund::where('public_ref', $ref)->firstOrFail();
@@ -829,8 +832,7 @@ class RefundTest extends TestCase
         $this->assertSame(['submitted'], $refund->histories()->pluck('to_status')->all());
 
         $this->assertSame($refund->refund_number, $response->json('data.refund_number'));
-        $this->assertStringStartsWith('https://wa.me/', $response->json('data.contact_urls.whatsapp'));
-        $this->assertStringContainsString(rawurlencode($refund->refund_number), $response->json('data.contact_urls.whatsapp'));
+        $this->assertStringContainsString($refund->refund_number, $response->json('data.contact_urls.chat'));
         $this->assertContains('refund_submitted', $cs->notifications->pluck('data.event')->all());
     }
 
@@ -1043,6 +1045,61 @@ class RefundTest extends TestCase
         $third = $this->review($this->filed($order, ['reason_type' => 'wrong_item']));
         $this->act($admin, $third, 'approve', ['approved_amount' => 50000])->assertOk();
         $this->assertSame(0, $third->fresh()->shipping_amount);
+    }
+
+    public function test_the_form_estimate_equals_what_approval_gives(): void
+    {
+        $admin = $this->staff('store-admin');
+        // Voucher Rp20.000 dan ongkir bersubsidi: pembulatan ke bawah di nilai barang dan di bagian ongkir.
+        $order = $this->received(3, discount: 20000);
+        $order->forceFill(['shipping_fee' => 12000, 'shipping_discount' => 2000])->save();
+        $this->openForm($order);
+        $ask = fn (int $quantity) => $this->postJson('/api/v1/refunds/estimate', ['order_number' => $order->order_number, 'contact' => self::EMAIL, 'reason_type' => 'damaged', 'items' => [['id' => 1, 'quantity' => $quantity]]])->assertOk()->json('data');
+
+        foreach ([1, 2] as $quantity) {
+            $estimate = $ask($quantity);
+            $refund = $this->review($this->filed($order, ['items' => [['id' => 1, 'quantity' => $quantity]]]));
+            $this->act($admin, $refund, 'approve', ['approved_amount' => $refund->requested_amount])->assertOk();
+            $refund->refresh();
+            $this->assertSame([$refund->approved_amount, $refund->shipping_amount, $refund->totalRefund()], [$estimate['items'], $estimate['shipping'], $estimate['total']]);
+            $this->assertGreaterThan(0, $estimate['shipping']);
+            $this->assertNull($estimate['method']);
+        }
+
+        $this->assertSame(2, Refund::count());
+    }
+
+    public function test_the_estimate_is_only_for_the_owner_and_guessing_is_limited(): void
+    {
+        $order = $this->openForm($this->received());
+        $body = ['order_number' => $order->order_number, 'contact' => self::EMAIL, 'reason_type' => 'damaged', 'items' => [['id' => 1, 'quantity' => 1]]];
+        $ask = fn (array $override = []) => $this->postJson('/api/v1/refunds/estimate', $override + $body);
+
+        // Pemilik boleh mengganti pilihan berkali-kali.
+        foreach (range(1, 12) as $i) {
+            $ask()->assertOk();
+        }
+
+        // Kontak orang lain dan pesanan yang tidak ada menjawab sama, tanpa nominal.
+        $other = $ask(['contact' => 'orang.lain@example.com'])->assertUnprocessable()->assertJsonMissingPath('data.total');
+        $this->assertSame($other->json(), $ask(['order_number' => 'TF0000-000000'])->assertUnprocessable()->json());
+        $ask(['items' => [['id' => 99, 'quantity' => 1]]])->assertJsonValidationErrors(['items' => 'items_invalid']);
+        $ask(['items' => [['id' => 1, 'quantity' => 9]]])->assertJsonValidationErrors(['items' => 'quantity_exceeded']);
+
+        foreach (range(1, 2) as $i) {
+            $ask(['contact' => 'orang.lain@example.com'])->assertUnprocessable();
+        }
+
+        $ask(['contact' => 'orang.lain@example.com'])->assertTooManyRequests();
+    }
+
+    public function test_the_estimate_refuses_a_closed_window(): void
+    {
+        $order = $this->openForm($this->received(daysAgo: 4));
+        $body = ['order_number' => $order->order_number, 'contact' => self::EMAIL, 'items' => [['id' => 1, 'quantity' => 1]]];
+
+        $this->postJson('/api/v1/refunds/estimate', $body + ['reason_type' => 'return_unopened'])->assertJsonValidationErrors(['order' => 'window_closed']);
+        $this->postJson('/api/v1/refunds/estimate', $body + ['reason_type' => 'damaged'])->assertOk();
     }
 
     public function test_the_shipping_share_counts_only_what_the_customer_really_paid(): void

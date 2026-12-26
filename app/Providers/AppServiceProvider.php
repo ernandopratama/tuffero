@@ -166,6 +166,19 @@ class AppServiceProvider extends ServiceProvider
             ];
         });
 
+        // Perkiraan refund dimuat tiap pilihan barang berubah (D-280), jadi yang berhasil lebih longgar; tebakan gagal dibatasi seperti Cek Pesanan.
+        RateLimiter::for('refund-estimate', function (Request $request) {
+            $number = $request->input('order_number');
+            $key = is_string($number) ? Str::upper($number) : '';
+            $failed = fn (Response $response) => ! $response->isSuccessful();
+
+            return [
+                Limit::perMinutes(15, 5)->by("pair|{$key}|".$request->ip())->after($failed),
+                Limit::perMinutes(15, 20)->by("number|{$key}")->after($failed),
+                Limit::perMinute(60)->by('ip|'.$request->ip()),
+            ];
+        });
+
         // Ongkir di chat memanggil penyedia tarif (Biteship kelak), jadi dibatasi per IP.
         // Cek ongkir checkout: 10 per menit per IP dan per sesi (D-075).
         RateLimiter::for('shipping-rates', fn (Request $request) => [
@@ -181,6 +194,20 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinute(6)->by('chat-ai-minute|'.$request->ip()),
             Limit::perDay(60)->by('chat-ai-day|'.$request->ip()),
             Limit::perDay(3000)->by('chat-ai-store'),
+        ]);
+
+        // Chat CS (D-283). Dibaca tiap 3 detik saat jendela terbuka: dibatasi per sesi, karena banyak pelanggan bisa berbagi satu IP seluler.
+        RateLimiter::for('support-chat-poll', fn (Request $request) => [
+            Limit::perMinute(60)->by('support-chat-poll|'.$request->session()->getId()),
+            Limit::perMinute(600)->by('support-chat-poll-ip|'.$request->ip()),
+        ]);
+        RateLimiter::for('support-chat-start', fn (Request $request) => [
+            Limit::perMinute(5)->by('support-chat-start|'.$request->ip()),
+            Limit::perDay(30)->by('support-chat-start-day|'.$request->ip()),
+        ]);
+        RateLimiter::for('support-chat-send', fn (Request $request) => [
+            Limit::perMinute(15)->by('support-chat-send|'.$request->ip()),
+            Limit::perDay(300)->by('support-chat-send-day|'.$request->ip()),
         ]);
 
         // Pembuat draf konten AI memakai kunci Claude berbayar dan pencarian web (D-079): 5 per menit dan 20 per jam per akun staf.

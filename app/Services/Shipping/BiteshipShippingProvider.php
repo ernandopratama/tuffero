@@ -54,6 +54,9 @@ class BiteshipShippingProvider implements ShippingProvider
                 'courier' => (string) $rate['courier_code'],
                 'service' => (string) $rate['courier_service_code'],
                 'label' => trim(($rate['courier_name'] ?? $rate['courier_code']).' '.($rate['courier_service_name'] ?? $rate['courier_service_code'])),
+                // Nama kurir dan layanan terpisah, untuk kartu kurir pengembalian (D-280).
+                'courier_name' => (string) ($rate['courier_name'] ?? $rate['courier_code']),
+                'service_name' => (string) ($rate['courier_service_name'] ?? $rate['courier_service_code']),
                 'fee' => (int) $rate['price'],
                 // Estimasi tiba dari Biteship, misalnya "1 - 2" dengan satuan days atau hours; hanya untuk tampilan.
                 'etd' => (string) ($rate['shipment_duration_range'] ?? ''),

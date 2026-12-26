@@ -1,0 +1,49 @@
+/* Tombol kirim "Dart" (D-283), dipakai chat toko dan balasan CS di dashboard. Logika animasi: resources/js/utils/dartSend.js.
+   Asal desain: Code and Chill, 21st.dev/@codeandchill/components/dart-send-button. --u = tinggi tombol; lebar mengikuti rasio asli. */
+.dt-seat { --u: 44px; --w: var(--dt-w, 80px); position: relative; z-index: 1; display: block; flex: none; width: var(--w); height: var(--u); }
+.dt-btn { position: absolute; inset: 0; display: grid; place-items: center; width: 100%; margin: 0; padding: 0; border: 1px solid #C6A15B; border-radius: 12px; background: linear-gradient(180deg, #FFFDF7 0%, #F5F1E8 52%, #ECE6D9 100%); box-shadow: 0 1px 0 0 #FFFFFFD9 inset, 0 -1px 0 0 #16130E12 inset, 0 1px 2px #00000059, 0 8px 18px -8px #00000080; color: #16130E; font: 600 15px/20px "Be Vietnam Pro", sans-serif; cursor: pointer; transition: opacity 150ms ease, transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+.dt-btn:disabled { opacity: 0.55; cursor: default; }
+.dt-btn:active:not(:disabled) { transform: scale(0.97); }
+.dt-btn:focus-visible { outline: 2px solid #C6A15B; outline-offset: 3px; }
+.dt-seat[data-state="fly"] .dt-btn { opacity: 0; pointer-events: none; transition: none; }
+.dt-seat[data-state="back"] .dt-btn { opacity: var(--back, 1); transform: translateY(calc((var(--back, 1) - 1) * 4px)); transition: none; }
+.dt-air { position: absolute; left: calc(50% - 1.5 * var(--w)); top: calc(50% - 1.9 * var(--w)); width: calc(4.2 * var(--w)); height: calc(2.9 * var(--w)); overflow: visible; pointer-events: none; opacity: 0; }
+.dt-seat[data-state="fly"] .dt-air { opacity: var(--air, 1); }
+.dt-facet { fill: color-mix(in oklab, #FFFDF7 calc(var(--l, 0.7) * 100%), #BDB5A3); stroke: color-mix(in oklab, #FFFDF7 calc(var(--l, 0.7) * 100%), #BDB5A3); stroke-width: 0.026; stroke-linejoin: round; paint-order: stroke fill; }
+.dt-wake path { fill: none; stroke: #FFFDF78C; stroke-width: 0.023; stroke-linecap: round; opacity: 0.5; }
+.dt-verdict { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 6px; opacity: 0; pointer-events: none; }
+.dt-seat[data-state] .dt-verdict { opacity: var(--verdict, 1); }
+.dt-tick { width: 13px; height: 13px; flex: none; overflow: visible; }
+.dt-tick path { fill: none; stroke: #C6A15B; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 100; stroke-dashoffset: calc(100 - var(--tick, 0) * 100); opacity: calc(var(--tick, 0) * 6); }
+.dt-word { color: inherit; font: 600 13px/18px "Be Vietnam Pro", sans-serif; opacity: var(--word, 0); transform: translateX(calc(-6px * (1 - var(--word, 0)))); }
+
+/* Kolom pesan, tombol foto, dan emoji (D-283). */
+.sc-compose { position: relative; }
+.sc-field { position: relative; display: flex; flex: 1; min-width: 0; }
+.sc-field textarea { width: 100%; }
+.sc-field:has(.sc-smile) textarea { padding-right: 44px; }
+.sc-tool { display: grid; flex: none; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms ease; }
+.sc-tool:active { transform: scale(0.95); }
+.sc-tool:focus-visible, .sc-emojis button:focus-visible { outline: 2px solid #C6A15B; outline-offset: -2px; }
+.sc-smile { position: absolute; right: 0; bottom: 0; }
+/* Tulisan "Terkirim" dan pesawat menempati tempat ini selama animasi: emoji disembunyikan supaya tidak bertumpuk. */
+.sc-compose:has(.dt-seat[data-state]) .sc-smile { opacity: 0; pointer-events: none; }
+.sc-emojis { position: absolute; bottom: calc(100% + 4px); right: 12px; left: 12px; z-index: 3; display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); max-width: 320px; margin-left: auto; box-sizing: border-box; padding: 8px; border: 1px solid #00000014; border-radius: 16px; background: #FFFFFF; box-shadow: 0 12px 32px #00000055; }
+.sc-emojis button { height: 40px; padding: 0; border: 0; border-radius: 10px; background: none; font-size: 22px; line-height: 1; cursor: pointer; }
+@media (hover: hover) and (pointer: fine) { .sc-tool:hover, .sc-emojis button:hover { background: #C6A15B2E; } }
+
+/* Dashboard tema terang: tombol dan pesawat cokelat tua, karena kertas gading tidak terlihat di latar putih. */
+html:not([data-theme="dark"]) .sc-admin .dt-btn { background: #2B1B14; border-color: #2B1B14; box-shadow: 0 4px 10px -4px #2B1B1466; color: #FFFDF7; }
+html:not([data-theme="dark"]) .sc-admin .dt-facet { fill: color-mix(in oklab, #6D4C3D calc(var(--l, 0.7) * 100%), #2B1B14); stroke: color-mix(in oklab, #6D4C3D calc(var(--l, 0.7) * 100%), #2B1B14); }
+html:not([data-theme="dark"]) .sc-admin .dt-wake path { stroke: #2B1B148C; }
+
+/* Dashboard: tombol emoji ada di kiri, jadi kotaknya juga. */
+.sc-admin .sc-emojis { margin-right: auto; margin-left: 0; }
+/* Dashboard di HP: kolom ketik sebaris penuh, tombol di bawahnya. */
+@media (max-width: 767px) {
+    .sc-admin.sc-compose { flex-wrap: wrap; }
+    .sc-admin .sc-field { order: -1; flex-basis: 100%; }
+    .sc-admin .dt-seat { margin-left: auto; }
+}
+
+@media (forced-colors: active) { .dt-btn { border: 1px solid ButtonText; background: ButtonFace; box-shadow: none; color: ButtonText; } }

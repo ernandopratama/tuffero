@@ -35,6 +35,10 @@ class ReportController extends Controller
             'resend' => 'Kirim ulang', 'voucher' => 'Voucher', 'refunded_count' => 'Refund', 'refunded_return' => 'Dana retur',
             'refunded_claim' => 'Dana klaim', 'refunded_total' => 'Total dana',
         ]],
+        'refunds' => ['Rincian Refund', 'rincian-refund-retur', [
+            'section' => 'Bagian', 'name' => 'Rincian', 'submitted' => 'Pengajuan', 'pending' => 'Menunggu keputusan', 'approved' => 'Disetujui belum selesai',
+            'done' => 'Selesai', 'rejected' => 'Ditolak', 'cancelled' => 'Dibatalkan', 'qty' => 'Jumlah barang', 'amount' => 'Rupiah',
+        ]],
         'cancellations' => ['Pesanan Dibatalkan', 'pesanan-dibatalkan', [
             'label' => 'Periode', 'cancelled' => 'Dibatalkan', 'unpaid' => 'Belum dibayar', 'paid' => 'Sudah dibayar',
             'paid_value' => 'Nilai terbayar', 'refunded' => 'Dana dikembalikan',
@@ -96,17 +100,22 @@ class ReportController extends Controller
 
     /**
      * Rekap Laporan sebagai xlsx (`reports.view`, sama dengan yang melihat tabelnya). Berkas dibuat di folder sementara sistem lalu
-     * dihapus setelah dikirim. Jenis dibatasi rute (returns, cancellations, revenue). Periode dan pengelompokan sama dengan yang tampil.
+     * dihapus setelah dikirim. Jenis dibatasi rute (returns, refunds, cancellations, revenue). Periode dan pengelompokan sama dengan yang tampil.
      */
     public function export(Request $request, ReportService $reports, string $kind): BinaryFileResponse
     {
         $period = $this->period($request);
         $rows = match ($kind) {
             'returns' => $reports->returns($period),
+            'refunds' => $this->refundRows($reports->refundDetail($period)),
             'cancellations' => $reports->cancellations($period)['rows'],
             'revenue' => $reports->revenueRows($period),
             default => abort(404),
         };
+        // Rekap retur dan pembatalan: hanya periode yang ada datanya, sama dengan yang tampil di layar.
+        if (in_array($kind, ['returns', 'cancellations'], true)) {
+            $rows = array_values(array_filter($rows, fn (array $row) => array_filter(array_diff_key($row, ['label' => null])) !== []));
+        }
         [$sheet, $file, $columns] = self::EXPORTS[$kind];
 
         $path = tempnam(sys_get_temp_dir(), 'tuffero-report-');
@@ -129,5 +138,37 @@ class ReportController extends Controller
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             'Cache-Control' => 'no-store',
         ])->deleteFileAfterSend(true);
+    }
+
+    /**
+     * Rincian refund sebagai baris xlsx; kolom yang tidak berlaku dibiarkan kosong.
+     *
+     * @param  array<string, mixed>  $detail
+     * @return list<array<string, int|float|string>>
+     */
+    private function refundRows(array $detail): array
+    {
+        $blank = array_fill_keys(array_keys(self::EXPORTS['refunds'][2]), '');
+        $row = fn (string $section, array $values) => array_merge($blank, ['section' => $section], array_intersect_key($values, $blank));
+
+        $money = $detail['money'];
+        $summary = [
+            'Dana dikembalikan lewat Midtrans' => $money['midtrans'], 'Dana dikembalikan lewat transfer manual' => $money['manual'],
+            'Total dana dikembalikan' => $money['total'], 'Ongkir kirim balik ditanggung Tuffero' => $money['return_fee_store'],
+            'Ongkir kirim balik dipotong dari dana pelanggan' => $money['return_fee_customer'], 'Nilai voucher pengganti' => $money['voucher_value'],
+        ];
+
+        return [
+            $row('Status', ['name' => 'Semua pengajuan'] + $detail['totals']),
+            ...array_map(fn (array $r) => $row('Alasan', $r), $detail['reasons']),
+            ...array_map(fn (array $r) => $row('Penyelesaian', $r), $detail['choices']),
+            ...array_map(fn (array $r) => $row('Produk', $r), $detail['products']),
+            ...array_map(fn (string $name, int $amount) => $row('Dana', ['name' => $name, 'amount' => $amount]), array_keys($summary), $summary),
+            $row('Lainnya', ['name' => 'Voucher pengganti diberikan', 'qty' => $money['voucher_count']]),
+            $row('Lainnya', ['name' => 'Kirim ulang selesai', 'qty' => $money['resend_count']]),
+            $row('Lainnya', ['name' => 'Pesanan dengan pengajuan', 'qty' => $detail['ratio']['claim_orders']]),
+            $row('Lainnya', ['name' => 'Pesanan dibayar', 'qty' => $detail['ratio']['paid_orders']]),
+            $row('Lainnya', ['name' => 'Rata-rata jam sampai selesai', 'qty' => $detail['average_hours'] ?? '']),
+        ];
     }
 }

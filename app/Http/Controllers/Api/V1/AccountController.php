@@ -69,9 +69,9 @@ class AccountController extends Controller
                     },
                     // Tombol Nilai di Pesanan Saya: pesanan Selesai yang masih punya barang belum dinilai.
                     'can_review' => $order->status === Order::COMPLETED && (int) $order->getAttribute('unreviewed_count') > 0,
-                    // Tombol Retur / Refund (D-250): open, claimed, closed, atau null. Email pemesan hanya untuk mengisi form milik akun ini.
+                    // Tombol Retur / Refund (D-250, D-282): open, waiting, opened, claimed, closed, atau null. Email pemesan hanya untuk mengisi form milik akun ini.
                     'refund_state' => $refund,
-                    'refund_contact' => $refund === 'open' ? $order->customer_email : null,
+                    'refund_contact' => in_array($refund, ['open', 'waiting', 'opened'], true) ? $order->customer_email : null,
                     'created_at' => $order->created_at->toIso8601String(),
                 ];
             })->values(),

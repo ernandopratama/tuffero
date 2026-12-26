@@ -3,11 +3,14 @@
 namespace App\Services;
 
 use App\Models\AuditLog;
+use App\Models\Complaint;
 use App\Models\Order;
 use App\Models\PrivacyRequest;
 use App\Models\ProductReview;
 use App\Models\Refund;
 use App\Models\Shipment;
+use App\Models\SupportChat;
+use App\Models\SupportChatMessage;
 use App\Models\User;
 use App\Models\VoucherClaim;
 use App\Notifications\PrivacyRequestUpdate;
@@ -105,6 +108,10 @@ class PrivacyService
             if ($orders->whereIn('status', self::ACTIVE_ORDERS)->isNotEmpty()) {
                 throw ValidationException::withMessages(['request' => 'Masih ada pesanan yang berjalan. Tunggu pesanan selesai atau dibatalkan, lalu proses lagi.']);
             }
+            if (Complaint::active()->whereIn('order_id', $orders->pluck('id'))->exists()) {
+                throw ValidationException::withMessages(['request' => 'Masih ada laporan masalah yang berjalan. Selesaikan laporan dulu, lalu proses lagi.']);
+            }
+
             if (Refund::whereIn('order_id', $orders->pluck('id'))->whereIn('status', self::ACTIVE_REFUNDS)->exists()) {
                 throw ValidationException::withMessages(['request' => 'Masih ada refund yang diproses. Selesaikan refund dulu, lalu proses lagi.']);
             }
@@ -124,6 +131,9 @@ class PrivacyService
 
             $ids = $orders->pluck('id');
             DB::table('refund_returns')->whereIn('refund_id', DB::table('refunds')->whereIn('order_id', $ids)->select('id'))->update(['pickup_address' => json_encode(['street' => '[dihapus atas permintaan pelanggan]'])]);
+            // Chat CS dihapus seluruhnya, juga chat tamu yang tersambung ke pesanan akun ini (D-283).
+            app(SupportChatService::class)->purge(SupportChat::where('user_id', $customer->id)->orWhereIn('order_id', $ids));
+            DB::table('complaints')->whereIn('order_id', $ids)->update(['message' => '[dihapus atas permintaan pelanggan]', 'closed_reason' => null, 'ip_address' => null]);
             DB::table('refunds')->whereIn('order_id', $ids)->update(['requester_email' => 'terhapus@invalid.tuffero', 'requester_phone' => null, 'description' => '[dihapus atas permintaan pelanggan]', 'ip_address' => null, 'user_agent' => null]);
             DB::table('voucher_redemptions')->whereIn('order_id', $ids)->update(['customer_phone' => '0']);
             // Ulasan produk pelanggan ini (bintang, teks, foto) dihapus seluruhnya; berkas foto dihapus setelah commit (12 Des 2026).
@@ -193,6 +203,10 @@ class PrivacyService
                 'total' => $o->total,
                 'item' => $o->items->map(fn ($i) => ['produk' => trim($i->product_name_snapshot.' '.$i->variant_name_snapshot), 'jumlah' => $i->quantity, 'harga' => $i->unit_price])->all(),
             ])->all(),
+            'laporan' => Complaint::whereIn('order_id', $orders->pluck('id'))->get(['complaint_number', 'status', 'reason_type', 'message', 'reported_at'])->toArray(),
+            // Tanpa nama staf yang membalas.
+            'chat_cs' => SupportChatMessage::whereHas('chat', fn ($query) => $query->where('user_id', $customer->id))->where('sender', '!=', SupportChatMessage::SYSTEM)
+                ->orderBy('id')->get(['sender', 'type', 'body', 'created_at'])->toArray(),
             'refund' => Refund::whereIn('order_id', $orders->pluck('id'))->get(['refund_number', 'status', 'reason_type', 'requested_amount', 'approved_amount', 'created_at'])->toArray(),
             'voucher_diklaim' => VoucherClaim::with('voucher:id,code')->where('user_id', $customer->id)->get()->map(fn ($c) => $c->voucher?->code)->filter()->values()->all(),
         ];

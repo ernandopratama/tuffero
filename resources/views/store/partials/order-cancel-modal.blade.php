@@ -58,7 +58,7 @@
 	</dialog>
 </template>
 
-{{-- Pengajuan diterima: pelanggan memilih lanjut ke CS (WhatsApp atau email sesuai kontak) atau kembali. Member kembali ke Pesanan Saya, tamu menutup. --}}
+{{-- Pengajuan diterima: pelanggan memilih lanjut ke chat CS (D-283) atau kembali. Member kembali ke Pesanan Saya, tamu menutup. --}}
 <template x-if="cancelDone">
 	<dialog x-ref="doneDialog" class="tf-cmodal tf-cx tf-cx-done" aria-labelledby="cd-title" aria-describedby="cd-lead" @click="doneBackdrop">
 		<div class="tf-cmodal-sheet">
@@ -87,9 +87,7 @@
 				<template x-if="isMemberOrder">
 					<a class="tf-od-outline" href="{{ $site->route('orders') }}">{{ $c['cancel']['done']['toOrders'] }}</a>
 				</template>
-				<template x-if="cancelDone.contact_url">
-					<a class="tf-btn" :href="cancelDone.contact_url" target="_blank" rel="noopener noreferrer" x-text="doneContactLabel"></a>
-				</template>
+				<button type="button" class="tf-btn" @click="chatFromDone">{{ $c['cancel']['done']['chat'] }}</button>
 			</footer>
 		</div>
 	</dialog>
