@@ -5,10 +5,12 @@ namespace Tests\Feature;
 use App\Jobs\SendStaffWebPush;
 use App\Models\PushSubscription;
 use App\Models\Setting;
+use App\Models\SupportChat;
 use App\Models\User;
 use App\Notifications\StaffEvent;
 use App\Notifications\SystemAlert;
 use App\Services\StaffNotifier;
+use App\Services\SupportChatService;
 use App\Services\WebPushService;
 use Database\Seeders\DatabaseSeeder;
 use GuzzleHttp\Psr7\Request;
@@ -182,6 +184,19 @@ class AdminWebPushTest extends TestCase
         $this->assertSame($user->notifications()->first()->id, $payload['notification_id']);
         $this->assertStringNotContainsString('Budi', json_encode($payload));
         $this->assertNotNull(PushSubscription::first()->last_used_at);
+    }
+
+    public function test_customer_name_in_a_chat_title_stays_in_the_bell_and_off_the_lock_screen(): void
+    {
+        $this->turnOn();
+        $user = $this->staff('customer-service');
+        $this->subscribe($user);
+
+        $this->app->make(SupportChatService::class)->fromCustomer(SupportChat::create(['guest_name' => 'Budi Santoso', 'locale' => 'id', 'status' => SupportChat::OPEN, 'last_message_at' => now()]), 'Halo');
+
+        $this->assertSame('Pesan chat baru dari Budi Santoso', $user->notifications()->sole()->data['title']);
+        $this->assertSame('Pesan chat baru dari pelanggan', $this->sent[0]['payload']['body']);
+        $this->assertStringNotContainsString('Budi', json_encode($this->sent));
     }
 
     public function test_muted_events_are_not_pushed(): void
