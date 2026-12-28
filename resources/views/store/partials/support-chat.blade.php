@@ -57,7 +57,7 @@
 					<template x-if="isReply(m)"><div class="sc-them"><span class="sc-ava" aria-hidden="true">{{ $site->lineIcon('headset', 16) }}</span><p class="sc-msg" x-text="m.body"></p></div></template>
 					<template x-if="isPhoto(m)"><a class="sc-pic" :class="photoClass(m)" :href="m.url" target="_blank" rel="noopener"><img :src="m.url" alt="{{ $sc['photo'] }}" @load="scrollToEnd"></a></template>
 					<template x-if="isCard(m)">
-						<div class="sc-card"><p x-text="cardText(m)"></p><a class="sc-btn" :href="m.url" :target="cardTarget(m)" rel="noopener noreferrer" x-text="cardButton(m)"></a></div>
+						<div class="sc-card"><p x-text="cardText(m)"></p><a class="sc-cta" :href="m.url" :target="cardTarget(m)" rel="noopener noreferrer" @click="followCard(m)"><span x-text="cardButton(m)"></span><i aria-hidden="true">{{ $site->lineIcon('arrowRight', 18) }}</i></a></div>
 					</template>
 				</div>
 			</template>

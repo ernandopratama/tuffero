@@ -196,6 +196,37 @@ class SupportChatTest extends TestCase
         $this->actingAs($member)->getJson('/api/v1/support-chat')->assertJsonPath('data.status', 'open');
     }
 
+    public function test_a_member_takes_over_the_guest_chat_only_when_the_contact_is_theirs(): void
+    {
+        $token = $this->guest();
+        $this->say($token, 'Pesan tamu')->assertCreated();
+        $as = fn (User $user) => $this->withCredentials()->withCookie(SupportChatController::COOKIE, $token)->actingAs($user);
+
+        $other = User::factory()->create();
+        $as($other)->getJson('/api/v1/support-chat')->assertJsonPath('data.status', 'none')->assertJsonCount(0, 'data.messages');
+        $as($other)->postJson('/api/v1/support-chat/messages', ['body' => 'Pesan member'])->assertCreated();
+        $this->assertSame($other->id, SupportChat::latest('id')->firstOrFail()->user_id);
+
+        $owner = User::factory()->create(['email' => self::EMAIL]);
+        $as($owner)->getJson('/api/v1/support-chat')->assertJsonPath('data.status', 'open');
+    }
+
+    public function test_badge_counts_unanswered_messages_and_a_reply_clears_it_and_the_notification(): void
+    {
+        $token = $this->guest();
+        $this->say($token, 'Halo')->assertCreated();
+        $this->say($token, 'Masih ada?')->assertCreated();
+        $chat = SupportChat::sole();
+        $this->assertSame('Pesan chat baru dari Budi', $this->cs->unreadNotifications()->sole()->data['title']);
+
+        $this->admin('GET', "/{$chat->public_id}")->assertOk();
+        $this->admin('GET', '/unanswered')->assertJsonPath('data.unanswered', 2);
+
+        $this->admin('POST', "/{$chat->public_id}/reply", ['body' => 'Ada, Kak'])->assertCreated();
+        $this->admin('GET', '/unanswered')->assertJsonPath('data.unanswered', 0);
+        $this->assertSame(0, $this->cs->unreadNotifications()->count());
+    }
+
     public function test_only_customer_service_and_super_admin_can_open_chats_and_every_opening_is_logged(): void
     {
         $this->say($this->guest(), 'Halo')->assertCreated();
@@ -266,6 +297,25 @@ class SupportChatTest extends TestCase
         $this->assertSame(Complaint::OPENED, $complaint->fresh()->status);
         $card = collect($this->read($token)->json('data.messages'))->last();
         $this->assertSame(['refund_form', '/ajukan-refund?order='.$order->order_number], [$card['type'], $card['url']]);
+        // Nomor dan kontak dari kartu langsung membuka langkah 3.
+        $this->postJson('/api/v1/refunds/lookup', ['order_number' => $card['body'], 'contact' => $card['contact']])->assertOk()->assertJsonPath('data.complaint.status', 'opened');
+    }
+
+    public function test_refund_form_card_gives_a_guest_only_the_contact_they_typed_and_a_member_the_order_contact(): void
+    {
+        $member = User::factory()->create();
+        foreach ([[null, '+6281234567890', '+6281234567890'], [$member, null, self::EMAIL]] as [$user, $guestContact, $expected]) {
+            $order = $this->order(['user_id' => $user?->id]);
+            $chat = SupportChat::create(['user_id' => $user?->id, 'guest_contact' => $guestContact, 'order_id' => $order->id, 'locale' => 'id', 'status' => SupportChat::OPEN, 'last_message_at' => now()]);
+            $card = $chat->messages()->create(['sender' => SupportChatMessage::STAFF, 'type' => SupportChatMessage::REFUND_FORM, 'body' => $order->order_number]);
+            $this->assertSame($expected, app(SupportChatService::class)->cardContact($card, $chat));
+        }
+
+        // Pesanan yang bukan milik akun ini, dan jenis pesan lain, tidak membawa kontak.
+        $card->body = $this->order()->order_number;
+        $this->assertNull(app(SupportChatService::class)->cardContact($card, $chat));
+        $card->type = SupportChatMessage::WHATSAPP;
+        $this->assertNull(app(SupportChatService::class)->cardContact($card, $chat));
     }
 
     public function test_whatsapp_is_offered_only_through_a_card_from_cs(): void

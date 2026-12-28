@@ -38,11 +38,24 @@ export const enableLauncherDrag = (el) => {
         follower.toggleAttribute('data-moved', moved);
     };
 
+    // Maskot di posisi bawaan diangkat CSS (`translate`) saat tombol ke atas tampil.
+    const lift = () => Number.parseFloat(getComputedStyle(el).translate.split(' ')[1]) || 0;
+
+    // Dilepas di atas tempat tombol ke atas (toko): pulang ke posisi bawaan, yang otomatis terangkat, supaya tidak bertumpuk.
+    const settle = (value) => {
+        const top = document.querySelector('.tf-top')?.getBoundingClientRect();
+        if (!top?.height || !(value.x || value.y)) return value;
+        const r = el.getBoundingClientRect();
+        const left = r.left - offset.x + value.x;
+        const y = r.top - offset.y - lift() + value.y;
+        return left < top.right && left + r.width > top.left && y < top.bottom && y + r.height > top.top ? { x: 0, y: 0 } : value;
+    };
+
     // Rentang selisih yang masih di dalam layar. Dibaca sekali per geseran dan per perubahan ukuran, bukan per gerakan.
     const bounds = () => {
         const r = el.getBoundingClientRect();
         const homeLeft = r.left - offset.x;
-        const homeTop = r.top - offset.y;
+        const homeTop = r.top - offset.y - lift();
         // Headset berada di atas maskot: sisakan tempatnya supaya tidak terdorong keluar layar.
         const above = bubble()?.getBoundingClientRect();
         const space = above?.height ? Math.max(0, r.top - above.top) : 0;
@@ -61,7 +74,8 @@ export const enableLauncherDrag = (el) => {
     };
 
     const start = () => {
-        drag = { id: hold.id, x: hold.x, y: hold.y, base: { ...offset }, bounds: bounds() };
+        // Saat sedang terangkat, angkatannya ikut dihitung supaya maskot tidak melompat turun pada gerakan pertama.
+        drag = { id: hold.id, x: hold.x, y: hold.y, base: { x: offset.x, y: offset.y + lift() }, bounds: bounds() };
         hold = null;
         el.setPointerCapture?.(drag.id);
         el.dataset.dragging = 'true';
@@ -71,6 +85,8 @@ export const enableLauncherDrag = (el) => {
 
     const finish = () => {
         cancelAnimationFrame(frame);
+        apply();
+        offset = settle(offset);
         apply();
         delete el.dataset.dragging;
         try { localStorage.setItem(KEY, JSON.stringify(offset)); } catch { /* penyimpanan diblokir: posisi hanya bertahan di halaman ini */ }
@@ -121,7 +137,7 @@ export const enableLauncherDrag = (el) => {
         if (resizeFrame || drag) return;
         resizeFrame = requestAnimationFrame(() => {
             resizeFrame = 0;
-            offset = clamp(offset, bounds());
+            offset = settle(clamp(offset, bounds()));
             apply();
         });
     };
@@ -130,7 +146,7 @@ export const enableLauncherDrag = (el) => {
     // Pertama kali: terapkan posisi tersimpan setelah tata letak siap, lalu pastikan masih di dalam layar.
     resizeFrame = requestAnimationFrame(() => {
         resizeFrame = 0;
-        offset = clamp(offset, bounds());
+        offset = settle(clamp(offset, bounds()));
         apply();
     });
 

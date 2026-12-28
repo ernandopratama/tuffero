@@ -58,6 +58,12 @@ class SupportChatController extends Controller
         ]);
     }
 
+    /** Angka lencana "Pesan pembeli" di bilah atas. */
+    public function unanswered(): JsonResponse
+    {
+        return $this->success('Unanswered count retrieved.', ['unanswered' => $this->chats->unanswered()]);
+    }
+
     public function show(Request $request, SupportChat $chat): JsonResponse
     {
         AuditLog::record('chat.viewed', $chat, ['order' => $chat->order?->order_number], $request->user()->id);

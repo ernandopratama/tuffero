@@ -5,6 +5,7 @@ import { useAuthStore } from '../stores/auth';
 import api from '../utils/api';
 import { audioReady, chimeKindOf, playAlarm, playChime, primeAudio, unheard } from '../utils/chime';
 import { timeAgo } from '../utils/datetime';
+import { loadUnansweredChats, unansweredChats } from '../utils/unreadChats';
 import colors from '../utils/notification-colors.json';
 import AdminIcon from './AdminIcon.vue';
 
@@ -192,7 +193,9 @@ async function load(page = meta.value.current_page) {
     let recent;
     let alerts;
     try {
-        const { data } = await api.get('/admin/notifications', { params: { page } });
+        // Lencana "Pesan pembeli" diambil bersamaan, supaya lonceng dan tombol itu berubah pada saat yang sama.
+        if (!auth.can('chats.manage')) unansweredChats.value = 0;
+        const [{ data }] = await Promise.all([api.get('/admin/notifications', { params: { page } }), auth.can('chats.manage') && loadUnansweredChats()]);
         items.value = data.data.items;
         meta.value = data.data.meta;
         unread.value = data.data.unread_count;
@@ -313,6 +316,8 @@ async function previewVolume() {
 const onKeydown = (e) => { if (e.key === 'Escape' && open.value) { e.stopImmediatePropagation(); close(true); } };
 const onPointerDown = (e) => { if (open.value && wrap.value && !wrap.value.contains(e.target)) close(); };
 const onVisible = () => { if (document.visibilityState === 'visible') load(); };
+// Dikirim halaman Chat Pelanggan sesudah membalas atau menutup chat.
+const onRefresh = () => load();
 
 // Notifikasi HP diklik (D-202): service worker membuka /admin?notif=<id> atau mengirim pesan ke tab yang sudah terbuka.
 // Id dibaca lewat API milik akun ini, lalu dibawa ke halaman yang sama dengan klik di lonceng.
@@ -335,6 +340,7 @@ onMounted(() => {
     timer = setInterval(() => load(), POLL_MS);
     alarmTimer = setInterval(tryAlarm, 15000);
     document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('tf-refresh-notifications', onRefresh);
     document.addEventListener('keydown', onKeydown);
     document.addEventListener('pointerdown', onPointerDown);
     // Siapkan audio pada setiap interaksi (aturan autoplay browser); browser HP bisa menghentikannya lagi setelah layar terkunci.
@@ -354,6 +360,7 @@ onBeforeUnmount(() => {
     document.removeEventListener('keydown', primeThenPlay);
     clearTimeout(ringTimer);
     document.removeEventListener('visibilitychange', onVisible);
+    window.removeEventListener('tf-refresh-notifications', onRefresh);
     document.removeEventListener('keydown', onKeydown);
     document.removeEventListener('pointerdown', onPointerDown);
     navigator.serviceWorker?.removeEventListener('message', onWorkerMessage);

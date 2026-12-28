@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import AdminIcon from '../components/AdminIcon.vue';
 import AttentionModal from '../components/dashboard/AttentionModal.vue';
 import BarChart from '../components/dashboard/BarChart.vue';
@@ -27,7 +27,7 @@ const SHORTCUTS = {
     'super-admin': [['Kelola pengguna', 'user', 'AdminUsers', 'users.manage'], ['Lihat audit log', 'shield', 'AdminAudit', 'audit.view']],
     owner: [['Lihat pembatalan', 'x', 'AdminCancellations', 'cancellations.view'], ['Lihat refund', 'undo', 'AdminRefunds', 'refunds.view'], ['Lihat pesanan', 'receipt', 'AdminOrders', 'orders.view']],
     'store-admin': [['Proses pesanan', 'receipt', 'AdminOrders', 'orders.update_status'], ['ACC pembatalan', 'x', 'AdminCancellations', 'orders.cancel'], ['Putuskan refund', 'undo', 'AdminRefunds', 'refunds.decide']],
-    'customer-service': [['Chat pelanggan', 'chat', 'AdminSupportChats', 'chats.manage'], ['Validasi pengajuan', 'check', 'AdminCancellations', 'orders.cancel_request'], ['Laporan pelanggan', 'alert', 'AdminComplaints', 'refunds.process'], ['Proses refund', 'undo', 'AdminRefunds', 'refunds.process']],
+    'customer-service': [['Validasi pengajuan', 'check', 'AdminCancellations', 'orders.cancel_request'], ['Laporan pelanggan', 'alert', 'AdminComplaints', 'refunds.process'], ['Proses refund', 'undo', 'AdminRefunds', 'refunds.process']],
     warehouse: [['Mulai pengemasan', 'box', 'AdminFulfillment', 'orders.view_fulfillment'], ['Sesuaikan stok', 'warehouse', 'AdminStock', 'stock.adjust']],
     marketing: [['Kelola voucher', 'ticket', 'AdminVouchers', 'vouchers.manage'], ['Kelola konten', 'sparkles', 'AdminContents', 'content.manage']],
 };
@@ -48,35 +48,12 @@ const greeting = computed(() => {
     const part = hour < 11 ? 'pagi' : hour < 15 ? 'siang' : hour < 19 ? 'sore' : 'malam';
     return `Selamat ${part}, ${auth.user?.name}`;
 });
-const weekday = new Intl.DateTimeFormat('id-ID', { weekday: 'long' }).format(new Date());
-const date = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date());
-// Di layar lebar (xl) tanggal dan status toko pindah ke bilah atas; di bawahnya tetap di kartu sapaan.
-const xl = window.matchMedia('(min-width: 1280px)');
-const wide = ref(xl.matches);
-const onWide = (e) => { wide.value = e.matches; };
-xl.addEventListener('change', onWide);
-onUnmounted(() => xl.removeEventListener('change', onWide));
 const roleLabel = computed(() => labelOf(auth.activeRole, auth.user?.role_label));
 // Kalender konten: Super Admin, Pemilik, dan Marketing (pemegang izin menyusun atau memutuskan draf konten).
 const showCalendar = computed(() => !props.akc && (auth.can('marketing_drafts.manage') || auth.can('marketing_drafts.approve')));
 // Kartu performa konten: juga untuk pemegang izin mencatat metrik (Admin Toko).
 const showMetrics = computed(() => !props.akc && (showCalendar.value || auth.can('content_metrics.manage')));
 const shortcuts = computed(() => (props.akc ? AKC_SHORTCUTS : SHORTCUTS[auth.activeRole] || []).filter(([, , , permission]) => auth.can(permission)).slice(0, props.akc ? 2 : undefined));
-
-// Pesan pelanggan yang belum dibaca, untuk lencana tombol Chat pelanggan; disegarkan selama halaman terlihat.
-// shortcut: hanya halaman pertama antrean menunggu; bila antrean sering lebih dari satu halaman, hitung di server.
-const unreadChats = ref(0);
-async function loadUnread() {
-    if (document.hidden || !auth.can('chats.manage')) return;
-    try {
-        const { data: body } = await api.get('/admin/support-chats', { params: { status: 'waiting', per_page: 50 } });
-        unreadChats.value = body.data.items.reduce((sum, chat) => sum + chat.unread, 0);
-    } catch {
-        // Lencana hanya pelengkap: ringkasan tetap tampil bila gagal.
-    }
-}
-const unreadTimer = setInterval(loadUnread, 20000);
-onUnmounted(() => clearInterval(unreadTimer));
 
 // Layar sentuh tidak punya hover: ketukan pertama menampilkan nama tombol, ketukan kedua membuka halamannya.
 const revealed = ref('');
@@ -130,7 +107,6 @@ async function checkIntegrations() {
 
 onMounted(() => {
     load();
-    loadUnread();
 });
 </script>
 
@@ -163,32 +139,9 @@ onMounted(() => {
         <section class="tf-hero flex animate-rise flex-col justify-between gap-5 rounded-card border border-border bg-surface p-6 shadow-card lg:min-h-[14.5rem]" :class="heroSpan" aria-labelledby="hero-title">
           <div>
             <div class="flex flex-wrap gap-2">
-              <Teleport defer to="#topbar-start" :disabled="!wide">
-                <p class="inline-flex h-10 animate-rise items-center gap-2 whitespace-nowrap rounded-full border pl-1 pr-4 border-accent bg-accent-tint-15">
-                  <span class="flex size-8 items-center justify-center rounded-full bg-accent" aria-hidden="true"><AdminIcon name="calendar" :size="16" /></span>
-                  <span class="text-left">
-                    <span class="block text-label-sm leading-tight text-secondary">{{ weekday }}</span>
-                    <span class="block text-label-md leading-tight tabular-nums">{{ date }}</span>
-                  </span>
-                </p>
-              </Teleport>
               <p v-if="akc" class="inline-flex items-center gap-2 rounded-full border border-border bg-background px-3 py-1 text-label-md text-secondary">
                 <AdminIcon name="instagram" :size="14" />@alurkisahcerita
               </p>
-              <Teleport defer to="#topbar-end" :disabled="!wide">
-                <p v-if="data.store_hours" class="inline-flex h-10 animate-rise items-center gap-2 whitespace-nowrap rounded-full border pl-1 pr-4" :class="data.store_hours.open ? 'border-success/50 bg-success/10' : 'border-border bg-background'" role="status">
-                  <span class="flex size-8 items-center justify-center rounded-full" :class="data.store_hours.open ? 'bg-success/20' : 'bg-secondary-tint-12'" aria-hidden="true">
-                    <span class="relative flex size-2.5">
-                      <span v-if="data.store_hours.open" class="absolute inline-flex size-full rounded-full bg-success opacity-60 motion-safe:animate-ping [animation-duration:2s]"></span>
-                      <span class="relative inline-flex size-2.5 rounded-full" :class="data.store_hours.open ? 'bg-success' : 'bg-secondary'"></span>
-                    </span>
-                  </span>
-                  <span class="text-left">
-                    <span class="block text-label-md leading-tight">{{ data.store_hours.text.split(', ')[0] }}</span>
-                    <span v-if="data.store_hours.text.includes(', ')" class="block text-label-sm leading-tight text-secondary">{{ data.store_hours.text.split(', ').slice(1).join(', ') }}</span>
-                  </span>
-                </p>
-              </Teleport>
             </div>
             <h2 id="hero-title" class="mt-3 font-heading text-[1.75rem] font-medium leading-tight tracking-tight lg:text-[1.875rem]">{{ greeting }}</h2>
             <p class="mt-2 text-body-sm text-secondary">{{ data.summary }}</p>
@@ -199,7 +152,7 @@ onMounted(() => {
               v-for="([label, icon, to, , query], i) in shortcuts"
               :key="label"
               :to="{ name: to, query }"
-              :data-c="i"
+              :data-c="auth.activeRole === 'customer-service' ? i + 1 : i"
               class="group relative inline-flex h-10 min-w-10 shrink-0 items-center justify-end rounded-full border-2 border-accent bg-linear-to-r px-[9px] text-label-md max-sm:text-label-sm max-[359px]:h-9 max-[359px]:min-w-9 max-[359px]:px-[7px] transition-[scale] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97]"
               :class="i === 0 ? 'bg-accent from-accent to-accent-hover' : 'bg-surface from-surface to-accent-tint-20'"
               @click.capture="reveal($event, label)"
@@ -209,9 +162,6 @@ onMounted(() => {
                 <span class="overflow-hidden whitespace-nowrap"><span class="block px-2 max-sm:px-1">{{ label }}</span></span>
               </span>
               <AdminIcon :name="icon" :size="18" class="shrink-0" />
-              <span v-if="to === 'AdminSupportChats' && unreadChats" class="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 animate-rise items-center justify-center rounded-full border-2 border-surface bg-error px-1 text-label-sm leading-none tabular-nums text-surface">
-                <span aria-hidden="true">{{ unreadChats > 99 ? '99+' : unreadChats }}</span><span class="sr-only">, {{ unreadChats }} pesan belum dibaca</span>
-              </span>
             </router-link>
           </div>
         </section>
@@ -323,7 +273,6 @@ html[data-theme='dark'] .tf-hero a.group[data-c='1'] { --b: #7C4DD6; }
 html .tf-hero a.group > span.absolute { border-color: transparent; background: #C62828; color: #fff; }
 html[data-theme='dark'] .tf-hero a.group > span.absolute { background: #F2B04A; color: #1B1206; }
 html .tf-hero p.rounded-full { border-color: rgb(255 255 255 / 0.22); background: rgb(255 255 255 / 0.1); }
-html .tf-hero p.rounded-full .bg-accent { color: #2B1B14; }
 
 [data-tint] { --k: #5B7A99; }
 [data-tint='1'] { --k: #D99A2B; }

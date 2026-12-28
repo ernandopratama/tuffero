@@ -56,7 +56,6 @@ class AkcOverviewService
                 $this->researchList(),
                 $this->postedList($user),
             ])),
-            'store_hours' => null,
             'service_stats' => [],
             'business_stats' => [],
         ];

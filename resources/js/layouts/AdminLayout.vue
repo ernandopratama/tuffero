@@ -2,6 +2,8 @@
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AdminIcon from '../components/AdminIcon.vue';
+import ChatInboxButton from '../components/ChatInboxButton.vue';
+import TopbarChips from '../components/TopbarChips.vue';
 import ActionTooltip from '../components/ui/ActionTooltip.vue';
 import AdminBottomNav from '../components/AdminBottomNav.vue';
 import ImpersonationBanner from '../components/ImpersonationBanner.vue';
@@ -15,6 +17,7 @@ import QuickSearch from '../components/QuickSearch.vue';
 import SessionTimeout from '../components/SessionTimeout.vue';
 import { useAuthStore } from '../stores/auth';
 import { menuFor, overviewFor, roleLabel as labelOf } from '../utils/adminMenu';
+import { unansweredChats } from '../utils/unreadChats';
 
 // Widget CS hanya untuk Pemilik dan Super Admin. Dimuat terpisah supaya role lain tidak mengunduhnya.
 const ReviewAlert = defineAsyncComponent(() => import('../components/ReviewAlert.vue'));
@@ -58,6 +61,15 @@ const crumb = computed(() => {
 watch(crumb, ([, page]) => { document.title = `${page} · Admin Tuffero`; }, { immediate: true });
 // Di desktop panel menetap supaya konten tidak bergeser tiap pindah halaman; drawer mobile menutup sendiri.
 watch(() => route.fullPath, () => { if (!desktop.value) panelOpen.value = false; profileOpen.value = false; });
+
+// Tombol "Pesan pembeli" hanya untuk yang berizin membalas chat; angkanya diisi NotificationBell.
+const canChat = computed(() => auth.can('chats.manage'));
+// Tanggal dan status toko: di layar lebar (xl) pindah ke bilah atas.
+const xl = window.matchMedia('(min-width: 1280px)');
+const wide = ref(xl.matches);
+const onWide = (e) => { wide.value = e.matches; };
+xl.addEventListener('change', onWide);
+onBeforeUnmount(() => xl.removeEventListener('change', onWide));
 
 // ---- tooltip dock: satu elemen fixed, jadi tidak terpotong dan tidak tertutup konten ----
 // Tunda 300 ms di item pertama; pindah ke item lain langsung tampil tanpa animasi.
@@ -270,7 +282,8 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
     <div id="admin-topbar" class="sticky top-0 z-30 px-3 pt-3 lg:px-5 lg:pt-4">
       <!-- Latar blur seluruh area bilah atas (termasuk celah di sekeliling kapsul), memudar ke bawah supaya konten yang digulir tidak terlihat tajam di balik bilah -->
       <div class="pointer-events-none absolute inset-x-0 -bottom-5 top-0 -z-10 bg-background/55 backdrop-blur-xl [mask-image:linear-gradient(to_bottom,black_70%,transparent)]" aria-hidden="true"></div>
-    <header class="flex h-14 items-center gap-2 rounded-full border border-border bg-surface/95 pl-2 pr-2 shadow-card backdrop-blur-md sm:gap-3 lg:pl-3">
+    <header class="flex h-14 md:grid md:grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-full border border-border bg-surface/95 pl-2 pr-2 shadow-card backdrop-blur-md sm:gap-3 lg:pl-3">
+      <div class="flex min-w-0 items-center gap-2 sm:gap-3">
       <button
         type="button"
         class="flex size-10 shrink-0 items-center justify-center rounded-full text-secondary transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong hover:bg-accent-tint-15 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] max-md:hidden lg:hidden"
@@ -285,18 +298,17 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
       <router-link :to="{ name: 'Dashboard' }" class="flex shrink-0 items-center rounded-full pointer-coarse:min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" aria-label="Tuffero, ke Ringkasan">
         <img src="/images/Logo/Tuffero Script Logo Black - NoBckgrnd.webp" alt="" class="h-8 w-auto lg:ml-1">
       </router-link>
-
-      <!-- Dua ruang kosong di kiri dan kanan lokasi; diisi halaman lewat Teleport (Ringkasan: tanggal dan status toko). -->
-      <div id="topbar-start" class="hidden flex-1 justify-center xl:flex"></div>
+      <!-- Diisi halaman lewat Teleport (tanggal dan status toko). Kolom kiri dan kanan sama lebar, jadi lokasi tetap di tengah. -->
+      <div id="topbar-start" class="hidden items-center gap-2 xl:flex"></div>
+      </div>
       <nav class="mx-auto hidden min-w-0 items-center gap-2 rounded-full border border-border bg-background px-4 py-2 text-label-md md:flex" aria-label="Lokasi">
         <span class="truncate text-secondary">{{ crumb[0] }}</span>
         <span class="text-secondary" aria-hidden="true">/</span>
         <span class="truncate" aria-current="page">{{ crumb[1] }}</span>
       </nav>
 
-      <div id="topbar-end" class="hidden flex-1 justify-center xl:flex"></div>
-
-      <div class="ml-auto flex items-center gap-1 md:ml-0">
+      <div class="ml-auto flex items-center gap-1 md:ml-0 md:justify-self-end">
+      <ChatInboxButton v-if="canChat" :unanswered="unansweredChats" />
       <QuickSearch />
       <NotificationBell />
       <SessionTimeout />
@@ -501,6 +513,9 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
 
       <main id="admin-main" tabindex="-1" class="min-w-0 flex-1 focus:outline-none">
         <div class="mx-auto max-w-[1328px]">
+          <div :class="{ 'mb-4 flex flex-wrap gap-2': !wide }">
+            <Teleport defer to="#topbar-start" :disabled="!wide"><TopbarChips /></Teleport>
+          </div>
           <router-view></router-view>
         </div>
       </main>
