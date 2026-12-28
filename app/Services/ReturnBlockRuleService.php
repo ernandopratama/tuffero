@@ -7,6 +7,7 @@ use App\Models\ReturnBlockRuleRequest;
 use App\Models\Setting;
 use App\Models\User;
 use App\Notifications\StaffEvent;
+use App\Support\Impersonation;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -127,7 +128,7 @@ class ReturnBlockRuleService
             'note' => $request->note,
             'requested_by' => $request->requester?->name,
             'requested_at' => $request->created_at,
-            'decided_by' => $request->decider?->name,
+            'decided_by' => Impersonation::actorName($request->decider, $request, ['customer_block_rule.approved', 'customer_block_rule.rejected']),
             'decision_note' => $request->decision_note,
             'decided_at' => $request->decided_at,
         ];

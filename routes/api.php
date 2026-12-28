@@ -26,6 +26,7 @@ use App\Http\Controllers\Api\V1\Admin\DashboardController;
 use App\Http\Controllers\Api\V1\Admin\DiscountController;
 use App\Http\Controllers\Api\V1\Admin\FollowUpController;
 use App\Http\Controllers\Api\V1\Admin\GalleryPhotoController;
+use App\Http\Controllers\Api\V1\Admin\ImpersonationController;
 use App\Http\Controllers\Api\V1\Admin\IntegrationController;
 use App\Http\Controllers\Api\V1\Admin\IpBlockController;
 use App\Http\Controllers\Api\V1\Admin\MarketingDraftController;
@@ -222,6 +223,7 @@ Route::prefix('v1')->group(function () {
 
         Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::post('/logout', [AuthController::class, 'logout']);
+            Route::post('/impersonate/stop', [ImpersonationController::class, 'stop']);
             Route::get('/user', [AuthController::class, 'user']);
             // D-205: GET hanya membaca sisa waktu (bukan aktivitas); POST = "Tetap masuk".
             Route::get('/session', [AuthController::class, 'session'])->middleware('throttle:60,1');
@@ -275,7 +277,9 @@ Route::prefix('v1')->group(function () {
     // ------------------------------------------
     // Admin Routes
     // ------------------------------------------
-    Route::middleware(['web', 'auth:sanctum', 'active', 'staff', 'admin.access'])->prefix('admin')->group(function () {
+    Route::middleware(['web', 'auth:sanctum', 'active', 'staff', 'admin.access', 'impersonation.guard'])->prefix('admin')->group(function () {
+        // D-285: Super Admin masuk sebagai staf (tanpa kode MFA tambahan, keputusan pemilik 28 Des 2026).
+        Route::post('/users/{user}/impersonate', [ImpersonationController::class, 'start'])->middleware(['role:super-admin', 'throttle:30,1']);
         Route::get('/dashboard', [DashboardController::class, 'index']);
         Route::get('/reports', [ReportController::class, 'index'])->middleware('permission:reports.view|reports.view_summary');
         // Kotak laporan AI (D-260): Claude berbayar, jadi MFA, throttle per akun, dan batas harian toko (ReportAssistant::DAILY_LIMIT).

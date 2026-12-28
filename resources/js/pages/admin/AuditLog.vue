@@ -66,7 +66,7 @@ const device = (row) => (row.changes?.browser ? `${row.changes.browser} di ${row
     @retry="load"
   >
     <template #cell-created_at="{ row }"><span class="whitespace-nowrap">{{ dateFormat.format(new Date(row.created_at)) }}</span></template>
-    <template #cell-actor="{ row }">{{ row.actor || 'Sistem' }}</template>
+    <template #cell-actor="{ row }">{{ row.actor || 'Sistem' }}<span v-if="row.impersonator" class="block text-body-sm text-secondary">oleh Super Admin ({{ row.impersonator }})</span></template>
     <template #cell-action="{ row }">{{ actionLabel(row.action) }}</template>
     <template #cell-target="{ row }"><span class="whitespace-nowrap">{{ targetText(row.target) }}</span></template>
     <template #cell-changes="{ row }">

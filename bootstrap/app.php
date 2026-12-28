@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\BlockIp;
+use App\Http\Middleware\BlockWhileImpersonating;
 use App\Http\Middleware\EnforceSessionLimits;
 use App\Http\Middleware\EnsureAdminAccess;
 use App\Http\Middleware\EnsureMfaEnrolled;
@@ -72,6 +73,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'admin.area' => HideAdminFromCustomers::class,
             'ip.block' => BlockIp::class,
             'admin.access' => EnsureAdminAccess::class,
+            'impersonation.guard' => BlockWhileImpersonating::class,
         ]);
         // Pilihan bahasa ditulis JavaScript toko; nilainya tetap diperiksa SetStoreContext.
         // Gerbang situs berjalan global, sebelum EncryptCookies: cookie aksesnya tidak dienkripsi, keasliannya dari tanda tangan HMAC.

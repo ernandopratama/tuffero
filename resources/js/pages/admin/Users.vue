@@ -114,6 +114,15 @@ async function confirmResetMfa() {
     }
 }
 
+async function impersonate(user) {
+    pageError.value = '';
+    try {
+        await auth.impersonate(user.id);
+    } catch (e) {
+        pageError.value = apiError(e).message;
+    }
+}
+
 const logoutDialog = ref(null);
 const toLogout = ref(null);
 const loggingOut = ref(false);
@@ -216,6 +225,7 @@ onMounted(loadRoles);
     <template #cell-actions="{ row }">
       <div class="flex items-center justify-center gap-1 max-lg:justify-start">
         <IconAction icon="edit" label="Ubah" :subject="row.name" @click="openForm(row)" />
+        <IconAction v-if="auth.hasRole('super-admin') && row.role !== 'super-admin' && row.is_active && row.id !== auth.user?.id" icon="user" label="Masuk sebagai" :subject="row.name" @click="impersonate(row)" />
         <IconAction v-if="row.mfa_enrolled && row.id !== auth.user?.id" icon="shield" tone="danger" label="Reset MFA" :subject="row.name" @click="resetMfa(row)" />
         <IconAction v-if="row.id !== auth.user?.id" icon="logout" tone="danger" label="Keluarkan dari semua perangkat" :subject="row.name" @click="askLogout(row)" />
         <IconAction v-if="row.id !== auth.user?.id" icon="trash" tone="danger" label="Hapus akun" :subject="row.name" @click="askDelete(row)" />

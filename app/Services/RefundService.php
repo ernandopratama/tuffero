@@ -443,6 +443,7 @@ class RefundService
             $this->returns->close($locked, 'Pengajuan retur ditolak');
             $locked->forceFill(['status' => Refund::REJECTED, 'rejection_reason' => $reason, 'decided_by_user_id' => $actor->id, 'decided_at' => now()])->save();
             $this->history($locked, $from, Refund::REJECTED, 'admin', $actor->id, $reason);
+            AuditLog::record('refund.rejected', $locked, ['refund' => $locked->refund_number, 'reason' => $reason], $actor->id);
             // Alasan yang ditulis staf tidak ikut dikirim (bisa berisi catatan internal).
             $this->customers->refund($locked, 'rejected');
         });

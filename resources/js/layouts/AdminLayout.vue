@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import AdminIcon from '../components/AdminIcon.vue';
 import ActionTooltip from '../components/ui/ActionTooltip.vue';
 import AdminBottomNav from '../components/AdminBottomNav.vue';
+import ImpersonationBanner from '../components/ImpersonationBanner.vue';
 import ThemeRow from '../components/ui/ThemeRow.vue';
 import FlipClock from '../components/ui/FlipClock.vue';
 import AnalogClock from '../components/ui/AnalogClock.vue';
@@ -235,6 +236,16 @@ onBeforeUnmount(() => {
     clearTimeout(tipTimer);
 });
 
+const stopFailed = ref(false);
+async function stopImpersonating() {
+    stopFailed.value = false;
+    try {
+        await auth.stopImpersonating();
+    } catch (e) {
+        stopFailed.value = true;
+    }
+}
+
 async function logout() {
     logoutFailed.value = false;
     try {
@@ -252,6 +263,8 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
   <div class="min-h-dvh bg-background font-sans text-body-md text-primary">
     <a href="#admin-main" class="sr-only z-[60] rounded-full bg-primary px-4 py-2 text-label-md text-background focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus-visible:outline-2 focus-visible:outline-accent">Lewati ke konten</a>
     <p class="sr-only" role="status" aria-live="polite">{{ crumb[1] }}</p>
+
+    <ImpersonationBanner v-if="auth.user?.impersonator" :name="auth.user.name" :role="roleLabel" :failed="stopFailed" @back="stopImpersonating" />
 
     <!-- Bilah atas melayang -->
     <div id="admin-topbar" class="sticky top-0 z-30 px-3 pt-3 lg:px-5 lg:pt-4">

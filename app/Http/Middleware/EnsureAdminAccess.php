@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Services\AdminAccess;
+use App\Support\Impersonation;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -12,7 +13,7 @@ class EnsureAdminAccess
 {
     public function handle(Request $request, Closure $next): Response
     {
-        $reason = $request->user() ? AdminAccess::denial($request->user(), $request) : null;
+        $reason = $request->user() && ! Impersonation::id($request) ? AdminAccess::denial($request->user(), $request) : null;
 
         if ($reason) {
             return response()->json(['success' => false, 'message' => AdminAccess::MESSAGE, 'errors' => ['access' => [$reason]]], 403);

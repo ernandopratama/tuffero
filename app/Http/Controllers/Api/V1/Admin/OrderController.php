@@ -15,6 +15,7 @@ use App\Services\OrderHoldService;
 use App\Services\OrderStatusService;
 use App\Services\RepeatOrderService;
 use App\Services\RevenueService;
+use App\Support\Impersonation;
 use App\Support\WaybillQr;
 use App\Traits\ApiResponse;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -157,7 +158,7 @@ class OrderController extends Controller
             'review' => [
                 'due_at' => $order->review_due_at,
                 'reviewed_at' => $order->reviewed_at,
-                'reviewer' => $order->reviewed_at ? $order->reviewer?->name : null,
+                'reviewer' => $order->reviewed_at ? Impersonation::actorName($order->reviewer, $order, ['order.approved', 'order.rejected', 'order.reviewed']) : null,
                 'note' => $order->review_note,
                 'pending' => $order->reviewed_at === null && ! in_array($order->status, [Order::EXPIRED, Order::CANCELLED, Order::REJECTED, Order::REFUNDED], true),
             ],
@@ -187,7 +188,7 @@ class OrderController extends Controller
                 'from_status' => $history->from_status,
                 'to_status' => $history->to_status,
                 'source' => $history->source,
-                'actor' => $history->actor?->name,
+                'actor' => $history->actorLabel(),
                 'reason' => $history->reason,
                 'created_at' => $history->created_at,
             ]),

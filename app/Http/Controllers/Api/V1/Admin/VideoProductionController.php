@@ -8,6 +8,7 @@ use App\Models\MarketingVideoJob;
 use App\Models\StudioVideo;
 use App\Models\StudioVideoAsset;
 use App\Services\VideoProductionService;
+use App\Support\Impersonation;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -208,7 +209,7 @@ class VideoProductionController extends Controller
             ] : null,
             'final_deleted_at' => $draft->final_deleted_at,
             'ai_cost_usd' => round((float) $draft->videoJobs->sum('ai_cost_usd'), 4),
-            'approved_by' => $draft->videoApprover?->name,
+            'approved_by' => Impersonation::actorName($draft->videoApprover, $draft, [$draft->videoAuditPrefix().'.video_approved']),
             'approved_at' => $draft->video_approved_at,
             'captions' => $draft->captionGeneration?->captions,
             'caption_platform' => $draft->captionGeneration?->platform,
