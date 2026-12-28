@@ -61,11 +61,26 @@ const picker = ref(false);
 const closeDialog = ref(null);
 const openId = computed(() => String(route.query.chat || ''));
 const isOpen = computed(() => chat.value?.status === 'open');
-const lastId = computed(() => messages.value.at(-1)?.id || 0);
-const readByCustomer = computed(() => {
-    const last = messages.value.at(-1);
-    return last?.sender === 'staff' ? (chat.value.customer_read_id >= last.id ? 'Dibaca pelanggan' : 'Terkirim') : '';
+// Jam saja di bawah gelembung; tanggalnya sudah ada di pemisah hari.
+const clock = new Intl.DateTimeFormat('id-ID', { timeStyle: 'short' });
+const isRead = (m) => (chat.value?.customer_read_id || 0) >= m.id;
+
+// Pemisah tanggal: diisi pada pesan pertama tiap hari (zona waktu perangkat, sama seperti jam pesan).
+const dayLabel = new Intl.DateTimeFormat('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+const days = computed(() => {
+    const today = new Date().toDateString();
+    const yesterday = new Date(Date.now() - 86400000).toDateString();
+    let previous = '';
+    return Object.fromEntries(messages.value.map((m) => {
+        const date = new Date(m.created_at);
+        const day = date.toDateString();
+        if (day === previous) return [m.id, ''];
+        previous = day;
+        return [m.id, day === today ? 'Hari ini' : day === yesterday ? 'Kemarin' : dayLabel.format(date)];
+    }));
 });
+
+const lastId = computed(() => messages.value.at(-1)?.id || 0);
 
 const iconChip = 'grid size-8 shrink-0 place-items-center rounded-full bg-accent-tint-15 text-primary';
 const initial = (name) => (name || '?').trim().charAt(0).toUpperCase();
@@ -302,17 +317,30 @@ const ghostBtn = `inline-flex min-h-11 items-center justify-center gap-2 rounded
           </button>
         </header>
 
-        <div ref="log" class="min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain p-4" :class="{ 'max-xl:hidden': showInfo }" role="log" aria-live="polite" aria-label="Pesan" tabindex="0">
+        <div ref="log" class="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4" :class="{ 'max-xl:hidden': showInfo }" role="log" aria-live="polite" aria-label="Pesan" tabindex="0">
           <template v-for="m in messages" :key="m.id">
+            <div v-if="days[m.id]" class="tf-day flex items-center gap-3 py-2" role="separator" :aria-label="days[m.id]">
+              <span class="tf-day-line h-px flex-1" aria-hidden="true"></span>
+              <span class="tf-day-pill rounded-full px-3.5 py-1 text-label-sm">{{ days[m.id] }}</span>
+              <span class="tf-day-line h-px flex-1" aria-hidden="true"></span>
+            </div>
             <p v-if="m.sender === 'system'" class="py-1 text-center text-body-sm text-secondary">{{ SYSTEM[m.type] || m.type }}, {{ formatDate(m.created_at) }}</p>
             <div v-else class="flex flex-col" :class="m.sender === 'staff' ? 'items-end' : 'items-start'">
-              <p v-if="m.type === 'text'" class="max-w-[85%] whitespace-pre-wrap break-words rounded-3xl px-4 py-2 text-body-md" :class="m.sender === 'staff' ? 'rounded-br-md bg-accent text-primary' : 'rounded-bl-md bg-background'">{{ m.body }}</p>
+              <p v-if="m.type === 'text'" class="max-w-[85%] whitespace-pre-wrap break-words rounded-3xl px-4 py-2 text-body-md" :class="m.sender === 'staff' ? 'tf-bubble-staff rounded-br-md' : 'tf-bubble-them rounded-bl-md'">{{ m.body }}</p>
               <a v-else-if="m.photo" :href="m.photo" target="_blank" rel="noopener" class="block max-w-[70%] overflow-hidden rounded-3xl border border-border"><img :src="m.photo" alt="Foto" class="block max-h-64 w-full object-cover"></a>
               <p v-else class="max-w-[85%] rounded-2xl border border-border px-4 py-2 text-body-md">{{ m.type === 'refund_form' ? `Kartu: Isi form refund (${m.body})` : 'Kartu: Lanjut ke WhatsApp CS' }}</p>
-              <p class="mt-0.5 px-2 text-label-sm text-secondary">{{ m.sender === 'staff' && m.staff ? `${m.staff}, ` : '' }}{{ formatDate(m.created_at) }}</p>
+              <p class="mt-1.5 flex items-center gap-1.5 px-1 text-label-sm font-normal text-secondary">
+                <template v-if="m.sender === 'staff' && m.staff"><span>{{ m.staff }}</span><span aria-hidden="true">•</span></template>
+                <time :datetime="m.created_at" class="tabular-nums">{{ clock.format(new Date(m.created_at)) }}</time>
+                <template v-if="m.sender === 'staff'">
+                  <svg class="h-3 w-4 shrink-0" :class="{ 'tf-read': isRead(m) }" viewBox="0 0 18 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M1 6.5l3.2 3.2L11 2.5" /><path v-if="isRead(m)" d="M8.5 9.2l.5.5L16.5 2.5" />
+                  </svg>
+                  <span class="sr-only">{{ isRead(m) ? 'Dibaca pelanggan' : 'Terkirim' }}</span>
+                </template>
+              </p>
             </div>
           </template>
-          <p v-if="readByCustomer" class="px-2 text-right text-label-sm text-secondary">{{ readByCustomer }}</p>
         </div>
 
         <p v-if="actionError" role="alert" class="shrink-0 px-4 pt-2 text-body-sm text-error">{{ actionError }}</p>
@@ -455,4 +483,19 @@ const ghostBtn = `inline-flex min-h-11 items-center justify-center gap-2 rounded
 .chat-burger:is(:hover, :focus-visible) i:nth-child(2) { margin-left: 11px; }
 .chat-burger[aria-expanded="true"]:is(:hover, :focus-visible) i:nth-child(2) { margin-left: 0; }
 @media (prefers-reduced-motion: reduce) { .chat-burger i { transition: none; } }
+</style>
+
+<style>
+/* Gelembung chat admin: zamrud di kedua tema (senada kartu sapaan Ringkasan). */
+.tf-bubble-staff { background: #1A6B50; color: #fff; }
+.tf-bubble-them { background: #FFDF99; color: #2B1B14; }
+.tf-day-line { background: linear-gradient(90deg, transparent, #1A6B5066); }
+.tf-day-line:last-child { transform: scaleX(-1); }
+.tf-day-pill { background: #1A6B50; color: #fff; }
+html[data-theme='dark'] .tf-day-line { background: linear-gradient(90deg, transparent, var(--color-border)); }
+html[data-theme='dark'] .tf-day-pill { border: 1px solid var(--color-border); background: var(--color-background); color: var(--color-secondary); }
+.tf-read { color: #2F6FDB; }
+html[data-theme='dark'] .tf-bubble-staff { background: #1A6B50; color: #fff; }
+html[data-theme='dark'] .tf-bubble-them { background: #2A3042; color: #EEF1F8; }
+html[data-theme='dark'] .tf-read { color: #6FB1FF; }
 </style>

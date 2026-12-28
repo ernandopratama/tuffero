@@ -53,6 +53,7 @@ const PATHS = {
     check: 'M5 12l5 5 9-10',
     alert: 'M12 4l9 16H3L12 4zM12 10v4M12 17.5v.01',
     clock: 'M3 12a9 9 0 1018 0 9 9 0 10-18 0M12 7v5l3 2',
+    calendar: 'M5 5h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2zM3 10h18M8 3v4m8-4v4',
     info: 'M3 12a9 9 0 1018 0 9 9 0 10-18 0M12 11v5M12 8v.01',
     chat: 'M4 5h16v11H9l-5 4V5z',
     mail: 'M3 6h18v12H3V6zM3 7l9 7 9-7',

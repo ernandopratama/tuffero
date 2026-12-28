@@ -273,11 +273,15 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
         <img src="/images/Logo/Tuffero Script Logo Black - NoBckgrnd.webp" alt="" class="h-8 w-auto lg:ml-1">
       </router-link>
 
+      <!-- Dua ruang kosong di kiri dan kanan lokasi; diisi halaman lewat Teleport (Ringkasan: tanggal dan status toko). -->
+      <div id="topbar-start" class="hidden flex-1 justify-center xl:flex"></div>
       <nav class="mx-auto hidden min-w-0 items-center gap-2 rounded-full border border-border bg-background px-4 py-2 text-label-md md:flex" aria-label="Lokasi">
         <span class="truncate text-secondary">{{ crumb[0] }}</span>
         <span class="text-secondary" aria-hidden="true">/</span>
         <span class="truncate" aria-current="page">{{ crumb[1] }}</span>
       </nav>
+
+      <div id="topbar-end" class="hidden flex-1 justify-center xl:flex"></div>
 
       <div class="ml-auto flex items-center gap-1 md:ml-0">
       <QuickSearch />

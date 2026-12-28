@@ -86,7 +86,10 @@ html:has(.cs-launcher:not([data-status='open'])), html:has(.sc-bubble:not([style
 .sc-badge { position: absolute; top: -4px; right: -4px; min-width: 24px; height: 24px; box-sizing: border-box; padding: 0 6px; border-radius: 12px; background: #BA1A1A; color: #FFFFFF; font: 600 13px/24px var(--cs-font); text-align: center; }
 /* Gelembung dan pemberitahuannya ikut naik bersama maskot saat tombol Kembali ke Atas muncul. */
 .tf:has(.tf-top.is-on) :is(.sc-bubble, .sc-toast) { translate: 0 calc(-12px - var(--cs-width) * 210 / 263); }
-@media (prefers-reduced-motion: no-preference) { .sc-bubble, .sc-toast { transition: translate 200ms cubic-bezier(0.23, 1, 0.32, 1), transform 160ms cubic-bezier(0.22, 1, 0.36, 1); } }
+/* Maskot sudah digeser (chatDrag.js): headset ikut di posisinya, juga saat tombol ke atas tampil. */
+.sc-bubble[data-moved][data-moved][data-moved] { translate: var(--drag-x) var(--drag-y); }
+@media (prefers-reduced-motion: no-preference) { .sc-bubble, .sc-toast { transition: translate 200ms cubic-bezier(0.23, 1, 0.32, 1), transform 160ms cubic-bezier(0.22, 1, 0.36, 1); }
+    .sc-bubble[data-moved] { transition: translate 320ms cubic-bezier(0.23, 1, 0.32, 1), transform 160ms cubic-bezier(0.22, 1, 0.36, 1); } }
 
 /* Jendela CS. */
 .sc-top { position: relative; display: flex; flex: none; align-items: center; gap: 4px; padding: 8px 6px 8px 12px; border-bottom: 1px solid var(--sc-line); }
