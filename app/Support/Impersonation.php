@@ -16,6 +16,8 @@ final class Impersonation
 {
     public const KEY = 'impersonator_id';
 
+    private const STAMP = 'impersonator_stamp';
+
     public static function id(?Request $request = null): ?int
     {
         $request ??= request();
@@ -27,13 +29,26 @@ final class Impersonation
     {
         AuditLog::record('auth.impersonate_start', $staff, [], $admin->id);
         self::switchTo($request, $staff);
-        $request->session()->put(self::KEY, $admin->id);
+        $request->session()->put([self::KEY => $admin->id, self::STAMP => self::stamp($admin)]);
+    }
+
+    /** Super Admin sudah nonaktif, turun role, ganti password, atau dikeluarkan dari semua perangkat sejak masuk sebagai staf. */
+    public static function revoked(Request $request): bool
+    {
+        if (! $id = self::id($request)) {
+            return false;
+        }
+
+        $admin = User::find($id);
+
+        return ! $admin?->is_active || ! $admin->hasRole(PermissionCatalog::SUPER_ADMIN)
+            || ! hash_equals(self::stamp($admin), (string) $request->session()->get(self::STAMP));
     }
 
     public static function stop(Request $request, User $admin): void
     {
         AuditLog::record('auth.impersonate_stop', $request->user(), [], $admin->id);
-        $request->session()->forget(self::KEY);
+        $request->session()->forget([self::KEY, self::STAMP]);
         self::switchTo($request, $admin);
     }
 
@@ -55,6 +70,12 @@ final class Impersonation
         $via = $logs->contains(fn (AuditLog $log) => $log->auditable_id == $subject->getKey() && $log->actor_user_id === $actor->id && in_array($log->action, $actions, true));
 
         return $via ? $actor->name.' (oleh Super Admin)' : $actor->name;
+    }
+
+    /** Sesi yang ditukar tercatat atas nama staf, jadi tidak ikut terhapus bersama sesi Super Admin; pencabutan dikenali dari sini. */
+    private static function stamp(User $admin): string
+    {
+        return hash_hmac('sha256', $admin->password.'|'.$admin->remember_token, (string) config('app.key'));
     }
 
     /** Batas sesi milik Super Admin dipertahankan; tanpa membuang hash kata sandi lama, Sanctum mengeluarkan sesi yang ditukar. */

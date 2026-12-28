@@ -239,7 +239,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/google', [AppAuthController::class, 'google'])->middleware('throttle:login');
         Route::post('/apple', [AppAuthController::class, 'apple'])->middleware('throttle:login');
     });
-    Route::middleware(['web', 'auth:sanctum', 'active', 'throttle:30,1'])->prefix('app/devices')->group(function () {
+    Route::middleware(['web', 'auth:sanctum', 'active', 'impersonation.guard', 'throttle:30,1'])->prefix('app/devices')->group(function () {
         Route::put('/', [AppDeviceController::class, 'upsert']);
         Route::delete('/{installation}', [AppDeviceController::class, 'destroy'])->where('installation', '[A-Za-z0-9-]{16,64}');
     });
@@ -247,7 +247,7 @@ Route::prefix('v1')->group(function () {
     // ------------------------------------------
     // Akun pelanggan (D-051)
     // ------------------------------------------
-    Route::middleware(['web', 'auth:sanctum', 'active'])->prefix('account')->group(function () {
+    Route::middleware(['web', 'auth:sanctum', 'active', 'impersonation.guard'])->prefix('account')->group(function () {
         Route::get('/profile', [AccountController::class, 'show']);
         Route::get('/orders', [AccountController::class, 'orders'])->middleware('throttle:120,1');
         Route::get('/reviews', [AccountReviewController::class, 'index'])->middleware('throttle:120,1');
@@ -278,8 +278,8 @@ Route::prefix('v1')->group(function () {
     // Admin Routes
     // ------------------------------------------
     Route::middleware(['web', 'auth:sanctum', 'active', 'staff', 'admin.access', 'impersonation.guard'])->prefix('admin')->group(function () {
-        // D-285: Super Admin masuk sebagai staf (tanpa kode MFA tambahan, keputusan pemilik 28 Des 2026).
-        Route::post('/users/{user}/impersonate', [ImpersonationController::class, 'start'])->middleware(['role:super-admin', 'throttle:30,1']);
+        // D-285: Super Admin masuk sebagai staf (tanpa kode MFA tambahan, keputusan pemilik 28 Des 2026; MFA-nya sendiri wajib sudah terpasang).
+        Route::post('/users/{user}/impersonate', [ImpersonationController::class, 'start'])->middleware(['role:super-admin', 'mfa.enrolled', 'throttle:30,1']);
         Route::get('/dashboard', [DashboardController::class, 'index']);
         Route::get('/reports', [ReportController::class, 'index'])->middleware('permission:reports.view|reports.view_summary');
         // Kotak laporan AI (D-260): Claude berbayar, jadi MFA, throttle per akun, dan batas harian toko (ReportAssistant::DAILY_LIMIT).
