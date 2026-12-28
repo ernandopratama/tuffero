@@ -116,7 +116,7 @@ class DashboardService
         if (! $layout && $user->hasRole('admin-akc')) {
             return [
                 'role' => 'admin-akc', 'generated_at' => $this->now->toIso8601String(), 'attention' => [], 'summary' => $this->summary([]),
-                'kpis' => [], 'chart' => null, 'gauge' => null, 'lists' => [], 'store_hours' => null, 'service_stats' => [], 'business_stats' => [],
+                'kpis' => [], 'chart' => null, 'gauge' => null, 'lists' => [], 'service_stats' => [], 'business_stats' => [],
             ];
         }
 
@@ -139,8 +139,7 @@ class DashboardService
             'chart' => $this->chart($layout['chart'], $user),
             'gauge' => $this->gauge($layout['gauge'], $user),
             'lists' => collect($layout['lists'])->map(fn (string $key) => $this->list($key, $user, $attention))->filter()->values()->all(),
-            // Alat CS (D-106): jam operasional toko dan angka layanan 30 hari. Hanya untuk akun yang memegang izin alat CS.
-            'store_hours' => $role === 'customer-service' && $user->can('followups.manage') ? app(ServiceStatsService::class)->storeHours($this->now) : null,
+            // Alat CS (D-106): angka layanan 30 hari. Hanya untuk akun yang memegang izin alat CS.
             'service_stats' => $role === 'customer-service' && $user->can('followups.manage') ? app(ServiceStatsService::class)->tiles($user, $this->now) : [],
             // Pemilik, dan Super Admin yang memegang izin yang sama (keputusan pengguna 13 Nov 2026); setiap angka tetap memeriksa izinnya.
             'business_stats' => in_array($role, ['owner', 'super-admin'], true) ? $this->businessStats($user) : [],

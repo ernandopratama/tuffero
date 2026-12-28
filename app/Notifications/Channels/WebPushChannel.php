@@ -4,6 +4,7 @@ namespace App\Notifications\Channels;
 
 use App\Jobs\SendStaffWebPush;
 use App\Models\User;
+use App\Services\StaffNotifier;
 use App\Services\WebPushService;
 use Illuminate\Notifications\Notification;
 
@@ -25,10 +26,13 @@ class WebPushChannel
 
         $data = $notification->toArray($notifiable);
 
+        // Judul chat di lonceng memuat nama pelanggan; di layar kunci HP memakai judul umum (D-202).
+        $title = ($data['event'] ?? null) === 'chat_message' ? StaffNotifier::EVENTS['chat_message'][0] : ($data['title'] ?? 'Ada notifikasi baru');
+
         // Hanya judul (tanpa excerpt): tampil di layar kunci HP, dan ringkasan kadang memuat nama pelanggan (D-202 §7 butir 2).
         SendStaffWebPush::dispatch($notifiable->id, [
             'title' => 'Tuffero Admin',
-            'body' => mb_strimwidth((string) ($data['title'] ?? 'Ada notifikasi baru'), 0, 160, '...'),
+            'body' => mb_strimwidth((string) $title, 0, 160, '...'),
             'notification_id' => (string) $notification->id,
             'tag' => (string) ($data['event'] ?? 'tuffero'),
         ]);

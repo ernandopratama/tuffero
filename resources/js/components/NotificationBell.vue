@@ -5,6 +5,8 @@ import { useAuthStore } from '../stores/auth';
 import api from '../utils/api';
 import { audioReady, chimeKindOf, playAlarm, playChime, primeAudio, unheard } from '../utils/chime';
 import { timeAgo } from '../utils/datetime';
+import { loadUnansweredChats, unansweredChats } from '../utils/unreadChats';
+import colors from '../utils/notification-colors.json';
 import AdminIcon from './AdminIcon.vue';
 
 // Lonceng notifikasi bilah atas. Polling 30 detik, juga saat tab di belakang supaya pesanan baru tetap berbunyi.
@@ -46,14 +48,12 @@ const ICONS = {
     stock: 'box', security: 'shield', system: 'alert', access: 'users', audit: 'document', approval: 'check',
     privacy: 'eye', draft: 'edit', studio: 'video', akc: 'sparkles', akc_research: 'search', customer_block: 'user',
 };
-// Warna petak per kelompok jenis (bukan per jenis), supaya mata cepat memilah: uang, toko, tim, kreatif, peringatan.
-const TONES_BY_KIND = {
-    order: 'shop', stock: 'shop', refund_return: 'shop', complaint: 'shop', chat: 'shop', voucher: 'money', refund: 'money', cancellation: 'money',
-    security: 'alert', system: 'alert',
-    access: 'team', audit: 'team', approval: 'team', privacy: 'team', customer_block: 'team',
-    content: 'creative', video: 'creative', draft: 'creative', studio: 'creative', akc: 'creative', akc_research: 'creative',
+// Warna petak per peristiwa, tidak ada yang sama (D-286). Peristiwa tanpa warna memakai abu-abu; NotificationColorsTest menjaganya.
+// Kunci sistem memuat jenis masalahnya ("system_alert:backup"), jadi semuanya dibaca sebagai "system".
+const tileStyle = (item) => {
+    const [background, color] = colors[item.kind === 'system' ? 'system' : item.event || 'mention'] || [];
+    return { background, color };
 };
-const toneOf = (item) => TONES_BY_KIND[item.kind] || 'shop';
 
 const router = useRouter();
 const route = useRoute();
@@ -193,7 +193,9 @@ async function load(page = meta.value.current_page) {
     let recent;
     let alerts;
     try {
-        const { data } = await api.get('/admin/notifications', { params: { page } });
+        // Lencana "Pesan pembeli" diambil bersamaan, supaya lonceng dan tombol itu berubah pada saat yang sama.
+        if (!auth.can('chats.manage')) unansweredChats.value = 0;
+        const [{ data }] = await Promise.all([api.get('/admin/notifications', { params: { page } }), auth.can('chats.manage') && loadUnansweredChats()]);
         items.value = data.data.items;
         meta.value = data.data.meta;
         unread.value = data.data.unread_count;
@@ -314,6 +316,8 @@ async function previewVolume() {
 const onKeydown = (e) => { if (e.key === 'Escape' && open.value) { e.stopImmediatePropagation(); close(true); } };
 const onPointerDown = (e) => { if (open.value && wrap.value && !wrap.value.contains(e.target)) close(); };
 const onVisible = () => { if (document.visibilityState === 'visible') load(); };
+// Dikirim halaman Chat Pelanggan sesudah membalas atau menutup chat.
+const onRefresh = () => load();
 
 // Notifikasi HP diklik (D-202): service worker membuka /admin?notif=<id> atau mengirim pesan ke tab yang sudah terbuka.
 // Id dibaca lewat API milik akun ini, lalu dibawa ke halaman yang sama dengan klik di lonceng.
@@ -336,6 +340,7 @@ onMounted(() => {
     timer = setInterval(() => load(), POLL_MS);
     alarmTimer = setInterval(tryAlarm, 15000);
     document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('tf-refresh-notifications', onRefresh);
     document.addEventListener('keydown', onKeydown);
     document.addEventListener('pointerdown', onPointerDown);
     // Siapkan audio pada setiap interaksi (aturan autoplay browser); browser HP bisa menghentikannya lagi setelah layar terkunci.
@@ -355,6 +360,7 @@ onBeforeUnmount(() => {
     document.removeEventListener('keydown', primeThenPlay);
     clearTimeout(ringTimer);
     document.removeEventListener('visibilitychange', onVisible);
+    window.removeEventListener('tf-refresh-notifications', onRefresh);
     document.removeEventListener('keydown', onKeydown);
     document.removeEventListener('pointerdown', onPointerDown);
     navigator.serviceWorker?.removeEventListener('message', onWorkerMessage);
@@ -495,7 +501,7 @@ onBeforeUnmount(() => {
                   :class="item.read_at ? '' : 'nf-unread'"
                   @click="openItem(item)"
                 >
-                  <span class="nf-tile flex size-10 shrink-0 items-center justify-center rounded-xl" :data-tone="toneOf(item)" aria-hidden="true">
+                  <span class="nf-tile flex size-10 shrink-0 items-center justify-center rounded-xl" :style="tileStyle(item)" aria-hidden="true">
                     <AdminIcon :name="ICONS[item.kind] || 'bell'" :size="18" />
                   </span>
                   <span class="min-w-0 flex-1">
@@ -538,22 +544,12 @@ onBeforeUnmount(() => {
     --nf-unread-bar: #A9843F;
     --nf-unread-bg: #FCF8F1;
     --nf-hover: #F7EFE2;
-    --nf-shop-bg: #F6E7C8;     --nf-shop-fg: #7A5200;
-    --nf-money-bg: #E3EDDC;    --nf-money-fg: #3D6B3A;
-    --nf-team-bg: #E2EAF0;     --nf-team-fg: #2F5573;
-    --nf-creative-bg: #F2E1E6; --nf-creative-fg: #7A3B52;
-    --nf-alert-bg: #FBE0DC;    --nf-alert-fg: #A1261C;
     --nf-read-bg: #F4EEE6;     --nf-read-fg: #8A6E60;
 }
 html[data-theme='dark'] #notification-panel {
     --nf-unread-bar: #C6A15B;
     --nf-unread-bg: rgb(255 255 255 / 0.03);
     --nf-hover: rgb(255 255 255 / 0.06);
-    --nf-shop-bg: #3D3020;     --nf-shop-fg: #E6C170;
-    --nf-money-bg: #22331F;    --nf-money-fg: #9CCB98;
-    --nf-team-bg: #1F2E3A;     --nf-team-fg: #9DBFDA;
-    --nf-creative-bg: #3E2430; --nf-creative-fg: #E2A7BB;
-    --nf-alert-bg: #46221F;    --nf-alert-fg: #F2A29B;
     --nf-read-bg: #2E2E2E;     --nf-read-fg: #A8A8A8;
 }
 #notification-panel .nf-unread { background-color: var(--nf-unread-bg); }
@@ -571,9 +567,4 @@ html[data-theme='dark'] #notification-panel {
 }
 #notification-panel .nf-row:active { background-color: var(--nf-hover); }
 #notification-panel .nf-tile { background: var(--nf-read-bg); color: var(--nf-read-fg); }
-#notification-panel .nf-tile[data-tone='shop'] { background: var(--nf-shop-bg); color: var(--nf-shop-fg); }
-#notification-panel .nf-tile[data-tone='money'] { background: var(--nf-money-bg); color: var(--nf-money-fg); }
-#notification-panel .nf-tile[data-tone='team'] { background: var(--nf-team-bg); color: var(--nf-team-fg); }
-#notification-panel .nf-tile[data-tone='creative'] { background: var(--nf-creative-bg); color: var(--nf-creative-fg); }
-#notification-panel .nf-tile[data-tone='alert'] { background: var(--nf-alert-bg); color: var(--nf-alert-fg); }
 </style>

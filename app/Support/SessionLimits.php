@@ -38,6 +38,8 @@ final class SessionLimits
      */
     private const BACKGROUND = [
         'api/v1/admin/notifications',
+        'api/v1/admin/store-hours',
+        'api/v1/admin/support-chats/unanswered',
         'api/v1/admin/orders/review-queue',
         'api/v1/auth/session',
     ];

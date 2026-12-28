@@ -20,6 +20,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -49,7 +50,8 @@ class SupportChatService
 
     /**
      * Semua percakapan milik pengunjung ini. Akun didahulukan; token tamu hanya dipakai selama akun itu belum punya percakapan,
-     * supaya chat yang dimulai sebelum masuk tidak hilang.
+     * supaya chat yang dimulai sebelum masuk tidak hilang. Untuk akun, chat tamu itu hanya ikut bila kontaknya sama dengan
+     * email atau nomor akun: di perangkat bersama, chat tamu orang lain tidak boleh terbawa ke akun yang masuk sesudahnya.
      *
      * @return Collection<int, SupportChat> terlama lebih dulu
      */
@@ -61,7 +63,9 @@ class SupportChatService
             return $own;
         }
 
-        return SupportChat::whereNull('user_id')->where('guest_token_hash', self::hash($token))->orderBy('id')->get();
+        return SupportChat::whereNull('user_id')->where('guest_token_hash', self::hash($token))
+            ->when($user, fn (EloquentBuilder $query) => $query->whereIn('guest_contact', array_filter([strtolower($user->email), $user->phone])))
+            ->orderBy('id')->get();
     }
 
     public static function hash(string $token): string
@@ -116,7 +120,7 @@ class SupportChatService
 
             // Tiap pesan berbunyi. Notifikasi lama percakapan ini yang belum dibaca diganti, supaya lonceng tidak penuh.
             DatabaseNotification::where('type', StaffEvent::class)->whereNull('read_at')->where('data->event', 'chat_message')->where('data->label', $locked->public_id)->delete();
-            $this->notifier->toRoles(['customer-service', 'super-admin'], $this->event('chat_message', $locked, 'Pesan chat baru dari pelanggan'));
+            $this->notifier->toRoles(['customer-service', 'super-admin'], $this->event('chat_message', $locked, 'Pesan chat baru dari '.Str::limit($locked->customerName(), 40)));
 
             return $message;
         }, 3);
@@ -128,6 +132,7 @@ class SupportChatService
             $locked = $this->lockOpen($chat);
             $message = $locked->messages()->create(['sender' => SupportChatMessage::STAFF, 'user_id' => $actor->id, 'type' => $type, 'body' => $body, ...($photo ? $this->content('', $photo) : [])]);
             $locked->update(['last_message_at' => now(), 'waiting_since' => null, 'reminded_at' => null, 'staff_read_id' => $message->id]);
+            $this->readNotifications($locked);
 
             return $message;
         }, 3);
@@ -171,6 +176,8 @@ class SupportChatService
     public function purge(EloquentBuilder $chats): int
     {
         $photos = SupportChatMessage::whereIn('support_chat_id', (clone $chats)->select('id'))->whereNotNull('photo_path')->pluck('photo_path')->all();
+        // Judul notifikasi memuat nama pelanggan, jadi ikut dihapus bersama chatnya.
+        DatabaseNotification::where('type', StaffEvent::class)->whereIn('data->label', (clone $chats)->pluck('public_id'))->delete();
         $count = $chats->delete();
         // Berkas baru dihapus setelah baris benar-benar hilang.
         DB::afterCommit(fn () => Storage::disk('local')->delete($photos));
@@ -182,6 +189,24 @@ class SupportChatService
     private function content(string $body, ?string $photo): array
     {
         return $photo ? ['type' => SupportChatMessage::PHOTO, 'photo_path' => $photo] : ['body' => $body];
+    }
+
+    /** Pesan pelanggan yang belum dibalas, di semua percakapan yang masih menunggu. */
+    public function unanswered(): int
+    {
+        return SupportChatMessage::where('sender', SupportChatMessage::CUSTOMER)
+            ->whereIn('support_chat_id', SupportChat::where('status', SupportChat::OPEN)->whereNotNull('waiting_since')->select('id'))
+            ->whereNotExists(fn ($query) => $query->selectRaw('1')->from('support_chat_messages as reply')
+                ->whereColumn('reply.support_chat_id', 'support_chat_messages.support_chat_id')
+                ->whereColumn('reply.id', '>', 'support_chat_messages.id')
+                ->where('reply.sender', SupportChatMessage::STAFF))
+            ->count();
+    }
+
+    /** Sudah ditangani: notifikasi pesan percakapan ini dianggap dibaca untuk semua staf. */
+    private function readNotifications(SupportChat $chat): void
+    {
+        DatabaseNotification::where('type', StaffEvent::class)->whereNull('read_at')->where('data->label', $chat->public_id)->update(['read_at' => now()]);
     }
 
     /** Kartu "Isi form refund": laporan yang masih menunggu dibuka dulu lewat jalur D-282, jadi aturannya tetap satu. */
@@ -249,6 +274,9 @@ class SupportChatService
             if ($actor) {
                 AuditLog::record('chat.closed', $locked, [], $actor->id);
             }
+            if ($by !== 'idle') {
+                $this->readNotifications($locked);
+            }
 
             return $locked;
         }, 3);
@@ -284,6 +312,19 @@ class SupportChatService
             SupportChatMessage::WHATSAPP => $this->site->whatsappUrl(__('store.customerService.cs.waText', [], $locale)),
             default => null,
         };
+    }
+
+    /**
+     * Kontak untuk mengisi form refund dari kartu, supaya pelanggan langsung ke langkah 3. Tamu hanya menerima kembali kontak yang ia tulis
+     * sendiri; form tetap mencocokkannya dengan pesanan di server.
+     */
+    public function cardContact(SupportChatMessage $message, SupportChat $chat): ?string
+    {
+        if ($message->type !== SupportChatMessage::REFUND_FORM) {
+            return null;
+        }
+
+        return $chat->user_id === null ? $chat->guest_contact : $chat->ownOrder((string) $message->body)?->customer_email;
     }
 
     /** Sekali per tunggu: pesan pelanggan belum dibalas 10 menit pada jam buka toko. */
@@ -346,7 +387,7 @@ class SupportChatService
         return $locked;
     }
 
-    /** Tanpa nama atau isi pesan: notifikasi staf tersimpan lebih lama daripada chatnya. */
+    /** Tanpa isi pesan. Nama pelanggan hanya di judul notifikasi pesan baru; dihapus bersama chatnya (purge). */
     private function event(string $event, SupportChat $chat, string $title): StaffEvent
     {
         return new StaffEvent($event, 'chat', $chat->public_id, $title, 'Buka Chat Pelanggan untuk membalas.');

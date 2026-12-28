@@ -625,7 +625,7 @@ class RefundTest extends TestCase
         $this->assertSame(2, AuditLog::where('action', 'follow_up.created')->count());
     }
 
-    public function test_dashboard_shows_store_hours_for_cs_only(): void
+    public function test_store_hours_go_to_every_tuffero_role_and_service_stats_to_cs_only(): void
     {
         $cs = $this->staff('customer-service');
         $text = function (string $at) use ($cs) {
@@ -633,7 +633,7 @@ class RefundTest extends TestCase
             // Sesi lama melewati batas tidak aktif (D-205); pengguna nyata masuk lagi, jadi mulai sesi baru.
             $this->flushSession();
 
-            return $this->actingAs($cs)->getJson('/api/v1/admin/dashboard')->assertOk()->json('data.store_hours');
+            return $this->actingAs($cs)->getJson('/api/v1/admin/store-hours')->assertOk()->json('data.store_hours');
         };
 
         $this->assertSame(['open' => true, 'text' => 'Toko buka, tutup pukul 16.00 WIB'], $text('2026-11-16 10:00')); // Senin
@@ -642,9 +642,10 @@ class RefundTest extends TestCase
         $this->assertSame(['open' => false, 'text' => 'Toko tutup, buka Senin pukul 09.00 WIB'], $text('2026-11-14 17:00')); // Sabtu sore
         $this->assertSame(['open' => false, 'text' => 'Toko tutup, buka besok pukul 09.00 WIB'], $text('2026-11-15 12:00')); // Minggu
 
-        $owner = $this->actingAs($this->staff('owner'))->getJson('/api/v1/admin/dashboard')->assertOk()->json('data');
-        $this->assertNull($owner['store_hours']);
-        $this->assertSame([], $owner['service_stats']);
+        $owner = $this->actingAs($this->staff('owner'));
+        $this->assertNotNull($owner->getJson('/api/v1/admin/store-hours')->assertOk()->json('data.store_hours'));
+        $this->assertSame([], $owner->getJson('/api/v1/admin/dashboard')->assertOk()->json('data.service_stats'));
+        $this->actingAs($this->staff('admin-akc'))->getJson('/api/v1/admin/store-hours')->assertForbidden();
     }
 
     public function test_dashboard_service_stats_summarise_the_last_30_days_without_customer_data(): void

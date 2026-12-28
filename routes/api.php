@@ -281,6 +281,7 @@ Route::prefix('v1')->group(function () {
         // D-285: Super Admin masuk sebagai staf (tanpa kode MFA tambahan, keputusan pemilik 28 Des 2026; MFA-nya sendiri wajib sudah terpasang).
         Route::post('/users/{user}/impersonate', [ImpersonationController::class, 'start'])->middleware(['role:super-admin', 'mfa.enrolled', 'throttle:30,1']);
         Route::get('/dashboard', [DashboardController::class, 'index']);
+        Route::get('/store-hours', [DashboardController::class, 'storeHours']);
         Route::get('/reports', [ReportController::class, 'index'])->middleware('permission:reports.view|reports.view_summary');
         // Kotak laporan AI (D-260): Claude berbayar, jadi MFA, throttle per akun, dan batas harian toko (ReportAssistant::DAILY_LIMIT).
         Route::post('/reports/ai', [ReportController::class, 'ai'])->middleware(['permission:reports.view', 'mfa.enrolled', 'throttle:5,1']);
@@ -578,6 +579,7 @@ Route::prefix('v1')->group(function () {
         // D-283: hanya Customer Service dan Super Admin.
         Route::middleware(['permission:chats.manage', 'mfa.enrolled'])->prefix('support-chats')->group(function () {
             Route::get('/', [AdminSupportChatController::class, 'index']);
+            Route::get('/unanswered', [AdminSupportChatController::class, 'unanswered']);
             Route::get('/{chat}', [AdminSupportChatController::class, 'show']);
             Route::get('/{chat}/messages', [AdminSupportChatController::class, 'messages']);
             Route::get('/{chat}/templates', [AdminSupportChatController::class, 'templates']);

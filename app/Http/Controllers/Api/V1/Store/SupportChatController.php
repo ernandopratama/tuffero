@@ -144,6 +144,7 @@ class SupportChatController extends Controller
                     ...$message->only(['id', 'sender', 'type', 'body']),
                     'at' => $message->created_at->toIso8601String(),
                     'url' => $message->photo_path ? "/api/v1/support-chat/photos/{$message->id}" : $this->chats->cardUrl($message, $locale),
+                    'contact' => $this->chats->cardContact($message, $threads->firstWhere('id', $message->support_chat_id)),
                 ]),
         ];
     }

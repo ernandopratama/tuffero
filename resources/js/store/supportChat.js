@@ -113,6 +113,13 @@ export const supportChat = () => ({
     cardButton(m) { return this.c.cards[m.type]?.button ?? ''; },
     cardTarget(m) { return m.type === 'whatsapp' ? '_blank' : null; },
 
+    // Kartu form refund: kontak dititipkan sekali pakai (dibaca refund.js), jadi form langsung ke langkah 3. Chat diperkecil supaya form tidak tertutup.
+    followCard(m) {
+        if (m.type !== 'refund_form') return;
+        this.remember('min');
+        try { sessionStorage.setItem('tf-refund-contact', JSON.stringify({ order: m.body, contact: m.contact })); } catch { /* penyimpanan diblokir: kontak diisi manual */ }
+    },
+
     savedWindow() { try { return sessionStorage.getItem(WINDOW_KEY) || 'min'; } catch { return 'min'; } },
     remember(state) { try { sessionStorage.setItem(WINDOW_KEY, state); } catch { /* penyimpanan diblokir: jendela mulai diperkecil di halaman berikutnya */ } },
 

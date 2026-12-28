@@ -133,6 +133,7 @@ async function act(path, body = {}) {
         await api.post(`/admin/support-chats/${chat.value.id}/${path}`, body);
         await refresh().catch(() => {});
         load();
+        window.dispatchEvent(new Event('tf-refresh-notifications'));
         return true;
     } catch (e) {
         const { message, fields } = apiError(e);

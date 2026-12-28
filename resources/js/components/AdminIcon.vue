@@ -65,6 +65,7 @@ const PATHS = {
     collapse: 'M17 6l-6 6 6 6M11 6l-6 6 6 6',
     'arrow-right': 'M5 12h14M13 6l6 6-6 6',
     plus: 'M12 5v14M5 12h14',
+    headset: 'M4 14v-2a8 8 0 0116 0v2M4 14h3v5H5a1 1 0 01-1-1v-4zM20 14h-3v5h2a1 1 0 001-1v-4zM17 19c0 1.3-1.5 2-4 2',
     bell: 'M6 16v-5a6 6 0 1112 0v5l2 2H4l2-2zM10 21h4',
     volume: 'M4 9v6h4l5 4V5L8 9H4zM16.5 9a4 4 0 010 6M19 6.5a8 8 0 010 11',
     'volume-off': 'M4 9v6h4l5 4V5L8 9H4zM17 9l5 6M22 9l-5 6',
