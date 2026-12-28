@@ -26,6 +26,9 @@ class MidtransService
     /** Metode bawaan jendela bayar (keputusan pemilik 2026-11-07): QRIS, virtual account, dan kartu. */
     public const DEFAULT_PAYMENT_METHODS = ['gopay', 'shopeepay', 'other_qris', 'bca_va', 'bni_va', 'bri_va', 'permata_va', 'echannel', 'cimb_va', 'other_va', 'credit_card'];
 
+    /** Awal pesan kegagalan refund yang hasilnya belum tentu: dana bisa saja sudah keluar (D-281). */
+    public const UNCERTAIN = 'Hasil belum pasti';
+
     public function __construct(private OrderStatusService $status, private StaffNotifier $notifier) {}
 
     public function enabled(): bool
@@ -388,7 +391,7 @@ class MidtransService
         $code = fn ($response) => (int) ($response->json('status_code') ?? $response->status());
 
         $failed = function (string $via, ?Response $response) use ($order, $refundKey, $amount, $void, $code): array {
-            $recorded = $this->moneyReturned($order, $refundKey, $amount, $void);
+            $recorded = $this->refundRecord($order, $refundKey, $amount, $void)['returned'];
 
             if ($recorded === true) {
                 return ['ok' => true, 'via' => $via, 'message' => ''];
@@ -402,7 +405,7 @@ class MidtransService
 
             return ['ok' => false, 'via' => $via, 'message' => $rejected
                 ? mb_substr($reason, 0, 190)
-                : 'Hasil belum pasti, cek transaksi ini di dashboard Midtrans sebelum transfer manual ('.mb_substr($reason, 0, 90).')'];
+                : self::UNCERTAIN.', cek transaksi ini di dashboard Midtrans sebelum transfer manual ('.mb_substr($reason, 0, 90).')'];
         };
 
         $via = $void ? 'cancel' : 'refund';
@@ -445,12 +448,13 @@ class MidtransService
     }
 
     /**
-     * Ditanyakan ke API Status setelah permintaan pengembalian dana gagal: jawaban bisa hilang di jalan padahal dananya sudah keluar.
+     * Ditanyakan ke API Status setelah permintaan pengembalian dana gagal (jawaban bisa hilang di jalan padahal dananya sudah keluar)
+     * dan lewat tombol "Cek status" staf (D-290). Hanya membaca, tidak pernah mengirim refund.
      * Refund per barang dicocokkan dengan `refund_key` dan jumlahnya; pembatalan cukup status `refund` penuh atau `cancel` (void).
      *
-     * @return bool|null null = tidak bisa dipastikan
+     * @return array{returned: bool|null, status: string|null} `returned` null = tidak bisa dipastikan; `status` = status transaksi di Midtrans
      */
-    private function moneyReturned(Order $order, string $refundKey, ?int $amount, bool $void): ?bool
+    public function refundRecord(Order $order, string $refundKey, ?int $amount, bool $void): array
     {
         try {
             $response = Http::withBasicAuth((string) config('services.midtrans.server_key'), '')->acceptJson()->timeout(10)->connectTimeout(5)
@@ -458,21 +462,21 @@ class MidtransService
         } catch (Throwable $e) {
             Log::warning('Midtrans refund status check failed', ['order' => $order->order_number, 'error' => $e->getMessage()]);
 
-            return null;
+            return ['returned' => null, 'status' => null];
         }
 
         $status = $response->json('transaction_status');
 
         if (! $response->successful() || ! is_string($status)) {
-            return null;
+            return ['returned' => null, 'status' => null];
         }
 
-        if ($amount === null) {
-            return $status === 'refund' || ($void && $status === 'cancel');
-        }
+        $returned = $amount === null
+            ? $status === 'refund' || ($void && $status === 'cancel')
+            : in_array($status, ['refund', 'partial_refund'], true) && collect($response->json('refunds'))
+                ->contains(fn ($refund) => ($refund['refund_key'] ?? null) === $refundKey && (int) ($refund['refund_amount'] ?? 0) === $amount);
 
-        return in_array($status, ['refund', 'partial_refund'], true) && collect($response->json('refunds'))
-            ->contains(fn ($refund) => ($refund['refund_key'] ?? null) === $refundKey && (int) ($refund['refund_amount'] ?? 0) === $amount);
+        return ['returned' => $returned, 'status' => mb_substr($status, 0, 30)];
     }
 
     private function orderApiUrl(string $orderNumber, string $action): string

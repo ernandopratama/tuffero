@@ -55,7 +55,7 @@
 					<template x-if="isSystem(m)"><p class="sc-system" x-text="systemText(m)"></p></template>
 					<template x-if="isMine(m)"><p class="sc-msg is-mine" x-text="m.body"></p></template>
 					<template x-if="isReply(m)"><div class="sc-them"><span class="sc-ava" aria-hidden="true">{{ $site->lineIcon('headset', 16) }}</span><p class="sc-msg" x-text="m.body"></p></div></template>
-					<template x-if="isPhoto(m)"><a class="sc-pic" :class="photoClass(m)" :href="m.url" target="_blank" rel="noopener"><img :src="m.url" alt="{{ $sc['photo'] }}" @load="scrollToEnd"></a></template>
+					<template x-if="isPhoto(m)"><a class="sc-pic" :class="photoClass(m)" :href="m.url" data-tf-zoom target="_blank" rel="noopener"><img :src="m.url" alt="{{ $sc['photo'] }}" @load="scrollToEnd"></a></template>
 					<template x-if="isCard(m)">
 						<div class="sc-card"><p x-text="cardText(m)"></p><a class="sc-cta" :href="m.url" :target="cardTarget(m)" rel="noopener noreferrer" @click="followCard(m)"><span x-text="cardButton(m)"></span><i aria-hidden="true">{{ $site->lineIcon('arrowRight', 18) }}</i></a></div>
 					</template>
@@ -71,7 +71,7 @@
 
 		<p class="sc-error" role="alert" x-show="error" x-text="error"></p>
 		<div class="sc-chip" x-show="photo" style="display: none">
-			<img :src="photoUrl" alt="">
+			<img data-tf-zoom role="button" tabindex="0" aria-haspopup="dialog" aria-label="{{ __('store.photoZoom.open') }}" :src="photoUrl" alt="">
 			<span>{{ $sc['photo'] }}</span>
 			<button type="button" class="cs-head-btn" aria-label="{{ $sc['removePhoto'] }}" @click="dropPhoto">{{ $site->lineIcon('close', 18) }}</button>
 		</div>

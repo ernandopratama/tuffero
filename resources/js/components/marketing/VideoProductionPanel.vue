@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { openAsset } from '../../composables/useMediaViewer';
 import AdminIcon from '../AdminIcon.vue';
 import VideoLoader from './VideoLoader.vue';
 import TidyText from '../TidyText.vue';
@@ -337,7 +338,7 @@ defineExpose({ prefill, canRevise });
         <ol class="grid gap-3 sm:grid-cols-2">
           <li v-for="(scene, i) in scenes" :key="i" class="flex min-w-0 gap-3 rounded-2xl border border-border bg-surface p-3">
             <div class="w-20 shrink-0 sm:w-24">
-              <img v-if="scene.frame_url" :src="scene.frame_url" :alt="`Bingkai adegan ${i + 1}`" loading="lazy" class="aspect-[9/16] w-full rounded-xl bg-accent-tint-12 object-cover" />
+              <img v-zoom v-if="scene.frame_url" :src="scene.frame_url" :alt="`Bingkai adegan ${i + 1}`" loading="lazy" class="aspect-[9/16] w-full rounded-xl bg-accent-tint-12 object-cover" />
               <div v-else class="grid aspect-[9/16] w-full place-items-center rounded-xl bg-accent-tint-12 text-label-sm text-secondary">Tanpa bingkai</div>
             </div>
             <div class="min-w-0 flex-1 space-y-1.5">
@@ -472,7 +473,7 @@ defineExpose({ prefill, canRevise });
       <ul class="mt-space-sm space-y-1.5">
         <li v-for="asset in savedAssets" :key="asset.id" class="flex min-w-0 items-center gap-2 rounded-xl bg-accent-tint-12 py-1 pl-3 pr-1 text-body-sm">
           <AdminIcon :name="asset.kind === 'video' ? 'video' : asset.kind === 'image' ? 'image' : 'document'" :size="16" class="shrink-0" />
-          <a :href="asset.url" target="_blank" rel="noopener" class="flex min-h-11 min-w-0 flex-1 items-center truncate rounded-lg underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-primary">{{ asset.name }}</a>
+          <a :href="asset.url" target="_blank" rel="noopener" @click="openAsset(asset, $event)" class="flex min-h-11 min-w-0 flex-1 items-center truncate rounded-lg underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-primary">{{ asset.name }}</a>
           <span class="shrink-0 tabular-nums text-secondary">{{ fileSize(asset.size) }}</span>
           <button v-if="canManage" type="button" :disabled="busy || working" class="grid size-11 shrink-0 place-items-center rounded-full hover:bg-accent-tint-15 focus-visible:outline-2 focus-visible:outline-primary disabled:opacity-50" :aria-label="`Hapus lampiran ${asset.name}`" @click="deleteAsset(asset)"><AdminIcon name="trash" :size="16" /></button>
         </li>

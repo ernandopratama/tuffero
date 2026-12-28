@@ -190,6 +190,11 @@ return [
             'status' => 'The money for refund :ref for order :order has been transferred.',
             'next' => 'When it arrives depends on your bank. Contact customer service if you have not received it.',
         ],
+        'refund_paid_midtrans' => [
+            'subject' => 'Refund :ref has been returned',
+            'status' => 'Refund :ref for order :order has been returned to the payment method you used.',
+            'next' => 'When it arrives depends on your bank or payment method. The estimate is on your order page. Contact customer service if you have not received it.',
+        ],
         'refund_paid_resend' => [
             'subject' => 'Replacement for return :ref has been sent',
             'status' => 'Return :ref for order :order was settled by sending a replacement.',

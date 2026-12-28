@@ -26,9 +26,9 @@
 						@endforeach
 					</ul>
 				</div>
-				<div class="tf-about-images">
-					<figure class="image-anime wow fadeInUp"><img src="/images/landing/tentang-1.webp" alt="{{ $p['story']['photo1'] }}" loading="lazy"></figure>
-					<figure class="image-anime wow fadeInUp" data-wow-delay="0.08s"><img src="/images/landing/tentang-2.webp" alt="{{ $p['story']['photo2'] }}" loading="lazy"></figure>
+				<div class="tf-about-images" data-tf-zoom-set>
+					<figure class="image-anime wow fadeInUp"><img data-tf-zoom role="button" tabindex="0" aria-haspopup="dialog" src="/images/landing/tentang-1.webp" alt="{{ $p['story']['photo1'] }}" loading="lazy"></figure>
+					<figure class="image-anime wow fadeInUp" data-wow-delay="0.08s"><img data-tf-zoom role="button" tabindex="0" aria-haspopup="dialog" src="/images/landing/tentang-2.webp" alt="{{ $p['story']['photo2'] }}" loading="lazy"></figure>
 					<div class="tf-years"><strong><span class="counter">{{ $site->years() }}</span></strong><span>{{ $site->rich($t['about']['years']) }}</span></div>
 				</div>
 			</div>
@@ -42,10 +42,10 @@
 			</div>
 			<div class="tf-team wow fadeInUp" role="region" aria-roledescription="carousel" aria-label="{{ $p['team']['eyebrow'] }}" data-pause="{{ $p['team']['pause'] }}" data-play="{{ $p['team']['play'] }}">
 				<div class="swiper">
-					<div class="swiper-wrapper">
+					<div class="swiper-wrapper" data-tf-zoom-set>
 						@for ($n = 0; $n < 6; $n++)
 							<div class="swiper-slide"@if ($n > 2) aria-hidden="true"@endif>
-								<figure><img src="/images/landing/web/tentang-{{ $n % 3 + 3 }}.webp" alt="{{ $n < 3 ? $p['team']['alts'][$n] : '' }}" width="1600" height="1067" loading="lazy" decoding="async" draggable="false"></figure>
+								<figure><img data-tf-zoom @if ($n < 3) role="button" tabindex="0" aria-haspopup="dialog" @endif src="/images/landing/web/tentang-{{ $n % 3 + 3 }}.webp" alt="{{ $n < 3 ? $p['team']['alts'][$n] : '' }}" width="1600" height="1067" loading="lazy" decoding="async" draggable="false"></figure>
 							</div>
 						@endfor
 					</div>

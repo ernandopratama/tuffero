@@ -162,9 +162,9 @@
 						</ul>
 						<a href="{{ $site->route('about') }}" class="tf-btn tf-btn-medium wow fadeInUp" data-wow-delay="0.14s">{{ $t['about']['more'] }} {{ $site->icon('north_east', 12) }}</a>
 					</div>
-					<div class="tf-about-images">
-						<figure class="image-anime wow fadeInUp"><img loading="lazy" decoding="async" src="{{ $img('tentang-1.webp') }}" {{ $site->imageSize($img('tentang-1.webp')) }} alt="{{ $t['about']['photo1'] }}"></figure>
-						<figure class="image-anime wow fadeInUp" data-wow-delay="0.08s"><img loading="lazy" decoding="async" src="{{ $img('tentang-2.webp') }}" {{ $site->imageSize($img('tentang-2.webp')) }} alt="{{ $t['about']['photo2'] }}"></figure>
+					<div class="tf-about-images" data-tf-zoom-set>
+						<figure class="image-anime wow fadeInUp"><img data-tf-zoom role="button" tabindex="0" aria-haspopup="dialog" loading="lazy" decoding="async" src="{{ $img('tentang-1.webp') }}" {{ $site->imageSize($img('tentang-1.webp')) }} alt="{{ $t['about']['photo1'] }}"></figure>
+						<figure class="image-anime wow fadeInUp" data-wow-delay="0.08s"><img data-tf-zoom role="button" tabindex="0" aria-haspopup="dialog" loading="lazy" decoding="async" src="{{ $img('tentang-2.webp') }}" {{ $site->imageSize($img('tentang-2.webp')) }} alt="{{ $t['about']['photo2'] }}"></figure>
 						<div class="tf-years"><strong><span class="counter">{{ $site->years() }}</span></strong><span>{{ $site->rich($t['about']['years']) }}</span></div>
 					</div>
 				</div>
@@ -221,9 +221,9 @@
 						@endforeach
 					</ul>
 				</div>
-				<div class="tf-why-images">
+				<div class="tf-why-images" data-tf-zoom-set>
 					<div class="tf-why-col-a">
-						<figure class="image-anime wow fadeInUp"><img loading="lazy" decoding="async" src="{{ $img('kenapa-1.webp') }}" {{ $site->imageSize($img('kenapa-1.webp')) }} alt="{{ $t['why']['photo1'] }}"></figure>
+						<figure class="image-anime wow fadeInUp"><img data-tf-zoom role="button" tabindex="0" aria-haspopup="dialog" loading="lazy" decoding="async" src="{{ $img('kenapa-1.webp') }}" {{ $site->imageSize($img('kenapa-1.webp')) }} alt="{{ $t['why']['photo1'] }}"></figure>
 						<a href="{{ $site->route('contact') }}" class="tf-help wow fadeInUp" data-wow-delay="0.06s"><em>{{ $t['why']['helpA'] }}</em><strong>{{ $t['why']['helpB'] }}</strong></a>
 					</div>
 					<div class="tf-why-col-b">
@@ -231,7 +231,7 @@
 							<p>{{ $t['why']['trusted'] }}</p>
 							<div class="tf-dots"><span></span><span></span><span class="is-dark"></span><span class="is-dark"></span></div>
 						</div>
-						<figure class="image-anime wow fadeInUp" data-wow-delay="0.12s"><img loading="lazy" decoding="async" src="{{ $img('kenapa-2.webp') }}" {{ $site->imageSize($img('kenapa-2.webp')) }} alt="{{ $t['why']['photo2'] }}"></figure>
+						<figure class="image-anime wow fadeInUp" data-wow-delay="0.12s"><img data-tf-zoom role="button" tabindex="0" aria-haspopup="dialog" loading="lazy" decoding="async" src="{{ $img('kenapa-2.webp') }}" {{ $site->imageSize($img('kenapa-2.webp')) }} alt="{{ $t['why']['photo2'] }}"></figure>
 					</div>
 				</div>
 			</div>

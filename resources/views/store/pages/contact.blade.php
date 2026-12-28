@@ -22,7 +22,7 @@
 					</div>
 					<div class="tf-contact-actions">
 						<a href="{{ $site->phoneHref() }}" class="tf-contact-value">{{ $site->phoneDisplay() }}</a>
-						<button type="button" class="tf-contact-copy" @click="copyPhone"><span role="status" x-text="copied ? @js($p['phone']['copied']) : @js($p['phone']['copy'])">{{ $p['phone']['copy'] }}</span></button>
+						@include('store.partials.copy-button', ['label' => $p['phone']['copy'], 'click' => 'copyPhone'])
 					</div>
 					<a href="{{ $site->whatsappUrl($p['phone']['waText']) }}" class="tf-contact-wa" target="_blank" rel="noopener noreferrer" aria-label="{{ $p['phone']['wa'] }} ({{ $t['aria']['newTab'] }})">{{ $site->lineIcon('whatsapp', 20) }}<span>{{ $p['phone']['wa'] }}</span></a>
 					<p class="tf-contact-wa-note">{{ $p['phone']['waNote'] }}</p>

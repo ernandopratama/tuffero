@@ -24,6 +24,7 @@ use Illuminate\Support\Facades\URL;
  * @property CarbonInterface|null $cancel_requested_at
  * @property int $payment_attempt
  * @property-read Shipment|null $shipment
+ * @property-read int $unreviewed_count hanya ada bila dimuat lewat withCount (Pesanan Saya)
  */
 #[Fillable([
     'user_id', 'public_ref', 'order_number', 'access_token_hash', 'idempotency_key', 'warehouse_id',

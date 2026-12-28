@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuditLog;
 use App\Models\InventoryStock;
 use App\Models\Order;
 use App\Models\PaymentEvent;
@@ -10,9 +11,12 @@ use App\Models\Refund;
 use App\Models\Setting;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Services\RefundService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Testing\TestResponse;
 use Tests\OpensRefundForm;
 use Tests\TestCase;
 
@@ -25,6 +29,8 @@ class ItemAutoRefundTest extends TestCase
     use OpensRefundForm, RefreshDatabase;
 
     private const REFUND_URL = 'api.sandbox.midtrans.com/v2/*/refund';
+
+    private const STATUS_URL = 'api.sandbox.midtrans.com/v2/*/status';
 
     private User $cs;
 
@@ -196,5 +202,181 @@ class ItemAutoRefundTest extends TestCase
         $this->assertFalse($this->detail($this->approved('bank_transfer'))['auto_refund_available']);
         $this->assertFalse($this->detail($this->approved('qris', 'voucher'))['auto_refund_available']);
         Http::assertNothingSent();
+    }
+
+    // ---------- keterangan dana dan cek status (D-290) ----------
+
+    /** Isi jawaban API Status yang memuat refund pengajuan ini. */
+    private function listed(Refund $refund): array
+    {
+        return ['status_code' => '200', 'transaction_status' => 'partial_refund', 'refunds' => [['refund_key' => $refund->refund_number, 'refund_amount' => $refund->totalRefund().'.00']]];
+    }
+
+    private function check(Refund $refund, ?User $by = null): TestResponse
+    {
+        return $this->actingAs($by ?? $this->cs)->postJson("/api/v1/admin/refunds/{$refund->public_ref}/refund-status");
+    }
+
+    /** Refund QRIS yang jawabannya hilang: hasilnya belum pasti. */
+    private function uncertain(array $statuses): Refund
+    {
+        $this->enable();
+        $refund = $this->approved('qris');
+        $this->goodsArrive($refund);
+        $answers = Http::sequence()->push(['status_code' => '200', 'transaction_status' => 'settlement']);
+        foreach ($statuses as $status) {
+            $answers->push($status === 'listed' ? $this->listed($refund->fresh()) : $status);
+        }
+        Http::fake([self::REFUND_URL => Http::sequence()->pushFailedConnection('timeout'), self::STATUS_URL => $answers]);
+        $this->actingAs($this->cs)->postJson("/api/v1/admin/refunds/{$refund->public_ref}/auto-refund")->assertUnprocessable();
+
+        return $refund->fresh();
+    }
+
+    public function test_payout_state_follows_the_goods_the_attempt_and_the_result(): void
+    {
+        $this->enable();
+        Http::fake([self::REFUND_URL => Http::sequence()->push(['status_code' => '412', 'status_message' => 'Ditolak'])->push(['status_code' => '200', 'transaction_status' => 'partial_refund']), self::STATUS_URL => Http::response(['status_code' => '200', 'transaction_status' => 'settlement'])]);
+        $refund = $this->approved('qris');
+        $payout = fn () => $this->detail($refund)['payout'];
+
+        $this->assertSame(['midtrans', 'waiting_goods', false], [$payout()['method'], $payout()['state'], $payout()['can_check']]);
+        $this->goodsArrive($refund);
+        $this->assertSame('ready', $payout()['state']);
+        $this->assertSame(['approved', 'goods', 'sent', 'done'], array_column($payout()['steps'], 'key'));
+        $this->assertNull($payout()['steps'][2]['at']);
+        $this->assertSame(['order_id' => $refund->order->order_number, 'transaction_id' => 'trx-'.$refund->order_id, 'refund_key' => $refund->refund_number, 'payment_type' => 'qris'], $payout()['midtrans']);
+
+        $this->actingAs($this->cs)->postJson("/api/v1/admin/refunds/{$refund->public_ref}/auto-refund")->assertUnprocessable();
+        $this->assertSame('failed', $payout()['state']);
+        $this->assertNotNull($payout()['steps'][2]['at']);
+
+        $this->actingAs($this->cs)->postJson("/api/v1/admin/refunds/{$refund->public_ref}/auto-refund")->assertOk();
+        $this->assertSame(['midtrans', 'done'], [$payout()['method'], $payout()['state']]);
+    }
+
+    public function test_manual_and_non_refund_payouts_never_mention_midtrans(): void
+    {
+        $this->enable();
+        Http::fake();
+
+        $manual = $this->approved('bank_transfer');
+        $payout = $this->detail($manual)['payout'];
+        $this->assertSame(['manual', null, false, 'manual'], [$payout['method'], $payout['midtrans'], $payout['can_check'], $payout['arrival']]);
+        $this->assertNotContains('sent', array_column($payout['steps'], 'key'));
+        $this->check($manual)->assertUnprocessable();
+
+        $voucher = $this->approved('qris', 'voucher');
+        $this->assertNull($this->detail($voucher)['payout']);
+        $this->check($voucher)->assertUnprocessable();
+        Http::assertNothingSent();
+    }
+
+    public function test_status_check_completes_an_uncertain_refund_once_and_never_sends_a_refund(): void
+    {
+        Mail::fake();
+        $refund = $this->uncertain([['status_code' => '200', 'transaction_status' => 'settlement'], 'listed', 'listed']);
+        $this->assertSame('check', $this->detail($refund)['payout']['state']);
+
+        // Belum tercatat: tidak ada yang berubah selain jejak pengecekan.
+        $this->check($refund)->assertOk()->assertJsonPath('data.outcome', 'not_found');
+        $this->assertSame([Refund::APPROVED, 'failed'], [$refund->fresh()->status, $refund->fresh()->auto_refund_status]);
+        $this->assertSame(['settlement', 'not_found'], [$this->detail($refund)['payout']['last_check']['status'], $this->detail($refund)['payout']['last_check']['outcome']]);
+
+        $this->check($refund)->assertOk()->assertJsonPath('data.outcome', 'completed');
+        $this->assertSame([Refund::REFUNDED, 'midtrans', 'done', null], [$refund->fresh()->status, $refund->fresh()->refund_method, $refund->fresh()->auto_refund_status, $refund->fresh()->auto_refund_error]);
+        $refundedAt = $refund->fresh()->refunded_at;
+
+        $this->travel(5)->minutes();
+        $this->check($refund)->assertOk()->assertJsonPath('data.outcome', 'returned');
+        $this->assertEquals($refundedAt, $refund->fresh()->refunded_at);
+        $this->assertSame(1, $refund->histories()->where('to_status', Refund::REFUNDED)->count());
+        $this->assertSame(1, AuditLog::where('action', 'refund.item_auto_done')->count());
+        $this->assertSame(3, AuditLog::where('action', 'refund.status_checked')->where('actor_user_id', $this->cs->id)->count());
+        $this->assertCount(1, Http::recorded(fn ($sent) => str_ends_with($sent->url(), '/refund')));
+    }
+
+    public function test_status_check_flags_a_manual_transfer_that_midtrans_also_returned(): void
+    {
+        $refund = $this->uncertain(['listed']);
+        $this->actingAs($this->cs)->postJson("/api/v1/admin/refunds/{$refund->public_ref}/refunded", ['reference' => 'TRF-1'])->assertOk();
+
+        $this->check($refund)->assertOk()->assertJsonPath('data.outcome', 'double');
+        $this->assertSame('manual_transfer', $refund->fresh()->refund_method);
+    }
+
+    public function test_status_check_reports_an_unreachable_midtrans(): void
+    {
+        $refund = $this->uncertain([['status_code' => '404']]);
+
+        $this->check($refund)->assertOk()->assertJsonPath('data.outcome', 'unknown');
+        $this->assertSame(Refund::APPROVED, $refund->fresh()->status);
+    }
+
+    public function test_status_check_is_for_the_refund_processor_only_and_is_rate_limited(): void
+    {
+        $refund = $this->uncertain(array_fill(0, 10, ['status_code' => '200', 'transaction_status' => 'settlement']));
+
+        foreach (['store-admin', 'owner', 'warehouse', 'marketing'] as $role) {
+            $this->check($refund, $this->staff($role))->assertForbidden();
+        }
+        foreach (range(1, 10) as $i) {
+            $this->check($refund)->assertOk();
+        }
+        $this->check($refund)->assertTooManyRequests();
+    }
+
+    public function test_customer_sees_amount_destination_and_arrival_without_transaction_numbers(): void
+    {
+        $refund = $this->uncertain([]);
+        $order = $refund->order;
+        PaymentEvent::where('order_id', $order->id)->update(['payload' => json_encode(['transaction_type' => 'off-us'])]);
+        $this->app['auth']->forgetGuards();
+        $url = "/api/v1/orders/{$order->public_ref}";
+
+        $response = $this->withSession(["order_access.{$order->public_ref}" => true])->getJson($url)->assertOk();
+        $this->assertSame(['state' => 'processing', 'total' => $refund->totalRefund(), 'to' => 'qris', 'arrival' => 'qris_off', 'at' => null], $response->json('data.returns.0.detail.payout'));
+        $this->assertStringNotContainsString('trx-', $response->content());
+        $this->assertStringNotContainsString('dashboard Midtrans', $response->content());
+
+        // Tautan pesan (D-272) dan orang lain tidak melihat keterangan dana.
+        $this->flushSession();
+        $this->withSession(["order_view.{$order->public_ref}" => true])->getJson($url)->assertOk()->assertJsonPath('data.returns.0.detail', null);
+        $this->flushSession();
+        $this->getJson($url)->assertNotFound();
+    }
+
+    public function test_every_payout_key_has_text_in_both_languages(): void
+    {
+        foreach (['id', 'en'] as $locale) {
+            foreach (['credit_card', 'qris', 'gopay', 'shopeepay', 'manual'] as $to) {
+                $this->assertTrue(trans()->hasForLocale("store.pages.order.payout.to.{$to}", $locale), "to.{$to} {$locale}");
+            }
+            foreach (['credit_card', 'qris', 'qris_on', 'qris_off', 'gopay', 'shopeepay', 'manual'] as $arrival) {
+                $this->assertTrue(trans()->hasForLocale("store.pages.order.payout.arrival.{$arrival}", $locale), "arrival.{$arrival} {$locale}");
+            }
+            foreach (['review', 'waiting_goods', 'processing', 'done'] as $state) {
+                $this->assertTrue(trans()->hasForLocale("store.pages.order.payout.state.{$state}", $locale), "state.{$state} {$locale}");
+            }
+            foreach (['subject', 'status', 'next'] as $part) {
+                $this->assertTrue(trans()->hasForLocale("customer_mail.messages.refund_paid_midtrans.{$part}", $locale), "email {$part} {$locale}");
+            }
+        }
+    }
+
+    public function test_staff_are_told_to_use_midtrans_only_when_it_applies(): void
+    {
+        $this->enable();
+        $hint = function (string $paymentType): string {
+            $refund = $this->approved($paymentType);
+            $refund->forceFill(['status' => Refund::UNDER_REVIEW, 'goods_back_required' => false, 'approved_amount' => null, 'decided_at' => null])->save();
+            $refund->returnShipment()->delete();
+            app(RefundService::class)->approve($refund->fresh(), 40000, 'Sebagian', $this->admin);
+
+            return json_encode($this->cs->notifications()->get()->pluck('data')->first(fn ($data) => str_contains(json_encode($data), $refund->refund_number) && str_contains(json_encode($data), 'dana menunggu dikembalikan')));
+        };
+
+        $this->assertStringContainsString('Kembalikan lewat Midtrans', $hint('qris'));
+        $this->assertStringContainsString('transfer manual', $hint('bank_transfer'));
     }
 }

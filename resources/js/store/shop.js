@@ -1,6 +1,7 @@
 import { courierInitials, courierLogo, etdText } from './couriers';
 import api from './api';
-import { downloadLabel, printLabel } from './returnLabel';
+import { buildLabel, printLabel, saveLabel } from './returnLabel';
+import { inApp } from './nativeApp';
 import { addressPicker, mix } from './addressPicker';
 import { guestCaptcha, phoneOtp } from './phoneOtp';
 import { reviewForm } from './reviewForm';
@@ -874,7 +875,8 @@ export const orderPage = () => mix(reviewForm(), {
                 ?? (!item.has_shipment ? 'approved' : item.status === 'self_sent' && !item.received_condition ? 'sendSelf' : item.received_condition === 'good' ? 'checked' : item.received_condition || item.status === 'delivered' ? 'arrived' : printable ? 'ready' : item.status === 'expired' ? 'expired' : !item.waybill_id ? 'preparing' : item.expires_at ? 'issued' : 'transit');
             const date = item.expires_at ? wib(item.expires_at, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
 
-            return { ...item, printable, tracked: item.has_shipment && item.status !== 'self_sent', moving: !!item.waybill_id && !item.received_condition, sendByText: item.send_by ? wib(item.send_by, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '', heading: item.customer_choice === 'refund' ? words.kindRefund : words.kindReturn, badge: RETURN_BADGE[stage] ?? 'process', badgeText: words.badges[RETURN_BADGE[stage] ?? 'process'], steps: this.returnSteps(item, paid), rows: this.returnRows(item), openDetail: returns.length === 1, evidence: (item.detail?.evidence ?? []).map((file, i) => ({ ...file, label: (file.video ? words.openVideo : words.openPhoto).replace(':n', i + 1) })), lines: item.lines.map((line) => ({ ...line, name: productName({ product_name: line.product_name_snapshot, variant_name: line.variant_name_snapshot }) })), text: words.stages[stage].replace(':date', date), feeText: !item.has_shipment ? '' : item.payer === 'store' ? words.byStore : words.deducted.replace(':fee', rupiah(item.fee)) };
+            const estimated = item.detail?.amounts?.approved === false && item.detail.amounts.total !== undefined;
+            return { ...item, estimated, printable, tracked: item.has_shipment && item.status !== 'self_sent', moving: !!item.waybill_id && !item.received_condition, sendByText: item.send_by ? wib(item.send_by, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '', heading: item.customer_choice === 'refund' ? words.kindRefund : words.kindReturn, badge: RETURN_BADGE[stage] ?? 'process', badgeText: words.badges[RETURN_BADGE[stage] ?? 'process'], steps: this.returnSteps(item, paid), rows: this.returnRows(item), payoutRows: this.payoutRows(item.detail?.payout, item.detail?.amounts?.total), openDetail: returns.length === 1, evidence: (item.detail?.evidence ?? []).map((file, i) => ({ ...file, label: (file.video ? words.openVideo : words.openPhoto).replace(':n', i + 1) })), lines: item.lines.map((line) => ({ ...line, name: productName({ product_name: line.product_name_snapshot, variant_name: line.variant_name_snapshot }) })), text: words.stages[stage].replace(':date', date), feeText: !item.has_shipment ? '' : item.payer === 'store' ? words.byStore : words.deducted.replace(':fee', rupiah(item.fee)) };
         });
     },
     // Riwayat paket retur per nomor pengajuan: dimuat langsung selama paket belum diperiksa gudang (D-284), selain itu saat "Lacak paket" dibuka. Di luar returnCards supaya kartu tidak dirender ulang.
@@ -923,6 +925,21 @@ export const orderPage = () => mix(reviewForm(), {
 
         return steps.map((step, i) => ({ ...step, key: i, day: day(step.at), current: i === current, css: { 'is-done': !!step.done, 'is-stop': !!step.stop, 'is-now': i === current }, aria: i === current ? 'step' : null }));
     },
+    // Keterangan dana kembali (D-290) untuk kartu pengajuan dan pesanan yang dibatalkan. `total` = perkiraan selama belum disetujui.
+    payoutRows(payout, total) {
+        if (!payout) return [];
+        const words = this.words.payout;
+        const rows = [
+            [words.status, words.state[payout.state]],
+            [payout.state === 'review' ? words.totalEstimate : words.total, rupiah(payout.state === 'review' ? total ?? payout.total : payout.total)],
+            [words.toLabel, words.to[payout.to]],
+            [words.arrivalLabel, words.arrival[payout.arrival]],
+        ];
+        if (payout.at) rows.push([words.atLabel, wib(payout.at, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })]);
+
+        return rows.map(([label, value]) => ({ label, value }));
+    },
+    get cancelPayoutRows() { return this.payoutRows(this.order?.cancellation?.payout); },
     // Isi pengajuan; null dari server bila halaman dibuka lewat tautan pesan (D-272).
     returnRows(item) {
         const words = this.words.returns;
@@ -934,31 +951,43 @@ export const orderPage = () => mix(reviewForm(), {
             [words.reason, words.reasons[detail.reason_type]],
             [words.choice, words.choices[choice]],
         ];
-        if (detail.amounts && !detail.amounts.approved) rows.push([words.requested, rupiah(detail.amounts.goods)]);
-        if (detail.amounts?.approved) {
-            rows.push([words.goods, rupiah(detail.amounts.goods)]);
-            if (detail.amounts.shipping) rows.push([words.shippingBack, rupiah(detail.amounts.shipping)]);
-            if (detail.amounts.return_fee) rows.push([words.returnFee, `-${rupiah(detail.amounts.return_fee)}`]);
-            rows.push([words.total, rupiah(detail.amounts.total), true]);
+        if (detail.amounts) {
+            const { approved, goods, shipping, return_fee: fee, total } = detail.amounts;
+            rows.push([approved ? words.goods : words.requested, rupiah(goods)]);
+            if (shipping) rows.push([words.shippingBack, rupiah(shipping)]);
+            if (fee) rows.push([words.returnFee, `-${rupiah(fee)}`]);
+            if (total !== undefined) rows.push([approved ? words.total : words.totalEstimate, rupiah(total), true]);
         }
 
         return rows.map(([label, value, strong]) => ({ label, value, strong: !!strong }));
     },
     labelBusy: false,
+    label: null,
     async withLabel(item, action) {
         if (this.labelBusy) return;
         this.labelBusy = true;
         try {
             const { data } = await api.get(`/orders/${this.ref}/returns/${item.refund_number}/label`, this.headers());
-            await action(data.data, this.words.returns.label);
+            this.label = await buildLabel(data.data, this.words.returns.label);
+            // Aplikasi toko (WebView) mengabaikan unduhan dan cetak: cukup tampilkan resi dan petunjuknya.
+            if (!inApp()) await action(this.label);
         } catch {
             this.$store.toast.show(this.words.returns.failed, 'error');
         } finally {
             this.labelBusy = false;
         }
     },
-    downloadReturn(item) { return this.withLabel(item, downloadLabel); },
+    downloadReturn(item) { return this.withLabel(item, saveLabel); },
     printReturn(item) { return this.withLabel(item, printLabel); },
+    openLabel() { this.$nextTick(() => this.$refs.labelDialog?.showModal()); },
+    dismissLabel() { this.$refs.labelDialog.close(); },
+    labelBackdrop(event) { if (event.target === this.$refs.labelDialog) this.dismissLabel(); },
+    closeLabel() { URL.revokeObjectURL(this.label?.url); this.label = null; },
+    get labelHint() { return inApp() ? this.words.returns.appHint : this.words.returns.labelHint; },
+    get canSaveLabel() { return !inApp(); },
+    get canShareLabel() { return !!this.label && !!navigator.canShare?.({ files: [this.label.file] }); },
+    // Dipanggil langsung dari ketukan: Safari menolak navigator.share tanpa gerakan pengguna. Batal membagikan bukan galat.
+    shareLabel() { navigator.share({ files: [this.label.file] }).catch(() => {}); },
     // Foto bukti terima kurir (D-236). Lewat fetch, bukan <img src>, supaya token di fragmen URL ikut sebagai header.
     proofAlt(i) { return (this.words.proofAlt || '').replace(':n', i + 1); },
     async loadProofs() {

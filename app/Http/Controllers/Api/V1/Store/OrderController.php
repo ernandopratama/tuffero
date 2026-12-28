@@ -15,6 +15,7 @@ use App\Services\ConnectionChannels;
 use App\Services\DokuService;
 use App\Services\MidtransService;
 use App\Services\PaymentGateways;
+use App\Services\PaymentRefundService;
 use App\Services\ProductReviewService;
 use App\Services\RefundService;
 use App\Services\Shipping\BiteshipTracker;
@@ -38,7 +39,7 @@ class OrderController extends Controller
 {
     use ApiResponse;
 
-    public function show(Request $request, string $ref, CancellationService $cancellations, RefundService $refunds): JsonResponse
+    public function show(Request $request, string $ref, CancellationService $cancellations, RefundService $refunds, PaymentRefundService $payments): JsonResponse
     {
         $order = Order::with('items.variant.product.images', 'items.review.photos', 'shipment', 'histories')->where('public_ref', $ref)->first();
 
@@ -117,6 +118,8 @@ class OrderController extends Controller
                 // Isi pengajuan pelanggan sendiri; alasan penolakan dan catatan staf tidak ikut (D-245).
                 'detail' => [
                     ...$refund->only(['reason_type', 'description']),
+                    // Ke mana dan kapan dana kembali (D-290); tanpa nomor transaksi atau pesan galat Midtrans.
+                    'payout' => $payments->customerPayout($refund, $order),
                     // Tautan bertanda tangan 2 jam: <img> dan <video> tidak bisa membawa token pesanan tamu.
                     'evidence' => collect($refund->evidence_files ?? [])->values()->map(fn (array $file, int $i) => [
                         'url' => URL::temporarySignedRoute('refund.evidence', now()->addHours(2), ['refund' => $refund->public_ref, 'index' => $i], false),
@@ -124,7 +127,8 @@ class OrderController extends Controller
                     ]),
                     'amounts' => $refund->customer_choice !== 'refund' ? null : (in_array($refund->status, [Refund::APPROVED, Refund::REFUNDED], true)
                         ? ['approved' => true, 'goods' => $refund->approved_amount, 'shipping' => $refund->shipping_amount, 'return_fee' => $refund->return_fee, 'total' => $refund->totalRefund()]
-                        : ['approved' => false, 'goods' => $refund->requested_amount]),
+                        // Masih diproses: perkiraan dengan rumus persetujuan, sama dengan yang tampil di form. Ditutup: nilai barangnya saja.
+                        : ['approved' => false, ...($refund->isOpen() ? $refunds->breakdown($refund->setRelation('order', $order), $refund->requested_amount) : ['goods' => $refund->requested_amount])]),
                 ],
             ]),
             'can_cancel_now' => $cancelNow,
@@ -137,6 +141,7 @@ class OrderController extends Controller
                 ...$cancellation->only(['request_number', 'status', 'rejection_reason']),
                 // Tombol hubungi CS di halaman pesanan selama pengajuan masih berjalan.
                 'contact' => $cancellation->isOpen() ? $this->contact($order, $cancellation->request_number) : null,
+                'payout' => $payments->customerPayout($cancellation, $order),
             ] : null,
             'items' => $order->items->map(fn (OrderItem $item) => [
                 'sku' => $item->sku_snapshot,
@@ -465,6 +470,7 @@ class OrderController extends Controller
             'can_cancel_now' => false,
             'can_change_method' => false,
             'can_cancel' => false,
+            'cancellation' => $data['cancellation'] ? [...$data['cancellation'], 'payout' => null] : null,
             'returns' => $data['returns']->map(fn (array $return) => [...$return, 'label_ready' => false, 'detail' => null]),
             'items' => $data['items']->map(fn (array $item) => [...$item, 'can_review' => false]),
         ];

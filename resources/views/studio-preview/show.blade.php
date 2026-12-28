@@ -59,7 +59,7 @@
 				</div>
 
 				<div class="sp-attach" x-show="photoUrl">
-					<img :src="photoUrl" alt="Gambar yang akan dilampirkan" class="sp-attach__img">
+					<img data-tf-zoom role="button" tabindex="0" aria-haspopup="dialog" :src="photoUrl" alt="Gambar yang akan dilampirkan" class="sp-attach__img">
 					<div class="sp-attach__info">
 						<span class="sp-attach__name" x-text="photoName"></span>
 						<span class="sp-help">Disimpan sebagai WebP saat dikirim.</span>
@@ -93,7 +93,7 @@
 								<span x-text="metaText(c)"></span>
 							</div>
 							<p class="sp-comment__body" x-text="c.body"></p>
-							<a class="sp-comment__img" x-show="c.image" :href="c.image" target="_blank" rel="noopener noreferrer">
+							<a class="sp-comment__img" x-show="c.image" :href="c.image" data-tf-zoom target="_blank" rel="noopener noreferrer">
 								<img :src="c.image" alt="Gambar lampiran komentar" loading="lazy">
 							</a>
 						</li>

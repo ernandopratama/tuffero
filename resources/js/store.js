@@ -20,6 +20,7 @@ import { initSite, pageData, scrollToHash } from './store/site';
 import { accountVouchersPage, vouchersPage } from './store/vouchers';
 import { countdown } from './store/promo';
 import { tearDirective } from './store/tear';
+import { initZoom } from './store/zoom';
 import { toastStore } from './store/toast';
 
 const shared = pageData('tf-store-data');
@@ -39,6 +40,7 @@ initNativeApp(shared.app);
 initAddButtons(Alpine.store('cart'));
 initHome();
 initNewsPopup();
+initZoom(shared.zoom);
 if (window.tufferoLegacy === false) {
     // Halaman tanpa animasi templat (layout menandai 'legacy' => false): jQuery dan GSAP tidak dimuat, jadi loader dilepas di sini.
     window.dispatchEvent(new Event('tuffero:app-ready'));

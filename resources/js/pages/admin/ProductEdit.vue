@@ -59,6 +59,7 @@ const imageError = ref('');
 const imageName = ref('');
 const imageDialog = ref(null);
 const imageToDelete = ref(null);
+const photoFiles = computed(() => product.value.images.map((image) => ({ url: image.url, label: image.alt || product.value.name })));
 
 const variantDialog = ref(null);
 const editingVariant = ref(null);
@@ -627,7 +628,7 @@ onMounted(load);
           <li
             v-for="(image, index) in product.images"
             :key="image.id"
-            class="group relative overflow-hidden rounded-2xl border bg-surface transition-[border-color,box-shadow,opacity] duration-150"
+            class="relative overflow-hidden rounded-2xl border bg-surface transition-[border-color,box-shadow,opacity] duration-150"
             :class="[index === 0 ? 'col-span-2' : '', overId === image.id && dragId !== image.id ? 'border-primary ring-2 ring-accent' : 'border-border', dragId === image.id ? 'opacity-50' : '']"
             :draggable="canManage && product.images.length > 1"
             @dragstart="onDragStart(image, $event)"
@@ -636,16 +637,16 @@ onMounted(load);
             @drop.prevent="onDrop(image)"
             @dragend="dragId = null; overId = null"
           >
-            <img :src="image.url" :alt="image.alt" loading="lazy" draggable="false" class="w-full object-cover" :class="index === 0 ? 'aspect-[4/3]' : 'aspect-square'">
+            <img v-zoom="{ files: photoFiles, index }" :src="image.url" :alt="image.alt" loading="lazy" draggable="false" class="w-full object-cover" :class="index === 0 ? 'aspect-[4/3]' : 'aspect-square'">
             <span class="absolute left-2 top-2 rounded-full px-2.5 py-1 text-label-sm shadow-card" :class="index === 0 ? 'bg-primary text-surface' : 'bg-surface/90 tabular-nums'">{{ index === 0 ? 'Foto utama' : `#${index + 1}` }}</span>
-            <!-- Alat foto: muncul saat disorot atau difokus; di layar sentuh selalu terlihat. -->
-            <div v-if="canManage" class="absolute inset-x-0 bottom-0 flex flex-wrap items-center gap-1 bg-gradient-to-t from-primary/75 via-primary/30 to-transparent p-2 pt-8 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+            <!-- Alat foto di bawah foto, bukan di atasnya: foto kecil akan tertutup penuh dan tidak bisa ditekan untuk diperbesar. -->
+            <div v-if="canManage" class="flex flex-wrap items-center justify-center gap-1 p-1.5">
               <IconAction v-if="index > 0" icon="star" label="Jadikan foto utama" :subject="image.alt" :disabled="orderBusy" class="bg-surface/95 shadow-card" @click="makeMain(image)" />
               <template v-if="product.images.length > 1">
                 <IconAction icon="chevron-left" label="Geser ke depan" :subject="image.alt" :disabled="orderBusy || index === 0" class="bg-surface/95 shadow-card" @click="moveImage(image, -1)" />
                 <IconAction icon="chevron-right" label="Geser ke belakang" :subject="image.alt" :disabled="orderBusy || index === product.images.length - 1" class="bg-surface/95 shadow-card" @click="moveImage(image, 1)" />
               </template>
-              <IconAction icon="trash" tone="danger" label="Hapus foto" :subject="image.alt" :disabled="orderBusy" class="ml-auto bg-surface/95 shadow-card" @click="askRemoveImage(image)" />
+              <IconAction icon="trash" tone="danger" label="Hapus foto" :subject="image.alt" :disabled="orderBusy" class="bg-surface/95 shadow-card" :class="index === 0 && 'ml-auto'" @click="askRemoveImage(image)" />
             </div>
           </li>
         </ul>
@@ -792,7 +793,7 @@ onMounted(load);
 
   <AppModal v-if="product" ref="imageDialog" variant="delete" size="md" title="Hapus foto?" :subtitle="product.name" @close="imageToDelete = null">
     <div v-if="imageToDelete" class="flex items-center gap-3">
-      <img :src="imageToDelete.url" :alt="imageToDelete.alt" class="size-20 shrink-0 rounded-2xl border border-border object-cover">
+      <img v-zoom :src="imageToDelete.url" :alt="imageToDelete.alt" class="size-20 shrink-0 rounded-2xl border border-border object-cover">
       <p class="text-body-sm">Foto ini dihapus dari produk dan tidak bisa dikembalikan. {{ imageToDelete.alt }}</p>
     </div>
     <p v-if="imageError" role="alert" class="mt-3 text-body-sm text-error">{{ imageError }}</p>

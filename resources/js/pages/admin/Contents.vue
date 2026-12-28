@@ -235,7 +235,7 @@ watch(() => props.scope, () => {
   >
     <template #cell-title="{ row }">
       <div class="inline-flex max-w-full items-center gap-3 text-left md:max-w-sm">
-        <img v-if="row.image_url" :src="row.image_url" :alt="row.title" width="56" height="56" loading="lazy" class="size-14 shrink-0 rounded-2xl border border-border object-cover">
+        <img v-zoom v-if="row.image_url" :src="row.image_url" :alt="row.title" width="56" height="56" loading="lazy" class="size-14 shrink-0 rounded-2xl border border-border object-cover">
         <span v-else class="grid size-14 shrink-0 place-items-center rounded-2xl border border-dashed border-border bg-accent-tint-12 text-secondary" aria-hidden="true"><AdminIcon :name="TYPES[row.type]?.icon || 'layers'" :size="20" /></span>
         <span class="min-w-0">
           <span class="block truncate text-label-md">{{ row.title }}</span>
@@ -326,7 +326,7 @@ watch(() => props.scope, () => {
     <section v-if="editing && (editing.type === 'banner' || editing.type === 'video')" class="mt-space-md space-y-space-sm border-t border-border pt-space-md" aria-labelledby="content-media">
       <h3 id="content-media" class="font-heading text-headline-sm">{{ editing.type === 'video' ? 'Thumbnail video' : 'Gambar banner' }}</h3>
       <p v-if="editing.type === 'video'" class="text-body-sm text-secondary">Potret 9:16, mis. 1080 × 1920. Ambil dari sampul atau tangkapan layar video.</p>
-      <img v-if="editing.image_url" :src="editing.image_url" :alt="editing.title" class="max-h-48 rounded-2xl border border-border object-contain">
+      <img v-zoom v-if="editing.image_url" :src="editing.image_url" :alt="editing.title" class="max-h-48 rounded-2xl border border-border object-contain">
       <p v-else class="flex items-start gap-2 rounded-2xl bg-warning-surface px-4 py-3 text-body-sm text-warning"><AdminIcon name="alert" :size="16" class="mt-0.5 shrink-0" />{{ editing.type === 'video' ? 'Belum ada thumbnail. Video butuh thumbnail sebelum siap tayang.' : 'Belum ada gambar. Banner butuh gambar sebelum siap tayang.' }}</p>
       <div v-if="canManage && editing.type === 'video'">
         <button v-if="editing.can_auto_thumbnail" type="button" :disabled="thumbBusy" :class="`inline-flex min-h-10 items-center gap-1.5 rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 ${press}`" @click="ask('thumb')"><AdminIcon name="sparkles" :size="16" />{{ thumbBusy ? 'Mengambil...' : `Ambil thumbnail otomatis dari ${PROVIDERS[editing.provider]}` }}</button>

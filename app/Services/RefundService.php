@@ -338,39 +338,33 @@ class RefundService
     }
 
     /**
-     * Admin Toko menyetujui dengan nilai barang yang boleh lebih kecil dari yang diminta (alasannya wajib), tidak pernah lebih besar. Bagian
-     * ongkir awal ditambahkan server (D-270). Ongkir retur yang ditanggung pelanggan dipotong di sini (D-239); resinya dibuat sesudahnya
+     * Admin Toko menyetujui dengan nilai yang boleh lebih kecil dari yang diminta (alasannya wajib), tidak pernah lebih besar. `$amount` adalah
+     * nilai barang, atau total dana bila `$isTotal`. Bagian ongkir awal ditambahkan server (D-270), kecuali `$withShipping` dilepas (D-289). Ongkir retur yang ditanggung pelanggan dipotong di sini (D-239); resinya dibuat sesudahnya
      * lewat RefundReturnService::issue.
      */
-    public function approve(Refund $refund, int $amount, ?string $note, User $actor): Refund
+    public function approve(Refund $refund, int $amount, ?string $note, User $actor, bool $withShipping = true, bool $isTotal = false): Refund
     {
-        return $this->step($refund, [Refund::UNDER_REVIEW], function (Refund $locked) use ($amount, $note, $actor) {
+        return $this->step($refund, [Refund::UNDER_REVIEW], function (Refund $locked) use ($amount, $note, $actor, $withShipping, $isTotal) {
             if ($locked->evidence_status !== 'received') {
                 throw ValidationException::withMessages(['refund' => 'Video unboxing belum dinyatakan lengkap.']);
-            }
-
-            if ($amount < 1 || $amount > $locked->requested_amount) {
-                throw ValidationException::withMessages(['approved_amount' => 'Nilai disetujui harus antara Rp1 dan jumlah yang diminta.']);
-            }
-
-            if ($amount < $locked->requested_amount && blank($note)) {
-                throw ValidationException::withMessages(['note' => 'Tulis alasan nilai disetujui lebih kecil dari yang diminta.']);
             }
 
             // Kunci pesanan: dua persetujuan bersamaan untuk pesanan yang sama tidak mengembalikan ongkir melebihi yang dibayar.
             Order::whereKey($locked->order_id)->lockForUpdate()->firstOrFail();
 
             $return = $locked->needsGoodsBack() ? ($locked->returnShipment ?? $this->returns->expectSelfSent($locked)) : null;
-            $returnFee = $return?->payer === 'customer' ? $return->fee : 0;
+            ['goods' => $goods, 'shipping' => $shipping, 'return_fee' => $returnFee, 'total' => $total] = $this->decision($locked, $amount, $withShipping, $isTotal);
+            $full = $this->breakdown($locked, $locked->requested_amount);
 
-            if ($amount <= $returnFee) {
-                throw ValidationException::withMessages(['approved_amount' => 'Nilai disetujui harus lebih besar dari ongkir retur Rp'.number_format($returnFee, 0, ',', '.').' yang dipotong.']);
+            if ($total < $full['total'] && blank($note)) {
+                throw ValidationException::withMessages(['note' => 'Tulis alasan dana lebih kecil dari yang diminta atau ongkir tidak dikembalikan.']);
             }
 
-            $shipping = $this->shippingShare($locked, $amount);
-            $locked->forceFill(['status' => Refund::APPROVED, 'approved_amount' => $amount, 'shipping_amount' => $shipping, 'return_fee' => $returnFee, 'decided_by_user_id' => $actor->id, 'decided_at' => now(), 'admin_note' => $note ?: $locked->admin_note])->save();
-            $this->history($locked, Refund::UNDER_REVIEW, Refund::APPROVED, 'admin', $actor->id, trim(($shipping ? 'Termasuk ongkir Rp'.number_format($shipping, 0, ',', '.').'. ' : '').($note ?? '')));
-            AuditLog::record('refund.approved', $locked, ['refund' => $locked->refund_number, 'requested' => $locked->requested_amount, 'approved' => $amount, 'shipping' => $shipping, 'return_fee' => $returnFee, 'note' => $note], $actor->id);
+            $withheld = ! $withShipping && $full['shipping'] > 0;
+
+            $locked->forceFill(['status' => Refund::APPROVED, 'approved_amount' => $goods, 'shipping_amount' => $shipping, 'return_fee' => $returnFee, 'decided_by_user_id' => $actor->id, 'decided_at' => now(), 'admin_note' => $note ?: $locked->admin_note])->save();
+            $this->history($locked, Refund::UNDER_REVIEW, Refund::APPROVED, 'admin', $actor->id, trim(($shipping ? 'Termasuk ongkir Rp'.number_format($shipping, 0, ',', '.').'. ' : '').($withheld ? 'Ongkir kirim tidak dikembalikan. ' : '').($note ?? '')));
+            AuditLog::record('refund.approved', $locked, ['refund' => $locked->refund_number, 'requested' => $locked->requested_amount, 'approved' => $goods, 'shipping' => $shipping, 'shipping_withheld' => $withheld, 'return_fee' => $returnFee, 'note' => $note], $actor->id);
 
             if (! $return) {
                 $this->announceApproved($locked);
@@ -418,7 +412,9 @@ class RefundService
     private function announceApproved(Refund $locked): void
     {
         $locked->customer_choice === 'refund'
-            ? $this->notify(['customer-service'], 'refund_approved', $locked, "Refund {$locked->refund_number} disetujui, dana menunggu dikembalikan", 'Hubungi pelanggan untuk data rekening, lalu transfer manual')
+            ? $this->notify(['customer-service'], 'refund_approved', $locked, "Refund {$locked->refund_number} disetujui, dana menunggu dikembalikan", $this->payments->methodFor($locked->order)
+                ? 'Buka rincian refund, lalu tekan Kembalikan lewat Midtrans'
+                : 'Hubungi pelanggan untuk data rekening, lalu transfer manual')
             : $this->notify(['customer-service'], 'refund_approved', $locked, "Retur {$locked->refund_number} disetujui, {$locked->outcomeLabel()} menunggu diberikan", 'Hubungi pelanggan, lalu catat nomor resi atau kode voucher di rincian pengajuan');
         $this->customers->refund($locked, 'approved');
     }
@@ -535,17 +531,76 @@ class RefundService
      */
     public function shippingShare(Refund $refund, int $amount): int
     {
+        return $this->shippingRule($refund)($amount);
+    }
+
+    /** @return \Closure(int): int bagian ongkir untuk sebuah nilai barang; data pesanan dibaca sekali supaya bisa dihitung berulang */
+    private function shippingRule(Refund $refund): \Closure
+    {
         $order = $refund->order;
         $paid = (int) $order->shipping_fee - (int) $order->shipping_discount;
         $goods = (int) $order->items()->sum('line_total') - (int) $order->discount_total;
 
         if ($refund->customer_choice !== 'refund' || $paid < 1 || $goods < 1) {
-            return 0;
+            return fn (int $amount) => 0;
         }
 
         $returned = (int) Refund::where('order_id', $order->id)->whereKeyNot($refund->id)->whereIn('status', Refund::CLAIMING)->sum('shipping_amount');
 
-        return max(0, min(intdiv($paid * min($amount, $goods), $goods), $paid - $returned));
+        return fn (int $amount) => max(0, min(intdiv($paid * min($amount, $goods), $goods), $paid - $returned));
+    }
+
+    /**
+     * Rincian dana bila `$amount` disetujui. Dipakai persetujuan dan perkiraan di layar, supaya angka yang tampil sama dengan yang disimpan.
+     * Dengan `$isTotal`, `$amount` adalah total akhir dan dibagi ke barang dan ongkir sebanding (D-289).
+     *
+     * @return array{goods: int, shipping: int, return_fee: int, total: int}
+     */
+    public function breakdown(Refund $refund, int $amount, bool $withShipping = true, bool $isTotal = false): array
+    {
+        $return = $refund->needsGoodsBack() ? $refund->returnShipment : null;
+        $returnFee = $return?->payer === 'customer' ? (int) $return->fee : 0;
+        $share = $withShipping ? $this->shippingRule($refund) : fn (int $goods) => 0;
+
+        if (! $isTotal) {
+            $shipping = $share($amount);
+
+            return ['goods' => $amount, 'shipping' => $shipping, 'return_fee' => $returnFee, 'total' => $amount + $shipping - $returnFee];
+        }
+
+        // Nilai barang terkecil yang bersama ongkirnya mencapai total; ongkir mengisi sisanya, jadi tidak pernah melebihi bagian D-270.
+        $gross = $amount + $returnFee;
+        [$goods, $high] = [1, max(1, $gross)];
+
+        while ($goods < $high) {
+            $middle = intdiv($goods + $high, 2);
+            $middle + $share($middle) >= $gross ? $high = $middle : $goods = $middle + 1;
+        }
+
+        return ['goods' => $goods, 'shipping' => max(0, $gross - $goods), 'return_fee' => $returnFee, 'total' => $amount];
+    }
+
+    /**
+     * Rincian dana yang boleh disetujui Admin Toko, atau galat bila di luar batas.
+     *
+     * @return array{goods: int, shipping: int, return_fee: int, total: int}
+     */
+    public function decision(Refund $refund, int $amount, bool $withShipping, bool $isTotal): array
+    {
+        $field = $isTotal ? 'total_amount' : 'approved_amount';
+        $most = $this->breakdown($refund, $refund->requested_amount, $withShipping)[$isTotal ? 'total' : 'goods'];
+
+        if ($amount < 1 || $amount > $most) {
+            throw ValidationException::withMessages([$field => ($isTotal ? 'Total dana' : 'Nilai disetujui').' harus antara Rp1 dan Rp'.number_format($most, 0, ',', '.').'.']);
+        }
+
+        $result = $this->breakdown($refund, $amount, $withShipping, $isTotal);
+
+        if ($result['goods'] <= $result['return_fee']) {
+            throw ValidationException::withMessages([$field => 'Nilai barang yang disetujui harus lebih besar dari ongkir retur Rp'.number_format($result['return_fee'], 0, ',', '.').' yang dipotong.']);
+        }
+
+        return $result;
     }
 
     /** Laporan pesanan ini yang formnya sedang dibuka CS (D-282); tanpa itu pengajuan ditolak. */

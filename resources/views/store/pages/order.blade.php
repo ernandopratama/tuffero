@@ -5,11 +5,14 @@
      dibayar/diproses/dikirim = "05 Status Pesanan", selesai = "06 Pesanan Selesai". --}}
 @section('content')
 	{{-- Cetak resi retur (D-239): hanya gambar label, selebar 100 mm, supaya pas di kertas A4 maupun printer label. --}}
-	<style nonce="{{ Vite::cspNonce() }}" media="print">
-		body:has(> .tf-print-label) > *:not(.tf-print-label){ display: none !important; }
-		.tf-print-label{ display: block; width: 100mm; height: auto; margin: 0; }
+	<style nonce="{{ Vite::cspNonce() }}">
+		@media screen { .tf-print-label{ display: none; } }
+		@media print {
+			body:has(> .tf-print-label) > *:not(.tf-print-label){ display: none !important; }
+			.tf-print-label{ display: block; width: 100mm; height: auto; margin: 0; }
+		}
 	</style>
-	<script type="application/json" id="tf-order-data">{{ $site->json(['ref' => $ref, 'section' => $section, 'words' => ['sections' => $c['sections'], 'status' => $c['status'], 'cancelStatus' => $c['cancel']['status'], 'cancelErrors' => $c['cancel']['errors'], 'tooMany' => $c['cancel']['tooMany'], 'review' => $c['review'], 'cancelDone' => $c['cancel']['done'], 'cancelHold' => $c['cancel']['hold'],'cancelFailed' => $c['cancel']['failed'], 'cancelNowErrors' => $c['cancel']['now']['errors'], 'cancelNowFailed' => $c['cancel']['now']['failed'], 'changeMethod' => $c['changeMethod'], 'payFailed' => $c['payFailed'], 'payExpired' => $c['payExpired'], ...\Illuminate\Support\Arr::only($c, ['payEyebrow', 'payBefore', 'reviewDue', 'how', 'products', 'shippingWith', 'expiredText', 'failedText', 'heading', 'carrierHeading', 'carrierStage', 'carrierEnd', 'thanks', 'stageLabel', 'stageState', 'itemsCount', 'doneTitle', 'itemsBadge', 'stillPending', 'checking', 'paidCheck', 'copy', 'copied', 'stages', 'link', 'proofAlt']), 'returns' => [...$c['returns'], 'reasons' => trans('store.pages.refund.reasons'), 'choices' => trans('store.pages.refund.choices')], 'track' => $c['track']], 'pay' => $pay]) }}</script>
+	<script type="application/json" id="tf-order-data">{{ $site->json(['ref' => $ref, 'section' => $section, 'words' => ['sections' => $c['sections'], 'status' => $c['status'], 'cancelStatus' => $c['cancel']['status'], 'cancelErrors' => $c['cancel']['errors'], 'tooMany' => $c['cancel']['tooMany'], 'review' => $c['review'], 'cancelDone' => $c['cancel']['done'], 'cancelHold' => $c['cancel']['hold'],'cancelFailed' => $c['cancel']['failed'], 'cancelNowErrors' => $c['cancel']['now']['errors'], 'cancelNowFailed' => $c['cancel']['now']['failed'], 'changeMethod' => $c['changeMethod'], 'payFailed' => $c['payFailed'], 'payExpired' => $c['payExpired'], ...\Illuminate\Support\Arr::only($c, ['payEyebrow', 'payBefore', 'reviewDue', 'how', 'products', 'shippingWith', 'expiredText', 'failedText', 'heading', 'carrierHeading', 'carrierStage', 'carrierEnd', 'thanks', 'stageLabel', 'stageState', 'itemsCount', 'doneTitle', 'itemsBadge', 'stillPending', 'checking', 'paidCheck', 'copy', 'copied', 'stages', 'link', 'proofAlt']), 'returns' => [...$c['returns'], 'reasons' => trans('store.pages.refund.reasons'), 'choices' => trans('store.pages.refund.choices')], 'track' => $c['track'], 'payout' => $c['payout']], 'pay' => $pay]) }}</script>
 	<main class="tf-co tf-od" x-data="orderPage">
 		<template x-if="showFlow">
 			<div>@include('store.partials.flow-steps', ['steps' => $c['flow'], 'label' => $c['flowLabel'], 'variant' => 'inline'])</div>
@@ -174,7 +177,7 @@
 								<div><strong>{{ $c['verifiedTitle'] }}</strong><p>{{ $c['verifiedText'] }}</p></div>
 							</div>
 							<p class="tf-od-muted">{{ $c['saveLink'] }}</p>
-							@include('store.partials.slide-button', ['label' => $c['copy'], 'block' => true])
+							@include('store.partials.copy-button', ['label' => $c['copy'], 'click' => 'copyLink', 'class' => 'is-block'])
 						</aside>
 					</div>
 				</div>
@@ -226,7 +229,7 @@
 							</dl>
 							<div class="tf-od-sum-total"><span>{{ $c['total'] }}</span><strong x-text="rupiah(order.total)"></strong></div>
 							<p class="tf-od-muted">{{ $c['saveLink'] }}</p>
-							@include('store.partials.slide-button', ['label' => $c['copy'], 'block' => true])
+							@include('store.partials.copy-button', ['label' => $c['copy'], 'click' => 'copyLink', 'class' => 'is-block'])
 						</aside>
 					</div>
 				</div>
@@ -267,6 +270,7 @@
 					<template x-if="order.cancellation">
 						<p class="tf-od-muted">{{ $c['cancel']['number'] }}: <strong x-text="order.cancellation.request_number"></strong> · <span x-text="cancelStatus"></span></p>
 					</template>
+					@include('store.partials.refund-payout', ['rows' => 'cancelPayoutRows'])
 					<div class="tf-od-actions">
 						<a href="{{ $site->route('products') }}" class="tf-btn tf-od-wide">{{ $c['shop'] }}</a>
 						@include('store.partials.slide-button', ['href' => $site->route('contact'), 'label' => $c['help']])
@@ -352,7 +356,7 @@
 									<div class="tf-od-waybill">
 										<p class="tf-od-label">{{ $c['track']['waybill'] }}</p>
 										<template x-if="waybill">
-											<div class="tf-od-waybill-row"><strong x-text="waybill"></strong><button type="button" class="tf-od-mini" @click="copyWaybill">{{ $site->lineIcon('copy', 14) }} {{ $c['track']['copyWaybill'] }}</button></div>
+											<div class="tf-od-waybill-row"><strong x-text="waybill"></strong>@include('store.partials.copy-button', ['label' => $c['track']['copyWaybill'], 'click' => 'copyWaybill'])</div>
 										</template>
 										<template x-if="!waybill"><p class="tf-od-muted">{{ $c['track']['waybillPending'] }}</p></template>
 									</div>
@@ -386,7 +390,7 @@
 								<div class="tf-od-track-share">
 									<p>{{ $c['track']['share'] }}</p>
 									<div class="tf-od-track-share-actions">
-										<button type="button" class="tf-od-mini" @click="copyTrack">{{ $site->lineIcon('copy', 14) }} {{ $c['track']['copyLink'] }}</button>
+										@include('store.partials.copy-button', ['label' => $c['track']['copyLink'], 'click' => 'copyTrack'])
 										<a class="tf-od-mini is-wa" :href="shareUrl" target="_blank" rel="noopener noreferrer">{{ $site->lineIcon('send', 14) }} {{ $c['track']['shareWa'] }}</a>
 									</div>
 								</div>
@@ -404,7 +408,7 @@
 							@include('store.partials.order-totals', ['totalLabel' => $c['totalPaid']])
 							<div class="tf-od-stack">
 								<a href="{{ $site->route('contact') }}" class="tf-od-ghost is-block">{{ $site->lineIcon('headset', 18) }} {{ $c['contactUs'] }}</a>
-								@include('store.partials.slide-button', ['label' => $c['copy'], 'block' => true])
+								@include('store.partials.copy-button', ['label' => $c['copy'], 'click' => 'copyLink', 'class' => 'is-block'])
 								@include('store.partials.back-button', ['href' => '/', 'label' => $c['home']])
 							</div>
 						</aside>
@@ -444,9 +448,9 @@
 								<div class="tf-od-proof">
 									<p class="tf-od-strong">{{ $site->lineIcon('image', 18) }} {{ $c['proofTitle'] }}</p>
 									<p class="tf-od-muted">{{ $c['proofHint'] }}</p>
-									<ul>
+									<ul data-tf-zoom-set>
 										<template x-for="(url, i) in proofUrls" :key="url">
-											<li><a :href="url" target="_blank" rel="noopener"><img :src="url" :alt="proofAlt(i)" width="112" height="112" loading="lazy"></a></li>
+											<li><a :href="url" data-tf-zoom target="_blank" rel="noopener"><img :src="url" :alt="proofAlt(i)" width="112" height="112" loading="lazy"></a></li>
 										</template>
 									</ul>
 								</div>
@@ -488,7 +492,7 @@
 						<label for="lm-url">{{ $c['link']['field'] }}</label>
 						<div class="tf-lm-url">
 							<input id="lm-url" x-ref="linkField" type="text" readonly :value="linkFieldUrl" @focus="$event.target.select()" @copy="markLinkCopied">
-							<button type="button" class="tf-lm-copy" @click="copyLinkField">{{ $site->lineIcon('copy', 16) }} <span x-text="linkCopyText"></span></button>
+							@include('store.partials.copy-button', ['label' => $c['link']['copy'], 'click' => 'copyLinkField'])
 						</div>
 						<template x-if="linkCopyFailed"><p class="tf-shop-issue" role="alert">{{ $c['link']['copyFailed'] }}</p></template>
 					</div>

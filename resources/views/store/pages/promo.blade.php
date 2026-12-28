@@ -12,7 +12,7 @@
 		@include('store.partials.back-button', ['href' => $site->route('promos'), 'label' => $c['title']])
 		<header class="tf-promo-head">
 			@if ($campaign->image_path)
-				<img class="tf-promo-banner" src="/storage/{{ $campaign->image_path }}" alt="{{ $campaign->title }}" width="1200" height="400" decoding="async">
+				<img data-tf-zoom role="button" tabindex="0" aria-haspopup="dialog" class="tf-promo-banner" src="/storage/{{ $campaign->image_path }}" alt="{{ $campaign->title }}" width="1200" height="400" decoding="async">
 			@endif
 			<div class="tf-promo-head-body">
 				<p class="tf-campaign-badges">

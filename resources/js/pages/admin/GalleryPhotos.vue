@@ -152,7 +152,7 @@ async function remove() {
     :error="error"
     @retry="load"
   >
-    <template #cell-photo="{ row }"><img :src="row.image_url" alt="" width="48" height="48" loading="lazy" class="size-12 rounded object-cover"></template>
+    <template #cell-photo="{ row }"><img v-zoom :src="row.image_url" :alt="row.title" width="48" height="48" loading="lazy" class="size-12 rounded object-cover"></template>
     <template #cell-title="{ row }">
       <span class="text-label-md">{{ row.title }}</span>
       <span v-if="row.is_featured" class="ml-2 rounded-full bg-accent-tint-15 px-2 py-0.5 text-label-sm">Besar</span>
@@ -216,7 +216,7 @@ async function remove() {
 
     <section v-if="editing" class="mt-space-md border-t border-border pt-space-md">
       <h3 class="font-heading text-headline-sm">Foto</h3>
-      <img :src="editing.image_url" :alt="editing.title" class="mt-space-sm max-h-48 rounded object-contain">
+      <img v-zoom :src="editing.image_url" :alt="editing.title" class="mt-space-sm max-h-48 rounded object-contain">
       <form v-if="canManage" class="mt-space-sm space-y-space-sm" @submit.prevent="replaceImage">
         <label class="block text-label-md">
           Ganti foto (JPG, JPEG, atau PNG, maksimal 5 MB)

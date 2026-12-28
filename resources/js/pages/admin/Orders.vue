@@ -6,6 +6,7 @@ import CustomerHistory from '../../components/CustomerHistory.vue';
 import FollowUps from '../../components/FollowUps.vue';
 import ReplyPicker from '../../components/ReplyPicker.vue';
 import { customerWaLink } from '../../utils/whatsapp';
+import { openMedia } from '../../composables/useMediaViewer';
 import AdminIcon from '../../components/AdminIcon.vue';
 import OrderActions from '../../components/OrderActions.vue';
 import BulkOrderActions from '../../components/BulkOrderActions.vue';
@@ -199,12 +200,6 @@ const printLabels = () => window.open(router.resolve({ name: 'AdminOrderLabels',
 const dialog = ref(null);
 const detail = ref(null);
 const detailError = ref('');
-const proofDialog = ref(null);
-const proof = ref(null);
-const openProof = (url, i) => {
-    proof.value = { url, number: i + 1 };
-    proofDialog.value.showModal();
-};
 // Detail pesanan ikut ?buka=<id>: bisa dibagikan, ditandai, dan bertahan saat halaman dimuat ulang. replace, bukan push, supaya riwayat browser tidak penuh.
 const opened = ref(false);
 const setBuka = (id) => router.replace({ query: { ...route.query, buka: id ? String(id) : undefined } });
@@ -455,7 +450,7 @@ async function refresh() {
     <p class="px-2 py-1 text-label-sm opacity-75">{{ productRow?.order_number }}</p>
     <ul>
       <li v-for="(item, i) in productRow?.products" :key="i" class="flex items-center gap-3 rounded-xl px-2 py-2">
-        <img v-if="item.image" :src="item.image" alt="" class="size-11 shrink-0 rounded-lg object-cover">
+        <img v-if="item.image" v-zoom :src="item.image" :alt="item.name" class="size-11 shrink-0 rounded-lg object-cover">
         <span v-else class="grid size-11 shrink-0 place-items-center rounded-lg border border-current/30" aria-hidden="true"><AdminIcon name="box" :size="18" /></span>
         <span class="min-w-0 flex-1 text-left">
           <span class="block text-label-md">{{ item.name }}</span>
@@ -538,7 +533,7 @@ async function refresh() {
           <p class="text-label-sm uppercase tracking-wide text-secondary">Bukti terima kurir</p>
           <ul class="mt-2 flex flex-wrap gap-2">
             <li v-for="(url, i) in detail.delivery_proofs" :key="url">
-              <button type="button" aria-haspopup="dialog" class="block cursor-zoom-in overflow-hidden rounded-xl border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" @click="openProof(url, i)">
+              <button type="button" aria-haspopup="dialog" class="block cursor-zoom-in overflow-hidden rounded-xl border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" @click="openMedia(detail.delivery_proofs.map((proof, n) => ({ url: proof, label: `Bukti terima kurir ${n + 1}` })), i, $event.currentTarget)">
                 <img :src="url" :alt="`Perbesar bukti terima kurir ${i + 1}`" loading="lazy" class="size-24 object-cover sm:size-28" />
               </button>
             </li>
@@ -667,10 +662,6 @@ async function refresh() {
         </div>
       </section>
     </div>
-  </AppModal>
-
-  <AppModal ref="proofDialog" size="2xl" title="Bukti terima kurir" :subtitle="detail?.order_number" @close="proof = null">
-    <img v-if="proof" :src="proof.url" :alt="`Bukti terima kurir ${proof.number}`" class="mx-auto max-h-[70dvh] max-w-full rounded-xl object-contain" />
   </AppModal>
 </template>
 
