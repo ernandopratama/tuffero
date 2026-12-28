@@ -3,7 +3,7 @@
 	<template x-for="item in files" :key="item.id">
 		<li>
 			<span class="tf-refund-photo">
-				<template x-if="item.url"><img :src="item.url" alt="" width="64" height="64"></template>
+				<template x-if="item.url"><img data-tf-zoom role="button" tabindex="0" aria-haspopup="dialog" aria-label="{{ __('store.photoZoom.open') }}" :src="item.url" alt="" width="64" height="64"></template>
 				<template x-if="!item.url"><span aria-hidden="true">{{ $site->lineIcon('play', 24) }}</span></template>
 			</span>
 			<span class="tf-refund-file">

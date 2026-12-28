@@ -94,6 +94,7 @@ export const ACTIONS = {
     'complaint.opened': 'Form refund atau retur dibuka CS',
     'complaint.closed': 'Laporan pelanggan ditutup tanpa pengajuan',
     'refund.auto_done': 'Refund otomatis berhasil',
+    'refund.status_checked': 'Status refund dicek ke Midtrans',
     'refund.auto_failed': 'Refund otomatis gagal',
     'refund.approved': 'Refund atau retur disetujui',
     'refund.rejected': 'Refund atau retur ditolak',

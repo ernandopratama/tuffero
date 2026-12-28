@@ -23,6 +23,7 @@ const picked = ref([]); // staf yang dipilih dari daftar @ pada catatan yang sed
 const loading = ref(true);
 const saving = ref(false);
 const error = ref('');
+const loadFailed = ref(false); // galat memuat bisa dicoba lagi; galat mengirim tidak
 
 const field = ref(null);
 const query = ref(null); // { start, text } selama pengguna mengetik setelah @
@@ -41,6 +42,7 @@ watch([loading, () => meta.value.total], ([busy, total]) => { if (!busy) emit('c
 async function load(page = 1) {
     loading.value = true;
     error.value = '';
+    loadFailed.value = false;
     try {
         const { data } = await api.get(props.url, { params: { page } });
         comments.value = data.data.comments;
@@ -49,6 +51,7 @@ async function load(page = 1) {
         canCs.value = !!data.data.can_cs;
     } catch (e) {
         error.value = apiError(e).message;
+        loadFailed.value = true;
     } finally {
         loading.value = false;
     }
@@ -161,7 +164,7 @@ onMounted(load);
 <template>
   <section class="rounded-2xl border border-accent/50 bg-accent-tint-12 p-4">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <h3 class="flex items-center gap-2 font-heading text-headline-sm"><AdminIcon name="chat" :size="20" />Catatan internal<span v-if="meta.total" class="text-label-md text-secondary">({{ meta.total }})</span></h3>
+      <h3 class="flex items-center gap-2 font-heading text-headline-sm"><AdminIcon name="chat" :size="18" />Catatan internal<span v-if="meta.total" class="font-sans text-label-md text-secondary">({{ meta.total }})</span></h3>
       <span class="rounded-full bg-surface/80 px-2.5 py-1 text-label-sm text-secondary">Hanya staf</span>
     </div>
     <p class="mt-1 text-body-sm text-secondary">Catatan tidak bisa diedit atau dihapus.<template v-if="auth.can('comments.create') && staff.length"> Ketik @ untuk menandai rekan.</template></p>
@@ -231,7 +234,7 @@ onMounted(load);
       </div>
     </form>
 
-    <p v-if="error" role="alert" class="mt-3 text-body-sm text-error">{{ error }}</p>
+    <p v-if="error" role="alert" class="mt-3 text-body-sm text-error">{{ error }}<button v-if="loadFailed" type="button" class="ml-2 inline-flex min-h-9 pointer-coarse:min-h-11 items-center rounded-full border border-error px-3 text-label-md hover:bg-error-surface focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" @click="load()">Coba lagi</button></p>
     <p v-if="loading && !comments.length" role="status" class="mt-space-sm text-body-sm text-secondary">Memuat catatan...</p>
     <p v-else-if="!comments.length && !error" class="mt-space-sm text-body-sm text-secondary">Belum ada catatan.</p>
     <ul v-else class="mt-5 space-y-2" :aria-busy="loading">

@@ -47,9 +47,9 @@
 							<button type="button" aria-label="{{ $p['copyLink'] }}" @click="copyLink">{{ $site->lineIcon('link', 22) }}</button>
 						</span>
 					</div>
-					<figure class="tf-pd-main">
+					<figure class="tf-pd-main" data-tf-zoom-list="{{ json_encode(array_map(fn ($ph) => ['src' => $ph['src'], 'alt' => $ph['alt']], $photos)) }}">
 						@if ($photos)
-							<img src="{{ $photos[0]['src'] }}" :src="photoSrc" alt="{{ $photos[0]['alt'] }}" :alt="photoAlt" width="900" height="900" fetchpriority="high" decoding="async">
+							<img data-tf-zoom role="button" tabindex="0" aria-haspopup="dialog" src="{{ $photos[0]['src'] }}" :src="photoSrc" alt="{{ $photos[0]['alt'] }}" :alt="photoAlt" width="900" height="900" fetchpriority="high" decoding="async">
 						@endif
 					</figure>
 					@if (count($photos) > 1)

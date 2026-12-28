@@ -1,4 +1,5 @@
 import { reducedMotion } from './site';
+import { copyText } from './copy';
 
 // Peta Google dengan titik tetap di tengah: tidak bisa digeser, hanya diperbesar atau diperkecil.
 // Lapisan transparan menahan geser; zoom lewat tombol + dan -, atau Ctrl/Cmd + roda mouse. Gulir halaman biasa tetap jalan.
@@ -18,17 +19,12 @@ export const pinnedMap = () => ({
 });
 
 export const contactPage = () => ({
-    copied: false,
-    timer: null,
     // Peta Google baru dimuat setelah diminta: halaman tetap ringan dan tidak mengirim data ke pihak ketiga tanpa aksi pengguna.
     showMap: false,
     openMap() { this.showMap = true; },
     async copyPhone() {
-        try { await navigator.clipboard.writeText(this.$root.dataset.phone); } catch { return; /* izin ditolak: tautan telepon tetap tersedia */ }
-        this.copied = true;
-        this.$store.toast.show(this.$root.dataset.copied);
-        clearTimeout(this.timer);
-        this.timer = setTimeout(() => { this.copied = false; }, 2000);
+        // Gagal menyalin: tautan telepon tetap tersedia.
+        if (await copyText(this.$root.dataset.phone)) this.$store.toast.show(this.$root.dataset.copied);
     },
 });
 

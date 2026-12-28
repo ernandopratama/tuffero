@@ -227,7 +227,7 @@ onMounted(async () => {
         </label>
         <figure v-if="hasStyles && form.video_style" aria-live="polite">
           <figcaption class="text-label-md">Contoh gaya {{ styles[form.video_style] }}</figcaption>
-          <img v-if="stylePreview" :key="stylePreview" :src="stylePreview" width="864" height="384" loading="lazy" decoding="async" :alt="`Empat adegan contoh video bergaya ${styles[form.video_style]}`" class="mt-2 h-auto w-full rounded-2xl border border-border bg-background">
+          <img v-zoom v-if="stylePreview" :key="stylePreview" :src="stylePreview" width="864" height="384" loading="lazy" decoding="async" :alt="`Empat adegan contoh video bergaya ${styles[form.video_style]}`" class="mt-2 h-auto w-full rounded-2xl border border-border bg-background">
           <p v-else class="mt-2 flex items-start gap-2 rounded-2xl bg-background/70 p-3 text-body-sm text-secondary"><AdminIcon name="info" :size="16" class="mt-0.5 shrink-0" />Contoh untuk gaya ini belum ada.</p>
           <p class="mt-1 text-body-sm text-secondary">Contoh hanya memperlihatkan teknik animasi. Video Anda mengikuti isi, warna, dan font dari prompt.</p>
         </figure>

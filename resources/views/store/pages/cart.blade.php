@@ -57,7 +57,7 @@
 								</label>
 								<div class="tf-cartp-product">
 									<div class="tf-cartp-photo">
-										<template x-if="item.photo"><img :src="photoUrl(item)" alt="" width="80" height="80" loading="lazy"></template>
+										<template x-if="item.photo"><img data-tf-zoom role="button" tabindex="0" aria-haspopup="dialog" aria-label="{{ __('store.photoZoom.open') }}" :src="photoUrl(item)" alt="" width="80" height="80" loading="lazy"></template>
 									</div>
 									<div class="tf-cartp-info">
 										<h3 x-text="item.product_name"></h3>
@@ -102,7 +102,7 @@
 									<span class="tf-cartp-check" aria-hidden="true"></span>
 									<div class="tf-cartp-product">
 										<div class="tf-cartp-photo">
-											<template x-if="item.photo"><img :src="photoUrl(item)" alt="" width="80" height="80" loading="lazy"></template>
+											<template x-if="item.photo"><img data-tf-zoom role="button" tabindex="0" aria-haspopup="dialog" aria-label="{{ __('store.photoZoom.open') }}" :src="photoUrl(item)" alt="" width="80" height="80" loading="lazy"></template>
 											<span class="tf-cartp-soldout">{{ $c['soldOut'] }}</span>
 										</div>
 										<div class="tf-cartp-info">

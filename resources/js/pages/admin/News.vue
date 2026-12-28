@@ -256,7 +256,7 @@ onMounted(load);
     <ul v-else class="mt-space-lg grid gap-space-md sm:grid-cols-2 xl:grid-cols-3">
       <li v-for="row in items" :key="row.id" class="flex flex-col overflow-hidden rounded-3xl border border-border bg-surface shadow-card" :class="row.status === 'draft' || row.status === 'ended' ? 'opacity-90' : ''">
         <div class="relative aspect-[16/9] bg-gradient-to-br from-accent-tint-20 to-accent-tint-12">
-          <img v-if="row.image_url" :src="row.image_url" :alt="row.title" loading="lazy" class="size-full object-cover">
+          <img v-zoom v-if="row.image_url" :src="row.image_url" :alt="row.title" loading="lazy" class="size-full object-cover">
           <span v-else class="grid size-full place-items-center text-secondary" aria-hidden="true"><AdminIcon name="bell" :size="32" /></span>
           <span class="absolute left-3 top-3 inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-label-sm shadow-card" :class="TONE_CLASS[toneOf(row)]">
             <i class="size-1.5 rounded-full" :class="DOT[toneOf(row)]" aria-hidden="true"></i>{{ STATUS[row.status]?.label }}
@@ -359,7 +359,7 @@ onMounted(load);
         <section class="space-y-space-sm border-t border-border pt-space-md" aria-labelledby="news-image">
           <h3 id="news-image" class="font-heading text-headline-sm">Gambar <span class="text-body-sm font-normal text-secondary">(opsional)</span></h3>
           <div v-if="editing?.image_url" class="flex items-center gap-3 rounded-2xl border border-border p-2">
-            <img :src="editing.image_url" alt="Gambar berita saat ini" class="h-16 w-28 shrink-0 rounded-xl object-cover">
+            <img v-zoom :src="editing.image_url" alt="Gambar berita saat ini" class="h-16 w-28 shrink-0 rounded-xl object-cover">
             <p class="min-w-0 flex-1 text-body-sm text-secondary">Gambar saat ini. Pilih gambar baru di bawah untuk menggantinya.</p>
             <IconAction v-if="canManage" icon="trash" tone="danger" label="Hapus gambar" :disabled="imageBusy" @click="removeImage" />
           </div>
@@ -376,7 +376,7 @@ onMounted(load);
         <p class="mb-2 text-label-md">Pratinjau</p>
         <div class="overflow-hidden rounded-3xl border border-border bg-surface p-space-md shadow-card lg:sticky lg:top-0">
           <div :class="imageShape.aspect" class="overflow-hidden rounded-2xl bg-gradient-to-br from-accent-tint-20 to-accent-tint-12">
-            <img v-if="preview.image" :src="preview.image" alt="" class="size-full object-cover">
+            <img v-if="preview.image" v-zoom :src="preview.image" alt="gambar pratinjau" class="size-full object-cover">
           </div>
           <span class="mt-3 inline-flex rounded-full px-2.5 py-1 text-label-sm" :class="KINDS[form.kind]?.badge">{{ preview.badge }}</span>
           <h4 class="mt-2 break-words font-heading text-headline-sm">{{ preview.title }}</h4>

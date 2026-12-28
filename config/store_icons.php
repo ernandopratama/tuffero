@@ -164,6 +164,14 @@ return [
             'line' => true,
             'inner' => '<circle cx="12" cy="12" r="10"></circle><path d="M12 8v4M12 16h.01"></path>',
         ],
+        'download' => [
+            'line' => true,
+            'inner' => '<path d="M12 3v12M7 10l5 5 5-5"></path><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"></path>',
+        ],
+        'printer' => [
+            'line' => true,
+            'inner' => '<path d="M6 9V3h12v6"></path><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><path d="M6 14h12v7H6z"></path>',
+        ],
         'receipt' => [
             'line' => true,
             'inner' => '<path d="M4 2v20l3-2 3 2 2-2 2 2 3-2 3 2V2l-3 2-3-2-2 2-2-2-3 2Z"></path><path d="M8 9h8M8 13h6"></path>',

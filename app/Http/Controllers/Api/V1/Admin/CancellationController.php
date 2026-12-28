@@ -86,6 +86,22 @@ class CancellationController extends Controller
         return $this->success('Refund processed.');
     }
 
+    /** Keterangan dana kembali satu pembatalan (D-290), dimuat saat dialognya dibuka. */
+    public function payout(OrderCancellationRequest $cancellation, PaymentRefundService $refunds): JsonResponse
+    {
+        return $this->success('Payout retrieved.', $refunds->payout($cancellation, $cancellation->order));
+    }
+
+    /** Menanyakan status dana ke Midtrans tanpa mengirim refund (D-290). */
+    public function refundStatus(Request $request, OrderCancellationRequest $cancellation, PaymentRefundService $refunds): JsonResponse
+    {
+        $outcome = $refunds->check($cancellation, $request->user());
+
+        return $outcome === null
+            ? $this->error('Cek status Midtrans tidak berlaku untuk pengajuan ini.', [], 422)
+            : $this->success('Refund status checked.', ['outcome' => $outcome]);
+    }
+
     public function markRefunded(Request $request, OrderCancellationRequest $cancellation): JsonResponse
     {
         $this->cancellations->markRefunded($cancellation, $request->user());

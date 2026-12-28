@@ -210,24 +210,61 @@ const render = async (data, words) => {
     return draw(data, words, logo);
 };
 
-export const downloadLabel = async (data, words) => {
+// PDF satu halaman 100 x 150 mm berisi gambar label (JPEG disisipkan apa adanya). Tanpa paket tambahan.
+const toPdf = (jpeg) => {
+    const [pw, ph] = [283.46, 425.2];
+    const content = `q ${pw} 0 0 ${ph} 0 0 cm /Im0 Do Q`;
+    const objects = [
+        ['<< /Type /Catalog /Pages 2 0 R >>'],
+        ['<< /Type /Pages /Kids [3 0 R] /Count 1 >>'],
+        [`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pw} ${ph}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>`],
+        [`<< /Type /XObject /Subtype /Image /Width ${W} /Height ${H} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>\nstream\n`, jpeg, '\nendstream'],
+        [`<< /Length ${content.length} >>\nstream\n${content}\nendstream`],
+    ];
+    const encoder = new TextEncoder();
+    const parts = [];
+    let size = 0;
+    const push = (part) => {
+        const bytes = typeof part === 'string' ? encoder.encode(part) : part;
+        parts.push(bytes);
+        size += bytes.length;
+    };
+    push('%PDF-1.4\n');
+    const offsets = objects.map((object, n) => {
+        const at = size;
+        push(`${n + 1} 0 obj\n`);
+        object.forEach(push);
+        push('\nendobj\n');
+        return at;
+    });
+    const xref = size;
+    push(`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`);
+    offsets.forEach((at) => push(`${String(at).padStart(10, '0')} 00000 n \n`));
+    push(`trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+    return new Blob(parts, { type: 'application/pdf' });
+};
+
+// Berkas resi siap pakai: PDF (unduh, buka, bagikan) dan gambar (pratinjau dan cetak).
+export const buildLabel = async (data, words) => {
     const canvas = await render(data, words);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-    const url = URL.createObjectURL(blob);
-    const link = Object.assign(document.createElement('a'), { href: url, download: `resi-retur-${data.refund_number}.png` });
+    const jpeg = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.95));
+    const file = new File([toPdf(new Uint8Array(await jpeg.arrayBuffer()))], `resi-retur-${data.refund_number}.pdf`, { type: 'application/pdf' });
+    return { number: data.refund_number, file, name: file.name, url: URL.createObjectURL(file), image: canvas.toDataURL('image/png') };
+};
+
+export const saveLabel = ({ url, name }) => {
+    const link = Object.assign(document.createElement('a'), { href: url, download: name });
     document.body.append(link);
     link.click();
     link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
 };
 
-// Gambar ditempel langsung di body; CSS cetak di halaman pesanan menyembunyikan isi lain. Dihapus sesudah cetak karena memuat alamat.
-export const printLabel = async (data, words) => {
+// Gambar ditempel langsung di body; CSS di halaman pesanan menyembunyikannya di layar dan hanya mencetak gambar ini. Tidak dihapus lewat
+// `afterprint`: Chrome Android menembaknya sebelum pratinjau cetak digambar, sehingga labelnya hilang. Diganti saat cetak berikutnya.
+export const printLabel = async ({ image }) => {
     document.querySelector('.tf-print-label')?.remove();
-    const canvas = await render(data, words);
-    const img = Object.assign(new Image(), { className: 'tf-print-label', alt: '', src: canvas.toDataURL('image/png') });
+    const img = Object.assign(new Image(), { className: 'tf-print-label', alt: '', src: image });
     await img.decode();
     document.body.append(img);
-    window.addEventListener('afterprint', () => img.remove(), { once: true });
     window.print();
 };

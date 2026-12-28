@@ -15,9 +15,9 @@
 			@foreach ($rows as $i => $row)
 				<article id="{{ $site::SERVICE_IDS[$i] }}" class="tf-svc">
 					@if ($rowPhotos[$i])
-						<figure class="image-anime wow fadeInUp"><img src="{{ $site->productPhoto($rowPhotos[$i]) }}" alt="{{ $row['photo'] }}" loading="lazy"></figure>
+						<figure class="image-anime wow fadeInUp"><img data-tf-zoom role="button" tabindex="0" aria-haspopup="dialog" src="{{ $site->productPhoto($rowPhotos[$i]) }}" alt="{{ $row['photo'] }}" loading="lazy"></figure>
 					@else
-						<figure class="tf-svc-duo image-anime wow fadeInUp" role="group" aria-label="{{ $row['photo'] }}">@foreach ($collabPhotos as $k => $name)<img src="{{ $site->productPhoto($name) }}" alt="{{ $row['photos'][$k] }}" loading="lazy">@endforeach</figure>
+						<figure data-tf-zoom-set class="tf-svc-duo image-anime wow fadeInUp" role="group" aria-label="{{ $row['photo'] }}">@foreach ($collabPhotos as $k => $name)<img data-tf-zoom role="button" tabindex="0" aria-haspopup="dialog" src="{{ $site->productPhoto($name) }}" alt="{{ $row['photos'][$k] }}" loading="lazy">@endforeach</figure>
 					@endif
 					<div class="tf-svc-copy">
 						<span class="tf-svc-num wow fadeInUp">0{{ $i + 1 }}.</span>

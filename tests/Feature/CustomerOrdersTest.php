@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\InventoryStock;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\User;
 use App\Models\Warehouse;
 use Database\Seeders\DatabaseSeeder;
@@ -96,6 +97,66 @@ class CustomerOrdersTest extends TestCase
         $this->assertStringNotContainsString($theirs->public_ref, $response->getContent());
         $this->assertArrayNotHasKey('customer_phone', $response->json('data.items.0'));
         $this->assertArrayNotHasKey('access_token_hash', $response->json('data.items.0'));
+    }
+
+    public function test_list_has_preview_and_status_filter(): void
+    {
+        $user = $this->customer();
+        $order = $this->actingAs($user)->placeOrder();
+
+        $this->actingAs($user)->getJson('/api/v1/account/orders?filter=pending')->assertOk()
+            ->assertJsonPath('data.meta.total', 1)
+            ->assertJsonPath('data.items.0.preview.0.quantity', 2)
+            ->assertJsonPath('data.items.0.more_count', 0)
+            ->assertJsonPath('data.items.0.refund_badge', null)
+            ->assertJsonPath('data.items.0.can_reorder', false);
+        $this->actingAs($user)->getJson('/api/v1/account/orders?filter=completed')->assertJsonPath('data.meta.total', 0);
+    }
+
+    public function test_buy_again_only_when_nothing_is_left_to_rate_or_claim(): void
+    {
+        $user = $this->customer();
+        $order = $this->actingAs($user)->placeOrder();
+        $can = fn () => $this->actingAs($user)->getJson('/api/v1/account/orders')->json('data.items.0.can_reorder');
+
+        $order->update(['status' => Order::EXPIRED]);
+        $this->assertTrue($can());
+        // Selesai dan baru diterima: masih bisa dinilai dan diajukan, jadi belum ada Beli Lagi.
+        $order->update(['status' => Order::COMPLETED, 'completed_at' => now()]);
+        $this->assertFalse($can());
+    }
+
+    public function test_reorder_takes_current_stock_and_price_from_the_server(): void
+    {
+        $user = $this->customer();
+        $order = $this->actingAs($user)->placeOrder();
+        $url = "/api/v1/account/orders/{$order->public_ref}/reorder";
+        $sku = $order->items()->firstOrFail()->sku_snapshot;
+        $variant = ProductVariant::where('sku', $sku)->firstOrFail();
+
+        // Pesanan yang masih berjalan tidak bisa dipesan ulang.
+        $this->actingAs($user)->postJson($url)->assertNotFound();
+        $order->update(['status' => Order::CANCELLED]);
+        $this->actingAs($this->customer())->postJson($url)->assertNotFound();
+
+        $this->flushSession();
+        $variant->update(['price' => $variant->price + 1000]);
+        $this->actingAs($user)->postJson($url, ['quantity' => 99, 'price' => 1])->assertOk()
+            ->assertJsonPath('data.reorder.added', 1)
+            ->assertJsonPath('data.reorder.issues', [])
+            ->assertJsonPath('data.items.0.quantity', 2)
+            ->assertJsonPath('data.items.0.price', $variant->price);
+
+        $this->flushSession();
+        $variant->update(['max_order_quantity' => 1]);
+        $this->actingAs($user)->postJson($url)->assertOk()->assertJsonPath('data.count', 1)->assertJsonPath('data.reorder.issues.0.reason', 'reduced');
+        $this->actingAs($user)->postJson($url)->assertOk()->assertJsonPath('data.reorder.added', 0)->assertJsonPath('data.reorder.issues.0.reason', 'limit');
+
+        $this->flushSession();
+        InventoryStock::where('product_variant_id', $variant->id)->update(['quantity' => 0, 'reserved' => 0]);
+        $this->actingAs($user)->postJson($url)->assertOk()->assertJsonPath('data.count', 0)->assertJsonPath('data.reorder.issues.0.reason', 'out_of_stock');
+        $variant->update(['is_active' => false]);
+        $this->actingAs($user)->postJson($url)->assertOk()->assertJsonPath('data.reorder.issues.0.reason', 'unavailable');
     }
 
     public function test_home_hero_greets_signed_in_customer_with_own_active_order_only(): void

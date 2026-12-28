@@ -289,8 +289,12 @@ export const accountOrdersPage = () => ({
     words: {},
     items: [],
     meta: null,
+    filter: 'all',
+    request: 0,
     loading: true,
     failed: false,
+    busy: '',
+    notice: null,
 
     init() {
         this.words = pageData('tf-orders-data');
@@ -298,12 +302,61 @@ export const accountOrdersPage = () => ({
     },
     rupiah,
     get isEmpty() { return !this.loading && !this.failed && !this.items.length; },
+    get noOrders() { return this.isEmpty && this.filter === 'all'; },
+    get noMatch() { return this.isEmpty && this.filter !== 'all'; },
+    get showTabs() { return !this.noOrders; },
+    pressed(key) { return this.filter === key ? 'true' : 'false'; },
+    setFilter(key) { if (key !== this.filter) { this.filter = key; this.meta = null; this.load(); } },
+    showAll() { this.setFilter('all'); },
     get hasItems() { return !this.loading && !this.failed && this.items.length > 0; },
     get showPages() { return !!this.meta && this.meta.last_page > 1; },
     get pageText() { return this.meta ? `${this.meta.current_page} / ${this.meta.last_page}` : ''; },
     href(order) { return `/pesanan/${order.public_ref}`; },
     orderDate,
-    countText(order) { return this.words.items.replace('{n}', order.item_count); },
+    isDead(order) { return ['cancelled', 'expired', 'rejected', 'refunded'].includes(order.status); },
+    // Kartu pesanan yang batal atau kedaluwarsa diringkas: satu barang saja.
+    previewOf(order) { return this.isDead(order) ? order.preview.slice(0, 1) : order.preview; },
+    moreCount(order) { return order.more_count + order.preview.length - this.previewOf(order).length; },
+    moreText(order) { return this.words.more.replace('{n}', this.moreCount(order)); },
+    qtyText(item) { return `×${item.quantity}`; },
+    totalText(order) { return this.words.total.replace('{n}', order.item_count); },
+    primaryText(order) {
+        const key = { pending_payment: 'pay', paid: 'view', processing: 'view', awaiting_approval: 'view', shipped: 'track' }[order.status];
+        return key ? this.words[key] : '';
+    },
+    primaryClass(order) { return ['pending_payment', 'shipped'].includes(order.status) ? 'is-rate' : ''; },
+    showClosed(order) { return order.refund_state === 'closed' && !order.refund_badge; },
+    hasActions(order) { return !!(this.primaryText(order) || order.can_review || order.can_reorder || order.refund_state === 'open' || this.showClosed(order)); },
+    badgeText(order) { return this.words.refundBadge[order.refund_badge]; },
+    badgeClass(order) { return ['waiting', 'process'].includes(order.refund_badge) ? '' : `is-${order.refund_badge}`; },
+    // Laporan yang belum jadi pengajuan menuju form; pengajuan menuju halaman retur pesanan.
+    toForm(order) { return ['waiting', 'opened'].includes(order.refund_badge); },
+    badgeHref(order) { return this.toForm(order) ? this.refundHref(order) : `${this.href(order)}/retur`; },
+    rememberForm(order) { if (this.toForm(order)) this.rememberRefund(order); },
+    isBusy(order) { return this.busy === order.public_ref; },
+    buyLabel(order) { return this.isBusy(order) ? this.words.reordering : this.words.buyAgain; },
+    hasNotice(order) { return this.notice?.ref === order.public_ref; },
+    addAgain(order) { return this.reorder(order, false); },
+    buyAgain(order) { return this.reorder(order, true); },
+    // Server yang memilih barang, jumlah, dan stok. Ada yang dilewati atau dikurangi: tetap di halaman supaya pesannya terbaca.
+    async reorder(order, openCart) {
+        this.busy = order.public_ref;
+        this.notice = null;
+        try {
+            const { data } = await api.post(`/account/orders/${order.public_ref}/reorder`);
+            this.$store.cart.sync(data.data);
+            const { added, total, issues } = data.data.reorder;
+            if (openCart && !issues.length) { window.location.assign(this.words.cart); return; }
+            const details = issues.map((issue) => `${issue.name}: ${this.words.issues[issue.reason]}`).join('; ');
+            const summary = this.words.addedSome.replace('{added}', added).replace('{total}', total);
+            this.notice = { ref: order.public_ref, text: details ? `${summary}. ${details}.` : summary, cart: added > 0, failed: !added };
+        } catch (e) {
+            if (e.response?.status === 401) { window.location.assign(signInPath); return; }
+            this.notice = { ref: order.public_ref, text: this.words.reorderFailed, cart: false, failed: true };
+        } finally {
+            this.busy = '';
+        }
+    },
     label(order) { return orderLabel(this.words, order); },
     // Pengajuan batal: `open` (diproses) memakai badge sendiri dan menggantikan status; `rejected` ditampilkan di samping status.
     statusClass(order) { return `is-st-${order.status}`; },
@@ -322,17 +375,21 @@ export const accountOrdersPage = () => ({
     prev() { return this.load(this.meta.current_page - 1); },
     next() { return this.load(this.meta.current_page + 1); },
     async load(page = 1) {
+        // Ganti tab dengan cepat: hanya jawaban permintaan terakhir yang dipakai.
+        const request = ++this.request;
         this.loading = true;
         this.failed = false;
+        this.notice = null;
         try {
-            const { data } = await api.get(`/account/orders?page=${page}`);
+            const { data } = await api.get(`/account/orders?page=${page}&filter=${this.filter}`);
+            if (request !== this.request) return;
             this.items = data.data.items;
             this.meta = data.data.meta;
         } catch (e) {
             if (e.response?.status === 401) { window.location.assign(signInPath); return; }
-            this.failed = true;
+            if (request === this.request) this.failed = true;
         } finally {
-            this.loading = false;
+            if (request === this.request) this.loading = false;
         }
     },
 });

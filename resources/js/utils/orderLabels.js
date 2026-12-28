@@ -61,6 +61,7 @@ export const CANCELLATION_STATUS = {
     rejected: 'Ditolak',
     refunded: 'Dana dikembalikan',
 };
+export const CANCELLATION_STATUS_TONE = { submitted: 'warn', validated: 'info', approved: 'ok', rejected: 'bad', refunded: 'neutral' };
 
 // Refund barang bermasalah dan retur produk utuh (D-031, D-097).
 export const REFUND_STATUS = {

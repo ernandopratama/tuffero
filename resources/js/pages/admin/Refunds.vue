@@ -138,7 +138,8 @@ const press = 'transition-[transform,translate,scale,background-color,color] dur
     </template>
     <template #cell-requested_amount="{ row }">
       <span class="block whitespace-nowrap text-label-md tabular-nums">{{ rupiah(row.total_refund) }}</span>
-      <span v-if="row.return_fee > 0" class="block whitespace-nowrap text-label-sm text-secondary">dipotong ongkir retur</span>
+      <span v-if="row.estimate" class="block whitespace-nowrap text-label-sm text-secondary">{{ kind === 'replacement' ? 'nilai barang' : row.estimate.return_fee > 0 ? 'perkiraan, dipotong ongkir retur' : row.estimate.shipping > 0 ? 'perkiraan, termasuk ongkir' : 'perkiraan' }}</span>
+      <span v-else-if="row.return_fee > 0" class="block whitespace-nowrap text-label-sm text-secondary">dipotong ongkir retur</span>
       <span v-else-if="row.shipping_amount > 0" class="block whitespace-nowrap text-label-sm text-secondary">termasuk ongkir</span>
       <span v-else-if="row.approved_amount !== null && row.approved_amount !== row.requested_amount" class="block whitespace-nowrap text-label-sm text-secondary">diminta {{ rupiah(row.requested_amount) }}</span>
     </template>

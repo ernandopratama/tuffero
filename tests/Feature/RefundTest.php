@@ -359,7 +359,8 @@ class RefundTest extends TestCase
         $refund->forceFill(['status' => Refund::AWAITING_EVIDENCE])->save();
         $this->getJson($url)->assertJsonPath('data.returns.0.needs_evidence', false);
         $refund->forceFill(['evidence_status' => 'insufficient'])->save();
-        $this->getJson($url)->assertJsonPath('data.returns.0.needs_evidence', true);
+        $this->getJson($url)->assertJsonPath('data.returns.0.needs_evidence', true)
+            ->assertJsonPath('data.returns.0.detail.amounts', ['approved' => false, 'goods' => 50000, 'shipping' => intdiv($order->shipping_fee, 2), 'return_fee' => 0, 'total' => 50000 + intdiv($order->shipping_fee, 2)]);
         $refund->forceFill(['status' => Refund::REJECTED, 'rejection_reason' => 'Catatan internal', 'evidence_note' => 'Catatan video'])->save();
         $response = $this->getJson($url)->assertOk()
             ->assertJsonPath('data.returns.0.refund_number', $refund->refund_number)
@@ -744,6 +745,9 @@ class RefundTest extends TestCase
         $groups = collect($this->actingAs($cs)->getJson("/api/v1/admin/orders/{$second->public_ref}/customer-history")->assertOk()->json('data.groups'))->keyBy('key');
         $this->assertSame([$first->order_number], array_column($groups['orders']['rows'], 'title'), 'pesanan lain dengan kontak sama, bukan pesanan ini');
         $this->assertSame([$refund->refund_number], array_column($groups['refunds']['rows'], 'title'));
+        // Label dan format tanggal diatur admin (Bahasa Indonesia), jadi server mengirim nilai mentah.
+        $this->assertSame($first->created_at->toJSON(), $groups['orders']['rows'][0]['created_at']);
+        $this->assertSame([$first->order_number, null], [$groups['refunds']['rows'][0]['subtitle'], $groups['refunds']['rows'][0]['method']]);
 
         $fromRefund = collect($this->actingAs($cs)->getJson("/api/v1/admin/refunds/{$refund->public_ref}/customer-history")->assertOk()->json('data.groups'))->keyBy('key');
         $this->assertCount(1, $fromRefund['orders']['rows'], 'pesanan kedua muncul dari sisi refund');
@@ -1030,7 +1034,8 @@ class RefundTest extends TestCase
 
         // Satu dari tiga barang: sepertiga ongkir, dibulatkan ke bawah, apa pun jenis masalahnya (D-270).
         $first = $this->review($this->filed($order, ['reason_type' => 'damaged']));
-        $this->assertSame(3333, $detail($first)['shipping_estimate']);
+        $this->assertSame([['goods' => 50000, 'shipping' => 3333, 'return_fee' => 0, 'total' => 53333], 53333], [$detail($first)['estimate'], $detail($first)['total_refund']]);
+        $this->assertSame(53333, $this->getJson('/api/v1/admin/refunds?kind=refund')->assertOk()->json('data.items.0.total_refund'));
         $this->act($admin, $first, 'approve', ['approved_amount' => 50000])->assertOk();
         $this->assertSame([3333, 53333], [$first->fresh()->shipping_amount, $detail($first)['total_refund']]);
         $this->assertSame(1, AuditLog::where('action', 'refund.approved')->where('auditable_id', $first->id)->count());
@@ -1046,6 +1051,86 @@ class RefundTest extends TestCase
         $third = $this->review($this->filed($order, ['reason_type' => 'wrong_item']));
         $this->act($admin, $third, 'approve', ['approved_amount' => 50000])->assertOk();
         $this->assertSame(0, $third->fresh()->shipping_amount);
+    }
+
+    /** Angka yang tampil saat nilai diketik harus sama dengan yang disimpan saat disetujui: penuh, diturunkan, dengan voucher, dan dibulatkan. */
+    public function test_the_amounts_shown_before_approval_equal_what_is_stored(): void
+    {
+        $admin = $this->staff('store-admin');
+
+        foreach ([[1, 0, 50000], [1, 0, 33333], [1, 7000, 43000], [3, 0, 50000], [3, 10000, 12345]] as [$quantity, $discount, $amount]) {
+            $order = $this->received($quantity, discount: $discount);
+            $order->forceFill(['shipping_fee' => 8100, 'total' => 50000 * $quantity - $discount + 8100])->save();
+            $refund = $this->review($this->filed($order, ['reason_type' => 'missing_item']));
+            $url = "/api/v1/admin/refunds/{$refund->public_ref}/amounts?approved_amount=";
+            $shown = $this->actingAs($admin)->getJson($url.$amount)->assertOk()->json('data');
+
+            $this->act($admin, $refund, 'approve', ['approved_amount' => $amount, 'note' => 'Sesuai bukti'])->assertOk();
+            $refund->refresh();
+            $this->assertSame([$refund->approved_amount, $refund->shipping_amount, $refund->return_fee, $refund->totalRefund()], array_values($shown));
+            $this->assertLessThanOrEqual($order->total, $shown['total']);
+            // Sudah diputuskan: tidak ada lagi perkiraan.
+            $this->getJson($url.$amount)->assertUnprocessable();
+        }
+    }
+
+    /** D-289: Admin Toko mengisi total dana; barang dan ongkir dibagi sebanding, dan centang ongkir bisa dilepas dengan alasan. */
+    public function test_the_store_admin_approves_a_total_with_or_without_shipping(): void
+    {
+        $admin = $this->staff('store-admin');
+        $approve = function (int $quantity, int $fee, array $body) use ($admin) {
+            $order = $this->received($quantity);
+            $order->forceFill(['shipping_fee' => $fee, 'total' => 50000 * $quantity + $fee])->save();
+            $refund = $this->review($this->filed($order, ['reason_type' => 'missing_item']));
+            $url = "/api/v1/admin/refunds/{$refund->public_ref}/amounts?".http_build_query($body);
+            $shown = $this->actingAs($admin)->getJson($url)->assertOk()->json('data');
+
+            // Kurang dari penuh tanpa alasan ditolak; penuh tidak butuh alasan.
+            if ($body['total_amount'] < 50000 + intdiv($fee, $quantity)) {
+                $this->act($admin, $refund, 'approve', $body)->assertJsonValidationErrors('note');
+                $body['note'] = 'Sesuai bukti';
+            }
+            $this->act($admin, $refund, 'approve', $body)->assertOk();
+            $refund->refresh();
+            $this->assertSame([$refund->approved_amount, $refund->shipping_amount, 0, $refund->totalRefund()], array_values($shown));
+            $this->assertSame($body['total_amount'], $refund->totalRefund());
+
+            return [$refund->approved_amount, $refund->shipping_amount];
+        };
+
+        $this->assertSame([50000, 8100], $approve(1, 8100, ['total_amount' => 58100]));
+        $this->assertSame([25000, 4050], $approve(1, 8100, ['total_amount' => 29050, 'include_shipping' => 1]));
+        $this->assertSame([50000, 0], $approve(1, 8100, ['total_amount' => 50000, 'include_shipping' => 0]));
+        $this->assertSame('Ongkir kirim tidak dikembalikan. Sesuai bukti', Refund::latest('id')->first()->histories()->latest('id')->value('reason'));
+        $this->assertTrue(AuditLog::where('action', 'refund.approved')->latest('id')->first()->changes['shipping_withheld']);
+        // Ongkir jauh lebih mahal dari barang: total ganjil tetap persis, ongkir tidak melebihi bagiannya.
+        [$goods, $shipping] = $approve(1, 170000, ['total_amount' => 100001]);
+        $this->assertLessThanOrEqual(intdiv(170000 * $goods, 50000), $shipping);
+    }
+
+    public function test_a_total_above_what_was_paid_is_refused(): void
+    {
+        $admin = $this->staff('store-admin');
+        $order = $this->received(1);
+        $order->forceFill(['shipping_fee' => 8100, 'total' => 58100])->save();
+        $refund = $this->review($this->filed($order, ['reason_type' => 'missing_item']));
+
+        foreach ([['total_amount' => 58101], ['total_amount' => 50001, 'include_shipping' => 0], ['total_amount' => 0], ['total_amount' => 50000, 'approved_amount' => 50000]] as $body) {
+            $this->act($admin, $refund, 'approve', $body + ['note' => 'Alasan'])->assertJsonValidationErrors('total_amount');
+        }
+        $this->assertSame(Refund::UNDER_REVIEW, $refund->fresh()->status);
+    }
+
+    public function test_the_amounts_preview_is_limited_to_the_requested_value_and_the_deciding_role(): void
+    {
+        $refund = $this->review($this->filed($this->received(1)));
+        $url = "/api/v1/admin/refunds/{$refund->public_ref}/amounts?approved_amount=";
+
+        $this->actingAs($this->staff('customer-service'))->getJson($url.'50000')->assertForbidden();
+        $this->actingAs($this->staff('store-admin'));
+        foreach (['0', '50001', 'abc', ''] as $amount) {
+            $this->getJson($url.$amount)->assertJsonValidationErrors('approved_amount');
+        }
     }
 
     public function test_the_form_estimate_equals_what_approval_gives(): void
@@ -1143,7 +1228,7 @@ class RefundTest extends TestCase
         $this->act($cs, $refund, 'choice', ['choice' => 'voucher', 'note' => 'Pelanggan pilih voucher'])->assertOk();
 
         $detail = fn () => $this->actingAs($owner)->getJson("/api/v1/admin/refunds/{$refund->public_ref}")->json('data');
-        $this->assertSame(['voucher', 0], [$detail()['customer_choice'], $detail()['shipping_estimate']], 'ongkir hanya untuk pengembalian dana');
+        $this->assertSame(['voucher', 0], [$detail()['customer_choice'], $detail()['estimate']['shipping']], 'ongkir hanya untuk pengembalian dana');
         $this->assertStringContainsString('Pilihan pelanggan: voucher', $refund->histories()->latest('id')->value('reason'));
 
         $this->act($storeAdmin, $refund, 'approve', ['approved_amount' => 50000])->assertOk();

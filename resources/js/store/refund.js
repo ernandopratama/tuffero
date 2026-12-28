@@ -49,6 +49,7 @@ export const refundPage = () => ({
     courier: '',
     quoteBusy: false,
     quoteError: '',
+    quotes: {}, // tarif per pilihan, supaya pilihan yang sama tidak meminta ulang (kuota Biteship).
     // Bukti (D-244): { id, file, url (pratinjau foto), name, size, error, sent }.
     files: [],
     fileError: '',
@@ -76,7 +77,7 @@ export const refundPage = () => ({
             this.packingAck = false;
             if (this.needsPacking) this.openPacking();
         });
-        this.$watch('returnKey', () => this.queueEstimate());
+        this.$watch('returnKey', () => { this.queueEstimate(); this.queueRates(); });
     },
 
     stepClass(key) {
@@ -118,7 +119,7 @@ export const refundPage = () => ({
     get needsReturn() { return !!this.order?.return_reasons?.includes(this.reason); },
     get returnKey() { return JSON.stringify([this.reason, this.selected.map((line) => [line.id, line.qty])]); },
     get quoted() { return !!this.quote && this.quoteKey === this.returnKey; },
-    get quoteDisabled() { return this.quoteBusy || !this.selected.length || !this.windowOpen; },
+    get quoteStatus() { return this.quoteBusy ? this.words.return.loading : ''; },
     get rateOptions() {
         return (this.quoted ? this.quote.rates : []).map((rate) => ({
             ...rate,
@@ -190,6 +191,8 @@ export const refundPage = () => ({
         });
     },
     get needsPacking() { return this.needsReturn && !!this.order?.packing_reasons?.includes(this.reason); },
+
+    get packingDescribe() { return this.packingCheck ? 'rf-pack-after' : 'rf-pack-after rf-pack-need'; },
 
     openPacking() { this.packingCheck = this.packingAck; this.$nextTick(() => this.$refs.packingDialog?.showModal()); },
     closePacking() { this.$refs.packingDialog.close(); },
@@ -295,26 +298,49 @@ export const refundPage = () => ({
     },
     selection() { return { ...this.form, reason_type: this.reason, items: this.selected.map((line) => ({ id: line.id, quantity: line.qty })) }; },
 
-    get quoteText() { return this.quoteBusy ? this.words.return.loading : this.quoteError ? this.words.return.retry : this.words.return.check; },
+    // Tarif dimuat sendiri saat barang dan masalah sudah dipilih. Jeda lebih panjang daripada perkiraan dana: tiap permintaan memakai
+    // kuota Biteship dan dibatasi server (order-lookup dan shipping-rates).
+    queueRates() {
+        clearTimeout(this.quoteTimer);
+        this.quoteError = '';
+        this.quoteBusy = false;
+        if (!this.needsReturn || !this.canEstimate) return;
+        if (this.quotes[this.returnKey]) return this.useQuote(this.returnKey);
+        this.quoteBusy = true;
+        this.courier = '';
+        this.quoteTimer = setTimeout(() => this.loadRates(), 900);
+    },
+    useQuote(key) {
+        this.quote = this.quotes[key];
+        this.quoteKey = key;
+        // Termurah dulu dari server; pelanggan boleh menggantinya (D-284).
+        const cheapest = this.rateOptions.find((rate) => rate.allowed);
+        this.courier = cheapest ? cheapest.key : '';
+    },
     async loadRates() {
-        if (this.quoteDisabled) return;
         const key = this.returnKey;
         this.quoteBusy = true;
         this.quoteError = '';
         this.courier = '';
         try {
             const { data } = await api.post('/refunds/return-rates', this.selection());
-            this.quote = data.data;
-            this.quoteKey = key;
-            // Termurah dulu dari server; pelanggan boleh menggantinya (D-284).
-            const cheapest = this.rateOptions.find((rate) => rate.allowed);
-            this.courier = cheapest ? cheapest.key : '';
+            this.quotes[key] = data.data; // disimpan walau sudah basi: kuotanya terlanjur terpakai.
+            if (key !== this.returnKey) return;
+            this.useQuote(key);
         } catch (e) {
+            if (key !== this.returnKey) return;
             this.quote = null;
             this.quoteError = e.response?.status === 429 ? this.words.tooMany : this.words.return.failed;
-        } finally {
-            this.quoteBusy = false;
         }
+        this.quoteBusy = false;
+    },
+    resetRates() {
+        clearTimeout(this.quoteTimer);
+        this.quotes = {};
+        this.quote = null;
+        this.courier = '';
+        this.quoteBusy = false;
+        this.quoteError = '';
     },
 
     async find() {
@@ -328,8 +354,7 @@ export const refundPage = () => ({
             this.lines = data.data.items.map((item) => ({ ...item, qty: 0 }));
             this.reason = '';
             this.estimate = null;
-            this.quote = null;
-            this.courier = '';
+            this.resetRates();
             this.copied = false;
             this.step = this.complaint?.status === 'opened' ? 'form' : 'report';
         } catch (e) {
@@ -401,7 +426,7 @@ export const refundPage = () => ({
             const errors = e.response?.data?.errors ?? {};
             const code = [errors.order?.[0], errors.items?.[0], errors.description?.[0], errors.terms?.[0], errors.reason_type?.[0], errors.customer_choice?.[0], errors.evidence_count?.[0], errors.packing_ack?.[0], errors.return?.[0]].find(Boolean);
             // Tarif kurir berubah sejak dilihat: pelanggan melihat dan memilih lagi.
-            if (errors.return) { this.quote = null; this.courier = ''; }
+            if (errors.return) { this.resetRates(); this.queueRates(); }
             this.error = this.words.errors[code] || (e.response?.status === 429 ? this.words.tooMany : this.words.failed);
         } finally {
             this.busy = false;

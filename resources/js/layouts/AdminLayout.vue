@@ -10,6 +10,7 @@ import ImpersonationBanner from '../components/ImpersonationBanner.vue';
 import ThemeRow from '../components/ui/ThemeRow.vue';
 import FlipClock from '../components/ui/FlipClock.vue';
 import AnalogClock from '../components/ui/AnalogClock.vue';
+import MediaViewer from '../components/MediaViewer.vue';
 import HamburgerIcon from '../components/ui/HamburgerIcon.vue';
 import ThemeSwitch from '../components/ui/ThemeSwitch.vue';
 import NotificationBell from '../components/NotificationBell.vue';
@@ -529,6 +530,7 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
 
     <AdminBottomNav :menu="menu" :overview="overview" :is-active="isActive" />
     <ActionTooltip />
+    <MediaViewer />
     <CustomerServiceWidget v-if="CS_WIDGET_ROLES.includes(auth.activeRole)" />
     <ReviewAlert v-if="auth.can('orders.review_alert')" />
   </div>

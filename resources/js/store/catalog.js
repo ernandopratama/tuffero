@@ -1,4 +1,5 @@
 import { pageData, reducedMotion } from './site';
+import { copyText } from './copy';
 
 const PER_PAGE = 12;
 const PRICE_RANGES = [[0, Infinity], [0, 34999], [35000, 75000], [75001, 150000], [150001, Infinity]];
@@ -159,6 +160,7 @@ export const product = () => ({
     async buyNow() { if (await this.addCurrent()) window.location.href = '/checkout'; },
     async copyLink() {
         const url = `${window.location.origin}${this.path}`;
-        try { await navigator.clipboard.writeText(url); this.$store.toast.show(this.words.copied); } catch { this.$store.toast.show(url, 'info'); }
+        if (await copyText(url)) this.$store.toast.show(this.words.copied);
+        else this.$store.toast.show(url, 'info');
     },
 });

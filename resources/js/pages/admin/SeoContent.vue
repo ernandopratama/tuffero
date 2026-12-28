@@ -122,7 +122,7 @@ onMounted(load);
 
             <div v-if="preview.og_image" class="mt-3">
               <p class="text-label-md text-secondary">Gambar saat tautan dibagikan (WhatsApp, Instagram)</p>
-              <img :src="preview.og_image" alt="Gambar pratinjau halaman" width="320" height="168" loading="lazy" class="mt-1 h-auto max-h-44 w-auto max-w-full rounded-xl border border-border object-cover">
+              <img v-zoom :src="preview.og_image" alt="Gambar pratinjau halaman" width="320" height="168" loading="lazy" class="mt-1 h-auto max-h-44 w-auto max-w-full rounded-xl border border-border object-cover">
             </div>
 
             <ul v-if="preview.issues.length" class="mt-3 space-y-1 text-body-sm">

@@ -250,6 +250,7 @@ Route::prefix('v1')->group(function () {
     Route::middleware(['web', 'auth:sanctum', 'active', 'impersonation.guard'])->prefix('account')->group(function () {
         Route::get('/profile', [AccountController::class, 'show']);
         Route::get('/orders', [AccountController::class, 'orders'])->middleware('throttle:120,1');
+        Route::post('/orders/{ref}/reorder', [CartController::class, 'reorder'])->whereUuid('ref')->middleware('throttle:20,1');
         Route::get('/reviews', [AccountReviewController::class, 'index'])->middleware('throttle:120,1');
         Route::get('/vouchers', [AccountVoucherController::class, 'index'])->middleware('throttle:120,1');
         // Permintaan data pribadi (D-186): salinan atau hapus, hanya milik akun ini.
@@ -551,6 +552,7 @@ Route::prefix('v1')->group(function () {
 
         Route::get('/cancellations', [CancellationController::class, 'index'])->middleware('permission:orders.cancel_request|orders.cancel|cancellations.view');
         Route::middleware('permission:orders.cancel_request|orders.cancel|cancellations.view')->group(function () {
+            Route::get('/cancellations/{cancellation}/payout', [CancellationController::class, 'payout']);
             Route::get('/cancellations/{cancellation}/comments', [CommentController::class, 'index']);
             Route::post('/cancellations/{cancellation}/comments', [CommentController::class, 'store'])->middleware(['permission:comments.create', 'mfa.enrolled']);
         });
@@ -559,6 +561,7 @@ Route::prefix('v1')->group(function () {
             Route::post('/approve', [CancellationController::class, 'approveByStore'])->middleware('permission:orders.cancel');
             Route::post('/courier-cancel', [CancellationController::class, 'cancelCourierOrder'])->middleware('permission:orders.cancel');
             Route::post('/auto-refund', [CancellationController::class, 'autoRefund'])->middleware(['permission:orders.cancel', 'throttle:10,1']);
+            Route::post('/refund-status', [CancellationController::class, 'refundStatus'])->middleware(['permission:orders.cancel', 'throttle:10,1,refund-status']);
             Route::post('/refunded', [CancellationController::class, 'markRefunded'])->middleware('permission:orders.cancel');
             Route::post('/reject', [CancellationController::class, 'reject'])->middleware('permission:orders.cancel_request|orders.cancel');
         });
@@ -618,7 +621,9 @@ Route::prefix('v1')->group(function () {
             Route::post('/choice', [AdminRefundController::class, 'choice'])->middleware('permission:refunds.process');
             Route::post('/refunded', [AdminRefundController::class, 'refunded'])->middleware('permission:refunds.process');
             Route::post('/auto-refund', [AdminRefundController::class, 'autoRefund'])->middleware(['permission:refunds.process', 'throttle:10,1']);
+            Route::post('/refund-status', [AdminRefundController::class, 'refundStatus'])->middleware(['permission:refunds.process', 'throttle:10,1,refund-status']);
             Route::post('/cancel', [AdminRefundController::class, 'cancel'])->middleware('permission:refunds.process');
+            Route::get('/amounts', [AdminRefundController::class, 'amounts'])->middleware('permission:refunds.decide');
             Route::post('/approve', [AdminRefundController::class, 'approve'])->middleware('permission:refunds.decide');
             // D-239: resi retur dibuat ulang bila gagal atau kedaluwarsa; barang diperiksa Gudang atau Admin Toko.
             Route::post('/waive-goods', [AdminRefundController::class, 'waiveGoods'])->middleware('permission:refunds.decide');

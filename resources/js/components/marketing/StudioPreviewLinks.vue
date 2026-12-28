@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
+import { openMedia } from '../../composables/useMediaViewer';
 import AdminIcon from '../AdminIcon.vue';
 import api from '../../utils/api';
 import { apiError } from '../../utils/apiError';
@@ -141,7 +142,7 @@ async function useComment(c) {
             <span>{{ [c.video_label, `link ${c.link}`, fmt(c.created_at)].filter(Boolean).join(', ') }}</span>
           </p>
           <p class="mt-1 whitespace-pre-line break-words text-body-sm">{{ c.body }}</p>
-          <a v-if="c.attachment_url" :href="c.attachment_url" target="_blank" rel="noopener" class="mt-2 block w-fit overflow-hidden rounded-xl border border-border focus-visible:outline-2 focus-visible:outline-primary">
+          <a v-if="c.attachment_url" :href="c.attachment_url" target="_blank" rel="noopener" @click.prevent="openMedia([{ url: c.attachment_url, label: 'Gambar lampiran komentar' }], 0, $event.currentTarget)" class="mt-2 block w-fit overflow-hidden rounded-xl border border-border focus-visible:outline-2 focus-visible:outline-primary">
             <img :src="c.attachment_url" alt="Gambar lampiran komentar" loading="lazy" class="max-h-40 w-auto object-contain" />
           </a>
           <p v-if="c.used_at" class="mt-2 flex items-center gap-1.5 text-label-sm text-success"><AdminIcon name="check" :size="14" />Dipakai untuk revisi{{ c.used_by ? ` oleh ${c.used_by}` : '' }}</p>

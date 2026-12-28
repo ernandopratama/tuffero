@@ -1,3 +1,4 @@
+@import './photo-zoom.css';
 /* Halaman link preview Studio Video (5 Des 2026). Berdiri sendiri: tanpa CSS toko, token warna sama dengan app.css.
    Konsep: video di "ruang tonton" gelap, komentar di lembar krem yang naik dari bawah (HP) atau berdiri di samping (desktop). */
 :root {

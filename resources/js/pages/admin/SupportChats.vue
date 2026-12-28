@@ -328,7 +328,7 @@ const ghostBtn = `inline-flex min-h-11 items-center justify-center gap-2 rounded
             <p v-if="m.sender === 'system'" class="py-1 text-center text-body-sm text-secondary">{{ SYSTEM[m.type] || m.type }}, {{ formatDate(m.created_at) }}</p>
             <div v-else class="flex flex-col" :class="m.sender === 'staff' ? 'items-end' : 'items-start'">
               <p v-if="m.type === 'text'" class="max-w-[85%] whitespace-pre-wrap break-words rounded-3xl px-4 py-2 text-body-md" :class="m.sender === 'staff' ? 'tf-bubble-staff rounded-br-md' : 'tf-bubble-them rounded-bl-md'">{{ m.body }}</p>
-              <a v-else-if="m.photo" :href="m.photo" target="_blank" rel="noopener" class="block max-w-[70%] overflow-hidden rounded-3xl border border-border"><img :src="m.photo" alt="Foto" class="block max-h-64 w-full object-cover"></a>
+              <img v-else-if="m.photo" v-zoom :src="m.photo" alt="foto chat" class="block max-h-64 max-w-[70%] rounded-3xl border border-border object-cover">
               <p v-else class="max-w-[85%] rounded-2xl border border-border px-4 py-2 text-body-md">{{ m.type === 'refund_form' ? `Kartu: Isi form refund (${m.body})` : 'Kartu: Lanjut ke WhatsApp CS' }}</p>
               <p class="mt-1.5 flex items-center gap-1.5 px-1 text-label-sm font-normal text-secondary">
                 <template v-if="m.sender === 'staff' && m.staff"><span>{{ m.staff }}</span><span aria-hidden="true">•</span></template>
@@ -346,7 +346,7 @@ const ghostBtn = `inline-flex min-h-11 items-center justify-center gap-2 rounded
 
         <p v-if="actionError" role="alert" class="shrink-0 px-4 pt-2 text-body-sm text-error">{{ actionError }}</p>
         <div v-if="isOpen && photo" class="flex shrink-0 items-center gap-3 border-t border-border px-3 pt-3 text-body-sm" :class="{ 'max-xl:hidden': showInfo }">
-          <img :src="photoUrl" alt="" class="size-14 rounded-2xl object-cover">
+          <img v-zoom :src="photoUrl" alt="foto yang akan dikirim" class="size-14 rounded-2xl object-cover">
           <span class="flex-1">Foto siap dikirim</span>
           <button type="button" :class="ghostBtn" @click="dropPhoto">Batalkan</button>
         </div>

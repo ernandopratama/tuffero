@@ -1,5 +1,6 @@
 <script setup>
 import { computed, reactive, ref } from 'vue';
+import { openMedia } from '../../composables/useMediaViewer';
 import AdminIcon from '../../components/AdminIcon.vue';
 import AppModal from '../../components/ui/AppModal.vue';
 import IconAction from '../../components/ui/IconAction.vue';
@@ -156,7 +157,7 @@ async function confirmDelete() {
       <p v-if="row.body" class="mx-auto line-clamp-3 max-w-md break-words">{{ row.body }}</p>
       <p v-else class="text-secondary">Tanpa teks</p>
       <div v-if="row.photos?.length" class="mt-2 flex justify-center gap-1.5 max-lg:justify-start">
-        <a v-for="(photo, i) in row.photos" :key="photo.thumb" :href="photo.src" target="_blank" rel="noopener" class="block overflow-hidden rounded-lg border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" :aria-label="`Buka foto ${i + 1} dari ${row.author_name}`">
+        <a v-for="(photo, i) in row.photos" :key="photo.thumb" :href="photo.src" target="_blank" rel="noopener" class="block overflow-hidden rounded-lg border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" :aria-label="`Perbesar foto ${i + 1} dari ${row.author_name}`" @click.prevent="openMedia(row.photos.map((item, n) => ({ url: item.src, label: `Foto ${n + 1} dari ${row.author_name}` })), i, $event.currentTarget)">
           <img :src="photo.thumb" alt="" width="48" height="48" loading="lazy" class="size-12 object-cover">
         </a>
       </div>

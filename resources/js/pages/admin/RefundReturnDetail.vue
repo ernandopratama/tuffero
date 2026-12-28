@@ -2,6 +2,7 @@
 import { computed, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AdminIcon from '../../components/AdminIcon.vue';
+import EvidenceFiles from '../../components/EvidenceFiles.vue';
 import PageHeader from '../../components/ui/PageHeader.vue';
 import api from '../../utils/api';
 import { apiError } from '../../utils/apiError';
@@ -166,12 +167,7 @@ async function check(condition) {
           <p v-if="!detail.evidence_files.length" class="mt-1 text-body-sm text-secondary">Pelanggan tidak mengunggah bukti di form. Bukti yang dikirim lewat WhatsApp atau email ada di Customer Service.</p>
           <template v-else>
             <p class="mt-1 text-body-sm text-secondary">Untuk mencocokkan kondisi barang saja. Jangan diunduh ke perangkat pribadi.</p>
-            <ul class="mt-space-md grid gap-3 sm:grid-cols-2">
-              <li v-for="(file, i) in detail.evidence_files" :key="file.url" class="min-w-0">
-                <video v-if="file.video" :src="file.url" controls preload="metadata" playsinline class="aspect-video w-full rounded-2xl border border-border bg-black" :aria-label="`Video bukti ${i + 1}`"></video>
-                <a v-else :href="file.url" target="_blank" rel="noopener" class="block overflow-hidden rounded-2xl border border-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"><img :src="file.url" :alt="`Foto bukti ${i + 1}`" loading="lazy" class="aspect-video w-full object-cover"></a>
-              </li>
-            </ul>
+            <EvidenceFiles class="mt-space-md" :files="detail.evidence_files" />
           </template>
         </section>
       </div>

@@ -259,7 +259,7 @@ onMounted(load);
     <ul class="mt-space-lg grid gap-space-md sm:grid-cols-2 xl:grid-cols-3">
       <li v-for="row in items" :key="row.id" class="flex flex-col overflow-hidden rounded-3xl border border-border bg-surface shadow-card" :class="row.status === 'draft' || row.status === 'ended' ? 'opacity-90' : ''">
         <div class="relative aspect-[16/7] bg-gradient-to-br from-accent-tint-20 to-accent-tint-12">
-          <img v-if="row.image_url" :src="row.image_url" :alt="`Banner ${row.title}`" loading="lazy" class="size-full object-cover">
+          <img v-zoom v-if="row.image_url" :src="row.image_url" :alt="`Banner ${row.title}`" loading="lazy" class="size-full object-cover">
           <span v-else class="grid size-full place-items-center text-secondary" aria-hidden="true"><AdminIcon name="sparkles" :size="32" /></span>
           <span class="absolute left-3 top-3 inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-label-sm shadow-card" :class="TONE_CLASS[toneOf(row)]">
             <i class="size-1.5 rounded-full" :class="DOT[toneOf(row)]" aria-hidden="true"></i>{{ STATUS[row.status]?.label || row.status }}
@@ -317,7 +317,7 @@ onMounted(load);
     <template v-if="campaign">
       <section class="mt-space-lg border-t border-border pt-space-md" aria-labelledby="cp-banner">
         <h3 id="cp-banner" class="font-heading text-headline-sm">Gambar banner</h3>
-        <img v-if="campaign.image_url" :src="campaign.image_url" alt="Banner kampanye" class="mt-space-sm max-h-44 w-full rounded-2xl border border-border object-cover">
+        <img v-zoom v-if="campaign.image_url" :src="campaign.image_url" alt="Banner kampanye" class="mt-space-sm max-h-44 w-full rounded-2xl border border-border object-cover">
         <form v-if="canManage" class="mt-space-sm flex flex-wrap items-stretch gap-2" @submit.prevent="uploadImage">
           <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-2xl border border-dashed border-secondary px-4 py-3 transition-colors duration-150 hover:bg-accent-tint-12 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary">
             <AdminIcon name="plus" :size="20" class="shrink-0 text-secondary" />

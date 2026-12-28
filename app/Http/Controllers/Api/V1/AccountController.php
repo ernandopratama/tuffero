@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Account\ChangeAccountPasswordRequest;
 use App\Http\Requests\Account\UpdateAccountRequest;
 use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\Refund;
 use App\Models\User;
 use App\Services\AccountCompletion;
 use App\Services\ProfileService;
@@ -19,6 +21,18 @@ use Illuminate\Http\Request;
  */
 class AccountController extends Controller
 {
+    /** Tab penyaring Pesanan Saya => status pesanan. */
+    private const ORDER_FILTERS = [
+        'pending' => [Order::PENDING_PAYMENT],
+        'processing' => [Order::PAID, Order::PROCESSING, Order::AWAITING_APPROVAL],
+        'shipped' => [Order::SHIPPED],
+        'completed' => [Order::COMPLETED],
+        'cancelled' => [Order::CANCELLED, Order::EXPIRED, Order::REJECTED, Order::REFUNDED],
+    ];
+
+    /** Barang yang tampil sebagai pratinjau di kartu pesanan. */
+    private const PREVIEW_ITEMS = 2;
+
     use ApiResponse;
 
     public function __construct(private ProfileService $profiles, private AccountCompletion $completion, private RefundService $refunds) {}
@@ -49,7 +63,9 @@ class AccountController extends Controller
     {
         abort_if($request->user()->getRoleNames()->isNotEmpty(), 403);
 
-        $page = $request->user()->orders()->withSum('items', 'quantity')->withCount(['items as unreviewed_count' => fn ($query) => $query->whereDoesntHave('review', fn ($review) => $review->where('is_auto', false))])->with(['cancellationRequests' => fn ($query) => $query->latest('id'), 'items:id,order_id,quantity', 'shipment'])->latest('id')->paginate(10);
+        $statuses = self::ORDER_FILTERS[$request->string('filter')->toString()] ?? null;
+
+        $page = $request->user()->orders()->when($statuses, fn ($query) => $query->whereIn('status', $statuses))->withSum('items', 'quantity')->withCount(['items as unreviewed_count' => fn ($query) => $query->whereDoesntHave('review', fn ($review) => $review->where('is_auto', false))])->with(['cancellationRequests' => fn ($query) => $query->latest('id'), 'items.variant.product.images', 'refunds', 'shipment'])->latest('id')->paginate(10);
 
         return $this->success('Orders retrieved.', [
             'items' => $page->getCollection()->map(function (Order $order) {
@@ -72,11 +88,38 @@ class AccountController extends Controller
                     // Tombol Retur / Refund (D-250, D-282): open, waiting, opened, claimed, closed, atau null. Email pemesan hanya untuk mengisi form milik akun ini.
                     'refund_state' => $refund,
                     'refund_contact' => in_array($refund, ['open', 'waiting', 'opened'], true) ? $order->customer_email : null,
+                    // Lencana retur/refund di kartu: laporan ke CS yang masih jalan, atau pengajuan terakhir.
+                    'refund_badge' => $this->refundBadge($order, $refund),
+                    'preview' => $order->items->take(self::PREVIEW_ITEMS)->map(fn (OrderItem $item) => [
+                        'name' => $item->product_name_snapshot,
+                        'variant' => $item->variant_name_snapshot,
+                        'quantity' => $item->quantity,
+                        'photo' => ($path = $item->variant?->product?->images->first()?->path) ? '/storage/'.$path : null,
+                    ])->values(),
+                    'more_count' => max(0, $order->items->count() - self::PREVIEW_ITEMS),
+                    // Beli Lagi: batal/kedaluwarsa, atau selesai yang sudah tidak bisa dinilai dan tidak bisa diajukan refund/retur.
+                    'can_reorder' => in_array($order->status, [Order::CANCELLED, Order::EXPIRED], true)
+                        || ($order->status === Order::COMPLETED && $order->unreviewed_count === 0 && ! in_array($refund, ['open', 'waiting', 'opened'], true)),
                     'created_at' => $order->created_at->toIso8601String(),
                 ];
             })->values(),
             'meta' => ['current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total()],
         ]);
+    }
+
+    private function refundBadge(Order $order, ?string $state): ?string
+    {
+        if ($state === 'waiting' || $state === 'opened') {
+            return $state;
+        }
+
+        return match ($order->refunds->where('status', '!=', Refund::CANCELLED)->sortByDesc('id')->first()?->status) {
+            Refund::AWAITING_EVIDENCE => 'action',
+            Refund::SUBMITTED, Refund::UNDER_REVIEW, Refund::APPROVED => 'process',
+            Refund::REFUNDED => 'done',
+            Refund::REJECTED => 'rejected',
+            default => null,
+        };
     }
 
     /** @return array<string, mixed> */

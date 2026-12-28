@@ -191,6 +191,11 @@ return [
             'status' => 'Dana refund :ref untuk pesanan :order sudah ditransfer.',
             'next' => 'Waktu dana tiba bergantung pada bank Anda. Hubungi CS bila dana belum Anda terima.',
         ],
+        'refund_paid_midtrans' => [
+            'subject' => 'Dana refund :ref sudah dikembalikan',
+            'status' => 'Refund :ref untuk pesanan :order sudah dikembalikan ke metode pembayaran yang Anda pakai saat memesan.',
+            'next' => 'Waktu dana tiba bergantung pada bank atau metode pembayaran Anda. Perkiraannya ada di halaman pesanan. Hubungi CS bila dana belum Anda terima.',
+        ],
         'refund_paid_resend' => [
             'subject' => 'Barang pengganti retur :ref sudah dikirim',
             'status' => 'Retur :ref untuk pesanan :order diselesaikan dengan mengirim barang pengganti.',

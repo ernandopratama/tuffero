@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api\V1\Store;
 
 use App\Http\Controllers\Controller;
+use App\Models\InventoryStock;
+use App\Models\Order;
 use App\Models\ProductVariant;
 use App\Services\CartService;
 use App\Services\VisitorTracker;
@@ -45,6 +47,52 @@ class CartController extends Controller
         return $this->respond($cart, $request);
     }
 
+    /**
+     * Pesan ulang dari pesanan milik sendiri: browser hanya mengirim id pesanan. Barang, jumlah, harga, dan stok dibaca server
+     * saat ini; yang tidak dijual atau habis dilewati dan disebutkan.
+     */
+    public function reorder(Request $request, string $ref, CartService $cart): JsonResponse
+    {
+        abort_if($request->user()->roles()->exists(), 403);
+
+        $order = $request->user()->orders()->with('items.variant.product')->where('public_ref', $ref)
+            ->whereIn('status', [Order::COMPLETED, Order::CANCELLED, Order::EXPIRED])->firstOrFail();
+
+        $stock = InventoryStock::availableByVariant($order->items->pluck('product_variant_id')->filter());
+        $inCart = array_column($cart->summary()['items'], 'quantity', 'sku');
+        $added = 0;
+        $issues = [];
+
+        foreach ($order->items as $item) {
+            $variant = $item->variant;
+            $sellable = $variant && $variant->is_active && $variant->product?->is_published;
+            $have = $sellable ? ($inCart[$variant->sku] ?? 0) : 0;
+            $available = $sellable ? (int) ($stock[$variant->id] ?? 0) : 0;
+            $quantity = $sellable ? min($item->quantity, $variant->max_order_quantity - $have, $available - $have) : 0;
+
+            if ($quantity > 0) {
+                $cart->add($variant->sku, $quantity);
+                $inCart[$variant->sku] = $have + $quantity;
+                $added++;
+            }
+
+            if ($quantity < $item->quantity) {
+                $issues[] = ['name' => $item->product_name_snapshot, 'reason' => match (true) {
+                    ! $sellable => 'unavailable',
+                    $quantity > 0 => 'reduced',
+                    $available < 1 => 'out_of_stock',
+                    default => 'limit',
+                }];
+            }
+        }
+
+        if ($added) {
+            $this->track(fn () => $this->tracker->event($request, 'cart_add'));
+        }
+
+        return $this->respond($cart, $request, ['reorder' => ['added' => $added, 'total' => $order->items->count(), 'issues' => $issues]]);
+    }
+
     public function update(Request $request, string $sku, CartService $cart): JsonResponse
     {
         $validated = $request->validate(['quantity' => ['required', 'integer', 'min:1', 'max:'.CartService::MAX_QUANTITY]]);
@@ -84,7 +132,7 @@ class CartController extends Controller
     }
 
     /** `$request` diisi bila keranjang berubah: salinan keranjang pelanggan yang masuk ikut diperbarui. */
-    private function respond(CartService $cart, ?Request $request = null): JsonResponse
+    private function respond(CartService $cart, ?Request $request = null, array $extra = []): JsonResponse
     {
         $summary = $cart->summary();
 
@@ -94,6 +142,7 @@ class CartController extends Controller
 
         return $this->success('Cart retrieved.', [
             ...$summary,
+            ...$extra,
             'count' => array_sum(array_column($summary['items'], 'quantity')),
             'items' => array_map(fn (array $item) => [
                 ...array_diff_key($item, ['variant_id' => 1, 'available' => 1, 'photo' => 1]),

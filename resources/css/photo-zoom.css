@@ -1,0 +1,19 @@
+/* Modal foto toko dan link preview Studio (resources/js/store/zoom.js). Warna ditulis langsung karena link preview tidak memuat token toko. */
+[data-tf-zoom] { cursor: zoom-in; }
+[data-tf-zoom]:focus-visible { outline: 2px solid #2B1B14; outline-offset: -2px; box-shadow: inset 0 0 0 4px #F6F0E5; }
+.image-anime:has([data-tf-zoom])::after { pointer-events: none; }
+html:has(.tf-zoom[open]) { overflow: hidden; }
+.tf-zoom { width: fit-content; min-width: min(94vw, 320px); max-width: min(94vw, 960px); max-height: none; margin: auto; padding: 0; border: 0; border-radius: 12px; background: #F6F0E5; color: #2B1B14; overflow: hidden; }
+.tf-zoom::backdrop { background: #2B1B14E6; }
+.tf-zoom img { display: block; width: auto; max-width: 100%; height: auto; max-height: calc(100dvh - 120px); margin-inline: auto; object-fit: contain; }
+.tf-zoom [hidden] { display: none; }
+.tf-zoom p { margin: 0; padding: 32px 20px; text-align: center; font-size: 16px; line-height: 24px; }
+.tf-zoom-bar, .tf-zoom-nav { display: flex; align-items: center; gap: 12px; }
+.tf-zoom-bar { padding: 12px; }
+.tf-zoom-nav span { font-size: 14px; font-variant-numeric: tabular-nums; }
+.tf-zoom button { min-width: 48px; height: 48px; padding: 0 20px; border: 1px solid #2B1B14; border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: 16px; line-height: 1; cursor: pointer; transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+.tf-zoom-nav button { padding: 0; font-size: 26px; }
+.tf-zoom .tf-zoom-close { margin-left: auto; background: #2B1B14; color: #F6F0E5; }
+.tf-zoom button:active { transform: scale(0.97); }
+.tf-zoom button:focus-visible { outline: 2px solid #2B1B14; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .tf-zoom button { transition: none; } .tf-zoom button:active { transform: none; } }

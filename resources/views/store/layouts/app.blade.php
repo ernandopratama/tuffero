@@ -94,7 +94,7 @@
 </head>
 <body @if ($inApp ?? false) class="tf-in-app" @endif>
 	@include('store.partials.loaders')
-	<script type="application/json" id="tf-store-data">{{ $site->json(['cartCount' => $cartCount, 'toast' => trans('store.toast'), 'cart' => \Illuminate\Support\Arr::only($pg['cart'], ['added', 'removed', 'addUnavailable', 'addFailed', 'updateFailed'])] + (($inApp ?? false) ? ['app' => [
+	<script type="application/json" id="tf-store-data">{{ $site->json(['cartCount' => $cartCount, 'toast' => trans('store.toast'), 'zoom' => trans('store.photoZoom'), 'cart' => \Illuminate\Support\Arr::only($pg['cart'], ['added', 'removed', 'addUnavailable', 'addFailed', 'updateFailed'])] + (($inApp ?? false) ? ['app' => [
 		// D-224: hanya di aplikasi toko. Client ID Google bukan rahasia; dipakai SDK login native di HP.
 		'customer' => $storeUser !== null && $storeRole === null,
 		'locale' => $locale,

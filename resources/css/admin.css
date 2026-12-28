@@ -162,6 +162,10 @@ body {
     padding-right: env(safe-area-inset-right);
 }
 
+/* v-zoom (composables/useMediaViewer.js): gambar yang membuka penampil foto. */
+.media-zoom { cursor: zoom-in; }
+.media-zoom:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+
 /* Modal terbuka: halaman di belakangnya terkunci, hanya isi modal yang bisa digulir. */
 html:has(dialog[open]) {
     overflow: hidden;

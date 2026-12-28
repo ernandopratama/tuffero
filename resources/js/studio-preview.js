@@ -1,5 +1,6 @@
 // Halaman link preview Studio Video (5 Des 2026). Build CSP Alpine: semua logika di modul ini, atribut HTML hanya memanggil.
 import Alpine from '@alpinejs/csp';
+import { initZoom } from './store/zoom';
 
 const MAX_PHOTO = 10 * 1024 * 1024;
 const PHOTO_TYPES = ['image/jpeg', 'image/png'];
@@ -131,3 +132,4 @@ Alpine.data('studioPreview', () => {
 });
 
 Alpine.start();
+initZoom({ title: 'Gambar', prev: 'Gambar sebelumnya', next: 'Gambar berikutnya', count: '{n} dari {total}', close: 'Tutup', failed: 'Gambar tidak bisa ditampilkan.' });

@@ -43,7 +43,7 @@
 						{{-- Komentar dan foto baru tampil setelah bintang dipilih: barang tanpa bintang memang tidak ikut terkirim. --}}
 						<li :class="{ 'is-rated': rateOf(formKey(item)) }">
 							<div class="tf-rva-item">
-								<template x-if="item.photo"><img :src="item.photo" alt="" width="64" height="64" loading="lazy" decoding="async"></template>
+								<template x-if="item.photo"><img data-tf-zoom role="button" tabindex="0" aria-haspopup="dialog" aria-label="{{ __('store.photoZoom.open') }}" :src="item.photo" alt="" width="64" height="64" loading="lazy" decoding="async"></template>
 								<span><a :href="item.path" x-text="itemName(item)"></a><template x-if="!item.review"><em x-text="rateWord(item)"></em></template></span>
 							</div>
 							<template x-if="item.review">
@@ -51,9 +51,9 @@
 									<span class="tf-od-rate-stars" role="img" :aria-label="starLabel(item.review.rating)"><template x-for="n in 5" :key="n"><i :class="{ 'is-on': n <= item.review.rating }">{{ $site->icon('star', 18) }}</i></template></span>
 									<template x-if="item.review.body"><p x-text="item.review.body"></p></template>
 									<template x-if="item.review.photos.length">
-										<div class="tf-rv-gallery">
+										<div class="tf-rv-gallery" data-tf-zoom-set>
 											<template x-for="photo in item.review.photos" :key="photo.thumb">
-												<a :href="photo.src" target="_blank" rel="noopener" aria-label="{{ $r['photoOpen'] }}"><img :src="photo.thumb" alt="" width="64" height="64" loading="lazy" decoding="async"></a>
+												<a :href="photo.src" data-tf-zoom target="_blank" rel="noopener" aria-label="{{ $r['photoOpen'] }}"><img :src="photo.thumb" alt="" width="64" height="64" loading="lazy" decoding="async"></a>
 											</template>
 										</div>
 									</template>

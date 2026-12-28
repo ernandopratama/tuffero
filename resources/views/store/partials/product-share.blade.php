@@ -4,5 +4,5 @@
 	<a href="{{ $waHref }}" target="_blank" rel="noopener noreferrer" aria-label="{{ $p['shareWa'] }} ({{ $newTab }})">
 		<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"></path></svg>WhatsApp
 	</a>
-	@include('store.partials.slide-button', ['label' => $p['copyLink'], 'copyText' => false])
+	@include('store.partials.copy-button', ['label' => $p['copyLink'], 'click' => 'copyLink'])
 </div>

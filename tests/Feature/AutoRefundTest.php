@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\AuditLog;
 use App\Models\InventoryStock;
 use App\Models\Order;
 use App\Models\OrderCancellationRequest as Request;
@@ -359,5 +360,49 @@ class AutoRefundTest extends TestCase
 
         Http::assertNothingSent();
         $this->assertSame('refund_pending', Order::findOrFail($request->order_id)->payment_status);
+    }
+
+    // ---------- keterangan dana dan cek status (D-290) ----------
+
+    public function test_status_check_completes_a_cancellation_that_midtrans_already_refunded(): void
+    {
+        $this->enable();
+        Http::fake([self::REFUND_URL => Http::sequence()->pushFailedConnection('timeout'), self::STATUS_URL => Http::sequence()
+            ->push(['status_code' => '200', 'transaction_status' => 'settlement'])
+            ->push(['status_code' => '200', 'transaction_status' => 'refund'])
+            ->push(['status_code' => '200', 'transaction_status' => 'refund'])]);
+        $request = $this->validatedRequest('qris');
+        $this->act('store-admin', "cancellations/{$request->public_id}/approve");
+        $payout = fn () => $this->actingAs($this->staff('owner'))->getJson("/api/v1/admin/cancellations/{$request->public_id}/payout")->assertOk()->json('data');
+        $this->assertSame(['midtrans', 'check', true], [$payout()['method'], $payout()['state'], $payout()['can_check']]);
+
+        foreach (['owner', 'customer-service', 'warehouse'] as $role) {
+            $this->act($role, "cancellations/{$request->public_id}/refund-status", 403);
+        }
+        $this->act('store-admin', "cancellations/{$request->public_id}/refund-status")->assertJsonPath('data.outcome', 'completed');
+        $this->act('store-admin', "cancellations/{$request->public_id}/refund-status")->assertJsonPath('data.outcome', 'returned');
+
+        $order = Order::findOrFail($request->order_id);
+        $this->assertSame([Request::REFUNDED, 'refunded', Order::REFUNDED], [$request->fresh()->status, $order->payment_status, $order->status]);
+        $this->assertSame('done', $payout()['state']);
+        $this->assertSame(1, $order->histories()->where('status_type', 'payment')->where('to_status', 'refunded')->count());
+        $this->assertSame(2, AuditLog::where('action', 'refund.status_checked')->count());
+        $this->assertCount(1, Http::recorded(fn ($sent) => str_ends_with($sent->url(), '/refund')));
+        $this->withSession(["order_access.{$order->public_ref}" => true])->getJson("/api/v1/orders/{$order->public_ref}")->assertOk()
+            ->assertJsonPath('data.cancellation.payout.to', 'qris')->assertJsonPath('data.cancellation.payout.state', 'done');
+    }
+
+    public function test_a_manual_cancellation_refund_has_no_midtrans_numbers_and_no_status_check(): void
+    {
+        $this->enable();
+        Http::fake();
+        $request = $this->validatedRequest('bank_transfer');
+        $this->act('store-admin', "cancellations/{$request->public_id}/approve");
+
+        $payout = $this->actingAs($this->staff('store-admin'))->getJson("/api/v1/admin/cancellations/{$request->public_id}/payout")->assertOk()->json('data');
+        $this->assertSame(['manual', 'ready', null, false], [$payout['method'], $payout['state'], $payout['midtrans'], $payout['can_check']]);
+        $this->act('store-admin', "cancellations/{$request->public_id}/refund-status", 422);
+        $this->actingAs($this->staff('marketing'))->getJson("/api/v1/admin/cancellations/{$request->public_id}/payout")->assertForbidden();
+        Http::assertNothingSent();
     }
 }

@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue';
+import { openMedia } from '../../composables/useMediaViewer';
 import AdminIcon from '../AdminIcon.vue';
 import api from '../../utils/api';
 import { apiError } from '../../utils/apiError';
@@ -177,11 +178,11 @@ function removeReference(reference) {
                 </p>
                 <ul class="mt-1.5 flex flex-wrap gap-2" :aria-label="`Bahan adegan ${index + 1}`">
                   <li v-for="item in sceneRefs(index)" :key="item.id" class="relative">
-                    <a v-if="item.kind === 'video'" :href="item.url" target="_blank" rel="noopener" class="relative block h-24 w-20 overflow-hidden rounded-lg border border-border bg-primary focus-visible:outline-2 focus-visible:outline-primary" :aria-label="`Putar video ${item.name || ''} adegan ${index + 1}`">
+                    <a v-if="item.kind === 'video'" :href="item.url" target="_blank" rel="noopener" class="relative block h-24 w-20 overflow-hidden rounded-lg border border-border bg-primary focus-visible:outline-2 focus-visible:outline-primary" :aria-label="`Putar video ${item.name || ''} adegan ${index + 1}`" @click.prevent="openMedia([{ url: item.url, label: `Video adegan ${index + 1}`, video: true, link: true }], 0, $event.currentTarget)">
                       <video :src="item.url" preload="metadata" muted playsinline class="size-full object-cover" aria-hidden="true"></video>
                       <span class="absolute bottom-1 left-1 grid size-6 place-items-center rounded-full bg-surface/90 text-primary" aria-hidden="true"><AdminIcon name="video" :size="12" /></span>
                     </a>
-                    <img v-else :src="item.url" :alt="`Foto adegan ${index + 1}`" loading="lazy" class="h-24 w-20 rounded-lg border border-border object-cover">
+                    <img v-zoom v-else :src="item.url" :alt="`Foto adegan ${index + 1}`" loading="lazy" class="h-24 w-20 rounded-lg border border-border object-cover">
                     <button v-if="canEdit" type="button" :disabled="busy" :aria-label="`Hapus bahan adegan ${index + 1}`" :class="`absolute right-1 top-1 grid size-7 pointer-coarse:size-11 place-items-center rounded-full bg-surface/90 text-error hover:bg-error-surface ${press}`" @click="removeReference(item)"><AdminIcon name="trash" :size="12" /></button>
                   </li>
                   <li v-if="canEdit && sceneRefs(index).length < sceneLimit(scene)">
@@ -215,11 +216,11 @@ function removeReference(reference) {
           <p class="-mt-1 mb-2 text-body-sm text-secondary">Foto atau video produk asli untuk seluruh video. Menambah atau menghapus bahan menyusun ulang storyboard; bahan untuk satu adegan tambahkan di kartu adegannya.</p>
           <ul v-if="extras.length" class="grid grid-cols-3 gap-2">
             <li v-for="(reference, index) in extras" :key="reference.id" class="relative">
-              <a v-if="reference.kind === 'video'" :href="reference.url" target="_blank" rel="noopener" class="relative block aspect-square w-full overflow-hidden rounded-xl border border-border bg-primary focus-visible:outline-2 focus-visible:outline-primary" :aria-label="`Putar video bahan ${index + 1}`">
+              <a v-if="reference.kind === 'video'" :href="reference.url" target="_blank" rel="noopener" class="relative block aspect-square w-full overflow-hidden rounded-xl border border-border bg-primary focus-visible:outline-2 focus-visible:outline-primary" :aria-label="`Putar video bahan ${index + 1}`" @click.prevent="openMedia([{ url: reference.url, label: `Video bahan ${index + 1}`, video: true, link: true }], 0, $event.currentTarget)">
                 <video :src="reference.url" preload="metadata" muted playsinline class="size-full object-cover" aria-hidden="true"></video>
                 <span class="absolute bottom-1 right-1 grid size-6 place-items-center rounded-full bg-surface/90 text-primary" aria-hidden="true"><AdminIcon name="video" :size="12" /></span>
               </a>
-              <img v-else :src="reference.url" :alt="`Foto bahan ${index + 1}`" loading="lazy" class="aspect-square w-full rounded-xl border border-border object-cover">
+              <img v-zoom v-else :src="reference.url" :alt="`Foto bahan ${index + 1}`" loading="lazy" class="aspect-square w-full rounded-xl border border-border object-cover">
               <span class="absolute left-1 top-1 rounded-full bg-surface/90 px-1.5 text-label-sm tabular-nums">{{ index + 1 }}</span>
               <button v-if="canEdit" type="button" :disabled="busy" :aria-label="`Hapus bahan ${index + 1}`" :class="`absolute right-1 top-1 grid size-8 pointer-coarse:size-11 place-items-center rounded-full bg-surface/90 text-error hover:bg-error-surface ${press}`" @click="removeReference(reference)"><AdminIcon name="trash" :size="14" /></button>
             </li>

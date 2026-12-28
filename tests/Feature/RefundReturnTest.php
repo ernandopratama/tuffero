@@ -287,7 +287,7 @@ class RefundReturnTest extends TestCase
             && $r['origin_contact_phone'] === '081234567890' && $r['destination_address'] === 'Jl. Gudang 1, Malang' && $r['courier_company'] === 'sicepat' && $r['origin_collection_method'] === 'pickup');
 
         $this->getJson($url)->assertOk()->assertJsonPath('data.returns.0.label_ready', true);
-        $data = $this->getJson($label)->assertOk()->json('data');
+        $data = $this->getJson($label)->assertOk()->assertHeader('Cache-Control', 'no-store, private')->json('data');
         $this->assertSame(['RET-1', 'Budi Uji', 'Tuffero Bakery'], [$data['waybill_id'], $data['sender']['name'], $data['recipient']['name']]);
         // Susunan resi kirim Tuffero: nama kurir, kode layanan, tabel barang (nama, varian, SKU), tanpa alamat lengkap pengirim.
         $this->assertSame(['SICEPAT', 'Jawa Timur Malang 65111', 'NAS-01', 1], [$data['courier_name'], $data['sender']['place'], $data['items'][0]['sku'], $data['qty_total']]);
@@ -611,6 +611,8 @@ class RefundReturnTest extends TestCase
     {
         $this->fakeBiteship();
         $refund = $this->reviewed(['reason_type' => 'return_unopened']);
+        $share = intdiv((int) $refund->order->shipping_fee, 2);
+        $this->actingAs($this->admin)->getJson("/api/v1/admin/refunds/{$refund->public_ref}")->assertJsonPath('data.estimate', ['goods' => 50000, 'shipping' => $share, 'return_fee' => self::FEE, 'total' => 50000 + $share - self::FEE]);
 
         $this->act($this->admin, $refund, 'approve', ['approved_amount' => self::FEE, 'note' => 'Segel rusak'])->assertJsonValidationErrors('approved_amount');
         Http::assertNothingSent();

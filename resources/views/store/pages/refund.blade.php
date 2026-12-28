@@ -115,10 +115,7 @@
 								<p class="tf-refund-label">{{ $c['report']['number'] }}</p>
 								<p class="tf-refund-number" x-text="complaint.number"></p>
 							</div>
-							<button type="button" class="tf-refund-copy" aria-label="{{ $c['copy'] }}" title="{{ $c['copy'] }}" @click="copyComplaint">
-								<span x-show="!copied">{{ $site->lineIcon('copy', 20) }}</span>
-								<span x-show="copied">{{ $site->lineIcon('check', 20) }}</span>
-							</button>
+							@include('store.partials.copy-button', ['label' => $c['copy'], 'click' => 'copyComplaint'])
 						</div>
 						<h2 class="tf-refund-h">{{ $c['contactCs'] }}</h2>
 						<div class="tf-refund-pref">
@@ -248,7 +245,7 @@
 							<template x-if="fileError"><p class="tf-auth-notice" role="alert" x-text="fileError"></p></template>
 						</div>
 
-						{{-- Barang dikirim balik (D-239): tarif dimuat lewat tombol, karena tiap cek ongkir memakai kuota Biteship. --}}
+						{{-- Barang dikirim balik (D-239): tarif dimuat sendiri setelah barang dipilih (refund.js queueRates). --}}
 						<template x-if="needsReturn">
 							<div class="tf-shop-card">
 								<h2>{{ $c['return']['title'] }}</h2>
@@ -257,9 +254,10 @@
 									{{ $site->lineIcon('pin', 20) }}
 									<div><small>{{ $c['return']['pickup'] }}</small><p x-text="order.pickup"></p></div>
 								</div>
-								<button type="button" class="tf-btn tf-btn-block tf-refund-quote" x-show="!quoted" @click="loadRates" :disabled="quoteDisabled" :aria-busy="quoteBusy" x-text="quoteText">{{ $c['return']['check'] }}</button>
+								<p class="visually-hidden" role="status" x-text="quoteStatus"></p>
+									<div class="tf-refund-skel" x-show="quoteBusy" aria-hidden="true"><span></span><span></span></div>
 								<p class="tf-shop-note" x-show="!selected.length">{{ $c['return']['pickItems'] }}</p>
-								<template x-if="quoteError"><p class="tf-auth-notice" role="alert" x-text="quoteError"></p></template>
+								<template x-if="quoteError"><p class="tf-auth-notice" role="alert"><span x-text="quoteError"></span> <button type="button" class="tf-shop-link tf-refund-retry" @click="loadRates">{{ $c['return']['retry'] }}</button></p></template>
 								<template x-if="noRates"><p class="tf-auth-notice" role="alert">{{ $c['return']['none'] }}</p></template>
 								<fieldset class="tf-refund-set" x-show="rateOptions.length">
 									<legend class="tf-shop-note">{{ $c['return']['choose'] }}</legend>
@@ -335,10 +333,7 @@
 						<p class="tf-refund-label">{{ $c['refundNumber'] }}</p>
 						<p class="tf-refund-number" x-text="done.refund_number"></p>
 					</div>
-					<button type="button" class="tf-refund-copy" aria-label="{{ $c['copy'] }}" title="{{ $c['copy'] }}" @click="copyNumber">
-						<span x-show="!copied">{{ $site->lineIcon('copy', 20) }}</span>
-						<span x-show="copied">{{ $site->lineIcon('check', 20) }}</span>
-					</button>
+					@include('store.partials.copy-button', ['label' => $c['copy'], 'click' => 'copyNumber'])
 				</div>
 				<h2 class="tf-refund-h">{{ $c['contactCs'] }}</h2>
 				<p class="tf-shop-note">{{ $c['contactHint'] }}</p>
@@ -366,25 +361,42 @@
 				<header>
 					<span class="tf-cmodal-icon" aria-hidden="true">{{ $site->lineIcon('alert', 22) }}</span>
 					<div>
-						<h2 id="rf-pack-title">{{ $c['packing']['title'] }}</h2>
+						<h2 id="rf-pack-title" tabindex="-1" autofocus>{{ $c['packing']['title'] }}</h2>
 						<p id="rf-pack-lead">{{ $c['packing']['lead'] }}</p>
 					</div>
 					<button type="button" class="tf-voucher-close" aria-label="{{ $c['packing']['close'] }}" @click="closePacking">&times;</button>
 				</header>
 				<div class="tf-cmodal-body">
-					<ul class="tf-refund-packing">
-						@foreach ($c['packing']['points'] as $point)
-							<li>{{ $point }}</li>
-						@endforeach
-					</ul>
-					<label class="tf-refund-terms">
+					{{-- Teks dari lang, di-escape dulu; hanya **tebal** yang menjadi <strong>. --}}
+					@php($bold = fn (string $text) => new \Illuminate\Support\HtmlString(preg_replace('/\*\*(.+?)\*\*/', '<strong>$1</strong>', e($text))))
+					@php($number = 1)
+					@foreach ($c['packing']['steps'] as [$heading, $items])
+						<section class="tf-refund-packing">
+							<h3>{{ $heading }}</h3>
+							<ol start="{{ $number }}">
+								@foreach ($items as $item)
+									<li>{{ $bold($item) }}</li>
+								@endforeach
+							</ol>
+						</section>
+						@php($number += count($items))
+					@endforeach
+					<p class="tf-pack-after">{{ $c['packing']['after'] }}</p>
+					<div class="tf-pack-hints">
+						<p id="rf-pack-after">{{ $bold($c['packing']['confirmHint']) }}</p>
+						<p id="rf-pack-other" x-show="!packingAck">{{ $bold($c['packing']['cancelHint']) }}</p>
+					</div>
+				</div>
+				<footer class="tf-pack-foot">
+					<label class="tf-refund-terms tf-pack-ack">
 						<input type="checkbox" x-model="packingCheck">
 						<span>{{ $c['packing']['ack'] }}</span>
 					</label>
-				</div>
-				<footer>
-					<button type="button" class="tf-od-outline" @click="closePacking">{{ $c['packing']['cancel'] }}</button>
-					<button type="submit" class="tf-btn" :disabled="!packingCheck">{{ $c['packing']['confirm'] }}</button>
+					<p id="rf-pack-need" class="is-need" role="status" x-show="!packingCheck">{{ $c['packing']['needAck'] }}</p>
+					<div class="tf-pack-actions">
+						<button type="button" class="tf-od-outline" aria-describedby="rf-pack-other" x-show="!packingAck" @click="closePacking">{{ $c['packing']['cancel'] }}</button>
+						<button type="submit" class="tf-btn" :aria-disabled="!packingCheck" :aria-describedby="packingDescribe">{{ $c['packing']['confirm'] }}</button>
+					</div>
 				</footer>
 			</form>
 		</dialog>

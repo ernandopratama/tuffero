@@ -15,10 +15,10 @@
 		</template>
 	</fieldset>
 	<textarea rows="3" maxlength="1000" placeholder="{{ $r['placeholder'] }}" aria-label="{{ $r['placeholder'] }}" :value="bodyOf(formKey(item))" @input="setBody(formKey(item), $event)"></textarea>
-	<div class="tf-rv-photos">
+	<div class="tf-rv-photos" data-tf-zoom-set>
 		<template x-for="(photo, i) in photosOf(formKey(item))" :key="photo.url">
 			<figure class="tf-rv-thumb">
-				<img :src="photo.url" alt="" width="72" height="72">
+				<img data-tf-zoom role="button" tabindex="0" aria-haspopup="dialog" aria-label="{{ __('store.photoZoom.open') }}" :src="photo.url" alt="" width="72" height="72">
 				<button type="button" aria-label="{{ $r['photoRemove'] }}" @click="removePhoto(formKey(item), i)">&times;</button>
 			</figure>
 		</template>

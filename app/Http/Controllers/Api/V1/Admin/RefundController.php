@@ -36,7 +36,7 @@ class RefundController extends Controller
         $byKind = fn ($query) => $query->when($kind === 'refund', fn ($q) => $q->where('customer_choice', 'refund'))
             ->when($kind === 'replacement', fn ($q) => $q->whereIn('customer_choice', Refund::REPLACEMENT_CHOICES));
 
-        $page = Refund::with('order:id,order_number,customer_name', 'returnShipment')
+        $page = Refund::with('order:id,order_number,customer_name,discount_total,shipping_fee,shipping_discount', 'returnShipment')
             ->tap($byKind)
             ->when($status !== '', fn ($query) => $query->where('status', $status))
             ->when($search !== '', fn ($query) => $query->where(fn ($inner) => $inner
@@ -84,14 +84,14 @@ class RefundController extends Controller
             'auto_refund_available' => $this->payments->availableForRefund($refund),
             'auto_refund_status' => $refund->auto_refund_status,
             'auto_refund_error' => $refund->auto_refund_error,
+            // Keterangan dana kembali (D-290): metode, status proses, waktu, dan nomor untuk dashboard Midtrans.
+            'payout' => $this->payments->payout($refund, $refund->order),
             'decided_at' => $refund->decided_at,
             'decided_by' => Impersonation::actorName($refund->decidedBy, $refund, ['refund.approved', 'refund.rejected']),
             'terms_version' => $refund->terms_version,
             'received_at' => $this->refunds->receivedAt($refund->order)?->toIso8601String(),
             // Ongkir yang dibayar pelanggan (tarif penuh dikurangi potongan gratis ongkir, D-126).
             'order_shipping_fee' => (int) $refund->order->shipping_fee - (int) $refund->order->shipping_discount,
-            // Bagian ongkir awal bila seluruh nilai yang diminta disetujui (D-270); dihitung ulang server saat menyetujui.
-            'shipping_estimate' => $refund->isOpen() ? $this->refunds->shippingShare($refund, $refund->requested_amount) : $refund->shipping_amount,
             // Pengecualian kirim balik (D-270).
             'can_waive_goods' => $refund->canWaiveGoods(),
             'goods_waived_at' => $refund->goods_waived_at,
@@ -142,14 +142,40 @@ class RefundController extends Controller
         return $this->success('Refund updated.');
     }
 
-    public function approve(Request $request, Refund $refund): JsonResponse
+    /** Rincian dana untuk nilai yang sedang diketik Admin Toko. Hanya dibaca; persetujuan menghitungnya lagi. */
+    public function amounts(Request $request, Refund $refund): JsonResponse
+    {
+        [$amount, $withShipping, $isTotal] = $this->amountInput($request);
+        abort_unless($refund->isOpen(), 422);
+
+        return $this->success('Refund amounts calculated.', $this->refunds->decision($refund, $amount, $withShipping, $isTotal));
+    }
+
+    /**
+     * Dana kembali diisi sebagai total (`total_amount`, D-289); kirim ulang, tukar, dan voucher sebagai nilai barang (`approved_amount`).
+     *
+     * @return array{int, bool, bool}
+     */
+    private function amountInput(Request $request): array
     {
         $validated = $request->validate([
-            'approved_amount' => ['required', 'integer', 'min:1'],
-            'note' => ['nullable', 'string', 'max:300'],
-        ], ['approved_amount.required' => 'Nilai yang disetujui wajib diisi.', 'approved_amount.min' => 'Nilai disetujui minimal Rp1.', 'note.max' => 'Catatan maksimal 300 karakter.']);
+            'total_amount' => ['prohibits:approved_amount', 'integer', 'min:1'],
+            'approved_amount' => ['required_without:total_amount', 'integer', 'min:1'],
+            'include_shipping' => ['sometimes', 'boolean'],
+        ], [
+            'approved_amount.required_without' => 'Nilai yang disetujui wajib diisi.', 'approved_amount.min' => 'Nilai disetujui minimal Rp1.',
+            'total_amount.integer' => 'Total dana harus berupa angka bulat.', 'total_amount.min' => 'Total dana minimal Rp1.',
+        ]);
 
-        $approved = $this->refunds->approve($refund, (int) $validated['approved_amount'], $this->clean($validated['note'] ?? null), $request->user());
+        return [(int) ($validated['total_amount'] ?? $validated['approved_amount']), $request->boolean('include_shipping', true), isset($validated['total_amount'])];
+    }
+
+    public function approve(Request $request, Refund $refund): JsonResponse
+    {
+        [$amount, $withShipping, $isTotal] = $this->amountInput($request);
+        $validated = $request->validate(['note' => ['nullable', 'string', 'max:300']], ['note.max' => 'Catatan maksimal 300 karakter.']);
+
+        $approved = $this->refunds->approve($refund, $amount, $this->clean($validated['note'] ?? null), $request->user(), $withShipping, $isTotal);
 
         // Persetujuan sudah tersimpan; Biteship yang gagal tidak membatalkannya. Resi bisa dibuat lagi dari rincian refund.
         $problem = null;
@@ -302,9 +328,22 @@ class RefundController extends Controller
         };
     }
 
+    /** Menanyakan status dana ke Midtrans tanpa mengirim refund (D-290). */
+    public function refundStatus(Request $request, Refund $refund): JsonResponse
+    {
+        $outcome = $this->payments->check($refund, $request->user());
+
+        return $outcome === null
+            ? $this->error('Cek status Midtrans tidak berlaku untuk pengajuan ini.', [], 422)
+            : $this->success('Refund status checked.', ['outcome' => $outcome]);
+    }
+
     /** @return array<string, mixed> */
     private function row(Refund $refund): array
     {
+        // Belum diputuskan: perkiraan bila seluruh nilai yang diminta disetujui (D-270).
+        $estimate = $refund->isOpen() ? $this->refunds->breakdown($refund, $refund->requested_amount) : null;
+
         return [
             'id' => $refund->public_ref,
             'refund_number' => $refund->refund_number,
@@ -320,7 +359,8 @@ class RefundController extends Controller
             'return_fee' => $refund->return_fee,
             // Null = tanpa pengiriman balik; true = menunggu barang diterima dan dinyatakan sesuai (D-239).
             'awaiting_goods' => $refund->needsGoodsBack() ? $refund->goodsBackProblem() !== null : null,
-            'total_refund' => $refund->totalRefund(),
+            'estimate' => $estimate,
+            'total_refund' => $estimate['total'] ?? $refund->totalRefund(),
             'due_at' => $refund->due_at,
             'is_overdue' => $refund->isOverdue(),
             'created_at' => $refund->created_at,

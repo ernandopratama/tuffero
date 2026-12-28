@@ -2,6 +2,7 @@
 // Bahan Studio Video (D-168): foto, video, PDF, atau catatan teks yang diunduh laptop editor ke folder kerja. Jenis berkas
 // diperiksa server dari isinya; daftar terkunci selama video dibuat karena pekerja mengunduh bahan di awal pekerjaan.
 import { computed, ref } from 'vue';
+import { openAsset } from '../../composables/useMediaViewer';
 import AdminIcon from '../AdminIcon.vue';
 import AppModal from '../ui/AppModal.vue';
 import TrashButton from '../ui/TrashButton.vue';
@@ -134,7 +135,7 @@ async function remove() {
     <ul v-if="item.assets.length" class="mt-3 space-y-2">
       <li v-for="asset in item.assets" :key="asset.id" class="flex min-w-0 flex-wrap items-center gap-3 rounded-2xl bg-surface p-2 pr-3">
         <span class="grid size-11 shrink-0 place-items-center rounded-xl bg-accent-tint-15" aria-hidden="true"><AdminIcon :name="KIND[asset.kind]?.[0] ?? 'document'" :size="20" /></span>
-        <a :href="asset.url" target="_blank" rel="noopener" class="flex min-h-11 min-w-0 flex-1 flex-col justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-primary">
+        <a :href="asset.url" target="_blank" rel="noopener" @click="openAsset(asset, $event)" class="flex min-h-11 min-w-0 flex-1 flex-col justify-center rounded-lg focus-visible:outline-2 focus-visible:outline-primary">
           <span class="block truncate text-label-md underline-offset-2 hover:underline">{{ asset.name }}</span>
           <span class="block text-body-sm text-secondary">{{ KIND[asset.kind]?.[1] ?? asset.kind }} · {{ size(asset.size) }}</span>
         </a>

@@ -4,6 +4,7 @@ import AdminComments from '../../components/AdminComments.vue';
 import CustomerHistory from '../../components/CustomerHistory.vue';
 import FollowUps from '../../components/FollowUps.vue';
 import ReplyPicker from '../../components/ReplyPicker.vue';
+import RefundPayout from '../../components/RefundPayout.vue';
 import { customerWaLink } from '../../utils/whatsapp';
 import AdminIcon from '../../components/AdminIcon.vue';
 import AppModal from '../../components/ui/AppModal.vue';
@@ -15,7 +16,7 @@ import { useDataTable } from '../../composables/useDataTable';
 import api from '../../utils/api';
 import { apiError } from '../../utils/apiError';
 import { formatDate } from '../../utils/datetime';
-import { CANCELLATION_STATUS, PAYMENT_STATUS, rupiah } from '../../utils/orderLabels';
+import { CANCELLATION_STATUS, CANCELLATION_STATUS_TONE, PAYMENT_STATUS, rupiah } from '../../utils/orderLabels';
 import { useAuthStore } from '../../stores/auth';
 import PageHeader from '../../components/ui/PageHeader.vue';
 import StatusBadge from '../../components/ui/StatusBadge.vue';
@@ -27,7 +28,6 @@ const NEXT = {
     submitted: { path: 'validate', label: 'Validasi dan Ajukan', permission: 'orders.cancel_request' },
     validated: { path: 'approve', label: 'ACC Admin Toko', permission: 'orders.cancel' },
 };
-const STATUS_TONE = { submitted: 'warn', validated: 'info', approved: 'ok', rejected: 'bad', refunded: 'neutral' };
 const REJECT_PERMISSION = { submitted: 'orders.cancel_request', validated: 'orders.cancel' };
 
 const COLUMNS = [
@@ -45,7 +45,7 @@ const actionError = ref('');
 const busy = ref(false);
 
 const press = 'transition-[transform,translate,scale,background-color] duration-[160ms] ease-out-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary active:scale-[0.97] disabled:opacity-60 disabled:active:scale-100';
-const toneOf = (item) => STATUS_TONE[item.status] || 'neutral';
+const toneOf = (item) => CANCELLATION_STATUS_TONE[item.status] || 'neutral';
 
 // Tahap persetujuan: CS memvalidasi, Admin Toko memberi ACC, lalu selesai (D-123: tanpa ACC Pemilik; aturan sebenarnya dijaga server).
 const CURRENT = { submitted: 0, validated: 1 };
@@ -68,6 +68,33 @@ function openNotes(item) {
     notesFor.value = item;
     notesDialog.value.showModal();
 }
+
+// Keterangan dana kembali (D-290): dimuat saat dialog dibuka, bukan per baris daftar.
+const payoutDialog = ref(null);
+const payoutFor = ref(null);
+const payout = ref(null);
+const payoutError = ref('');
+const hasPayout = (item) => ['approved', 'refunded'].includes(item.status) && ['refund_pending', 'refunded'].includes(item.payment_status);
+
+async function loadPayout() {
+    const { id } = payoutFor.value;
+    payoutError.value = '';
+    try {
+        const { data } = await api.get(`/admin/cancellations/${id}/payout`);
+        if (payoutFor.value.id === id) payout.value = data.data;
+    } catch (e) {
+        if (payoutFor.value.id === id) payoutError.value = apiError(e).message;
+    }
+}
+
+function openPayout(item) {
+    payoutFor.value = item;
+    payout.value = null;
+    payoutDialog.value.showModal();
+    loadPayout();
+}
+
+const payoutChecked = () => Promise.all([loadPayout(), load()]);
 
 const rejectDialog = ref(null);
 const rejecting = ref(null);
@@ -179,7 +206,7 @@ async function submitReject() {
         <StatusBadge :tone="toneOf(row)">{{ CANCELLATION_STATUS[row.status] || row.status }}</StatusBadge>
         <span v-if="row.is_overdue" class="inline-flex items-center gap-1 whitespace-nowrap text-label-sm text-error"><AdminIcon name="alert" :size="14" />Lewat batas proses</span>
         <span v-if="row.auto_refund_status === 'done'" class="inline-flex items-center gap-1 whitespace-nowrap text-label-sm text-success"><AdminIcon name="check" :size="14" />Dana dikembalikan otomatis</span>
-        <span v-else-if="row.auto_refund_status === 'failed'" class="block max-w-[14rem] break-words text-center text-label-sm text-error">Refund otomatis gagal: {{ row.auto_refund_error }}</span>
+        <span v-else-if="row.auto_refund_status === 'failed'" class="block max-w-[14rem] break-words text-center text-label-sm text-error">Refund otomatis belum berhasil: {{ row.auto_refund_error }}</span>
         <ol v-if="row.status !== 'rejected'" class="mt-1 flex items-start" aria-hidden="true">
           <li v-for="(stage, i) in stagesOf(row)" :key="stage.label" class="flex items-start">
             <span class="flex w-11 flex-col items-center gap-1">
@@ -204,6 +231,7 @@ async function submitReject() {
       <div class="flex items-center justify-center gap-1 max-lg:justify-start">
         <IconAction v-if="auth.can('templates.manage') && contactLink(row)" icon="mail" label="Hubungi pelanggan" :subject="`${row.request_number} lewat WhatsApp`" :href="contactLink(row)" />
         <IconAction icon="chat" label="Catatan dan balasan" :subject="row.request_number" @click="openNotes(row)" />
+        <IconAction v-if="hasPayout(row)" icon="info" label="Status pengembalian dana" :subject="row.request_number" @click="openPayout(row)" />
         <IconAction v-if="nextStep(row)" icon="check" tone="primary" :label="nextStep(row).label" :subject="row.request_number" :disabled="busy" @click="ask(row, nextStep(row).path, nextStep(row).label, 'Pengajuan lanjut ke tahap berikutnya dan tercatat atas nama Anda.' + (row.courier_active ? ' Order kurir di Biteship ikut dibatalkan; bila kurir sudah mengambil paket, ACC ditolak.' : ''))" />
         <IconAction v-if="canCancelCourier(row)" icon="truck" label="Batalkan order kurir (Biteship)" :subject="row.request_number" :disabled="busy" @click="ask(row, 'courier-cancel', 'Batalkan order kurir', 'Order kurir di Biteship dibatalkan lebih dulu. Bila kurir sudah mengambil paket, Biteship menolak dan tidak ada yang berubah. Pesanan baru dibatalkan saat ACC.')" />
         <IconAction v-if="canAutoRefund(row)" icon="undo" tone="primary" label="Coba refund otomatis" :subject="row.request_number" :disabled="busy" @click="ask(row, 'auto-refund', 'Coba refund otomatis', 'Dana dikembalikan lewat Midtrans ke metode bayar pelanggan, sebesar total pesanan. Jangan dipakai bila dana sudah ditransfer manual.')" />
@@ -217,11 +245,26 @@ async function submitReject() {
     <div v-if="notesFor" class="space-y-space-md">
       <ReplyPicker :url="`/admin/cancellations/${notesFor.id}/reply-templates`" />
       <FollowUps :url="`/admin/cancellations/${notesFor.id}/follow-ups`" />
-      <CustomerHistory :url="`/admin/cancellations/${notesFor.id}/customer-history`" @navigate="notesDialog.close()" />
       <AdminComments :url="`/admin/cancellations/${notesFor.id}/comments`" />
+      <CustomerHistory :url="`/admin/cancellations/${notesFor.id}/customer-history`" @navigate="notesDialog.close()" />
     </div>
     <template #footer>
       <button type="button" class="inline-flex min-h-10 items-center rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15" @click="notesDialog.close()">Tutup</button>
+    </template>
+  </AppModal>
+
+  <AppModal ref="payoutDialog" variant="read" size="md" title="Pengembalian dana" :subtitle="payoutFor?.request_number">
+    <div v-if="payoutError" role="alert" class="flex flex-wrap items-center gap-3 rounded-2xl bg-error-surface p-3 text-body-sm text-on-error-surface">
+      <span class="flex-1">{{ payoutError }}</span>
+      <button type="button" :class="`min-h-10 rounded-full border border-on-error-surface px-4 text-label-md ${press}`" @click="loadPayout">Coba lagi</button>
+    </div>
+    <div v-else-if="!payout" role="status" aria-label="Memuat keterangan dana" class="h-48 animate-pulse-soft rounded-2xl bg-secondary-tint-12"></div>
+    <template v-else>
+      <p class="mb-3 flex items-baseline justify-between gap-4 border-b border-border pb-3"><span class="text-label-md">Total dana kembali</span><span class="font-heading text-headline-sm tabular-nums">{{ rupiah(payout.total) }}</span></p>
+      <RefundPayout :key="payoutFor.id" :payout="payout" :check-url="`/admin/cancellations/${payoutFor.id}/refund-status`" :allowed="auth.can('orders.cancel')" @checked="payoutChecked" />
+    </template>
+    <template #footer>
+      <button type="button" :class="`inline-flex min-h-10 items-center rounded-full border border-secondary px-4 text-label-md hover:bg-accent-tint-15 ${press}`" @click="payoutDialog.close()">Tutup</button>
     </template>
   </AppModal>
 

@@ -3,6 +3,7 @@
 @import 'tailwindcss/utilities.css' source(none);
 @import './customer-service.css';
 @import './support-chat.css';
+@import './photo-zoom.css';
 @import './dart-send.css';
 
 @source '../js';
