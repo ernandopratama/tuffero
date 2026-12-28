@@ -9,7 +9,7 @@ import AdminIcon from './AdminIcon.vue';
 
 // Lonceng notifikasi bilah atas. Polling 30 detik, juga saat tab di belakang supaya pesanan baru tetap berbunyi.
 // Nada ringan dan goyangan lonceng hanya muncul bila ada notifikasi belum dibaca yang baru (bukan saat halaman pertama dimuat).
-const POLL_MS = 30000;
+const POLL_MS = 10000;
 // Halaman tujuan per jenis. Pesanan: Gudang tidak punya halaman Pesanan, jadi dibawa ke Pengemasan.
 // Refund dan retur langsung ke halaman rinciannya (label = nomor refund); selain itu ke daftar dengan pencarian.
 const KINDS = {
@@ -18,6 +18,9 @@ const KINDS = {
     content: { label: 'konten promo', route: () => 'AdminContents' },
     video: { label: 'video', route: () => 'AdminGallery' },
     cancellation: { label: 'pembatalan', route: () => 'AdminCancellations' },
+    // Labelnya ID percakapan: tanpa nama pelanggan di notifikasi (D-283).
+    chat: { label: 'chat pelanggan', route: () => 'AdminSupportChats', query: 'chat' },
+    complaint: { label: 'laporan pelanggan', route: () => 'AdminComplaints' },
     refund: { label: 'refund', route: () => 'AdminRefunds', detail: 'AdminRefundDetail' },
     refund_return: { label: 'barang retur', route: () => 'AdminRefundReturns', detail: 'AdminRefundReturnDetail' },
     stock: { label: 'stok', route: () => 'AdminStock' },
@@ -35,17 +38,17 @@ const KINDS = {
 };
 
 const REFUND_NUMBER = /^RF\d{4}-\d{6}$/;
-const target = (kind, label) => (kind.detail && REFUND_NUMBER.test(label || '') ? { name: kind.detail, params: { number: label } } : { name: kind.route(auth), query: { cari: label } });
+const target = (kind, label) => (kind.detail && REFUND_NUMBER.test(label || '') ? { name: kind.detail, params: { number: label } } : { name: kind.route(auth), query: { [kind.query || 'cari']: label } });
 
 // Ikon petak di kiri tiap notifikasi, supaya jenisnya terbaca sekilas tanpa membaca judul.
 const ICONS = {
-    order: 'receipt', voucher: 'ticket', content: 'megaphone', video: 'video', cancellation: 'x', refund: 'wallet', refund_return: 'box',
+    order: 'receipt', voucher: 'ticket', content: 'megaphone', video: 'video', cancellation: 'x', complaint: 'alert', chat: 'chat', refund: 'wallet', refund_return: 'box',
     stock: 'box', security: 'shield', system: 'alert', access: 'users', audit: 'document', approval: 'check',
     privacy: 'eye', draft: 'edit', studio: 'video', akc: 'sparkles', akc_research: 'search', customer_block: 'user',
 };
 // Warna petak per kelompok jenis (bukan per jenis), supaya mata cepat memilah: uang, toko, tim, kreatif, peringatan.
 const TONES_BY_KIND = {
-    order: 'shop', stock: 'shop', refund_return: 'shop', voucher: 'money', refund: 'money', cancellation: 'money',
+    order: 'shop', stock: 'shop', refund_return: 'shop', complaint: 'shop', chat: 'shop', voucher: 'money', refund: 'money', cancellation: 'money',
     security: 'alert', system: 'alert',
     access: 'team', audit: 'team', approval: 'team', privacy: 'team', customer_block: 'team',
     content: 'creative', video: 'creative', draft: 'creative', studio: 'creative', akc: 'creative', akc_research: 'creative',

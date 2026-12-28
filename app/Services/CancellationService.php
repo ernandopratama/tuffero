@@ -112,7 +112,7 @@ class CancellationService
         $fresh = $request->fresh();
 
         if ($result === 'failed') {
-            throw ValidationException::withMessages(['request' => 'Refund otomatis gagal: '.($fresh->auto_refund_error ?: 'alasan tidak diketahui').'. Kembalikan manual bila perlu.']);
+            throw ValidationException::withMessages(['request' => 'Refund otomatis gagal: '.($fresh->auto_refund_error ?: 'alasan tidak diketahui').'. Kembalikan manual hanya bila refund ini tidak tercatat di Midtrans.']);
         }
 
         return $fresh;

@@ -39,6 +39,12 @@ class StaffNotifier
         'cancellation_validated' => ['Pembatalan menunggu ACC Admin Toko', ['store-admin']],
         'cancellation_store_approved' => ['Pembatalan pesanan dibayar disetujui Admin Toko', ['owner']],
         'refund_pending' => ['Dana perlu dikembalikan', ['store-admin']],
+        // D-282: laporan ke CS sebelum form refund/retur dibuka.
+        'complaint_submitted' => ['Laporan masalah pelanggan baru', ['customer-service']],
+        'complaint_overdue' => ['Laporan pelanggan belum ditanggapi CS sampai batasnya', ['customer-service', 'store-admin', 'super-admin']],
+        // D-283: chat pelanggan dengan CS di website.
+        'chat_message' => ['Pesan chat baru dari pelanggan', ['customer-service', 'super-admin']],
+        'chat_waiting' => ['Chat pelanggan belum dibalas lebih dari 10 menit', ['customer-service', 'super-admin']],
         'refund_submitted' => ['Pengajuan refund atau retur baru', ['customer-service', 'store-admin', 'owner', 'super-admin']],
         'refund_review' => ['Refund atau retur menunggu keputusan Admin Toko', ['store-admin']],
         'refund_approved' => ['Refund disetujui, dana menunggu dikembalikan', ['customer-service']],

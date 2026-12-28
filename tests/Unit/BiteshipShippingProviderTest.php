@@ -40,8 +40,8 @@ class BiteshipShippingProviderTest extends TestCase
         $rates = (new BiteshipShippingProvider)->rates(['postal_code' => '12440'], 1500);
 
         $this->assertSame([
-            ['courier' => 'jnt', 'service' => 'ez', 'label' => 'J&T EZ', 'fee' => 15000, 'etd' => '1 - 2', 'etd_unit' => 'hours'],
-            ['courier' => 'sicepat', 'service' => 'reg', 'label' => 'SiCepat Reguler', 'fee' => 14000, 'etd' => '', 'etd_unit' => 'days'],
+            ['courier' => 'jnt', 'service' => 'ez', 'label' => 'J&T EZ', 'courier_name' => 'J&T', 'service_name' => 'EZ', 'fee' => 15000, 'etd' => '1 - 2', 'etd_unit' => 'hours'],
+            ['courier' => 'sicepat', 'service' => 'reg', 'label' => 'SiCepat Reguler', 'courier_name' => 'SiCepat', 'service_name' => 'Reguler', 'fee' => 14000, 'etd' => '', 'etd_unit' => 'days'],
         ], $rates);
 
         Http::assertSent(fn (Request $request) => $request->header('Authorization') === ['biteship_test.dummy']

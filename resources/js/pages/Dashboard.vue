@@ -27,7 +27,7 @@ const SHORTCUTS = {
     'super-admin': [['Kelola pengguna', 'user', 'AdminUsers', 'users.manage'], ['Lihat audit log', 'shield', 'AdminAudit', 'audit.view']],
     owner: [['Lihat pembatalan', 'x', 'AdminCancellations', 'cancellations.view'], ['Lihat refund', 'undo', 'AdminRefunds', 'refunds.view'], ['Lihat pesanan', 'receipt', 'AdminOrders', 'orders.view']],
     'store-admin': [['Proses pesanan', 'receipt', 'AdminOrders', 'orders.update_status'], ['ACC pembatalan', 'x', 'AdminCancellations', 'orders.cancel'], ['Putuskan refund', 'undo', 'AdminRefunds', 'refunds.decide']],
-    'customer-service': [['Validasi pengajuan', 'check', 'AdminCancellations', 'orders.cancel_request'], ['Proses refund', 'undo', 'AdminRefunds', 'refunds.process']],
+    'customer-service': [['Chat pelanggan', 'chat', 'AdminSupportChats', 'chats.manage'], ['Validasi pengajuan', 'check', 'AdminCancellations', 'orders.cancel_request'], ['Laporan pelanggan', 'alert', 'AdminComplaints', 'refunds.process'], ['Proses refund', 'undo', 'AdminRefunds', 'refunds.process']],
     warehouse: [['Mulai pengemasan', 'box', 'AdminFulfillment', 'orders.view_fulfillment'], ['Sesuaikan stok', 'warehouse', 'AdminStock', 'stock.adjust']],
     marketing: [['Kelola voucher', 'ticket', 'AdminVouchers', 'vouchers.manage'], ['Kelola konten', 'sparkles', 'AdminContents', 'content.manage']],
 };

@@ -87,7 +87,7 @@ class ConnectionChannelsTest extends TestCase
         $order = $this->paidOrder();
         $url = "/api/v1/orders/{$order->public_ref}";
 
-        foreach (['both' => [true, true], 'whatsapp' => [true, false], 'email' => [false, true], 'off' => [false, false]] as $mode => [$wa, $mail]) {
+        foreach (['both' => true, 'whatsapp' => false, 'email' => true, 'off' => false] as $mode => $mail) {
             $this->mode($mode);
             $contact = $this->withSession(["order_access.{$order->public_ref}" => true])->getJson($url)->json('data.cancellation.contact');
 
@@ -97,27 +97,22 @@ class ConnectionChannelsTest extends TestCase
                 $contact = $this->withSession(["order_access.{$order->public_ref}" => true])->getJson($url)->json('data.cancellation.contact');
             }
 
-            $this->assertSame($wa, $contact['whatsapp'] !== null, $mode);
+            // Chat di website (D-283) tidak bergantung pada master koneksi.
+            $this->assertStringContainsString($order->order_number, $contact['chat'], $mode);
             $this->assertSame($mail, $contact['email'] !== null, $mode);
         }
     }
 
-    public function test_submit_response_picks_an_allowed_channel_or_none(): void
+    public function test_submit_response_keeps_the_reply_channel_and_offers_the_chat_in_every_mode(): void
     {
-        $cases = [
-            ['both', 'email', 'email'],
-            ['whatsapp', 'email', 'whatsapp'], // email dimatikan: jatuh ke WhatsApp
-            ['email', 'whatsapp', 'email'],    // WhatsApp dimatikan: jatuh ke email
-            ['off', 'whatsapp', null],
-        ];
-
-        foreach ($cases as [$mode, $contactKind, $expected]) {
+        foreach (['both', 'off'] as $mode) {
             $this->mode($mode);
             $order = $this->paidOrder();
-            $data = $this->submit($order, $contactKind === 'email' ? $order->customer_email : $order->customer_phone);
+            $data = $this->submit($order, $order->customer_email);
 
-            $this->assertSame($expected, $data['channel'], $mode);
-            $this->assertSame($expected === null, $data['contact_url'] === null, $mode);
+            $this->assertSame('email', $data['channel'], $mode);
+            $this->assertStringContainsString($data['request_number'], $data['contact']['chat'], $mode);
+            $this->assertStringNotContainsString('wa.me', json_encode($data), $mode);
         }
     }
 

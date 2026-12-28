@@ -378,21 +378,21 @@ class AdminOrderTest extends TestCase
         $this->actingAs($this->staff('warehouse'))->postJson("/api/v1/admin/orders/{$order->public_ref}/ship", ['waybill_id' => '<script>'])->assertUnprocessable();
     }
 
-    public function test_customer_request_requires_access_and_contact_url_has_only_request_number(): void
+    public function test_customer_request_requires_access_and_contact_message_has_only_request_number(): void
     {
         $order = $this->paidOrder();
         $this->flushSession();
 
         $this->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['order_number' => $order->order_number, 'contact' => $order->customer_phone, 'reason_code' => 'changed_mind', 'reason' => 'x'])->assertNotFound();
 
-        $url = $this->withSession(["order_access.{$order->public_ref}" => true])
+        $contact = $this->withSession(["order_access.{$order->public_ref}" => true])
             ->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['order_number' => $order->order_number, 'contact' => $order->customer_phone, 'reason_code' => 'changed_mind', 'reason' => 'Salah pesan'])
             ->assertCreated()
-            ->json('data.contact_url');
+            ->json('data.contact');
 
-        $this->assertStringStartsWith('https://wa.me/', $url);
-        $this->assertStringNotContainsString('Budi', urldecode($url));
-        $this->assertStringNotContainsString('budi@example.com', urldecode($url));
+        $this->assertStringContainsString($order->order_number, $contact['chat']);
+        $this->assertStringNotContainsString('Budi', urldecode(implode($contact)));
+        $this->assertStringNotContainsString('budi@example.com', urldecode(implode($contact)));
 
         $this->postJson("/api/v1/orders/{$order->public_ref}/cancellation", ['order_number' => $order->order_number, 'contact' => $order->customer_email, 'reason_code' => 'changed_mind', 'reason' => 'Lagi'])->assertUnprocessable();
         $this->getJson("/api/v1/orders/{$order->public_ref}")->assertJsonPath('data.can_cancel', false);

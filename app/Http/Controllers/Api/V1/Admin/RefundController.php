@@ -62,6 +62,7 @@ class RefundController extends Controller
 
         return $this->success('Refund retrieved.', $this->row($refund) + [
             'description' => $refund->description,
+            'complaint_number' => $refund->complaint?->complaint_number,
             'return' => ($return = $refund->returnShipment) ? [
                 ...$return->only(['courier_label', 'fee', 'payer', 'status', 'waybill_id', 'issued_at', 'expires_at', 'send_by', 'received_at', 'received_condition', 'received_note']),
                 'can_issue' => $refund->status === Refund::APPROVED && $refund->goods_waived_at === null && $return->received_at === null && in_array($return->status, RefundReturn::ISSUABLE, true),
@@ -295,7 +296,7 @@ class RefundController extends Controller
 
         return match ($result) {
             'done' => $this->success('Refund completed via Midtrans.'),
-            'failed' => $this->error('Midtrans menolak refund. Transfer manual atau coba lagi.', ['refund' => [$refund->fresh()->auto_refund_error ?? 'Midtrans menolak refund.']], 422),
+            'failed' => $this->error('Refund lewat Midtrans gagal. Coba lagi, atau transfer manual bila tidak tercatat di Midtrans.', ['refund' => [$refund->fresh()->auto_refund_error ?? 'Midtrans menolak refund.']], 422),
             default => $this->error('Refund lewat Midtrans tidak berlaku untuk pengajuan ini.', [], 422),
         };
     }

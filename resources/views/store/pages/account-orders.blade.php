@@ -32,8 +32,8 @@
 							<template x-if="order.can_review || order.refund_state">
 								<div class="tf-orders-actions">
 									<template x-if="order.can_review"><a href="{{ $site->route('myReviews') }}" class="tf-orders-btn is-rate">{{ $site->icon('star', 16) }} {{ $c['rate'] }}</a></template>
-									<template x-if="order.refund_state === 'open'"><a :href="refundHref(order)" class="tf-orders-btn" @click="rememberRefund(order)">{{ $site->lineIcon('receipt', 16) }} <span x-text="refundLabel(order)"></span></a></template>
-									<template x-if="order.refund_state && order.refund_state !== 'open'"><span class="tf-orders-note">{{ $site->lineIcon('receipt', 16) }} <span x-text="refundLabel(order)"></span></span></template>
+									<template x-if="canRefund(order)"><a :href="refundHref(order)" class="tf-orders-btn" @click="rememberRefund(order)">{{ $site->lineIcon('receipt', 16) }} <span x-text="refundLabel(order)"></span></a></template>
+									<template x-if="order.refund_state && !canRefund(order)"><span class="tf-orders-note">{{ $site->lineIcon('receipt', 16) }} <span x-text="refundLabel(order)"></span></span></template>
 								</div>
 							</template>
 						</li>

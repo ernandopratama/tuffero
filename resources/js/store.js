@@ -7,6 +7,7 @@ import { authPage } from './store/auth';
 import { cartButton, cartStore, initAddButtons } from './store/cart';
 import { catalog, product } from './store/catalog';
 import { chatWidget } from './store/chat';
+import { chatWindows, supportChat } from './store/supportChat';
 import header from './store/header';
 import bottomNav from './store/bottomNav';
 import { initHome } from './store/home';
@@ -24,9 +25,10 @@ import { toastStore } from './store/toast';
 const shared = pageData('tf-store-data');
 Alpine.directive('tear', tearDirective);
 Alpine.store('toast', toastStore(shared.toast));
+Alpine.store('chatWindows', chatWindows());
 Alpine.store('cart', cartStore(shared.cartCount, shared.cart, Alpine.store('toast')));
 Object.entries({
-    siteHeader: header, bottomNav, pinnedMap, contactPage, gallery, reels, catalog, product, cartPage, checkoutPage, orderPage, lookupPage, reviewPage, refundPage, authPage, accountPage, accountOrdersPage, accountReviewsPage, addressesPage, installApp, privacyCard, chatWidget, vouchersPage, accountVouchersPage, countdown, cartButton, appPush,
+    siteHeader: header, bottomNav, pinnedMap, contactPage, gallery, reels, catalog, product, cartPage, checkoutPage, orderPage, lookupPage, reviewPage, refundPage, authPage, accountPage, accountOrdersPage, accountReviewsPage, addressesPage, installApp, privacyCard, chatWidget, supportChat, vouchersPage, accountVouchersPage, countdown, cartButton, appPush,
 }).forEach(([name, component]) => Alpine.data(name, component));
 
 window.Alpine = Alpine;

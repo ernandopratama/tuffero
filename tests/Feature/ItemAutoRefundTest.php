@@ -13,6 +13,7 @@ use App\Models\Warehouse;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
+use Tests\OpensRefundForm;
 use Tests\TestCase;
 
 /**
@@ -21,7 +22,7 @@ use Tests\TestCase;
  */
 class ItemAutoRefundTest extends TestCase
 {
-    use RefreshDatabase;
+    use OpensRefundForm, RefreshDatabase;
 
     private const REFUND_URL = 'api.sandbox.midtrans.com/v2/*/refund';
 
@@ -52,6 +53,20 @@ class ItemAutoRefundTest extends TestCase
         return $user;
     }
 
+    public function test_the_form_estimate_names_the_original_method_only_when_midtrans_can_refund_it(): void
+    {
+        $method = function (string $paymentType) {
+            $order = $this->approved($paymentType)->order;
+
+            return $this->postJson('/api/v1/refunds/estimate', ['order_number' => $order->order_number, 'contact' => 'budi@example.com', 'reason_type' => 'damaged', 'items' => [['id' => 1, 'quantity' => 1]]])->assertOk()->json('data.method');
+        };
+
+        $this->assertNull($method('qris'));
+        $this->enable();
+        $this->assertSame('qris', $method('qris'));
+        $this->assertNull($method('bank_transfer'));
+    }
+
     private function enable(): void
     {
         Setting::where('key', 'refund.auto_refund_enabled')->update(['value' => '1']);
@@ -71,6 +86,7 @@ class ItemAutoRefundTest extends TestCase
         $order->forceFill(['status' => Order::COMPLETED, 'payment_status' => 'paid', 'paid_at' => now()->subDays(2)])->save();
         PaymentEvent::create(['order_id' => $order->id, 'transaction_id' => 'trx-'.$order->id, 'transaction_status' => 'settlement', 'payment_type' => $paymentType, 'gross_amount' => $order->total, 'payload' => []]);
 
+        $this->openForm($order);
         $this->withHeader('Idempotency-Key', 'rf-'.str()->random(16))->postJson('/api/v1/refunds', [
             'order_number' => $order->order_number, 'contact' => 'budi@example.com', 'reason_type' => 'damaged', 'customer_choice' => $choice, 'evidence_count' => 1,
             'description' => 'Kemasan penyok dan kue hancur saat tiba.', 'items' => [['id' => 1, 'quantity' => 1]], 'terms' => true,
@@ -147,6 +163,29 @@ class ItemAutoRefundTest extends TestCase
 
         $this->actingAs($this->cs)->postJson("/api/v1/admin/refunds/{$refund->public_ref}/refunded", ['reference' => 'TRF-1'])->assertOk();
         $this->assertSame('manual_transfer', $refund->fresh()->refund_method);
+    }
+
+    public function test_a_lost_answer_is_done_only_when_midtrans_lists_this_refund_with_the_same_amount(): void
+    {
+        $this->enable();
+        $refund = $this->approved('qris');
+        $this->goodsArrive($refund);
+        $amount = $refund->fresh()->totalRefund();
+        $listed = fn (string $key, int $value) => ['status_code' => '200', 'transaction_status' => 'partial_refund', 'refunds' => [['refund_key' => $key, 'refund_amount' => "{$value}.00"]]];
+        Http::fake([
+            self::REFUND_URL => Http::sequence()->pushFailedConnection('timeout')->pushFailedConnection('timeout')->pushFailedConnection('timeout'),
+            'api.sandbox.midtrans.com/v2/*/status' => Http::sequence()->push($listed('REFUND-LAIN', $amount))->push($listed($refund->refund_number, $amount - 1))->push($listed($refund->refund_number, $amount)),
+        ]);
+        $url = "/api/v1/admin/refunds/{$refund->public_ref}/auto-refund";
+
+        // Refund lain di transaksi yang sama, atau jumlah yang berbeda, bukan bukti dana pengajuan ini sudah kembali.
+        foreach (range(1, 2) as $try) {
+            $this->actingAs($this->cs)->postJson($url)->assertUnprocessable();
+            $this->assertStringContainsString('Hasil belum pasti', $refund->fresh()->auto_refund_error);
+        }
+
+        $this->actingAs($this->cs)->postJson($url)->assertOk();
+        $this->assertSame([Refund::REFUNDED, 'midtrans', 'done'], [$refund->fresh()->status, $refund->fresh()->refund_method, $refund->fresh()->auto_refund_status]);
     }
 
     public function test_virtual_accounts_and_non_refund_choices_are_not_offered(): void

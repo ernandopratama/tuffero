@@ -1,3 +1,4 @@
+import { courierInitials, courierLogo, etdText } from './couriers';
 import api from './api';
 import { downloadLabel, printLabel } from './returnLabel';
 import { addressPicker, mix } from './addressPicker';
@@ -5,6 +6,7 @@ import { guestCaptcha, phoneOtp } from './phoneOtp';
 import { reviewForm } from './reviewForm';
 import { pageData } from './site';
 import { copyText } from './copy';
+import { openSupportChat } from './supportChat';
 import { clearStoredVouchers, voucherPicker } from './voucherPicker';
 
 export const rupiah = (n) => `Rp${Number(n).toLocaleString('id-ID')}`;
@@ -165,7 +167,6 @@ const fitArea = (el) => {
     el.style.height = `${el.scrollHeight}px`;
 };
 
-const COURIER_LOGOS = ['jnt', 'sicepat'];
 // Posisi truk (0 sampai 1) per status paket Biteship. Status bermasalah tidak maju: tertahan di titik terakhir, kembali ke gudang bila dikembalikan.
 const CARRIER_ROUTE = { confirmed: 0.08, allocated: 0.18, picking_up: 0.3, picked: 0.5, in_transit: 0.65, dropping_off: 0.85, delivered: 1, on_hold: 0.55, courier_not_found: 0.08, cancelled: 0, return_in_transit: 0.5, returned: 0, rejected: 0, disposed: 0 };
 // Paket tidak akan sampai ke pelanggan: tahap 4 berhenti.
@@ -401,16 +402,9 @@ export const checkoutPage = () => mix(addressPicker('co'), voucherPicker(), phon
             // Potongan gratis ongkir bergantung pada ongkir dan provinsi: periksa ulang voucher yang dipakai.
             if (this.applied.some((item) => this.isShippingVoucher(item))) this.restoreVouchers();
         },
-        courierLogo(rate) { return COURIER_LOGOS.includes(rate.courier) ? `/images/Logo/kurir/${rate.courier}.webp` : ''; },
-        courierInitials(rate) { return String(rate.courier).slice(0, 2).toUpperCase(); },
-        etdText(rate) {
-            if (!rate.etd) return '';
-            const unit = rate.etd_unit === 'hours' ? 'hours' : 'days';
-            // Tepat "1" memakai bentuk tunggal bila bahasanya punya (Inggris: "1 day"); Indonesia tidak membedakan.
-            const one = String(rate.etd).trim() === '1' ? this.words.etd[`${unit}One`] : null;
-
-            return (one ?? this.words.etd[unit]).replace(':range', rate.etd);
-        },
+        courierLogo(rate) { return courierLogo(rate.courier); },
+        courierInitials(rate) { return courierInitials(rate.courier); },
+        etdText(rate) { return etdText(rate, this.words.etd); },
         rateClass(rate) { return this.isSelected(rate) ? 'is-selected' : ''; },
         addressLabel(address) { return `${address.label} · ${address.street}`; },
         lineLabel(item) { return `${item.quantity} × ${productName(item)}`; },
@@ -650,6 +644,7 @@ const STAGE_INDEX = { paid: 1, processing: 1, shipped: 2, completed: 4 };
 const VIEW = { awaiting_approval: 'review', rejected: 'closed', pending_payment: 'pay', expired: 'expired', paid: 'progress', processing: 'progress', shipped: 'progress', completed: 'done', cancelled: 'closed', refunded: 'closed' };
 // Tahap pengajuan retur/refund -> lencana di halaman retur; tahap yang tidak disebut = 'process'.
 const RETURN_BADGE = { claimReview: 'review', review: 'review', evidence: 'action', ready: 'action', issued: 'action', sendSelf: 'action', expired: 'action', resent: 'done', voucher: 'done', refunded: 'done', rejected: 'rejected', closed: 'closed' };
+const waLink = (phone) => { const digits = String(phone || '').replace(/\D/g, '').replace(/^0/, '62'); return digits ? `https://wa.me/${digits}` : ''; };
 const locale = () => (document.documentElement.lang === 'en' ? 'en-GB' : 'id-ID');
 // Toko di Malang: waktu ditampilkan dalam WIB apa pun zona waktu perangkat.
 const wib = (value, options) => `${new Date(value).toLocaleString(locale(), { timeZone: 'Asia/Jakarta', ...options })} WIB`;
@@ -762,7 +757,11 @@ export const orderPage = () => mix(reviewForm(), {
     cancelBackdrop(event) { if (event.target === this.$refs.cancelDialog) this.closeCancel(); },
     closeDone() { this.$refs.doneDialog?.close(); },
     get isMemberOrder() { return this.order?.is_guest === false; },
-    get doneContactLabel() { return this.words.cancelDone[this.cancelDone?.channel === 'email' ? 'email' : 'whatsapp']; },
+    chatFromDone() {
+        const { chat } = this.cancelDone.contact;
+        this.closeDone();
+        openSupportChat(chat);
+    },
     doneBackdrop(event) { if (event.target === this.$refs.doneDialog) this.closeDone(); },
     // Pesanan belum dibayar: batal langsung tanpa persetujuan (D-138).
     // Tombol Bayar: tidak saat panel Snap terbuka atau pembatalan sedang diproses.
@@ -813,11 +812,11 @@ export const orderPage = () => mix(reviewForm(), {
     },
     get headingText() { return this.cancelOpen ? this.words.cancelHold.heading : ((this.carrier && this.words.carrierHeading?.[this.carrier]) || this.words.heading[this.order.status] || this.statusTitle); },
     get thanksText() { return this.cancelOpen ? '' : this.words.thanks.replace(':name', this.order.customer_name); },
-    get contactWhatsapp() { return this.order?.cancellation?.contact?.whatsapp || ''; },
+    chatAboutCancel() { openSupportChat(this.order.cancellation.contact.chat); },
     get contactEmail() { return this.order?.cancellation?.contact?.email || ''; },
-    // Master koneksi bisa mematikan kedua saluran: kartu hubungi CS disembunyikan, nomor pengajuan tetap tampil.
-    get hasContact() { return !!(this.contactWhatsapp || this.contactEmail); },
+    get hasContact() { return !!this.order?.cancellation?.contact; },
     // Tombol retur/refund pesanan selesai: URL hanya membawa nomor pesanan; email diisi otomatis lewat rememberRefundContact.
+    get canRefund() { return ['open', 'waiting', 'opened'].includes(this.order?.refund_state); },
     get refundUrl() { return this.order ? `/ajukan-refund?order=${encodeURIComponent(this.order.order_number)}` : '/ajukan-refund'; },
     // Email pemesan dititipkan lewat tab ini, bukan URL, supaya data pribadi tidak masuk riwayat dan log server.
     rememberRefundContact() {
@@ -875,20 +874,24 @@ export const orderPage = () => mix(reviewForm(), {
                 ?? (!item.has_shipment ? 'approved' : item.status === 'self_sent' && !item.received_condition ? 'sendSelf' : item.received_condition === 'good' ? 'checked' : item.received_condition || item.status === 'delivered' ? 'arrived' : printable ? 'ready' : item.status === 'expired' ? 'expired' : !item.waybill_id ? 'preparing' : item.expires_at ? 'issued' : 'transit');
             const date = item.expires_at ? wib(item.expires_at, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
 
-            return { ...item, printable, tracked: item.has_shipment && item.status !== 'self_sent', sendByText: item.send_by ? wib(item.send_by, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '', heading: item.customer_choice === 'refund' ? words.kindRefund : words.kindReturn, badge: RETURN_BADGE[stage] ?? 'process', badgeText: words.badges[RETURN_BADGE[stage] ?? 'process'], steps: this.returnSteps(item, paid), rows: this.returnRows(item), openDetail: returns.length === 1, evidence: (item.detail?.evidence ?? []).map((file, i) => ({ ...file, label: (file.video ? words.openVideo : words.openPhoto).replace(':n', i + 1) })), lines: item.lines.map((line) => ({ ...line, name: productName({ product_name: line.product_name_snapshot, variant_name: line.variant_name_snapshot }) })), text: words.stages[stage].replace(':date', date), feeText: !item.has_shipment ? '' : item.payer === 'store' ? words.byStore : words.deducted.replace(':fee', rupiah(item.fee)) };
+            return { ...item, printable, tracked: item.has_shipment && item.status !== 'self_sent', moving: !!item.waybill_id && !item.received_condition, sendByText: item.send_by ? wib(item.send_by, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '', heading: item.customer_choice === 'refund' ? words.kindRefund : words.kindReturn, badge: RETURN_BADGE[stage] ?? 'process', badgeText: words.badges[RETURN_BADGE[stage] ?? 'process'], steps: this.returnSteps(item, paid), rows: this.returnRows(item), openDetail: returns.length === 1, evidence: (item.detail?.evidence ?? []).map((file, i) => ({ ...file, label: (file.video ? words.openVideo : words.openPhoto).replace(':n', i + 1) })), lines: item.lines.map((line) => ({ ...line, name: productName({ product_name: line.product_name_snapshot, variant_name: line.variant_name_snapshot }) })), text: words.stages[stage].replace(':date', date), feeText: !item.has_shipment ? '' : item.payer === 'store' ? words.byStore : words.deducted.replace(':fee', rupiah(item.fee)) };
         });
     },
-    // Riwayat paket retur per nomor pengajuan, dimuat saat "Lacak paket" dibuka. Di luar returnCards supaya kartu tidak dirender ulang.
+    // Riwayat paket retur per nomor pengajuan: dimuat langsung selama paket belum diperiksa gudang (D-284), selain itu saat "Lacak paket" dibuka. Di luar returnCards supaya kartu tidak dirender ulang.
     returnTracks: {},
     returnTrackState(item) { return this.returnTracks[item.refund_number]?.state; },
     returnTrackEvents(item) { return this.returnTracks[item.refund_number]?.events ?? []; },
-    async loadReturnTrack(item, event) {
+    returnPosition(item) { return this.returnTrackEvents(item)[0] ?? null; },
+    returnDriver(item) { return this.returnTracks[item.refund_number]?.driver ?? null; },
+    returnDriverWa(item) { return waLink(this.returnDriver(item)?.phone); },
+    toggleReturnTrack(item, event) { if (event.target.open) this.loadReturnTrack(item); },
+    async loadReturnTrack(item) {
         const number = item.refund_number;
-        if (!event.target.open || ['loading', 'ready'].includes(this.returnTrackState(item))) return;
+        if (['loading', 'ready'].includes(this.returnTrackState(item))) return;
         this.returnTracks[number] = { state: 'loading' };
         try {
             const { data } = await api.get(`/orders/${this.ref}/returns/${number}/tracking`, this.headers());
-            this.returnTracks[number] = { state: data.data.available ? 'ready' : 'failed', events: this.hubRows(data.data.events, item.courier_label) };
+            this.returnTracks[number] = { state: data.data.available ? 'ready' : 'failed', events: this.hubRows(data.data.events, item.courier_label), driver: data.data.driver };
         } catch {
             this.returnTracks[number] = { state: 'failed' };
         }
@@ -983,9 +986,9 @@ export const orderPage = () => mix(reviewForm(), {
     get waybill() { return this.order.shipment?.waybill_id || ""; },
     get driverName() { return this.order.driver?.name || ""; },
     get driverPhone() { return this.order.driver?.phone || ""; },
-    get driverWaUrl() { const digits = this.driverPhone.replace(/\D/g, "").replace(/^0/, "62"); return digits ? "https://wa.me/" + digits : ""; },
-    get courierLogoUrl() { return COURIER_LOGOS.includes(this.order.shipping_courier) ? "/images/Logo/kurir/" + this.order.shipping_courier + ".webp" : ""; },
-    get courierInitials() { return String(this.order.shipping_courier).slice(0, 2).toUpperCase(); },
+    get driverWaUrl() { return waLink(this.driverPhone); },
+    get courierLogoUrl() { return courierLogo(this.order.shipping_courier); },
+    get courierInitials() { return courierInitials(this.order.shipping_courier); },
     get trackUpdatedText() {
         const synced = this.carrier && this.order.shipment?.updated_at;
         if (synced) return this.track.updated.replace(":time", wib(synced, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }));

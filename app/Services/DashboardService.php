@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\AkcStory;
 use App\Models\AuditLog;
+use App\Models\Complaint;
 use App\Models\FollowUp;
 use App\Models\MarketingDraft;
 use App\Models\Order;
@@ -19,6 +20,7 @@ use App\Models\Refund;
 use App\Models\RefundReturn;
 use App\Models\Setting;
 use App\Models\Shipment;
+use App\Models\SupportChat;
 use App\Models\User;
 use App\Models\Voucher;
 use Carbon\CarbonImmutable;
@@ -293,8 +295,13 @@ class DashboardService
             $add('refund_mark', $this->refundPendingCount(), ':n dana pembatalan perlu ditandai sudah dikembalikan', 'warn', 'AdminCancellations');
         }
 
+        if ($user->can('chats.manage')) {
+            $add('chat_reply', SupportChat::where('status', SupportChat::OPEN)->whereNotNull('waiting_since')->count(), ':n chat pelanggan menunggu balasan', 'warn', 'AdminSupportChats');
+        }
+
         // Refund barang bermasalah dan retur (D-031, D-097): CS memproses dan mencatat transfer, Admin Toko memutuskan (D-239).
         if ($user->can('refunds.process')) {
+            $add('complaint_process', Complaint::where('status', Complaint::WAITING)->count(), ':n laporan pelanggan menunggu tanggapan CS', 'warn', 'AdminComplaints');
             $add('refund_process', Refund::whereIn('status', [Refund::SUBMITTED, Refund::AWAITING_EVIDENCE])->count(), ':n pengajuan refund perlu diproses (hubungi pelanggan atau periksa video)', 'warn', 'AdminRefunds');
             $add('refund_payout', Refund::payable()->count(), ':n refund disetujui, menunggu diselesaikan (transfer, kirim ulang, atau voucher)', 'warn', 'AdminRefunds');
         }

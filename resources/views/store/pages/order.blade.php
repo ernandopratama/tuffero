@@ -50,7 +50,7 @@
 								@include('store.partials.order-returns')
 								<template x-if="!returnCards.length">@include('store.partials.empty-state', ['art' => 'receipt', 'title' => $c['sections']['returnsEmptyTitle'], 'text' => $c['sections']['returnsEmpty'], 'href' => null])</template>
 								{{-- Tombol hanya bila masih ada barang yang bisa diajukan; selain itu cukup keterangan. --}}
-								<template x-if="order.refund_state === 'open'"><div class="tf-od-sub-actions">@include('store.partials.order-refund-button')</div></template>
+								<template x-if="canRefund"><div class="tf-od-sub-actions">@include('store.partials.order-refund-button')</div></template>
 								<template x-if="order.refund_state === 'claimed'"><p class="tf-od-muted tf-rq-note">{{ $c['returns']['allClaimed'] }}</p></template>
 								<template x-if="order.refund_state === 'closed'"><p class="tf-od-muted tf-rq-note">{{ $c['refundClosed'] }}</p></template>
 							</div>

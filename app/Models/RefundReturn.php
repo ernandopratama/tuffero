@@ -30,6 +30,9 @@ class RefundReturn extends Model
     /** Resi berlaku dan paket belum diambil kurir: masih bisa dibatalkan atau kedaluwarsa. */
     public const WAITING_PICKUP = ['confirmed', 'scheduled', 'allocated', 'picking_up'];
 
+    /** Kurir sudah ditugaskan dan sedang menuju pelanggan: hanya saat ini nama dan nomornya boleh tampil (D-284). */
+    public const COURIER_COMING = ['allocated', 'picking_up'];
+
     protected $guarded = [];
 
     /** @return array<string, string> */

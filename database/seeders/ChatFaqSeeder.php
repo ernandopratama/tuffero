@@ -44,8 +44,8 @@ class ChatFaqSeeder extends Seeder
             [
                 'title' => 'Hampers dan paket hadiah', 'title_en' => 'Hampers and gift sets', 'is_suggested' => false,
                 'keywords' => 'hampers, hamper, parcel, paket hadiah, hantaran, gift set, gift box',
-                'answer_id' => 'Ada paket Nastar, Macaron, dan Pia yang siap jadi hadiah, Sobat. Lihat di halaman Layanan, bagian Hampers. Untuk kebutuhan khusus, tim kami siap bantu lewat WhatsApp.',
-                'answer_en' => 'We offer Nastar, Macaron, and Pia sets that are ready to give as gifts. See the Services page, Hampers section. For special requests, contact our team on WhatsApp.',
+                'answer_id' => 'Ada paket Nastar, Macaron, dan Pia yang siap jadi hadiah, Sobat. Lihat di halaman Layanan, bagian Hampers. Untuk kebutuhan khusus, tim kami siap bantu lewat tombol Bicara dengan CS.',
+                'answer_en' => 'We offer Nastar, Macaron, and Pia sets that are ready to give as gifts. See the Services page, Hampers section. For special requests, contact our team with the Talk to customer service button.',
             ],
             [
                 'title' => 'Kode voucher', 'title_en' => 'Voucher codes', 'is_suggested' => false,
@@ -56,26 +56,26 @@ class ChatFaqSeeder extends Seeder
             [
                 'title' => 'Alergi, halal, dan izin edar', 'title_en' => 'Allergens, halal, and permits', 'is_suggested' => true,
                 'keywords' => 'alergi, alergen, allergy, allergen, kacang, gluten, laktosa, lactose, halal, bpom, izin edar',
-                'answer_id' => 'Mohon maaf ya, Sobat, info alergen, status halal, dan izin edar belum tersedia di website. Supaya aman, tanyakan dulu ke tim kami lewat WhatsApp sebelum memesan, ya.',
-                'answer_en' => 'Allergen, halal, and permit information is not yet available on the website. For your safety, please contact our team on WhatsApp before ordering.',
+                'answer_id' => 'Mohon maaf ya, Sobat, info alergen, status halal, dan izin edar belum tersedia di website. Supaya aman, tanyakan dulu ke tim kami lewat tombol Bicara dengan CS sebelum memesan, ya.',
+                'answer_en' => 'Allergen, halal, and permit information is not yet available on the website. For your safety, please contact our team with the Talk to customer service button before ordering.',
             ],
             [
                 'title' => 'Kontak dan media sosial', 'title_en' => 'Contact and social media', 'is_suggested' => false,
                 'keywords' => 'kontak, hubungi, nomor wa, nomor whatsapp, whatsapp, instagram, tiktok, media sosial, contact, social media, phone number',
-                'answer_id' => 'Ngobrol langsung dengan tim kami lewat WhatsApp (tombol di bawah), atau ikuti kami di Instagram @tuffero.bakery dan TikTok @tuffero.patisserie, Sobat. Kami melayani Senin sampai Sabtu, pukul 09.00 sampai 16.00 WIB.',
-                'answer_en' => 'Contact our team on WhatsApp (button below), or follow us on Instagram @tuffero.bakery and TikTok @tuffero.patisserie. Our team is available Monday to Saturday, 09.00 to 16.00 WIB.',
+                'answer_id' => 'Ngobrol langsung dengan tim kami lewat tombol Bicara dengan CS, atau ikuti kami di Instagram @tuffero.bakery dan TikTok @tuffero.patisserie, Sobat. Kami melayani Senin sampai Sabtu, pukul 09.00 sampai 16.00 WIB.',
+                'answer_en' => 'Contact our team with the Talk to customer service button, or follow us on Instagram @tuffero.bakery and TikTok @tuffero.patisserie. Our team is available Monday to Saturday, 09.00 to 16.00 WIB.',
             ],
             [
                 'title' => 'Pesanan dalam jumlah besar', 'title_en' => 'Large orders', 'is_suggested' => false,
                 'keywords' => 'partai besar, jumlah besar, pesan banyak, borongan, grosir, reseller, hampers kantor, hampers perusahaan, bulk order, wholesale, large order',
-                'answer_id' => 'Mau pesan dalam jumlah besar, Sobat? Langsung hubungi tim kami lewat WhatsApp (tombol di bawah), nanti kami bantu sesuai kebutuhannya.',
-                'answer_en' => 'For large orders, please contact our team on WhatsApp (button below) so we can help you directly.',
+                'answer_id' => 'Mau pesan dalam jumlah besar, Sobat? Langsung hubungi tim kami lewat tombol Bicara dengan CS, nanti kami bantu sesuai kebutuhannya.',
+                'answer_en' => 'For large orders, please contact our team with the Talk to customer service button so we can help you directly.',
             ],
             [
                 'title' => 'Keluhan atau barang bermasalah', 'title_en' => 'Complaints or problem with an item', 'is_suggested' => false,
                 'keywords' => 'rusak, pecah, hancur, salah kirim, salah barang, keluhan, komplain, kecewa, tidak sesuai, damaged, broken, wrong item, complaint',
-                'answer_id' => 'Mohon maaf ya, Sobat. Kirim nomor pesanan dan foto kondisi barangnya ke tim kami lewat WhatsApp (tombol di bawah), supaya bisa segera kami bantu.',
-                'answer_en' => 'We are sorry for the inconvenience. Please contact our team on WhatsApp (button below) with your order number and a photo of the item so we can help.',
+                'answer_id' => 'Mohon maaf ya, Sobat. Kirim nomor pesanan ke tim kami lewat tombol Bicara dengan CS, supaya bisa segera kami bantu.',
+                'answer_en' => 'We are sorry for the inconvenience. Please contact our team with the Talk to customer service button and send your order number so we can help.',
             ],
         ];
     }

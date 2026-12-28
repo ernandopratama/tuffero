@@ -20,6 +20,7 @@ use App\Rules\StaffPassword;
 use App\Services\ApprovalService;
 use App\Services\BackupService;
 use App\Services\CancellationService;
+use App\Services\ComplaintService;
 use App\Services\IntegrationHealthService;
 use App\Services\MarketingReminderService;
 use App\Services\MfaService;
@@ -30,6 +31,7 @@ use App\Services\RefundService;
 use App\Services\ServerMetrics;
 use App\Services\Shipping\DeliveryProofService;
 use App\Services\Social\SocialConnectionService;
+use App\Services\SupportChatService;
 use App\Services\SystemHealthService;
 use App\Services\VideoRetentionService;
 use App\Services\VisitorReport;
@@ -172,6 +174,12 @@ Schedule::call(fn () => app(RefundReturnService::class)->expireDue())->name('ref
 // D-270: pengingat batas kirim balik, lalu pembatalan bila barang tidak dikirim.
 Schedule::call(fn () => app(RefundReturnService::class)->closeOverdue())->name('refund-returns:close-overdue')->hourly()->withoutOverlapping();
 Schedule::command('cancellations:remind')->hourly()->withoutOverlapping();
+// D-282: laporan pelanggan yang belum ditanggapi CS sampai batasnya; sekali per laporan, form tidak terbuka sendiri.
+Schedule::call(fn () => app(ComplaintService::class)->remindOverdue())->name('complaints:remind')->hourly()->withoutOverlapping();
+// D-283: chat CS yang belum dibalas 10 menit pada jam buka, ditutup setelah 3 hari sepi, dan dihapus 75 hari setelah ditutup.
+Schedule::call(fn () => app(SupportChatService::class)->remindWaiting())->name('support-chats:remind')->everyMinute()->withoutOverlapping();
+Schedule::call(fn () => app(SupportChatService::class)->closeIdle())->name('support-chats:close-idle')->hourly()->withoutOverlapping();
+Schedule::call(fn () => app(SupportChatService::class)->prune())->name('support-chats:prune')->daily()->withoutOverlapping();
 // D-244: foto dan video bukti refund dihapus 75 hari setelah pengajuan tertutup.
 Schedule::call(fn () => app(RefundService::class)->pruneEvidence())->name('refund-evidence:prune')->daily()->withoutOverlapping();
 

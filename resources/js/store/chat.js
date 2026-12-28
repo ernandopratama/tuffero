@@ -1,11 +1,14 @@
+import { throwDart } from '../utils/dartSend';
+import Alpine from '@alpinejs/csp';
 import api from './api';
 import { rupiah } from './shop';
 import { pageData, reducedMotion } from './site';
+import { openSupportChat } from './supportChat';
 import { enableLauncherDrag } from '../utils/chatDrag';
-import { FLOWS, POSE_HEAD, POSE_TYPING, aiMessage, greetingText, headPose, lidOf, swapPose, wantsAi, chatHistory, scrollRowWithWheel, describeOrder, failMessage, matchFaq, persistable, pickFlow, poseFor, productOptions, ratesFailure, ratesText, whatsappLink } from '../utils/chatShared';
+import { FLOWS, POSE_HEAD, POSE_TYPING, aiMessage, greetingText, headPose, lidOf, swapPose, wantsAi, chatHistory, scrollRowWithWheel, describeOrder, failMessage, matchFaq, persistable, pickFlow, poseFor, productOptions, ratesFailure, ratesText } from '../utils/chatShared';
 
 // Widget chat toko. Admin (Pemilik, Super Admin) memakai komponen Vue terpisah (D-056) dengan CSS yang sama.
-// Logika chat (pencocokan FAQ, ringkasan WhatsApp, form cek pesanan dan cek ongkir) dipakai bersama lewat utils/chatShared.js;
+// Logika chat (pencocokan FAQ, form cek pesanan dan cek ongkir) dipakai bersama lewat utils/chatShared.js;
 // tampilan dan HTTP tiap widget tetap terpisah. Teks ada di lang/{id,en}/store.php (toko) dan i18n/customerService.js (admin): ubah keduanya bersama.
 // Percakapan disimpan di sessionStorage karena halaman toko berpindah dengan muat ulang penuh.
 // Yang disimpan hanya kunci jawaban, bukan tautan, jadi isi penyimpanan tidak bisa menjadi href.
@@ -35,8 +38,6 @@ const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 export const chatWidget = () => ({
     c: {},
     links: {},
-    whatsapp: '',
-    newTab: '',
     messages: [],
     pending: 0,
     timers: new Set(),
@@ -63,14 +64,11 @@ export const chatWidget = () => ({
     faqsPromise: null,
     ai: false, // jawaban AI aktif di server (D-081)
     dock: null, // null | 'menu' | 'faq': baris tombol yang terbuka di atas kolom pesan
-    lastOrder: '', // hanya di memori halaman ini; ikut ringkasan WhatsApp, tidak disimpan
 
     init() {
         const data = pageData('tf-chat-data');
         this.c = data.words;
         this.links = data.links;
-        this.whatsapp = data.whatsapp;
-        this.newTab = data.newTab;
         this.messages = read();
         this.$watch('messages', (value) => {
             try {
@@ -81,6 +79,12 @@ export const chatWidget = () => ({
             this.scrollToEnd();
         });
         this.$watch('status', (value) => { if (value !== 'idle') this.attention = false; });
+        // Urutan jendela AI dan CS (D-283). Di HP hanya satu jendela: CS yang dibuka menggantikan jendela ini.
+        Alpine.effect(() => {
+            const index = this.$store.chatWindows.list.indexOf('ai');
+            if (index >= 0) this.$refs.panel.style.setProperty('--i', index);
+            else if (this.status === 'open') this.close(false);
+        });
         this.$watch('headPose', (src) => swapPose(this.head, src));
         swapPose(this.head, this.headPose);
         if (!reducedMotion()) this.schedule(FIRST_ATTENTION);
@@ -155,20 +159,11 @@ export const chatWidget = () => ({
         if (m.result) return m.text;
         return m.key === 'greeting' ? greetingText(this.c) : this.c.answers[m.key];
     },
-    whatsappHref() { return whatsappLink(this.whatsapp, this.c.summary, this.messages, this.lastOrder); },
-    linksFor(m) {
-        return (this.links[m.linkKey || m.key] || []).map((link) => ({
-            ...link,
-            // Teks hanya masuk ke URL WhatsApp saat pengguna sendiri mengeklik tautan ini.
-            href: link.key === 'whatsapp' ? this.whatsappHref() : link.href,
-            label: this.c.links[link.key],
-            // Tombol WhatsApp berupa ikon: nama untuk pembaca layar dan teks tooltip disiapkan di sini (build Alpine CSP tidak menerima template string).
-            aria: link.key === 'whatsapp' ? `${this.c.links[link.key]} (${this.newTab})` : null,
-            tip: link.key === 'whatsapp' ? this.c.links[link.key] : null,
-            target: link.external ? '_blank' : null,
-            rel: link.external ? 'noopener noreferrer' : null,
-        }));
-    },
+    linksFor(m) { return (this.links[m.linkKey || m.key] || []).map((link) => ({ ...link, label: this.c.links[link.key] })); },
+    get csOpen() { return this.$store.chatWindows.has('cs'); },
+    get askLabel() { return this.c.cs[this.$store.chatWindows.active ? 'resume' : 'talk']; },
+    // D-283: percakapan dengan manusia ada di jendela sendiri (store/supportChat.js).
+    talkToCs() { openSupportChat(); },
 
     panelFrames() {
         if (reducedMotion()) return [{ opacity: 0 }, { opacity: 1 }];
@@ -201,6 +196,7 @@ export const chatWidget = () => ({
         const usePress = event.detail > 0 && !reducedMotion();
         if (usePress) { this.status = 'press'; await wait(PRESS_MS); }
         this.status = 'opening';
+        this.$store.chatWindows.show('ai');
         this.noticeState = null;
         this.panelVisible = true;
         await this.$nextTick();
@@ -218,13 +214,14 @@ export const chatWidget = () => ({
         if (this.status !== 'open') return;
         const animations = this.play(CLOSE_MS, true);
         this.status = 'closing';
+        this.$store.chatWindows.hide('ai');
         const finish = await this.settle(animations);
         this.panelVisible = false;
         this.status = 'idle';
         await this.$nextTick();
         finish();
         if (reset) this.resetChat();
-        this.$refs.launcher.focus({ preventScroll: true });
+        if (!this.$store.chatWindows.list.length) this.$refs.launcher.focus({ preventScroll: true });
     },
     minimize() { return this.close(false); },
     closeAndReset() { return this.close(true); },
@@ -248,6 +245,7 @@ export const chatWidget = () => ({
     },
     choose(key, label) {
         this.dock = null;
+        if (key === 'human') { this.talkToCs(); return; }
         this.messages = [...this.messages, { from: 'user', text: label }];
         this.reply({ from: 'cs', key });
         if (FLOWS.includes(key)) this.startFlow(key);
@@ -259,6 +257,7 @@ export const chatWidget = () => ({
     async submit() {
         const text = this.draft.trim();
         if (!text) return;
+        throwDart(this.$refs.seat, this.c.cs.sentShort);
         this.messages = [...this.messages, { from: 'user', text }];
         this.draft = '';
         await this.loadFaqs();
@@ -291,7 +290,7 @@ export const chatWidget = () => ({
         this.messages = [...this.messages, { from: 'user', text: faq.title }];
         this.say(faq.answer, 'help');
     },
-    // Pertanyaan yang tidak cocok dengan menu atau FAQ dijawab asisten AI (D-081, D-164). Gagal atau ditolak: jatuh ke tawaran WhatsApp.
+    // Pertanyaan yang tidak cocok dengan menu atau FAQ dijawab asisten AI (D-081, D-164). Gagal atau ditolak: jatuh ke tawaran bicara dengan CS.
     async askAi(text) {
         this.pending += 1;
         this.scrollToEnd();
@@ -302,9 +301,8 @@ export const chatWidget = () => ({
                 lang: document.documentElement.lang === 'en' ? 'en' : 'id',
             });
             if (data.data.reply) answer = data.data;
-        } catch { /* batas percobaan, AI mati, atau gagal: tawarkan WhatsApp */ }
+        } catch { /* batas percobaan, AI mati, atau gagal: tawarkan CS */ }
         this.pending -= 1;
-        if (answer?.order_number) this.lastOrder = answer.order_number;
         this.messages = [...this.messages, answer ? aiMessage(answer) : { from: 'cs', key: 'unsent', draft: text }];
     },
     // Saran lanjutan hanya dari jawaban terakhir; mengetuknya sama seperti mengetik pertanyaan itu.
@@ -352,7 +350,6 @@ export const chatWidget = () => ({
         try {
             const { data } = await api.post('/chat/order-status', { order_number: orderNumber, contact });
             this.say(describeOrder(this.c.flow, data.data, document.documentElement.lang), 'found');
-            this.lastOrder = data.data.order_number;
             this.endFlow();
         } catch (e) {
             this.formError = failMessage(this.c.flow, e, { 404: this.c.flow.notFound });
@@ -398,7 +395,6 @@ export const chatWidget = () => ({
         this.timers.clear();
         this.pending = 0;
         this.messages = [];
-        this.lastOrder = '';
         this.endFlow();
     },
 });

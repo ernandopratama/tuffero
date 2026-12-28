@@ -1,5 +1,7 @@
 import { copyText } from './copy';
+import { openSupportChat } from './supportChat';
 import api from './api';
+import { courierInitials, courierLogo } from './couriers';
 import { pageData } from './site';
 import { shrinkPhoto } from './reviewForm';
 
@@ -8,9 +10,9 @@ const SHRINK_ABOVE = 5 * 1024 * 1024;
 const rupiah = (n) => `Rp${Number(n).toLocaleString('id-ID')}`;
 const fill = (text, values) => Object.entries(values).reduce((out, [key, value]) => out.replace(`{${key}}`, value), text);
 
-// Form ajukan refund atau retur (D-031, D-246), tanpa akun: kepemilikan dibuktikan nomor pesanan dan email atau HP.
-// Tiga langkah: cari pesanan, pilih barang dan masalah, lalu konfirmasi dengan tombol hubungi CS. Harga, jumlah, dan batas waktu
-// dihitung ulang server; angka di layar hanya perkiraan. Foto dan video bukti diunggah
+// Form refund atau retur (D-031, D-246, D-282), tanpa akun: kepemilikan dibuktikan nomor pesanan dan email atau HP.
+// Empat langkah: cari pesanan, lapor ke CS, pilih barang dan masalah setelah CS membuka form, lalu konfirmasi. Harga, jumlah, dan batas waktu
+// dihitung ulang server; perkiraan nilai refund juga dari server (D-280), tidak dihitung di sini. Foto dan video bukti diunggah
 // satu per satu setelah pengajuan tersimpan (D-244), jadi unggahan yang gagal tidak menggagalkan pengajuan.
 export const refundPage = () => ({
     words: {},
@@ -19,6 +21,9 @@ export const refundPage = () => ({
     form: { order_number: '', contact: '' },
     order: null,
     lines: [],
+    // Laporan ke CS (D-282); laporannya sendiri ada di order.complaint.
+    reportReason: '',
+    message: '',
     reason: '',
     // Penyelesaian yang diminta (D-246) dan pernyataan paham cara membungkus barang rusak yang dikirim balik.
     choice: '',
@@ -32,6 +37,12 @@ export const refundPage = () => ({
     done: null,
     copied: false,
     key: null,
+    // Perkiraan dana kembali dari server (D-280). `estimateKey` mencatat pilihan yang dihitung, seperti `quoteKey` di bawah.
+    estimate: null,
+    estimateKey: '',
+    estimateBusy: false,
+    estimateError: '',
+    estimateTimer: 0,
     // Kurir pengembalian (D-239). `quoteKey` mencatat barang dan masalah yang dihitung; bila berubah, tarif lama tidak dipakai lagi.
     quote: null,
     quoteKey: '',
@@ -55,7 +66,7 @@ export const refundPage = () => ({
             sessionStorage.removeItem('tf-refund-contact');
             if (saved?.order === this.form.order_number) this.form.contact = saved.contact;
         } catch { /* penyimpanan diblokir: kontak diisi manual */ }
-        // Pemilik sudah terbukti di halaman pesanan: langsung ke langkah 2. Bila gagal, langkah 1 tetap tampil dengan isian dan galatnya.
+        // Pemilik sudah terbukti di halaman pesanan: langsung ke langkah berikutnya. Bila gagal, langkah 1 tetap tampil dengan isian dan galatnya.
         if (this.form.order_number && this.form.contact) this.find();
         // HP: aturan singkat dilipat supaya form langsung terlihat; tablet dan desktop tetap terbuka.
         if (this.$refs.rules && window.matchMedia('(max-width: 767px)').matches) this.$refs.rules.open = false;
@@ -65,10 +76,11 @@ export const refundPage = () => ({
             this.packingAck = false;
             if (this.needsPacking) this.openPacking();
         });
+        this.$watch('returnKey', () => this.queueEstimate());
     },
 
     stepClass(key) {
-        const order = ['verify', 'form', 'done'];
+        const order = ['verify', 'report', 'form', 'done'];
         const now = order.indexOf(this.step);
         const at = order.indexOf(key);
         return at === now ? 'is-on' : at < now ? 'is-done' : '';
@@ -80,42 +92,84 @@ export const refundPage = () => ({
     // Retur produk utuh 3 hari kalender (D-097), jenis lain 7 hari (D-043).
     windowFor(reason) { return this.windows?.[reason === 'return_unopened' ? 'return' : 'claim']; },
     get windowOpen() { return !!this.windowFor(this.reason)?.open; },
-    get deadlineText() {
-        if (!this.windows || !this.reason) return '';
-        const win = this.windowFor(this.reason);
-        const date = new Date(win.closes_at).toLocaleString(this.locale, { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    // Di form hanya batas yang lewat saat melapor yang perlu tampil; sisa waktu isi form ada di openUntilText.
+    get deadlineText() { return this.windowFor(this.reason)?.open ? '' : this.deadlineFor(this.reason); },
+    get reportDeadline() { return this.deadlineFor(this.reportReason); },
+    deadlineFor(reason) {
+        if (!this.windows || !reason) return '';
+        const win = this.windowFor(reason);
 
-        return fill(win.open ? this.words.windowOpen : this.words.windowClosed, { date });
+        return fill(win.open ? this.words.windowOpen : this.words.windowClosed, { date: this.dateText(win.closes_at) });
     },
+    dateText(value) { return new Date(value).toLocaleString(this.locale, { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }); },
+
+    get complaint() { return this.order?.complaint; },
+    get waiting() { return this.complaint?.status === 'waiting'; },
+    get canReport() { return this.received && !this.waiting && this.anyAvailable; },
+    get allClaimed() { return this.received && !this.waiting && !this.anyAvailable; },
+    get reportNote() { return fill(this.words.report[this.complaint?.status] ?? '', { n: this.complaint?.number }); },
+    get openUntilText() { return this.complaint ? fill(this.words.report.openUntil, { n: this.complaint.number, date: this.dateText(this.complaint.expires_at) }) : ''; },
+    get messageCount() { return `${this.message.length}/1000`; },
+    get reportDisabled() { return this.busy || !this.windowFor(this.reportReason)?.open || !this.reportReason || this.message.trim().length < 10; },
+    get reportText() { return this.busy ? this.words.report.sending : this.words.report.submit; },
     get anyAvailable() { return this.lines.some((line) => line.available > 0); },
     get selected() { return this.lines.filter((line) => line.qty > 0); },
-    // Nilai refund = yang dibayar untuk barang itu (setelah bagian potongan voucher), dibulatkan ke bawah seperti di server.
-    get total() { return this.selected.reduce((sum, line) => sum + this.lineValue(line), 0); },
     get hasDiscount() { return !!this.order?.has_discount; },
     get needsReturn() { return !!this.order?.return_reasons?.includes(this.reason); },
     get returnKey() { return JSON.stringify([this.reason, this.selected.map((line) => [line.id, line.qty])]); },
     get quoted() { return !!this.quote && this.quoteKey === this.returnKey; },
     get quoteDisabled() { return this.quoteBusy || !this.selected.length || !this.windowOpen; },
     get rateOptions() {
-        return (this.quoted ? this.quote.rates : []).map((rate) => ({ ...rate, key: `${rate.courier}:${rate.service}`, price: rupiah(rate.fee), note: rate.allowed ? '' : this.words.return.tooHigh }));
+        return (this.quoted ? this.quote.rates : []).map((rate) => ({
+            ...rate,
+            key: `${rate.courier}:${rate.service}`,
+            name: rate.courier_name || rate.label,
+            logo: courierLogo(rate.courier),
+            initials: courierInitials(rate.courier),
+            nearby: fill(this.words.return.nearby, { courier: rate.courier_name || rate.label }),
+            note: rate.allowed ? '' : this.words.return.tooHigh,
+        }));
     },
     get noRates() { return this.quoted && !this.quote.rates.some((rate) => rate.allowed); },
     get rate() { return this.rateOptions.find((rate) => rate.key === this.courier && rate.allowed) ?? null; },
     // Retur produk utuh ditanggung pelanggan dan dipotong dari dana; jenis lain ditanggung Tuffero (D-270).
     get payerNote() { return this.reason === 'return_unopened' ? this.words.return.byCustomer : this.words.return.byStore; },
     get sendsBack() { return !!this.order?.send_back_reasons?.includes(this.reason); },
-    // Bagian ongkir awal sebanding nilai barang (D-270), rumus yang sama dengan RefundService::shippingShare.
-    get shippingBack() {
-        const s = this.order?.shipping;
-        if (!s || this.choice !== 'refund' || s.goods < 1) return 0;
-        return Math.min(Math.floor((s.paid * Math.min(this.total, s.goods)) / s.goods), s.left);
-    },
+    get canEstimate() { return this.selected.length > 0 && this.windowOpen; },
+    get estimated() { return !!this.estimate && this.estimateKey === this.returnKey; },
+    // Ongkir pengembalian yang dipotong hanya diketahui setelah kurir dipilih; totalnya ikut dari server.
+    get deducted() { return this.needsReturn && !!this.rate && this.quote.payer === 'customer'; },
+    get awaitsFee() { return this.needsReturn && this.reason === 'return_unopened' && !this.deducted; },
+    get shippingBack() { return this.estimated ? this.estimate.shipping : 0; },
     get shippingBackText() { return rupiah(this.shippingBack); },
-    get hasBreakdown() { return this.returnFee > 0 || this.shippingBack > 0; },
-    get returnFee() { return this.needsReturn && this.rate && this.quote.payer === 'customer' ? this.rate.fee : 0; },
-    get returnFeeText() { return `-${rupiah(this.returnFee)}`; },
-    get itemsText() { return rupiah(this.total); },
-    get totalText() { return rupiah(this.total + this.shippingBack - this.returnFee); },
+    get returnFeeText() { return this.deducted ? `-${rupiah(this.rate.fee)}` : ''; },
+    get itemsText() { return this.estimated ? rupiah(this.estimate.items) : ''; },
+    get wantsMoney() { return this.choice === 'refund'; },
+    get hasBreakdown() { return this.wantsMoney && this.estimated && (this.deducted || this.shippingBack > 0); },
+    get totalText() { return this.estimated ? rupiah(this.deducted ? this.rate.total : this.estimate.total) : '-'; },
+    // Nominal di kartu "Dana dikembalikan", atau alasan nominalnya belum ada.
+    get moneyText() {
+        const words = this.words.choiceMoney;
+        if (!this.selected.length) return words.pick;
+        if (this.estimateBusy) return words.busy;
+        return this.estimated ? fill(words.amount, { total: this.totalText }) : words.unknown;
+    },
+    get moneyDetail() {
+        if (!this.estimated || this.estimateBusy) return '';
+        const words = this.words.choiceMoney;
+        const parts = [fill(words.items, { items: this.itemsText })];
+        if (this.shippingBack) parts.push(fill(words.shipping, { shipping: this.shippingBackText }));
+        if (this.deducted) parts.push(fill(words.fee, { fee: rupiah(this.rate.fee) }));
+
+        return parts.join(' ') + (this.awaitsFee ? `. ${words.beforeFee}` : '');
+    },
+    get methodText() {
+        const words = this.words.choiceMoney;
+        if (!this.estimated) return words.formula;
+        const name = words.methods[this.estimate.method];
+
+        return name ? fill(words.original, { method: name }) : words.transfer;
+    },
     get descriptionCount() { return `${this.description.length}/1000`; },
     get canSubmit() {
         return !this.busy && this.selected.length > 0 && !!this.reason && !!this.choice && this.windowOpen && this.description.trim().length >= 10 && this.terms
@@ -129,7 +183,11 @@ export const refundPage = () => ({
     // Kirim ulang berarti tukar ke produk yang benar untuk salah kirim, dan kirim kekurangannya untuk barang kurang.
     get choiceOptions() {
         const names = { ...this.words.choices, resend: this.reason === 'wrong_item' ? this.words.choices.exchange : this.reason === 'missing_item' ? this.words.choices.missing : this.words.choices.resend };
-        return (this.order?.choices?.[this.reason] ?? []).map((value) => ({ value, label: names[value] }));
+        return (this.order?.choices?.[this.reason] ?? []).map((value) => {
+            const text = value === 'refund' ? this.methodText : this.words.choiceText[value === 'resend' && this.reason === 'wrong_item' ? 'exchange' : value === 'resend' && this.reason === 'missing_item' ? 'missing' : value];
+
+            return { value, label: names[value], amount: value === 'refund' ? this.moneyText : this.words.choiceMoney.none, detail: value === 'refund' ? this.moneyDetail : '', text: `${text} ${this.sendsBack ? this.words.choiceAfterReturn : this.words.choiceAfterReview}` };
+        });
     },
     get needsPacking() { return this.needsReturn && !!this.order?.packing_reasons?.includes(this.reason); },
 
@@ -146,7 +204,6 @@ export const refundPage = () => ({
 
     availableText(line) { return line.available > 0 ? fill(this.words.available, { n: line.available, m: line.ordered }) : this.words.unavailable; },
     unitText(line) { return rupiah(line.unit_price); },
-    lineValue(line) { return Math.max(1, Math.floor((line.paid_total * line.qty) / line.ordered)); },
     toggle(line) { line.qty = line.qty > 0 ? 0 : 1; },
     // Tombol kurang berhenti di 1; membatalkan barang lewat kotak centangnya.
     dec(line) { if (line.qty > 1) line.qty -= 1; },
@@ -214,6 +271,31 @@ export const refundPage = () => ({
         this.busy = false;
     },
 
+    // Ditunda sebentar supaya menekan tombol jumlah berkali-kali hanya menghitung pilihan terakhir.
+    queueEstimate() {
+        clearTimeout(this.estimateTimer);
+        this.estimateError = '';
+        this.estimateBusy = this.canEstimate && !this.estimated;
+        if (this.estimateBusy) this.estimateTimer = setTimeout(() => this.loadEstimate(), 300);
+    },
+    async loadEstimate() {
+        const key = this.returnKey;
+        this.estimateBusy = true;
+        this.estimateError = '';
+        try {
+            const { data } = await api.post('/refunds/estimate', this.selection());
+            if (key !== this.returnKey) return;
+            this.estimate = data.data;
+            this.estimateKey = key;
+        } catch (e) {
+            if (key !== this.returnKey) return;
+            this.estimateError = e.response?.status === 429 ? this.words.tooMany : this.words.choiceMoney.failed;
+        }
+        this.estimateBusy = false;
+    },
+    selection() { return { ...this.form, reason_type: this.reason, items: this.selected.map((line) => ({ id: line.id, quantity: line.qty })) }; },
+
+    get quoteText() { return this.quoteBusy ? this.words.return.loading : this.quoteError ? this.words.return.retry : this.words.return.check; },
     async loadRates() {
         if (this.quoteDisabled) return;
         const key = this.returnKey;
@@ -221,9 +303,12 @@ export const refundPage = () => ({
         this.quoteError = '';
         this.courier = '';
         try {
-            const { data } = await api.post('/refunds/return-rates', { ...this.form, reason_type: this.reason, items: this.selected.map((line) => ({ id: line.id, quantity: line.qty })) });
+            const { data } = await api.post('/refunds/return-rates', this.selection());
             this.quote = data.data;
             this.quoteKey = key;
+            // Termurah dulu dari server; pelanggan boleh menggantinya (D-284).
+            const cheapest = this.rateOptions.find((rate) => rate.allowed);
+            this.courier = cheapest ? cheapest.key : '';
         } catch (e) {
             this.quote = null;
             this.quoteError = e.response?.status === 429 ? this.words.tooMany : this.words.return.failed;
@@ -242,17 +327,41 @@ export const refundPage = () => ({
             this.order = data.data;
             this.lines = data.data.items.map((item) => ({ ...item, qty: 0 }));
             this.reason = '';
+            this.estimate = null;
             this.quote = null;
             this.courier = '';
-            this.step = 'form';
+            this.copied = false;
+            this.step = this.complaint?.status === 'opened' ? 'form' : 'report';
         } catch (e) {
             const status = e.response?.status;
-            if (status === 422) this.notFound = true;
+            if (status === 422) { this.notFound = true; this.step = 'verify'; }
             else this.error = status === 429 ? this.words.tooMany : this.words.failed;
         } finally {
             this.busy = false;
         }
     },
+
+    // Laporan ke CS (D-282). Bila laporan sebelumnya masih berjalan, server mengembalikan laporan itu.
+    async report() {
+        if (this.reportDisabled) return;
+        this.busy = true;
+        this.error = '';
+        try {
+            const { data } = await api.post('/complaints', { ...this.form, reason_type: this.reportReason, message: this.message });
+            this.order.complaint = data.data;
+            this.message = '';
+            this.reportReason = '';
+            if (data.data.status === 'opened') this.step = 'form';
+            window.scrollTo({ top: 0, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        } catch (e) {
+            const errors = e.response?.data?.errors ?? {};
+            const code = [errors.order?.[0], errors.reason_type?.[0], errors.message?.[0]].find(Boolean);
+            this.error = this.words.errors[code] || (e.response?.status === 429 ? this.words.tooMany : this.words.failed);
+        } finally {
+            this.busy = false;
+        }
+    },
+    copyComplaint() { return this.copy(this.complaint.number); },
 
     change() {
         this.step = 'verify';
@@ -260,6 +369,8 @@ export const refundPage = () => ({
         this.order = null;
         this.lines = [];
         this.error = '';
+        this.message = '';
+        this.reportReason = '';
         this.key = null;
     },
 
@@ -300,8 +411,11 @@ export const refundPage = () => ({
     // Tautannya dibuka browser; pilihan hanya dicatat supaya CS tahu jalur balasannya. Gagal mencatat tidak menghalangi pelanggan.
     pickContact(channel) { api.patch(`/refunds/${this.done.public_ref}/contact`, { contact_preference: channel }).catch(() => {}); },
 
-    async copyNumber() {
-        if (!await copyText(this.done.refund_number)) { this.$store.toast.show(this.done.refund_number, 'info'); return; }
+    // Chat CS (D-283) terbuka dengan pesan berisi nomornya; pelanggan sendiri yang mengirim.
+    chatAbout(item) { openSupportChat(item.contact_urls.chat); },
+    copyNumber() { return this.copy(this.done.refund_number); },
+    async copy(number) {
+        if (!await copyText(number)) { this.$store.toast.show(number, 'info'); return; }
         this.copied = true;
         this.$store.toast.show(this.words.copied);
     },

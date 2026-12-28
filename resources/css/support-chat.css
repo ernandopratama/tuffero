@@ -1,0 +1,202 @@
+/* Chat toko (D-283): jendela AI (.cs-panel) dan jendela CS (.sc-win) berlatar abu gelap netral. Hanya di dalam .cs-dark,
+   jadi widget chat admin yang memakai customer-service.css tidak ikut berubah. */
+.cs-dark {
+    --sc-bg: #1F2022; --sc-raised: #2C2D30; --sc-line: #3A3B3F; --sc-text: #F2F2F3; --sc-muted: #B4B5BA;
+    --sc-theirs: #35363A; --sc-gold: #C6A15B; --sc-on-gold: #1F2022; --sc-error: #FFB4AB;
+    --cs-font: "Be Vietnam Pro", sans-serif;
+}
+
+html:has(.cs-launcher:not([data-status='open'])), html:has(.sc-bubble:not([style*='display: none'])) { --sc-edge: 124px; }
+
+/* Dua jendela bersebelahan mulai tablet: --i 0 paling kanan. Yang kiri bergeser ke kanan saat yang kanan ditutup. */
+.cs-dark .cs-panel, .sc-win {
+    --sc-width: min(430px, calc((100vw - 152px) / 2));
+    right: calc(var(--sc-edge, 8px) + var(--i, 0) * (var(--sc-width) + 12px));
+    bottom: 0;
+    width: var(--sc-width);
+    height: min(660px, calc(100dvh - 90px));
+    border: 1px solid var(--sc-line);
+    border-bottom: 0;
+    border-radius: 14px 14px 0 0;
+    background: var(--sc-bg);
+    box-shadow: 0 12px 40px #00000059;
+    color: var(--sc-text);
+}
+.sc-win { position: fixed; z-index: 160; display: flex; box-sizing: border-box; flex-direction: column; font: 400 15px/22px var(--cs-font); outline: none; }
+.cs-dark :is(button, a, input, textarea, select, [tabindex='0']):focus-visible { outline: 2px solid var(--sc-gold); outline-offset: 2px; }
+
+/* Jendela CS: susunan mengikuti desain "chat-messages" (21st.dev), warna emas Tuffero menggantikan ungu. */
+.sc-win { border-color: #FFFFFF1A; border-radius: 16px 16px 0 0; background: linear-gradient(180deg, #18181B, #09090B); box-shadow: 0 24px 64px -16px #00000080; --sc-grad: linear-gradient(135deg, #D9BA72, #B08A45); }
+.sc-win .sc-top { border-bottom-color: #FFFFFF0D; }
+.sc-win .sc-top .sc-photo { width: 32px; height: 32px; background: var(--sc-grad); }
+.sc-win .sc-top .sc-photo svg { width: 18px; height: 18px; }
+.sc-win .sc-log { gap: 12px; padding: 16px; border-bottom: 1px solid #FFFFFF0D; scrollbar-color: #FFFFFF1A transparent; }
+.sc-them { display: flex; align-items: flex-end; gap: 8px; }
+.sc-ava { display: grid; flex: none; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--sc-grad); color: var(--sc-on-gold); }
+.sc-win .sc-msg { max-width: 75%; padding: 10px 16px; border: 1px solid #FFFFFF1A; border-radius: 6px 16px 16px 16px; background: #27272AE6; color: #F4F4F5; box-shadow: 0 4px 12px -2px #0000004D; font-size: 14px; line-height: 22px; }
+.sc-win .sc-msg.is-mine { border-color: transparent; border-radius: 16px 6px 16px 16px; background: var(--sc-grad); color: var(--sc-on-gold); box-shadow: 0 8px 24px -4px #C6A15B66; }
+.sc-win :is(.sc-card, .sc-pic:not(.is-mine)) { margin-left: 40px; }
+/* Kolom tulis: satu kotak berisi foto, teks, emoji, dan kirim. */
+.cs-dark .sc-win .sc-compose { align-items: flex-end; gap: 4px; margin: 12px; padding: 4px; border: 1px solid #FFFFFF1A; border-radius: 12px; background: #27272A80; transition: border-color 150ms ease, background-color 150ms ease; }
+.cs-dark .sc-win .sc-compose:focus-within { border-color: #C6A15B99; background: #27272AB3; }
+.cs-dark .sc-win .sc-compose .cs-input { border: 0; border-radius: 8px; outline: 0; background: transparent; padding-left: 6px; }
+.sc-win .dt-seat { --dt-w: 44px; --u: 44px; }
+.sc-win .dt-btn { border: 0; border-radius: 8px; background: #FFFFFF0D; box-shadow: none; color: #FFFFFF4D; opacity: 1; }
+.sc-win .dt-btn.is-ready { background: var(--sc-grad); color: var(--sc-on-gold); }
+.sc-win .dt-label { display: grid; place-items: center; }
+/* Tempatnya sempit: setelah pesawat terbang cukup centang, tanpa tulisan. */
+.sc-win .dt-word { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+    .sc-row > :is(.sc-msg, .sc-them, .sc-card, .sc-pic) { animation: sc-msg-in 350ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+    .sc-row > .is-mine { --sc-from: 20px; }
+    @keyframes sc-msg-in { from { opacity: 0; transform: translate(var(--sc-from, -20px), 12px) scale(0.96); } }
+}
+
+/* Jendela AI: warna netral di atas gaya bersama. */
+.cs-dark .cs-head { min-height: 60px; border-bottom: 1px solid var(--sc-line); border-radius: 13px 13px 0 0; background: var(--sc-bg); color: var(--sc-text); }
+.cs-dark .cs-panel .cs-title, .cs-dark .cs-head-btn, .cs-dark .cs-panel .cs-info { color: var(--sc-text); }
+.cs-dark .cs-panel .cs-status { gap: 2px; color: var(--sc-muted); font-size: 13px; white-space: nowrap; }
+.cs-dark .cs-log { scrollbar-color: var(--sc-line) transparent; }
+.cs-dark .cs-bubble { border-color: transparent; background: var(--sc-theirs); }
+.cs-dark .cs-panel .cs-msg-user .cs-bubble { border-color: transparent; background: var(--sc-gold); color: var(--sc-on-gold); }
+.cs-dark .cs-panel :is(.cs-link, .cs-notice-link) { color: var(--sc-gold); }
+.cs-dark .cs-typing i { background: var(--sc-muted); }
+.cs-dark :is(.cs-chip, .cs-chip:disabled, .cs-dock-tab, .cs-flow, .cs-flow-cancel, .cs-card) { border-color: var(--sc-line); background: var(--sc-raised); color: var(--sc-text); }
+.cs-dark .cs-chip svg, .cs-dark .cs-panel .cs-chips-label, .cs-dark .cs-card-price s { color: var(--sc-muted); }
+.cs-dark .cs-chip-faq, .cs-dark .cs-dock-tab[aria-expanded='true'] { border-color: var(--sc-gold); }
+.cs-dark .cs-dock-tab[aria-expanded='true'] { background: #C6A15B33; }
+.cs-dark .cs-card img { background: var(--sc-line); }
+.cs-dark :is(.cs-card-out, .cs-flow-error) { color: var(--sc-error); }
+.cs-dark .cs-field { color: var(--sc-text); }
+.cs-dark :is(.cs-field input, .cs-field select, .cs-input) { border-color: #85868C; background: var(--sc-raised); color: var(--sc-text); color-scheme: dark; }
+.cs-dark :is(.cs-field input, .cs-input)::placeholder { color: var(--sc-muted); }
+.cs-dark .cs-input { scrollbar-width: thin; scrollbar-color: #85868C transparent; }
+.cs-dark .cs-flow-submit { background: var(--sc-gold); color: var(--sc-on-gold); }
+.cs-dark .cs-dock { border-color: var(--sc-line); background: var(--sc-bg); }
+.cs-dark .cs-form { border-color: var(--sc-line); border-radius: 0; background: var(--sc-bg); }
+.cs-dark .cs-panel .cs-notice { border-radius: 0; background: var(--sc-bg); color: var(--sc-muted); }
+.cs-ask { flex: none; padding: 10px 12px 0; }
+.cs-ask-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 48px; padding: 8px 16px; border: 0; border-radius: 10px; background: var(--sc-gold); color: var(--sc-on-gold); font: 600 15px/20px var(--cs-font); cursor: pointer; }
+
+/* Gelembung CS di atas maskot. */
+.sc-bubble { position: fixed; right: calc(20px + (var(--cs-width) - var(--cs-width) * 210 / 263) / 2); bottom: calc(var(--cs-bottom) + var(--cs-width) * 210 / 263 + 14px + env(safe-area-inset-bottom)); z-index: 150; display: block; width: calc(var(--cs-width) * 210 / 263); height: calc(var(--cs-width) * 210 / 263); padding: 0; border: 0; border-radius: 50%; background: none; box-shadow: 0 6px 18px #00000040; cursor: pointer; transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1); }
+.sc-bubble:active { transform: scale(0.95); }
+.sc-photo { display: grid; flex: none; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: var(--sc-gold); color: var(--sc-on-gold); }
+.sc-bubble .sc-photo { width: 100%; height: 100%; }
+.sc-badge { position: absolute; top: -4px; right: -4px; min-width: 24px; height: 24px; box-sizing: border-box; padding: 0 6px; border-radius: 12px; background: #BA1A1A; color: #FFFFFF; font: 600 13px/24px var(--cs-font); text-align: center; }
+/* Gelembung dan pemberitahuannya ikut naik bersama maskot saat tombol Kembali ke Atas muncul. */
+.tf:has(.tf-top.is-on) :is(.sc-bubble, .sc-toast) { translate: 0 calc(-12px - var(--cs-width) * 210 / 263); }
+@media (prefers-reduced-motion: no-preference) { .sc-bubble, .sc-toast { transition: translate 200ms cubic-bezier(0.23, 1, 0.32, 1), transform 160ms cubic-bezier(0.22, 1, 0.36, 1); } }
+
+/* Jendela CS. */
+.sc-top { position: relative; display: flex; flex: none; align-items: center; gap: 4px; padding: 8px 6px 8px 12px; border-bottom: 1px solid var(--sc-line); }
+.sc-name { display: flex; flex: 1; flex-direction: column; min-width: 0; padding: 0 6px; font: 600 15px/20px var(--cs-font); }
+.sc-name small { display: flex; align-items: center; gap: 4px; color: var(--sc-muted); font: 400 13px/18px var(--cs-font); }
+.sc-info { position: relative; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+.sc-info::after { content: ''; position: absolute; inset: -12px; }
+.sc-info[aria-expanded='true'] { color: var(--sc-gold); }
+.sc-caret { width: 9px; height: 9px; border-right: 2px solid var(--sc-gold); border-bottom: 2px solid var(--sc-gold); transform: translateY(-2px) rotate(45deg); }
+.sc-menu { position: absolute; top: 56px; right: 94px; z-index: 2; display: grid; gap: 6px; width: 228px; box-sizing: border-box; padding: 10px; border-radius: 14px; background: #FFFFFF; color: #2B1B14; box-shadow: 0 12px 32px #00000080; transform-origin: 85% 0; }
+.sc-menu small { color: #5F6066; font: 400 12px/16px var(--cs-font); text-align: center; }
+/* Tahan untuk mengakhiri: lapisan merah mengisi selama 2 detik, kembali cepat bila dilepas. */
+.sc-hold { position: relative; display: block; width: 100%; min-height: 48px; padding: 0; overflow: hidden; border: 0; border-radius: 999px; background: #BA1A1A14; box-shadow: inset 0 0 0 1px #BA1A1A66; color: #BA1A1A; font: 600 14px/20px var(--cs-font); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+.sc-hold-face { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; }
+.sc-hold-fill { position: absolute; inset: 0; background: #BA1A1A; color: #FFFFFF; clip-path: inset(0 100% 0 0); transition: clip-path 200ms cubic-bezier(0.23, 1, 0.32, 1); }
+.sc-hold.is-holding { transform: scale(0.97); }
+.sc-hold.is-holding .sc-hold-fill, .sc-hold.is-done .sc-hold-fill { clip-path: inset(0 0 0 0); transition: clip-path 2s linear; }
+.sc-hold:disabled { cursor: default; }
+.sc-log { display: flex; flex: 1; flex-direction: column; gap: 8px; min-height: 0; padding: 16px 14px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--sc-line) transparent; }
+.sc-log > * { flex: none; }
+.sc-win p { margin: 0; color: inherit; font: inherit; }
+.sc-profile { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0 14px; text-align: center; }
+.sc-profile .sc-photo { width: 84px; height: 84px; margin-bottom: 6px; }
+.sc-profile strong { font: 600 18px/24px var(--cs-font); }
+.sc-pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border: 1px solid #6FCF8E4D; border-radius: 999px; background: #6FCF8E1F; color: #9BE3B2; font: 600 12px/18px var(--cs-font); }
+.sc-pill::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: #6FCF8E; }
+.sc-win .sc-hours { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 8px 12px; border: 1px solid #FFFFFF14; border-radius: 12px; background: #FFFFFF0A; color: var(--sc-muted); font-size: 12px; line-height: 17px; text-align: left; }
+.sc-hours svg { flex: none; color: var(--sc-gold); }
+.sc-row { display: flex; flex-direction: column; }
+.sc-win .sc-msg { align-self: flex-start; box-sizing: border-box; max-width: 82%; padding: 9px 14px; border-radius: 18px 18px 18px 5px; background: var(--sc-theirs); white-space: pre-wrap; overflow-wrap: anywhere; }
+.sc-win .sc-msg.is-mine { align-self: flex-end; border-radius: 18px 18px 5px 18px; background: var(--sc-gold); color: var(--sc-on-gold); }
+.sc-win .sc-system { align-self: center; max-width: 92%; padding: 5px 12px; border-radius: 999px; background: #FFFFFF0A; color: var(--sc-muted); font-size: 12px; line-height: 17px; text-align: center; }
+.sc-receipt { display: flex; align-self: flex-end; margin-top: -4px; }
+.sc-receipt button { position: relative; display: grid; place-items: center; width: 28px; height: 20px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--sc-muted); cursor: pointer; }
+.sc-receipt button::after { content: ''; position: absolute; inset: -12px -8px; }
+.sc-tip { position: absolute; right: calc(100% + 6px); padding: 3px 8px; border-radius: 6px; background: #FFFFFF; color: #1F2022; font: 500 12px/16px var(--cs-font); white-space: nowrap; pointer-events: none; opacity: 0; transform: translateX(4px); transition: opacity 140ms ease, transform 140ms cubic-bezier(0.23, 1, 0.32, 1); }
+.sc-receipt button.is-open .sc-tip { opacity: 1; transform: none; }
+.sc-card { align-self: flex-start; box-sizing: border-box; max-width: 88%; padding: 12px 14px; border: 1px solid var(--sc-line); border-radius: 14px; background: var(--sc-raised); }
+.sc-card p { margin: 0 0 10px; }
+.sc-btn { display: flex; box-sizing: border-box; align-items: center; justify-content: center; width: 100%; min-height: 48px; padding: 8px 16px; border: 1px solid var(--sc-gold); border-radius: 10px; background: var(--sc-gold); color: var(--sc-on-gold); font: 600 15px/20px var(--cs-font); text-align: center; text-decoration: none; cursor: pointer; }
+.sc-btn:hover { color: var(--sc-on-gold); }
+.sc-btn:disabled { opacity: 0.6; cursor: default; }
+.sc-btn.is-plain { border-color: #85868C; background: none; color: var(--sc-text); }
+/* Selama form tamu tampil, profil besar disembunyikan supaya tombol Mulai terlihat tanpa menggulir. */
+.sc-log:has(.sc-guest) .sc-profile :is(.sc-photo, strong) { display: none; }
+.sc-log:has(.sc-guest) .sc-profile { padding: 0 0 4px; }
+.sc-guest { display: grid; gap: 12px; }
+.sc-guest label { display: grid; gap: 4px; font: 500 14px/20px var(--cs-font); }
+.sc-guest input { box-sizing: border-box; width: 100%; min-height: 48px; padding: 0 14px; border: 1px solid #85868C; border-radius: 10px; background: var(--sc-raised); color: var(--sc-text); font: 400 16px/22px var(--cs-font); }
+.sc-win .sc-error { flex: none; padding: 8px 14px 0; color: var(--sc-error); font-size: 14px; }
+.sc-end { display: grid; flex: none; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px 14px; border-top: 1px solid var(--sc-line); }
+.sc-end p { grid-column: 1 / -1; }
+.sc-compose .sc-tool { color: var(--sc-muted); }
+.sc-chip { display: flex; flex: none; align-items: center; gap: 10px; padding: 8px 12px; border-top: 1px solid var(--sc-line); font-size: 13px; }
+.sc-chip img { width: 48px; height: 48px; border-radius: 12px; object-fit: cover; }
+.sc-chip span { flex: 1; }
+.sc-pic { display: block; align-self: flex-start; max-width: 72%; overflow: hidden; border: 1px solid #FFFFFF1F; border-radius: 16px; }
+.sc-pic.is-mine { align-self: flex-end; margin-left: auto; }
+.sc-pic img { display: block; width: 100%; max-height: 240px; object-fit: cover; }
+.sc-win .sc-privacy { flex: none; padding: 0 14px calc(10px + env(safe-area-inset-bottom)); color: var(--sc-muted); font-size: 12px; line-height: 17px; }
+.sc-privacy a { position: relative; color: var(--sc-gold); text-decoration: underline; text-underline-offset: 2px; }
+.sc-privacy a::after { content: ''; position: absolute; inset: -15px -6px; }
+
+.cs-ask-btn, .sc-btn { transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+:is(.cs-ask-btn, .sc-btn):active:not(:disabled) { transform: scale(0.97); }
+
+/* Balasan CS saat jendelanya tidak terbuka. */
+.sc-toast { position: fixed; right: calc(20px + var(--cs-width) + 12px); bottom: calc(var(--cs-bottom) + var(--cs-width) * 210 / 263 + 14px + env(safe-area-inset-bottom)); z-index: 172; display: grid; gap: 2px; width: min(260px, calc(100vw - 120px)); box-sizing: border-box; padding: 10px 14px; border: 1px solid var(--sc-line); border-radius: 14px 14px 4px 14px; background: var(--sc-bg); box-shadow: 0 10px 28px #00000059; color: var(--sc-text); font: 400 13px/18px var(--cs-font); text-align: left; cursor: pointer; }
+.sc-toast strong { color: var(--sc-gold); font-weight: 600; }
+.sc-toast span { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.sc-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Gaya AI menyatu dengan latar: sapaan bertepi emas lembut, pilihan cepat transparan. */
+.cs-dark .cs-panel .cs-msg:not(.cs-msg-user) .cs-bubble { padding: 12px 16px; border: 1px solid #C6A15B2E; border-radius: 4px 18px 18px 18px; background: linear-gradient(160deg, #C6A15B1F, #FFFFFF0A 65%); }
+.cs-dark :is(.cs-chip, .cs-chip:disabled) { border-color: #FFFFFF1A; border-radius: 12px; background: #FFFFFF08; }
+.cs-dark .cs-chip svg { color: var(--sc-gold); }
+.cs-dark .cs-chip-faq { border-color: #C6A15B52; }
+
+@media (hover: hover) and (pointer: fine) {
+    .cs-dark .cs-head-btn:hover { background: #FFFFFF14; }
+    .sc-hold:hover:not(:disabled) { background: #BA1A1A24; }
+    .sc-receipt button:hover .sc-tip { opacity: 1; transform: none; }
+    .cs-dark .cs-chip:hover:not(:disabled) { border-color: var(--sc-gold); background: #C6A15B26; }
+}
+@media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
+    .cs-dark .cs-panel, .sc-win { transition: right 260ms cubic-bezier(0.23, 1, 0.32, 1); }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .sc-win { animation: sc-in 220ms cubic-bezier(0.23, 1, 0.32, 1); }
+    .sc-menu { animation: sc-pop 180ms cubic-bezier(0.23, 1, 0.32, 1); }
+    @keyframes sc-pop { from { opacity: 0; transform: scale(0.95); } }
+    @keyframes sc-in { from { opacity: 0; transform: translateY(16px); } }
+}
+/* Tablet: jendela sekitar 308 px, kepala chat AI dirapatkan supaya nama dan labelnya tetap satu baris. */
+@media (min-width: 768px) and (max-width: 1023px) {
+    .cs-dark .cs-head { padding-left: 70px; }
+    .cs-dark .cs-avatar { top: -14px; left: 4px; width: 64px; }
+    .cs-dark .cs-panel .cs-title { font-size: 14px; }
+    .cs-dark .cs-panel .cs-status { font-size: 12px; }
+}
+@media (max-width: 767px) {
+    /* HP: satu chat, satu layar penuh. */
+    html:has(.sc-win:not([style*='display: none'])) { overflow: hidden; }
+    .cs-dark .cs-panel, .sc-win { inset: 0; width: auto; height: 100dvh; border: 0; border-radius: 0; }
+    .sc-win { z-index: 180; font-size: 16px; line-height: 24px; }
+    .cs-dark .cs-panel { z-index: 175; }
+    .cs-dark .cs-head { border-radius: 0; }
+    .cs-dark .cs-avatar { top: 2px; width: 74px; }
+    .sc-bubble { right: calc(16px + (var(--cs-width) - var(--cs-width) * 210 / 263) / 2); }
+    .tf:has(.tf-mobile.is-open) .sc-bubble, .tf:has(.tf-bnav.is-open) .sc-bubble, html:has(.tf-busy.is-busy) .sc-bubble,
+    body:has(input:focus, textarea:focus, select:focus) .sc-bubble { visibility: hidden; }
+    .sc-toast { right: calc(16px + var(--cs-width) + 8px); }
+}

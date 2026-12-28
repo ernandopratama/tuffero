@@ -64,7 +64,7 @@ class RolePermissionSeeder extends Seeder
         'customer-service' => [
             'products.view', 'stock.view', 'orders.view', 'orders.cancel_request', 'shipments.view',
             'customers.view', 'customer_blocks.view', 'payments.view',
-            'refunds.view', 'refunds.process', 'faqs.manage', 'comments.create', 'comments.cs', 'templates.manage', 'search.quick', 'followups.manage', 'emails.send', 'news.view',
+            'refunds.view', 'refunds.process', 'chats.manage', 'faqs.manage', 'comments.create', 'comments.cs', 'templates.manage', 'search.quick', 'followups.manage', 'emails.send', 'news.view',
         ],
         'warehouse' => [
             'products.view', 'stock.view', 'stock.adjust', 'orders.view_fulfillment', 'orders.update_status',

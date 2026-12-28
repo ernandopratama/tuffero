@@ -103,6 +103,31 @@ return [
             'status' => 'Pembayaran Anda untuk pesanan :order masuk setelah pesanan ditutup, dan dananya sudah dikembalikan.',
             'next' => 'Waktu dana tiba bergantung pada bank atau metode pembayaran Anda. Hubungi CS bila dana belum Anda terima.',
         ],
+        // D-282: laporan ke CS sebelum form refund/retur dibuka.
+        'complaint_submitted' => [
+            'subject' => 'Laporan :ref diterima',
+            'status' => 'Laporan :ref untuk pesanan :order sudah kami terima dan menunggu tanggapan CS.',
+            'next' => 'Hubungi CS lewat tombol Bicara dengan CS di chat website dengan menyebut nomor :ref supaya lebih cepat ditanggapi. Setelah CS memeriksa laporan, kami mengabari Anda saat form pengajuan refund atau retur dibuka.',
+            'reference_label' => 'Nomor laporan',
+            'button' => 'Buka halaman laporan',
+            'path' => '/ajukan-refund',
+        ],
+        'complaint_opened' => [
+            'subject' => 'Form refund atau retur untuk pesanan :order sudah dibuka',
+            'status' => 'CS sudah memeriksa laporan :ref. Form refund atau retur untuk pesanan :order sudah dibuka dan berlaku 3 hari.',
+            'next' => 'Buka halaman Ajukan Refund, masukkan nomor pesanan dan email atau nomor HP Anda, lalu lengkapi barang, pilihan penyelesaian, dan foto atau video bukti dalam 3 hari. Admin Toko memutuskan setelah bukti diperiksa.',
+            'reference_label' => 'Nomor laporan',
+            'button' => 'Isi form pengajuan',
+            'path' => '/ajukan-refund',
+        ],
+        'complaint_closed' => [
+            'subject' => 'Laporan :ref sudah ditutup',
+            'status' => 'Laporan :ref untuk pesanan :order sudah ditutup CS tanpa pengajuan refund atau retur.',
+            'next' => 'Bila masalahnya belum selesai, hubungi CS atau buat laporan baru di halaman Ajukan Refund selama batas klaim belum lewat.',
+            'reference_label' => 'Nomor laporan',
+            'button' => 'Buka halaman laporan',
+            'path' => '/ajukan-refund',
+        ],
         'refund_submitted' => [
             'subject' => 'Pengajuan refund :ref diterima',
             'status' => 'Pengajuan refund :ref untuk pesanan :order sudah kami terima.',

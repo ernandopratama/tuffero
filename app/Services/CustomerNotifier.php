@@ -6,6 +6,7 @@ use App\Jobs\SendAppPush;
 use App\Mail\CustomerOrderUpdate;
 use App\Models\AppDevice;
 use App\Models\AuditLog;
+use App\Models\Complaint;
 use App\Models\CustomerNotification;
 use App\Models\Order;
 use App\Models\OrderCancellationRequest as CancellationRequest;
@@ -127,6 +128,16 @@ class CustomerNotifier
     }
 
     /**
+     * Laporan masalah (D-282). Form bisa dibuka lebih dari sekali, jadi kunci `opened` memuat waktu bukanya.
+     *
+     * @param  'submitted'|'opened'|'closed'  $stage
+     */
+    public function complaint(Complaint $complaint, string $stage): void
+    {
+        $this->send($complaint->order, "complaint:{$complaint->complaint_number}:{$stage}".($stage === 'opened' ? ":{$complaint->opened_at?->timestamp}" : ''), "complaint_{$stage}", $complaint->complaint_number);
+    }
+
+    /**
      * @param  'submitted'|'approved'|'rejected'|'refunded'|'evidence_insufficient'|'return_label'|'send_back'|'send_reminder'  $stage
      * @param  int|null  $sequence  untuk kejadian yang bisa berulang (video kurang lengkap, resi retur baru): urutan ke berapa
      */
@@ -165,8 +176,8 @@ class CustomerNotifier
         AuditLog::record('customer_notification.resent', $order, ['event' => $notification->event_key, 'message' => $notification->message], $actor->id);
     }
 
-    /** Satu-satunya pesan otomatis ke tamu (D-160, D-208, resi retur D-239, pesanan sampai D-264, batas kirim balik D-270, pembayaran diterima D-271). Selain ini hanya member; tamu dikabari CS secara manual. */
-    private const GUEST_MESSAGES = ['order_paid', 'order_approved', 'order_shipped', 'cancellation_submitted', 'refund_submitted', 'return_submitted', 'refund_return_label', 'refund_send_back', 'refund_send_reminder', 'order_delivered'];
+    /** Satu-satunya pesan otomatis ke tamu (D-160, D-208, resi retur D-239, pesanan sampai D-264, batas kirim balik D-270, pembayaran diterima D-271, laporan ke CS D-282). Selain ini hanya member; tamu dikabari CS secara manual. */
+    private const GUEST_MESSAGES = ['order_paid', 'order_approved', 'order_shipped', 'cancellation_submitted', 'complaint_submitted', 'complaint_opened', 'complaint_closed', 'refund_submitted', 'return_submitted', 'refund_return_label', 'refund_send_back', 'refund_send_reminder', 'order_delivered'];
 
     private function send(Order $order, string $key, string $message, ?string $reference = null): void
     {

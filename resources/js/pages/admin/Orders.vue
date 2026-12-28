@@ -159,6 +159,7 @@ const menuItems = computed(() => [
     { label: 'Lihat detail', icon: 'eye', run: open },
     { label: 'Tambah catatan', icon: 'chat', run: addNote },
     ...(menuRow.value && canPrint(menuRow.value) ? [{ label: 'Cetak resi', icon: 'printer', run: printLabel }] : []),
+    ...(menuRow.value?.status === 'completed' && auth.can('refunds.process') ? [{ label: 'Catat laporan masalah', icon: 'alert', run: (row) => router.push({ name: 'AdminComplaints', query: { pesanan: row.order_number } }) }] : []),
     ...(menuRow.value?.refund ? [{ label: menuRow.value.refund.choice === 'refund' ? 'Lihat refund' : 'Lihat retur', icon: menuRow.value.refund.choice === 'refund' ? 'undo' : 'redo', run: (row) => router.push(refundRoute(row.refund)) }] : []),
 ]);
 const quantityOf = (row) => row.products.reduce((sum, item) => sum + item.quantity, 0);

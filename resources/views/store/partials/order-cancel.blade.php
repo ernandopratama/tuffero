@@ -13,7 +13,7 @@
 					<div class="tf-od-cs">
 						<p class="tf-od-cs-title">{{ $c['cancel']['contactTitle'] }}</p>
 						<div class="tf-od-cs-actions">
-							<template x-if="contactWhatsapp"><a :href="contactWhatsapp" target="_blank" rel="noopener noreferrer" class="tf-od-cs-btn is-wa">{{ $site->lineIcon('whatsapp', 20) }}<span>{{ $c['cancel']['contactWhatsapp'] }}</span></a></template>
+							<button type="button" class="tf-od-cs-btn" @click="chatAboutCancel">{{ $site->lineIcon('headset', 20) }}<span>{{ $c['cancel']['contactChat'] }}</span></button>
 							<template x-if="contactEmail"><a :href="contactEmail" class="tf-od-cs-btn">{{ $site->lineIcon('mail', 20) }}<span>{{ $c['cancel']['contactEmail'] }}</span></a></template>
 						</div>
 					</div>

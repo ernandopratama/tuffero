@@ -37,6 +37,7 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
+use Tests\OpensRefundForm;
 use Tests\TestCase;
 
 /**
@@ -45,7 +46,7 @@ use Tests\TestCase;
  */
 class CustomerNotificationTest extends TestCase
 {
-    use RefreshDatabase;
+    use OpensRefundForm, RefreshDatabase;
 
     protected function setUp(): void
     {
@@ -140,7 +141,7 @@ class CustomerNotificationTest extends TestCase
 
     private function completedRefund(Order $order, string $key = 'refund-key-1'): Refund
     {
-        $order->forceFill(['status' => Order::COMPLETED])->save();
+        $this->openForm($order)->forceFill(['status' => Order::COMPLETED])->save();
 
         return app(RefundService::class)->submit([
             'order_number' => $order->order_number, 'contact' => $order->customer_email, 'reason_type' => 'damaged', 'customer_choice' => 'refund', 'description' => 'Kemasan penyok',
@@ -256,7 +257,7 @@ class CustomerNotificationTest extends TestCase
     {
         Mail::fake();
         $order = $this->paidOrder();
-        $order->forceFill(['status' => Order::COMPLETED])->save();
+        $this->openForm($order)->forceFill(['status' => Order::COMPLETED])->save();
 
         app(RefundService::class)->submit([
             'order_number' => $order->order_number, 'contact' => $order->customer_email, 'reason_type' => 'wrong_item', 'customer_choice' => 'resend', 'description' => 'Isinya bukan pesanan saya',
@@ -946,7 +947,7 @@ b'])->assertStatus(422);
 
         $this->assertSame($count, ReplyTemplate::count());
         $this->assertSame('Disunting CS', ReplyTemplate::where('title', $title)->value('body'));
-        $this->assertSame(17, $count); // 10 awal dan tamu, ditambah 7 Retur & Tukar (D-251)
+        $this->assertSame(27, $count); // 10 awal dan tamu, 7 Retur & Tukar (D-251), 10 Chat website (D-283)
     }
 
     // ---- Pesanan menunggu persetujuan (D-132) disetujui atau ditolak Admin Toko (D-159) ----

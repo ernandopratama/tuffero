@@ -103,14 +103,13 @@ class PaidCancellationFormTest extends TestCase
         $number = $request->json('data.request_number');
 
         $show = $this->getJson("/api/v1/orders/{$order->public_ref}")->assertOk();
-        $wa = $show->json('data.cancellation.contact.whatsapp');
+        $chat = $show->json('data.cancellation.contact.chat');
         $mail = $show->json('data.cancellation.contact.email');
 
-        $this->assertStringStartsWith('https://wa.me/', $wa);
-        $this->assertStringContainsString(rawurlencode($number), $wa);
-        $this->assertStringContainsString(rawurlencode($order->order_number), $wa);
-        $this->assertStringNotContainsString('Budi', urldecode($wa.$mail));
-        $this->assertStringNotContainsString('budi@example.com', urldecode($wa.$mail));
+        $this->assertStringContainsString($number, $chat);
+        $this->assertStringContainsString($order->order_number, $chat);
+        $this->assertStringNotContainsString('Budi', urldecode($chat.$mail));
+        $this->assertStringNotContainsString('budi@example.com', urldecode($chat.$mail));
         $this->assertStringStartsWith('mailto:', $mail);
         $this->assertStringContainsString('body=', $mail);
 

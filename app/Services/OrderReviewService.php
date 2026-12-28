@@ -27,10 +27,10 @@ class OrderReviewService
         return (int) Setting::where('key', $key)->value('value') ?: $default;
     }
 
-    /** Tenggat tinjau: `antifraud.review_open_hours` jam buka (bawaan 7 = 1 hari kerja) setelah $from. */
-    public function dueAt(CarbonInterface $from): CarbonImmutable
+    /** Tenggat dalam jam buka toko setelah $from: `$openHours`, atau `antifraud.review_open_hours` (bawaan 7 = 1 hari kerja). */
+    public function dueAt(CarbonInterface $from, ?int $openHours = null): CarbonImmutable
     {
-        $minutes = self::setting('antifraud.review_open_hours', 7) * 60;
+        $minutes = ($openHours ?? self::setting('antifraud.review_open_hours', 7)) * 60;
         $cursor = CarbonImmutable::instance($from)->setTimezone('Asia/Jakarta')->startOfMinute();
 
         // Paling lama 60 hari dilompati; jam buka yang kosong semua tidak membuat perulangan tanpa akhir.

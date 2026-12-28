@@ -1,9 +1,8 @@
 @php
 	$cs = trans('store.customerService');
-	$csOpen = $site->openStatus()['open'];
 @endphp
-<script type="application/json" id="tf-chat-data">{{ $site->json(['words' => $cs, 'links' => config('store_catalog.answer_links'), 'whatsapp' => $site->whatsappUrl(), 'newTab' => $t['aria']['newTab']]) }}</script>
-<div x-data="chatWidget" style="display: contents">
+<script type="application/json" id="tf-chat-data">{{ $site->json(['words' => $cs, 'links' => config('store_catalog.answer_links')]) }}</script>
+<div x-data="chatWidget" class="cs-dark" style="display: contents">
 	<!-- Latar gelap berbur hanya tampil di layar HP (CSS). Mengetuknya memperkecil chat, sama seperti tombol Perkecil. -->
 	<div class="cs-backdrop" :class="backdropClass" aria-hidden="true" @click="minimize"></div>
 	<button x-ref="launcher" type="button" class="cs-launcher" data-status="idle" :data-status="status" :data-attention="attentionValue" aria-label="{{ $t['aria']['chat'] }}" aria-haspopup="dialog" aria-expanded="false" :aria-expanded="isOpen" :inert="isOpen" @click="open">
@@ -41,7 +40,7 @@
 			</span>
 			<div class="cs-head-text">
 				<h2 id="cs-panel-title" class="cs-title">{{ $cs['title'] }}</h2>
-				<p class="cs-status"><span @class(['cs-dot', 'is-open' => $csOpen]) aria-hidden="true"></span>{{ $csOpen ? $cs['statusOpen'] : $cs['statusClosed'] }}<button type="button" class="cs-info" aria-label="{{ $cs['noticeToggle'] }}" aria-controls="cs-notice" aria-expanded="false" :aria-expanded="noticeExpanded" @click="toggleNotice">{{ $site->lineIcon('info', 16) }}</button></p>
+				<p class="cs-status">{{ $cs['status'] }}<button type="button" class="cs-info" aria-label="{{ $cs['noticeToggle'] }}" aria-controls="cs-notice" aria-expanded="false" :aria-expanded="noticeExpanded" @click="toggleNotice">{{ $site->lineIcon('info', 16) }}</button></p>
 			</div>
 			<button type="button" class="cs-head-btn" aria-label="{{ $cs['minimize'] }}" @click="minimize">{{ $site->lineIcon('minus', 20) }}</button>
 			<button type="button" class="cs-head-btn" aria-label="{{ $cs['close'] }}" @click="closeAndReset">{{ $site->lineIcon('close', 20) }}</button>
@@ -70,7 +69,7 @@
 								</div>
 							</template>
 							<template x-for="link in linksFor(m)" :key="link.key">
-								<a class="cs-link" :class="link.key === 'whatsapp' ? 'cs-wa' : ''" :href="link.href" :target="link.target" :rel="link.rel" :aria-label="link.aria" :data-tip="link.tip"><template x-if="link.key === 'whatsapp'"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413Z"/></svg></template><template x-if="link.key !== 'whatsapp'"><span x-text="link.label"></span></template><template x-if="link.external && link.key !== 'whatsapp'"><span class="cs-sr"> ({{ $t['aria']['newTab'] }})</span></template></a>
+								<a class="cs-link" :href="link.href" x-text="link.label"></a>
 							</template>
 						</div>
 					</template>
@@ -157,10 +156,13 @@
 				<template x-if="suggested.length"><button type="button" class="cs-dock-tab" aria-controls="cs-dock-row" :aria-expanded="dock === 'faq'" @click="toggleDock('faq')">{{ $cs['faqShort'] }}</button></template>
 			</div>
 		</div>
+		<!-- D-283: jalan ke manusia selalu terlihat, kecuali jendela CS sudah terbuka di sebelahnya. -->
+		<div class="cs-ask" x-show="!csOpen"><button type="button" class="cs-ask-btn" @click="talkToCs">{{ $site->lineIcon('headset', 20) }}<span x-text="askLabel">{{ $cs['cs']['talk'] }}</span></button></div>
 		<form class="cs-form" @submit.prevent="submit">
 			<textarea x-ref="input" x-model="draft" class="cs-input" rows="1" maxlength="500" aria-label="{{ $cs['inputLabel'] }}" placeholder="{{ $cs['placeholder'] }}" @keydown.enter="onEnter"></textarea>
-			<button type="submit" class="cs-send" :class="sendClass" :disabled="!canSend" aria-label="{{ $cs['send'] }}">{{ $site->lineIcon('send', 18) }}</button>
+			<span x-ref="seat" class="dt-seat"><button type="submit" class="dt-btn" :class="sendClass" :disabled="!canSend" aria-label="{{ $cs['send'] }}"><span class="dt-label">{{ $cs['cs']['sendShort'] }}</span></button></span>
 		</form>
 		<p id="cs-notice" class="cs-notice" :class="noticeClass"><span x-text="ai ? c.noticeAi : c.notice">{{ $cs['notice'] }}</span><template x-if="ai"><span> <a class="cs-notice-link" href="{{ $site->route('contact') }}#privasi">{{ $cs['privacyLink'] }}</a></span></template></p>
 	</section>
 </div>
+@include('store.partials.support-chat')

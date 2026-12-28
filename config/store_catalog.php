@@ -152,22 +152,6 @@ return [
         'hampers' => [[
             'key' => 'hampers',
             'href' => '/layanan#hampers',
-        ], [
-            'key' => 'whatsapp',
-            'external' => true,
-        ]],
-        'human' => [[
-            'key' => 'whatsapp',
-            'external' => true,
-        ]],
-        'unsent' => [[
-            'key' => 'whatsapp',
-            'external' => true,
-        ]],
-        // Hasil form chat yang tidak bisa dijawab otomatis: arahkan ke WhatsApp.
-        'help' => [[
-            'key' => 'whatsapp',
-            'external' => true,
         ]],
         // Hasil cek pesanan: halaman lengkapnya ada di Cek Pesanan.
         'found' => [[

@@ -310,7 +310,8 @@ export const accountOrdersPage = () => ({
     showStatus(order) { return order.cancellation !== 'open'; },
     cancelClass(order) { return order.cancellation === 'open' ? 'is-cancel-open' : 'is-cancel-rejected'; },
     cancelLabel(order) { return this.words.cancel[order.cancellation] || ''; },
-    // Retur / Refund (D-250): server menentukan open, claimed, atau closed dengan aturan form refund.
+    // Retur / Refund (D-250, D-282): server menentukan open, waiting, opened, claimed, atau closed dengan aturan form refund.
+    canRefund(order) { return ['open', 'waiting', 'opened'].includes(order.refund_state); },
     refundLabel(order) { return this.words.refund?.[order.refund_state] || ''; },
     refundHref(order) { return `/ajukan-refund?order=${encodeURIComponent(order.order_number)}`; },
     // Email pemesan dititipkan lewat tab ini, bukan URL (sama seperti rincian pesanan), supaya form langsung ke langkah 2.

@@ -44,8 +44,26 @@
 				<button type="button" class="tf-od-ghost is-block" @click="printReturn(item)" :disabled="labelBusy">{{ $c['returns']['print'] }}</button>
 			</div>
 		</template>
+		{{-- Posisi terakhir dari ekspedisi (D-284): per kota atau cabang, bukan GPS. Kurir hanya dikirim server selama menuju penjemputan. --}}
+		<template x-if="item.moving">
+			<div class="tf-rq-pos" x-init="loadReturnTrack(item)">
+				<span class="tf-rq-pos-icon" aria-hidden="true">{{ $site->lineIcon('pin', 20) }}</span>
+				<div role="status">
+					<p class="tf-od-label">{{ $c['returns']['position'] }}</p>
+					<template x-if="returnTrackState(item) === 'loading'"><p class="tf-od-muted">{{ $c['track']['hubLoading'] }}</p></template>
+					<template x-if="returnTrackState(item) === 'failed'"><p class="tf-od-muted">{{ $c['returns']['positionEmpty'] }}</p></template>
+					<template x-if="returnPosition(item)"><p><strong class="tf-od-strong" x-text="returnPosition(item).note"></strong><small x-text="returnPosition(item).time"></small></p></template>
+				</div>
+				<template x-if="returnDriver(item)">
+					<div class="tf-rq-pos-driver">
+						<div><p class="tf-od-label">{{ $c['track']['driverName'] }}</p><p class="tf-od-strong" x-text="returnDriver(item).name || '-'"></p></div>
+						<template x-if="returnDriverWa(item)"><a class="tf-od-mini is-wa" :href="returnDriverWa(item)" target="_blank" rel="noopener noreferrer">{{ $site->lineIcon('send', 14) }} <span x-text="returnDriver(item).phone"></span></a></template>
+					</div>
+				</template>
+			</div>
+		</template>
 		<template x-if="item.waybill_id">
-			<details class="tf-rq-more tf-rq-track" @toggle="loadReturnTrack(item, $event)">
+			<details class="tf-rq-more tf-rq-track" @toggle="toggleReturnTrack(item, $event)">
 				<summary>{{ $c['returns']['track'] }} {{ $site->lineIcon('chevronDown', 20) }}</summary>
 				<div role="status">
 					<template x-if="returnTrackState(item) === 'loading'"><p class="tf-od-muted">{{ $c['track']['hubLoading'] }}</p></template>

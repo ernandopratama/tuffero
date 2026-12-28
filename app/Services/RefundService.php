@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\AuditLog;
+use App\Models\Complaint;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Refund;
@@ -12,6 +13,7 @@ use App\Models\Setting;
 use App\Models\User;
 use App\Notifications\StaffEvent;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -47,7 +49,7 @@ class RefundService
 
     private const EVIDENCE_MAX_BYTES = 90 * 1024 * 1024;
 
-    public function __construct(private StaffNotifier $notifier, private CustomerBlockService $blocks, private CustomerNotifier $customers, private RefundReturnService $returns, private ImageService $images) {}
+    public function __construct(private StaffNotifier $notifier, private CustomerBlockService $blocks, private CustomerNotifier $customers, private RefundReturnService $returns, private ImageService $images, private PaymentRefundService $payments) {}
 
     // ---------- pelanggan ----------
 
@@ -106,7 +108,10 @@ class RefundService
                 return ['refund' => $existing, 'created' => false];
             }
 
-            if ($problem = $this->problem($order, $data['reason_type'])) {
+            // Pengajuan hanya lewat laporan yang sudah dibuka CS (D-282); batas klaim dihitung sampai pelanggan melapor.
+            $complaint = $this->openedComplaint($order);
+
+            if ($problem = $this->problem($order, $data['reason_type'], $complaint->reported_at)) {
                 throw ValidationException::withMessages(['order' => $problem]);
             }
 
@@ -116,6 +121,7 @@ class RefundService
                 'public_ref' => (string) str()->uuid(),
                 'refund_number' => $this->number(),
                 'order_id' => $order->id,
+                'complaint_id' => $complaint->id,
                 'idempotency_key' => $idempotencyKey,
                 'requester_email' => $order->customer_email,
                 'requester_phone' => $order->customer_phone,
@@ -210,10 +216,36 @@ class RefundService
     }
 
     /**
-     * Pilihan kurir pengembalian untuk barang dan masalah yang dipilih (D-239).
+     * Perkiraan dana kembali untuk barang yang dipilih, sebelum pengajuan dibuat (D-280). Hanya dibaca; tidak memanggil Biteship atau Midtrans.
      *
      * @param  array{order_number: string, contact: string, reason_type: string, items: list<array{id: int, quantity: int}>}  $data
-     * @return array{payer: string, value: int, rates: list<array<string, mixed>>}
+     * @return array{items: int, shipping: int, total: int, method: string|null}
+     */
+    public function estimate(array $data): array
+    {
+        return $this->returnFor($data, fn (Order $order, int $weight, int $value) => $this->estimated($order, $this->draft($order, $value)));
+    }
+
+    /** Refund yang belum disimpan, supaya perkiraan memakai rumus yang sama dengan persetujuan (`shippingShare` dan `totalRefund`). */
+    private function draft(Order $order, int $value): Refund
+    {
+        $draft = (new Refund(['customer_choice' => 'refund', 'requested_amount' => $value, 'return_fee' => 0]))->setRelation('order', $order);
+
+        return $draft->forceFill(['shipping_amount' => $this->shippingShare($draft, $value)]);
+    }
+
+    /** @return array{items: int, shipping: int, total: int, method: string|null} `method` null = transfer manual ke rekening pemesan */
+    private function estimated(Order $order, Refund $draft): array
+    {
+        return ['items' => $draft->requested_amount, 'shipping' => $draft->shipping_amount, 'total' => $draft->totalRefund(), 'method' => $this->payments->methodFor($order)];
+    }
+
+    /**
+     * Pilihan kurir pengembalian untuk barang dan masalah yang dipilih (D-239), dengan perkiraan dana setelah ongkirnya dipotong
+     * (`total` per kurir) bila ongkir itu ditanggung pelanggan.
+     *
+     * @param  array{order_number: string, contact: string, reason_type: string, items: list<array{id: int, quantity: int}>}  $data
+     * @return array{payer: string, value: int, rates: list<array<string, mixed>>, estimate: array{items: int, shipping: int, total: int, method: string|null}}
      */
     public function returnRates(array $data): array
     {
@@ -221,7 +253,17 @@ class RefundService
             throw ValidationException::withMessages(['return' => 'return_not_needed']);
         }
 
-        return $this->returnFor($data, fn (Order $order, int $weight, int $value) => $this->returns->rates($order, $data['reason_type'], $weight, $value));
+        return $this->returnFor($data, function (Order $order, int $weight, int $value) use ($data) {
+            $quote = $this->returns->rates($order, $data['reason_type'], $weight, $value);
+            $draft = $this->draft($order, $value);
+            $estimate = $this->estimated($order, $draft);
+            $quote['rates'] = array_map(
+                fn (array $rate) => $rate + ['total' => $draft->forceFill(['return_fee' => $quote['payer'] === 'customer' ? $rate['fee'] : 0])->totalRefund()],
+                $quote['rates'],
+            );
+
+            return $quote + ['estimate' => $estimate];
+        });
     }
 
     /**
@@ -242,7 +284,7 @@ class RefundService
             throw ValidationException::withMessages(['order' => 'not_found']);
         }
 
-        if ($problem = $this->problem($order, $data['reason_type'])) {
+        if ($problem = $this->problem($order, $data['reason_type'], $this->openedComplaint($order)->reported_at)) {
             throw ValidationException::withMessages(['order' => $problem]);
         }
 
@@ -505,17 +547,16 @@ class RefundService
         return max(0, min(intdiv($paid * min($amount, $goods), $goods), $paid - $returned));
     }
 
-    /** @return array{paid: int, left: int, goods: int} ongkir yang dibayar, sisanya yang belum dikembalikan, dan nilai semua barang */
-    private function shippingLeft(Order $order): array
+    /** Laporan pesanan ini yang formnya sedang dibuka CS (D-282); tanpa itu pengajuan ditolak. */
+    private function openedComplaint(Order $order): Complaint
     {
-        $paid = max(0, (int) $order->shipping_fee - (int) $order->shipping_discount);
-        $returned = (int) Refund::where('order_id', $order->id)->whereIn('status', Refund::CLAIMING)->sum('shipping_amount');
+        $complaint = Complaint::active()->where('order_id', $order->id)->where('status', Complaint::OPENED)->first();
 
-        return ['paid' => $paid, 'left' => max(0, $paid - $returned), 'goods' => (int) $order->items->sum('line_total') - (int) $order->discount_total];
+        return $complaint ?? throw ValidationException::withMessages(['order' => 'complaint_required']);
     }
 
-    /** Kode alasan pengajuan tidak bisa dibuat, atau null bila boleh. */
-    public function problem(Order $order, string $reason): ?string
+    /** Kode alasan pengajuan tidak bisa dibuat, atau null bila boleh. `$at` = saat pelanggan melapor ke CS. */
+    public function problem(Order $order, string $reason, CarbonInterface $at): ?string
     {
         $received = $this->receivedAt($order);
 
@@ -523,12 +564,13 @@ class RefundService
             return 'not_received';
         }
 
-        return $this->deadline($received, $reason)->isPast() ? 'window_closed' : null;
+        return $this->deadline($received, $reason)->lt($at) ? 'window_closed' : null;
     }
 
     /**
-     * Tombol Retur / Refund di Pesanan Saya (D-250), memakai aturan form: `open` bisa diajukan, `claimed` semua barang sudah
-     * diajukan (yang ditolak atau dibatalkan tidak dihitung), `closed` batas klaim lewat, null pesanan belum selesai.
+     * Tombol Retur / Refund di Pesanan Saya (D-250, D-282), memakai aturan form: `open` bisa lapor ke CS, `waiting` laporan menunggu CS,
+     * `opened` form pengajuan sudah dibuka CS, `claimed` semua barang sudah diajukan (yang ditolak atau dibatalkan tidak dihitung),
+     * `closed` batas klaim lewat, null pesanan belum selesai.
      */
     public function requestState(Order $order): ?string
     {
@@ -538,14 +580,25 @@ class RefundService
             return null;
         }
 
-        $claimed = $this->claimed($order);
-        $left = $order->items->contains(fn (OrderItem $item) => $item->quantity > ($claimed[$item->id] ?? 0));
+        if (! $this->hasClaimableItems($order)) {
+            return 'claimed';
+        }
+
+        $complaint = Complaint::active()->where('order_id', $order->id)->value('status');
 
         return match (true) {
-            ! $left => 'claimed',
+            $complaint !== null => $complaint,
             $this->deadline($received, 'damaged')->isPast() => 'closed',
             default => 'open',
         };
+    }
+
+    /** Masih ada barang yang belum diajukan. */
+    public function hasClaimableItems(Order $order): bool
+    {
+        $claimed = $this->claimed($order);
+
+        return $order->items->contains(fn (OrderItem $item) => $item->quantity > ($claimed[$item->id] ?? 0));
     }
 
     /** @return array<string, mixed> */
@@ -555,8 +608,13 @@ class RefundService
         $received = $this->receivedAt($order);
         $claimed = $this->claimed($order);
         $discounts = $this->allocatedDiscounts($order);
+        $complaint = Complaint::where('order_id', $order->id)->latest('id')->first();
+        $active = $complaint && ($complaint->status === Complaint::WAITING || $complaint->isUsable());
+        $at = $active ? $complaint->reported_at : now();
 
         return [
+            // Laporan terakhir ke CS (D-282): `waiting`, `opened` (form boleh diisi), `expired`, atau `closed`. Alasan penutupan tidak ikut.
+            'complaint' => $complaint?->forCustomer(),
             'order_number' => $order->order_number,
             'has_discount' => $order->discount_total > 0,
             // Jenis masalah yang barangnya dikirim balik memakai resi dari Tuffero (D-239); kosong selama saklarnya mati.
@@ -568,9 +626,7 @@ class RefundService
             'packing_reasons' => Refund::PACKING_REASONS,
             'received_at' => $received?->toIso8601String(),
             // Barang bermasalah 7 hari (D-043); retur produk utuh 3 hari kalender (D-097, D-270).
-            'windows' => $received ? ['claim' => $this->window($received, 'damaged'), 'return' => $this->window($received, Refund::RETURN_REASON)] : null,
-            // Untuk perkiraan ongkir awal yang ikut kembali (D-270); server menghitung ulang saat disetujui.
-            'shipping' => $this->shippingLeft($order),
+            'windows' => $received ? ['claim' => $this->window($received, 'damaged', $at), 'return' => $this->window($received, Refund::RETURN_REASON, $at)] : null,
             'send_back_reasons' => Refund::SEND_BACK_REASONS,
             'items' => $this->numbered($order)->map(fn ($item, int $number) => [
                 // Nomor baris dalam pesanan ini, bukan ID database (rute publik).
@@ -599,11 +655,11 @@ class RefundService
     }
 
     /** @return array{open: bool, closes_at: string} */
-    private function window(CarbonImmutable $received, string $reason): array
+    private function window(CarbonImmutable $received, string $reason, CarbonInterface $at): array
     {
         $closes = $this->deadline($received, $reason);
 
-        return ['open' => $closes->isFuture(), 'closes_at' => $closes->toIso8601String()];
+        return ['open' => $closes->gte($at), 'closes_at' => $closes->toIso8601String()];
     }
 
     /**

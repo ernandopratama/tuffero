@@ -361,7 +361,7 @@ const doneText = computed(() => {
                 <template v-else-if="mode === 'refunded'">
                   <div v-if="detail.auto_refund_available" class="grid gap-2 rounded-2xl bg-accent-tint-15 p-3">
                     <p class="text-body-sm">Dibayar dengan metode yang bisa direfund otomatis. Kembalikan <strong>{{ rupiah(detail.total_refund) }}</strong> ke metode bayar pelanggan lewat Midtrans, tanpa meminta rekening.</p>
-                    <p v-if="detail.auto_refund_status === 'failed'" role="alert" class="text-body-sm text-error">Percobaan terakhir gagal: {{ detail.auto_refund_error }}. Coba lagi, atau transfer manual di bawah.</p>
+                    <p v-if="detail.auto_refund_status === 'failed'" role="alert" class="text-body-sm text-error">Percobaan terakhir gagal: {{ detail.auto_refund_error }}. Coba lagi, atau transfer manual di bawah bila refund ini tidak tercatat di Midtrans.</p>
                     <button type="button" :disabled="busy" :class="primaryBtn" @click="autoRefund"><AdminIcon name="wallet" :size="16" />{{ busy ? 'Memproses...' : 'Kembalikan lewat Midtrans' }}</button>
                   </div>
                   <p v-if="detail.customer_choice === 'refund'" class="text-body-sm">Transfer <strong>{{ rupiah(detail.total_refund) }}</strong>{{ detail.shipping_amount > 0 ? ' (termasuk ongkir)' : '' }}{{ detail.return_fee > 0 ? ' (sudah dipotong ongkir retur)' : '' }} ke rekening atas nama pemesan (minta datanya lewat {{ detail.contact_preference === 'email' ? 'email' : 'WhatsApp' }}). Tandai hanya setelah dana dikirim. Tidak bisa dibatalkan dari dashboard.</p>
@@ -409,6 +409,7 @@ const doneText = computed(() => {
           <blockquote class="mt-space-md whitespace-pre-line border-l-2 border-accent pl-4 text-body-md">{{ detail.description }}</blockquote>
           <dl class="mt-space-md grid gap-x-6 gap-y-3 text-body-sm sm:grid-cols-2">
             <div><dt class="text-secondary">Pemesan</dt><dd>{{ detail.customer_name }}</dd></div>
+            <div v-if="detail.complaint_number"><dt class="text-secondary">Dari laporan</dt><dd><RouterLink :to="{ name: 'AdminComplaints', query: { cari: detail.complaint_number } }" class="font-mono underline underline-offset-2">{{ detail.complaint_number }}</RouterLink></dd></div>
             <div><dt class="text-secondary">Kanal pilihan</dt><dd>{{ detail.contact_preference === 'email' ? 'Email' : 'WhatsApp' }}</dd></div>
             <div><dt class="text-secondary">Email</dt><dd class="break-all">{{ detail.requester_email }}</dd></div>
             <div><dt class="text-secondary">HP</dt><dd>{{ detail.requester_phone || '-' }}</dd></div>
