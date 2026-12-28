@@ -489,7 +489,7 @@ class DashboardService
             ] : null,
             'attention_total' => [
                 'key' => $key, 'label' => 'Perlu tindakan', 'value' => $total = collect($attention)->sum(fn (array $a) => $a['count'] - $a['covered']), 'format' => 'number', 'icon' => 'alert', 'tone' => 'bad', 'delta' => null,
-                'foot' => $total > 0 ? 'Ketuk untuk melihat rinciannya' : 'Tidak ada yang perlu ditindaklanjuti', 'spark' => null, 'action' => 'attention',
+                'foot' => $total > 0 ? 'Detail' : 'Tidak ada yang perlu ditindaklanjuti', 'spark' => null, 'action' => 'attention',
             ],
             'to_process' => $user->can('orders.update_status') ? [
                 'key' => $key, 'label' => 'Perlu diproses', 'value' => $count('to_process'), 'format' => 'number', 'icon' => 'receipt', 'tone' => 'bad', 'delta' => null,

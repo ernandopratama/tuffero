@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import AdminIcon from '../components/AdminIcon.vue';
 import ActionTooltip from '../components/ui/ActionTooltip.vue';
 import AdminBottomNav from '../components/AdminBottomNav.vue';
+import ImpersonationBanner from '../components/ImpersonationBanner.vue';
 import ThemeRow from '../components/ui/ThemeRow.vue';
 import FlipClock from '../components/ui/FlipClock.vue';
 import AnalogClock from '../components/ui/AnalogClock.vue';
@@ -235,6 +236,16 @@ onBeforeUnmount(() => {
     clearTimeout(tipTimer);
 });
 
+const stopFailed = ref(false);
+async function stopImpersonating() {
+    stopFailed.value = false;
+    try {
+        await auth.stopImpersonating();
+    } catch (e) {
+        stopFailed.value = true;
+    }
+}
+
 async function logout() {
     logoutFailed.value = false;
     try {
@@ -252,6 +263,8 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
   <div class="min-h-dvh bg-background font-sans text-body-md text-primary">
     <a href="#admin-main" class="sr-only z-[60] rounded-full bg-primary px-4 py-2 text-label-md text-background focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus-visible:outline-2 focus-visible:outline-accent">Lewati ke konten</a>
     <p class="sr-only" role="status" aria-live="polite">{{ crumb[1] }}</p>
+
+    <ImpersonationBanner v-if="auth.user?.impersonator" :name="auth.user.name" :role="roleLabel" :failed="stopFailed" @back="stopImpersonating" />
 
     <!-- Bilah atas melayang -->
     <div id="admin-topbar" class="sticky top-0 z-30 px-3 pt-3 lg:px-5 lg:pt-4">
@@ -273,11 +286,15 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
         <img src="/images/Logo/Tuffero Script Logo Black - NoBckgrnd.webp" alt="" class="h-8 w-auto lg:ml-1">
       </router-link>
 
+      <!-- Dua ruang kosong di kiri dan kanan lokasi; diisi halaman lewat Teleport (Ringkasan: tanggal dan status toko). -->
+      <div id="topbar-start" class="hidden flex-1 justify-center xl:flex"></div>
       <nav class="mx-auto hidden min-w-0 items-center gap-2 rounded-full border border-border bg-background px-4 py-2 text-label-md md:flex" aria-label="Lokasi">
         <span class="truncate text-secondary">{{ crumb[0] }}</span>
         <span class="text-secondary" aria-hidden="true">/</span>
         <span class="truncate" aria-current="page">{{ crumb[1] }}</span>
       </nav>
+
+      <div id="topbar-end" class="hidden flex-1 justify-center xl:flex"></div>
 
       <div class="ml-auto flex items-center gap-1 md:ml-0">
       <QuickSearch />

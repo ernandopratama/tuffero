@@ -68,6 +68,17 @@ export const useAuthStore = defineStore('auth', {
             this.setUser(data.data.user);
         },
 
+        // D-285: sesi ditukar di server, jadi halaman dimuat ulang supaya tidak ada data akun sebelumnya yang tersisa.
+        async impersonate(userId) {
+            await api.post(`/admin/users/${userId}/impersonate`, {}, { toast: false });
+            window.location.assign('/admin');
+        },
+
+        async stopImpersonating() {
+            await api.post('/auth/impersonate/stop', {}, { toast: false });
+            window.location.assign('/admin/pengguna');
+        },
+
         async logout() {
             // D-202: hentikan notifikasi HP akun ini di perangkat ini, selagi sesi masih ada.
             await disablePushOnLogout();

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\PrivacyRequest;
 use App\Models\User;
 use App\Services\PrivacyService;
+use App\Support\Impersonation;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -34,7 +35,7 @@ class PrivacyRequestController extends Controller
                 'channel' => $r->channel,
                 'note' => $r->note,
                 'recorded_by' => $r->recorder?->name,
-                'decided_by' => $r->decider?->name,
+                'decided_by' => Impersonation::actorName($r->decider, $r, ['privacy.exported', 'privacy.erased', 'privacy.rejected']),
                 'decision_note' => $r->decision_note,
                 'created_at' => $r->created_at?->toIso8601String(),
                 'due_at' => $r->due_at->toIso8601String(),

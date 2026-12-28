@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Models\Concerns\HasPublicId;
 use App\Services\SecurityAlertService;
+use App\Support\Impersonation;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,8 +12,9 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 
 /**
  * @property array<string, mixed>|null $changes
+ * @property int|null $impersonator_user_id
  */
-#[Fillable(['actor_user_id', 'action', 'auditable_type', 'auditable_id', 'changes', 'ip_address', 'user_agent'])]
+#[Fillable(['actor_user_id', 'impersonator_user_id', 'action', 'auditable_type', 'auditable_id', 'changes', 'ip_address', 'user_agent'])]
 class AuditLog extends Model
 {
     use HasPublicId;
@@ -26,6 +28,10 @@ class AuditLog extends Model
 
     protected static function booted(): void
     {
+        // D-285: satu tempat, jadi semua aksi selama masuk-sebagai ikut tertandai.
+        static::creating(function (self $log) {
+            $log->impersonator_user_id ??= Impersonation::id();
+        });
         static::created(fn (self $log) => app(SecurityAlertService::class)->handle($log));
     }
 
@@ -82,6 +88,12 @@ class AuditLog extends Model
         return [
             'changes' => 'array',
         ];
+    }
+
+    /** @return BelongsTo<User, $this> */
+    public function impersonator(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'impersonator_user_id');
     }
 
     /**

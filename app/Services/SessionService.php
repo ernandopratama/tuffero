@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /**
  * Sesi login milik akun yang sedang masuk (D-089): daftar perangkat dan keluar dari perangkat lain.
@@ -74,6 +75,8 @@ class SessionService
 
         return DB::transaction(function () use ($user, $currentId) {
             $count = $this->table()->where('user_id', $user->id)->where('id', '!=', $currentId)->delete();
+            // D-285: sesi akun ini yang sedang masuk sebagai staf ikut berakhir (Impersonation::revoked).
+            $user->forceFill(['remember_token' => Str::random(60)])->save();
 
             if ($count > 0) {
                 AuditLog::record('profile.session_revoked', $user, ['count' => $count], $user->id);

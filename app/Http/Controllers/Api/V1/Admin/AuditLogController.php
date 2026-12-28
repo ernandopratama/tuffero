@@ -31,7 +31,7 @@ class AuditLogController extends Controller
         $day = fn (string $date) => Carbon::createFromFormat('Y-m-d', $date, 'Asia/Jakarta');
         $types = AuditLog::query()->distinct()->pluck('auditable_type')->filter()->mapWithKeys(fn (string $type) => [class_basename($type) => $type]);
 
-        $page = AuditLog::with('actor:id,name')
+        $page = AuditLog::with('actor:id,name', 'impersonator:id,name')
             ->when($action !== '', fn ($query) => $query->where('action', $action))
             ->when($filters['from'] ?? null, fn ($query, string $from) => $query->where('created_at', '>=', $day($from)->startOfDay()->setTimezone(config('app.timezone'))))
             ->when($filters['to'] ?? null, fn ($query, string $to) => $query->where('created_at', '<=', $day($to)->endOfDay()->setTimezone(config('app.timezone'))))
@@ -49,6 +49,7 @@ class AuditLogController extends Controller
                 'id' => $log->public_id,
                 'action' => $log->action,
                 'actor' => $log->actor?->name,
+                'impersonator' => $log->impersonator?->name,
                 // ID publik sasaran bila ada; ID angka tidak ditampilkan (D-143). Rujukan angka di `changes` lama dibiarkan.
                 'target' => trim(class_basename((string) $log->auditable_type).' '.($targets[$log->auditable_type][$log->auditable_id] ?? '')),
                 'changes' => $log->changes,

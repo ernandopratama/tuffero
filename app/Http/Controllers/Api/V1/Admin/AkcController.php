@@ -14,6 +14,7 @@ use App\Services\AkcOverviewService;
 use App\Services\AkcResearchGenerator;
 use App\Services\AkcStoryService;
 use App\Services\Marketing\MarketingModelException;
+use App\Support\Impersonation;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -229,7 +230,7 @@ class AkcController extends Controller
             'reviewed_at' => $story->reviewed_at,
             'posted_at' => $story->posted_at,
             'creator' => $story->creator?->name,
-            'reviewer' => $story->reviewer?->name,
+            'reviewer' => Impersonation::actorName($story->reviewer, $story, ['akc_story.approved', 'akc_story.rejected']),
         ];
     }
 }

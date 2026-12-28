@@ -13,6 +13,7 @@ use App\Services\Marketing\MarketingModelException;
 use App\Services\MarketingDraftService;
 use App\Services\MarketingGenerator;
 use App\Services\VideoProductionService;
+use App\Support\Impersonation;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -218,7 +219,7 @@ class MarketingDraftController extends Controller
             'posted_at' => $draft->posted_at,
             'post_url' => $draft->post_url,
             'creator' => $draft->creator?->name,
-            'reviewer' => $draft->reviewer?->name,
+            'reviewer' => Impersonation::actorName($draft->reviewer, $draft, ['marketing_draft.approved', 'marketing_draft.rejected', 'marketing_draft.trend_approved']),
         ];
     }
 }

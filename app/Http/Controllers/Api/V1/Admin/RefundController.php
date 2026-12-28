@@ -8,6 +8,7 @@ use App\Models\RefundReturn;
 use App\Services\PaymentRefundService;
 use App\Services\RefundReturnService;
 use App\Services\RefundService;
+use App\Support\Impersonation;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -84,7 +85,7 @@ class RefundController extends Controller
             'auto_refund_status' => $refund->auto_refund_status,
             'auto_refund_error' => $refund->auto_refund_error,
             'decided_at' => $refund->decided_at,
-            'decided_by' => $refund->decidedBy?->name,
+            'decided_by' => Impersonation::actorName($refund->decidedBy, $refund, ['refund.approved', 'refund.rejected']),
             'terms_version' => $refund->terms_version,
             'received_at' => $this->refunds->receivedAt($refund->order)?->toIso8601String(),
             // Ongkir yang dibayar pelanggan (tarif penuh dikurangi potongan gratis ongkir, D-126).
@@ -105,7 +106,7 @@ class RefundController extends Controller
             ])->values(),
             'history' => $refund->histories->map(fn ($entry) => [
                 'from' => $entry->from_status, 'to' => $entry->to_status, 'source' => $entry->source,
-                'by' => $entry->actor?->name, 'reason' => $entry->reason, 'at' => $entry->created_at,
+                'by' => $entry->actorLabel(), 'reason' => $entry->reason, 'at' => $entry->created_at,
             ])->values(),
         ]);
     }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\ApprovalRequest;
 use App\Services\ApprovalService;
+use App\Support\Impersonation;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -34,7 +35,7 @@ class ApprovalController extends Controller
                 'summary' => $a->summary,
                 'status' => $a->status,
                 'requester' => $a->requester?->name,
-                'decider' => $a->decider?->name,
+                'decider' => Impersonation::actorName($a->decider, $a, ['approval.approved', 'approval.rejected', 'approval.failed']),
                 'decision_note' => $a->decision_note,
                 'error' => $a->error,
                 'mine' => $a->requested_by_user_id === $user->id,

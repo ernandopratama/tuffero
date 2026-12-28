@@ -25,17 +25,31 @@ export const enableLauncherDrag = (el) => {
     let frame = 0;
     let resizeFrame = 0;
 
-    const apply = () => { el.style.transform = offset.x || offset.y ? `translate3d(${offset.x}px, ${offset.y}px, 0)` : ''; };
+    // Tombol headset chat CS (widget toko) ikut maskot; geraknya menyusul halus lewat transisi CSS. Di admin tidak ada.
+    const bubble = () => document.querySelector('.sc-bubble');
+
+    const apply = () => {
+        const moved = !!(offset.x || offset.y);
+        el.style.transform = moved ? `translate3d(${offset.x}px, ${offset.y}px, 0)` : '';
+        const follower = bubble();
+        if (!follower) return;
+        follower.style.setProperty('--drag-x', `${offset.x}px`);
+        follower.style.setProperty('--drag-y', `${offset.y}px`);
+        follower.toggleAttribute('data-moved', moved);
+    };
 
     // Rentang selisih yang masih di dalam layar. Dibaca sekali per geseran dan per perubahan ukuran, bukan per gerakan.
     const bounds = () => {
         const r = el.getBoundingClientRect();
         const homeLeft = r.left - offset.x;
         const homeTop = r.top - offset.y;
+        // Headset berada di atas maskot: sisakan tempatnya supaya tidak terdorong keluar layar.
+        const above = bubble()?.getBoundingClientRect();
+        const space = above?.height ? Math.max(0, r.top - above.top) : 0;
         return {
             minX: MARGIN - homeLeft,
             maxX: document.documentElement.clientWidth - MARGIN - r.width - homeLeft,
-            minY: MARGIN - homeTop,
+            minY: MARGIN + space - homeTop,
             maxY: window.innerHeight - MARGIN - r.height - homeTop,
         };
     };

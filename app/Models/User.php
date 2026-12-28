@@ -5,6 +5,7 @@ namespace App\Models;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use App\Models\Concerns\HasPublicId;
 use App\Services\RoleService;
+use App\Support\Impersonation;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -91,6 +92,8 @@ class User extends Authenticatable
             'id' => $this->public_id,
             'name' => $this->name,
             'email' => $this->email,
+            // D-285: nama Super Admin yang sedang memakai akun ini, atau null.
+            'impersonator' => ($by = Impersonation::id()) ? self::whereKey($by)->value('name') : null,
             'avatar_url' => $this->avatarUrl(),
             'role' => $roles->first(),
             // Nama tampilan role, termasuk role kustom buatan Super Admin (D-129).

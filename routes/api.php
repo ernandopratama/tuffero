@@ -26,6 +26,7 @@ use App\Http\Controllers\Api\V1\Admin\DashboardController;
 use App\Http\Controllers\Api\V1\Admin\DiscountController;
 use App\Http\Controllers\Api\V1\Admin\FollowUpController;
 use App\Http\Controllers\Api\V1\Admin\GalleryPhotoController;
+use App\Http\Controllers\Api\V1\Admin\ImpersonationController;
 use App\Http\Controllers\Api\V1\Admin\IntegrationController;
 use App\Http\Controllers\Api\V1\Admin\IpBlockController;
 use App\Http\Controllers\Api\V1\Admin\MarketingDraftController;
@@ -222,6 +223,7 @@ Route::prefix('v1')->group(function () {
 
         Route::middleware(['auth:sanctum', 'active'])->group(function () {
             Route::post('/logout', [AuthController::class, 'logout']);
+            Route::post('/impersonate/stop', [ImpersonationController::class, 'stop']);
             Route::get('/user', [AuthController::class, 'user']);
             // D-205: GET hanya membaca sisa waktu (bukan aktivitas); POST = "Tetap masuk".
             Route::get('/session', [AuthController::class, 'session'])->middleware('throttle:60,1');
@@ -237,7 +239,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/google', [AppAuthController::class, 'google'])->middleware('throttle:login');
         Route::post('/apple', [AppAuthController::class, 'apple'])->middleware('throttle:login');
     });
-    Route::middleware(['web', 'auth:sanctum', 'active', 'throttle:30,1'])->prefix('app/devices')->group(function () {
+    Route::middleware(['web', 'auth:sanctum', 'active', 'impersonation.guard', 'throttle:30,1'])->prefix('app/devices')->group(function () {
         Route::put('/', [AppDeviceController::class, 'upsert']);
         Route::delete('/{installation}', [AppDeviceController::class, 'destroy'])->where('installation', '[A-Za-z0-9-]{16,64}');
     });
@@ -245,7 +247,7 @@ Route::prefix('v1')->group(function () {
     // ------------------------------------------
     // Akun pelanggan (D-051)
     // ------------------------------------------
-    Route::middleware(['web', 'auth:sanctum', 'active'])->prefix('account')->group(function () {
+    Route::middleware(['web', 'auth:sanctum', 'active', 'impersonation.guard'])->prefix('account')->group(function () {
         Route::get('/profile', [AccountController::class, 'show']);
         Route::get('/orders', [AccountController::class, 'orders'])->middleware('throttle:120,1');
         Route::get('/reviews', [AccountReviewController::class, 'index'])->middleware('throttle:120,1');
@@ -275,7 +277,9 @@ Route::prefix('v1')->group(function () {
     // ------------------------------------------
     // Admin Routes
     // ------------------------------------------
-    Route::middleware(['web', 'auth:sanctum', 'active', 'staff', 'admin.access'])->prefix('admin')->group(function () {
+    Route::middleware(['web', 'auth:sanctum', 'active', 'staff', 'admin.access', 'impersonation.guard'])->prefix('admin')->group(function () {
+        // D-285: Super Admin masuk sebagai staf (tanpa kode MFA tambahan, keputusan pemilik 28 Des 2026; MFA-nya sendiri wajib sudah terpasang).
+        Route::post('/users/{user}/impersonate', [ImpersonationController::class, 'start'])->middleware(['role:super-admin', 'mfa.enrolled', 'throttle:30,1']);
         Route::get('/dashboard', [DashboardController::class, 'index']);
         Route::get('/reports', [ReportController::class, 'index'])->middleware('permission:reports.view|reports.view_summary');
         // Kotak laporan AI (D-260): Claude berbayar, jadi MFA, throttle per akun, dan batas harian toko (ReportAssistant::DAILY_LIMIT).

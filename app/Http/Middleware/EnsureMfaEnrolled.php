@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\Impersonation;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -14,7 +15,7 @@ class EnsureMfaEnrolled
     public function handle(Request $request, Closure $next): Response
     {
         // shortcut: akun uji lokal tanpa MFA tetap bisa mencoba menu ini (DemoAccountSeeder); production wajib APP_ENV=production.
-        if (! $request->user()?->mfa_totp_confirmed_at && ! app()->environment('local')) {
+        if (! $request->user()?->mfa_totp_confirmed_at && ! app()->environment('local') && ! Impersonation::id($request)) {
             return response()->json(['success' => false, 'message' => 'MFA enrollment is required.', 'errors' => []], 403);
         }
 
