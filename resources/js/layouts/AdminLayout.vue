@@ -282,7 +282,8 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
     <div id="admin-topbar" class="sticky top-0 z-30 px-3 pt-3 lg:px-5 lg:pt-4">
       <!-- Latar blur seluruh area bilah atas (termasuk celah di sekeliling kapsul), memudar ke bawah supaya konten yang digulir tidak terlihat tajam di balik bilah -->
       <div class="pointer-events-none absolute inset-x-0 -bottom-5 top-0 -z-10 bg-background/55 backdrop-blur-xl [mask-image:linear-gradient(to_bottom,black_70%,transparent)]" aria-hidden="true"></div>
-    <header class="flex h-14 md:grid md:grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-full border border-border bg-surface/95 pl-2 pr-2 shadow-card backdrop-blur-md sm:gap-3 lg:pl-3">
+    <!-- Kolom kiri dan kanan tidak pernah lebih sempit dari isinya; bila sempit, nama grup di lokasi yang memendek. -->
+    <header class="flex h-14 md:grid md:grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)] items-center gap-2 rounded-full border border-border bg-surface/95 pl-2 pr-2 shadow-card backdrop-blur-md sm:gap-3 lg:pl-3">
       <div class="flex min-w-0 items-center gap-2 sm:gap-3">
       <button
         type="button"
@@ -301,10 +302,10 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
       <!-- Diisi halaman lewat Teleport (tanggal dan status toko). Kolom kiri dan kanan sama lebar, jadi lokasi tetap di tengah. -->
       <div id="topbar-start" class="hidden items-center gap-2 xl:flex"></div>
       </div>
-      <nav class="mx-auto hidden min-w-0 items-center gap-2 rounded-full border border-border bg-background px-4 py-2 text-label-md md:flex" aria-label="Lokasi">
-        <span class="truncate text-secondary">{{ crumb[0] }}</span>
-        <span class="text-secondary" aria-hidden="true">/</span>
-        <span class="truncate" aria-current="page">{{ crumb[1] }}</span>
+      <nav class="hidden min-w-0 items-center gap-2 rounded-full border border-border bg-background px-4 py-2 text-label-md md:flex" aria-label="Lokasi">
+        <span class="truncate text-secondary max-lg:hidden">{{ crumb[0] }}</span>
+        <span class="text-secondary max-lg:hidden" aria-hidden="true">/</span>
+        <span class="truncate lg:shrink-0" aria-current="page">{{ crumb[1] }}</span>
       </nav>
 
       <div class="ml-auto flex items-center gap-1 md:ml-0 md:justify-self-end">

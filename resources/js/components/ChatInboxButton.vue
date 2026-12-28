@@ -23,6 +23,7 @@ defineProps({ unanswered: { type: Number, default: 0 } });
 <style scoped>
 /* Tanpa bayangan. Putih berbingkai biru bila tidak ada chat menunggu; biru penuh dan beranimasi bila ada. */
 .chat-flow { position: relative; display: flex; align-items: center; justify-content: center; gap: 0.5em; min-height: 40px; min-width: 40px; padding: 0 0.75em; border: 2px solid #2F6FDB; border-radius: 999px; font-size: 14px; font-weight: 600; white-space: nowrap; color: #2F6FDB; background: #fff; transition: background-color 0.3s, color 0.3s, transform 160ms var(--ease-out-strong); }
+@media (pointer: coarse) { .chat-flow { min-height: 44px; min-width: 44px; } }
 .chat-flow:active { transform: scale(0.95); }
 .chat-flow:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 .chat-flow-arrows { height: 0.8em; width: auto; margin-right: -0.16em; fill: currentColor; transition: 0.5s; }
