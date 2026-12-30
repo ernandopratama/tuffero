@@ -643,8 +643,10 @@ class SupportChatTest extends TestCase
         $this->assertFalse($help['proven']);
         $this->assertCount(2, $help['orders']);
         $this->assertContains('askOrder', array_column($help['replies'], 'key'));
-        // Nomor yang disambungkan CS bukan bukti dari pelanggan.
-        $this->admin('POST', "/{$id}/order", ['order_number' => $first->order_number])->assertOk();
+        // CS juga belum boleh menyambungkannya: form refund akan membocorkan nomornya.
+        $this->admin('POST', "/{$id}/order", ['order_number' => $first->order_number])->assertUnprocessable();
+        $this->admin('POST', "/{$id}/refund-form")->assertUnprocessable();
+        $this->assertStringNotContainsString($first->order_number, $this->read($token)->getContent());
         $this->admin('POST', "/{$id}/order-card", ['order_number' => $second->order_number])->assertUnprocessable();
 
         $this->say($token, "Maaf, {$first->order_number}")->assertCreated();

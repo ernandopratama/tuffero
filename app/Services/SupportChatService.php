@@ -359,6 +359,11 @@ class SupportChatService
             throw ValidationException::withMessages(['order_number' => 'Nomor pesanan tidak cocok dengan akun atau kontak pelanggan ini.']);
         }
 
+        // Pesanan yang tersambung mengirim nomornya ke chat lewat form refund, penolakan, dan kabar pengajuan.
+        if (! $this->ownerProven($chat)) {
+            throw ValidationException::withMessages(['order_number' => 'Minta pelanggan menyebut salah satu nomor pesanannya dulu.']);
+        }
+
         $chat->update(['order_id' => $order->id, ...$this->requestFor($chat, $order)]);
         AuditLog::record('chat.order_linked', $chat, ['order' => $order->order_number], $actor->id);
 
