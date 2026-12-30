@@ -1,6 +1,6 @@
-{{-- Tombol retur/refund (D-250, D-282): lapor ke CS, lihat laporan, atau isi form yang sudah dibuka CS; mati bila semua barang sudah diajukan atau batas klaim lewat. Email pemesan dititipkan lewat rememberRefundContact. --}}
-<template x-if="order.refund_state === 'open'"><a :href="refundUrl" class="tf-od-ghost is-block" @click="rememberRefundContact">{{ $site->lineIcon('receipt', 18) }} {{ $c['refundCta'] }}</a></template>
-<template x-if="order.refund_state === 'waiting'"><a :href="refundUrl" class="tf-od-ghost is-block" @click="rememberRefundContact">{{ $site->lineIcon('receipt', 18) }} {{ $c['refundWaiting'] }}</a></template>
+{{-- Tombol retur/refund (D-250, D-293): mulai dari chat, ke form setelah dibuka CS; mati bila semua barang sudah diajukan atau batas klaim lewat. Email pemesan dititipkan lewat rememberRefundContact. --}}
+<template x-if="order.refund_state === 'open'"><button type="button" class="tf-od-ghost is-block" @click="askRefund">{{ $site->lineIcon('receipt', 18) }} {{ $c['refundCta'] }}</button></template>
+<template x-if="order.refund_state === 'waiting'"><button type="button" class="tf-od-ghost is-block" @click="askRefund">{{ $site->lineIcon('receipt', 18) }} {{ $c['refundWaiting'] }}</button></template>
 <template x-if="order.refund_state === 'opened'"><a :href="refundUrl" class="tf-od-ghost is-block" @click="rememberRefundContact">{{ $site->lineIcon('receipt', 18) }} {{ $c['refundOpened'] }}</a></template>
 <template x-if="order.refund_state === 'claimed'"><span class="tf-od-ghost is-block is-off" role="link" aria-disabled="true">{{ $site->lineIcon('receipt', 18) }} {{ $c['refundClaimed'] }}</span></template>
 <template x-if="order.refund_state === 'closed'"><span class="tf-od-ghost is-block is-off" role="link" aria-disabled="true">{{ $site->lineIcon('receipt', 18) }} {{ $c['refundClosed'] }}</span></template>

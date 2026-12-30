@@ -1,3 +1,4 @@
+import { openSupportChat } from './supportChat';
 import { addressPicker, mix } from './addressPicker';
 import api from './api';
 import { installState, onInstallChange, promptInstall } from '../pwaInstall';
@@ -326,13 +327,10 @@ export const accountOrdersPage = () => ({
     },
     primaryClass(order) { return ['pending_payment', 'shipped'].includes(order.status) ? 'is-rate' : ''; },
     showClosed(order) { return order.refund_state === 'closed' && !order.refund_badge; },
-    hasActions(order) { return !!(this.primaryText(order) || order.can_review || order.can_reorder || order.refund_state === 'open' || this.showClosed(order)); },
+    hasActions(order) { return !!(this.primaryText(order) || order.can_review || order.can_reorder || this.canRefund(order) || this.showClosed(order)); },
     badgeText(order) { return this.words.refundBadge[order.refund_badge]; },
-    badgeClass(order) { return ['waiting', 'process'].includes(order.refund_badge) ? '' : `is-${order.refund_badge}`; },
-    // Laporan yang belum jadi pengajuan menuju form; pengajuan menuju halaman retur pesanan.
-    toForm(order) { return ['waiting', 'opened'].includes(order.refund_badge); },
-    badgeHref(order) { return this.toForm(order) ? this.refundHref(order) : `${this.href(order)}/retur`; },
-    rememberForm(order) { if (this.toForm(order)) this.rememberRefund(order); },
+    badgeClass(order) { return order.refund_badge === 'process' ? '' : `is-${order.refund_badge}`; },
+    badgeHref(order) { return `${this.href(order)}/retur`; },
     isBusy(order) { return this.busy === order.public_ref; },
     buyLabel(order) { return this.isBusy(order) ? this.words.reordering : this.words.buyAgain; },
     hasNotice(order) { return this.notice?.ref === order.public_ref; },
@@ -363,8 +361,14 @@ export const accountOrdersPage = () => ({
     showStatus(order) { return order.cancellation !== 'open'; },
     cancelClass(order) { return order.cancellation === 'open' ? 'is-cancel-open' : 'is-cancel-rejected'; },
     cancelLabel(order) { return this.words.cancel[order.cancellation] || ''; },
-    // Retur / Refund (D-250, D-282): server menentukan open, waiting, opened, claimed, atau closed dengan aturan form refund.
-    canRefund(order) { return ['open', 'waiting', 'opened'].includes(order.refund_state); },
+    // Retur / Refund (D-250, D-293): server menentukan open, waiting, opened, claimed, atau closed. Mulai dari chat; form setelah dibuka CS.
+    canRefund(order) { return this.canAsk(order) || this.formOpen(order); },
+    canAsk(order) { return ['open', 'waiting'].includes(order.refund_state); },
+    formOpen(order) { return order.refund_state === 'opened'; },
+    askRefund(order) {
+        window.addEventListener('support-chat:asked', ({ detail }) => { if (detail === order.order_number && order.refund_state === 'open') order.refund_state = 'waiting'; }, { once: true });
+        openSupportChat('', { topic: 'refund', order: order.order_number, contact: order.refund_contact });
+    },
     refundLabel(order) { return this.words.refund?.[order.refund_state] || ''; },
     refundHref(order) { return `/ajukan-refund?order=${encodeURIComponent(order.order_number)}`; },
     // Email pemesan dititipkan lewat tab ini, bukan URL (sama seperti rincian pesanan), supaya form langsung ke langkah 2.

@@ -56,7 +56,9 @@ const canDecide = computed(() => auth.can('refunds.decide'));
 const canReceive = computed(() => auth.can('refunds.receive'));
 // Pengiriman balik barang (D-239). Dana baru bisa diselesaikan setelah barang diperiksa dan sesuai.
 const shipBack = computed(() => detail.value?.return ?? null);
-const waitingGoods = computed(() => detail.value?.status === 'approved' && detail.value.awaiting_goods === true);
+const waitingGoods = computed(() => detail.value?.sending_back === true);
+// Resi otomatis saat diajukan (D-294): barang diperiksa lebih dulu, baru Admin Toko memutuskan.
+const goodsFirst = computed(() => shipBack.value?.early || (!!shipBack.value?.received_at && !!detail.value.decided_at && new Date(shipBack.value.received_at) < new Date(detail.value.decided_at)));
 const awaitsReturn = computed(() => (shipBack.value && !detail.value.goods_waived_at) || detail.value?.awaiting_goods === true);
 const goodsProblem = computed(() => shipBack.value?.received_condition === 'problem');
 const canCheck = computed(() => waitingGoods.value && canReceive.value && shipBack.value && (!shipBack.value.received_at || (goodsProblem.value && canDecide.value)));
@@ -92,8 +94,8 @@ watch(() => detail.value && section.value.detail, (name) => {
 
 const steps = computed(() => {
     let current = CURRENT_STEP[detail.value?.status] ?? 0;
-    const labels = awaitsReturn.value ? ['Diajukan', 'Bukti', 'Keputusan', 'Barang tiba', lastStep.value] : ['Diajukan', 'Bukti', 'Keputusan', lastStep.value];
-    if (awaitsReturn.value && (current === 4 || (current === 3 && !waitingGoods.value))) current += 1;
+    const labels = awaitsReturn.value ? ['Diajukan', 'Bukti', ...(goodsFirst.value ? ['Barang tiba', 'Keputusan'] : ['Keputusan', 'Barang tiba']), lastStep.value] : ['Diajukan', 'Bukti', 'Keputusan', lastStep.value];
+    if (awaitsReturn.value && (current === 4 || (current === 3 && !waitingGoods.value) || (current === 2 && goodsFirst.value && !waitingGoods.value))) current += 1;
 
     return labels.map((label, i) => ({ label, state: i < current ? 'done' : i === current ? 'now' : 'next' }));
 });
@@ -321,7 +323,7 @@ const doneText = computed(() => {
             <div class="mt-space-sm flex flex-col gap-2">
               <button v-if="detail.status === 'submitted' && canProcess" type="button" :disabled="busy" :aria-expanded="mode === 'contacted'" :class="mode === 'contacted' ? outlineBtn : primaryBtn" @click="choose('contacted')"><AdminIcon name="chat" :size="16" />Sudah hubungi pelanggan</button>
               <button v-if="['submitted', 'awaiting_evidence'].includes(detail.status) && canProcess" type="button" :disabled="busy" :aria-expanded="mode === 'evidence'" :class="detail.status === 'submitted' ? outlineBtn : primaryBtn" @click="choose('evidence')"><AdminIcon name="video" :size="16" />Periksa bukti</button>
-              <button v-if="detail.status === 'under_review' && canDecide" type="button" :disabled="busy" :aria-expanded="mode === 'approve'" :class="primaryBtn" @click="choose('approve')"><AdminIcon name="check" :size="16" />Setujui</button>
+              <button v-if="detail.status === 'under_review' && canDecide && !detail.decision_problem" type="button" :disabled="busy" :aria-expanded="mode === 'approve'" :class="primaryBtn" @click="choose('approve')"><AdminIcon name="check" :size="16" />Setujui</button>
               <button v-if="detail.status === 'approved' && canProcess && !waitingGoods" type="button" :disabled="busy" :aria-expanded="mode === 'refunded'" :class="primaryBtn" @click="choose('refunded')"><AdminIcon name="wallet" :size="16" />{{ detail.auto_refund_available ? 'Kembalikan dana' : finish.button }}</button>
               <button v-if="waitingGoods && shipBack?.can_issue && canDecide" type="button" :disabled="busy" :class="primaryBtn" @click="issueLabel"><AdminIcon name="truck" :size="16" />{{ busy ? 'Membuat...' : 'Buat resi retur' }}</button>
               <button v-if="canCheck" type="button" :disabled="busy" :aria-expanded="mode === 'received'" :class="outlineBtn" @click="choose('received')"><AdminIcon name="box" :size="16" />Periksa barang</button>
@@ -332,7 +334,8 @@ const doneText = computed(() => {
                 <button v-if="closable && canProcess" type="button" :disabled="busy" :aria-expanded="mode === 'cancel'" :class="`${outlineBtn} flex-1`" @click="choose('cancel')">Batalkan</button>
               </div>
             </div>
-            <p v-if="waitingGoods && canProcess" class="mt-space-sm text-body-sm text-secondary">{{ goodsProblem ? 'Barang bermasalah. Penyelesaian terkunci sampai Admin Toko memutuskan.' : 'Penyelesaian terkunci sampai barang retur diterima dan diperiksa.' }}</p>
+            <p v-if="detail.decision_problem && (canProcess || canDecide)" class="mt-space-sm text-body-sm text-secondary">Resi terbit otomatis saat diajukan. {{ goodsProblem ? detail.decision_problem : 'Admin Toko bisa menyetujui setelah barang diterima dan diperiksa gudang.' }}</p>
+            <p v-else-if="waitingGoods && canProcess" class="mt-space-sm text-body-sm text-secondary">{{ goodsProblem ? 'Barang bermasalah. Penyelesaian terkunci sampai Admin Toko memutuskan.' : 'Penyelesaian terkunci sampai barang retur diterima dan diperiksa.' }}</p>
             <p v-if="detail.status === 'approved' && !waitingGoods && !canProcess" class="mt-space-sm text-body-sm text-secondary">Menunggu Customer Service mencatat penyelesaian.</p>
             <p v-if="!(canProcess || canDecide || canCheck)" class="mt-space-sm text-body-sm text-secondary">Akun ini hanya boleh melihat.</p>
             <p v-if="actionError && !mode" role="alert" class="mt-space-sm flex items-center gap-1 text-body-sm text-error"><AdminIcon name="alert" :size="14" />{{ actionError }}</p>
@@ -525,7 +528,7 @@ const doneText = computed(() => {
             <div v-if="shipBack.received_at" class="sm:col-span-2"><dt class="text-secondary">Hasil periksa</dt><dd :class="goodsProblem ? 'text-error' : 'text-success'">{{ goodsProblem ? 'Bermasalah' : 'Sesuai' }}, {{ formatDate(shipBack.received_at) }}. {{ shipBack.received_note }}</dd></div>
           </dl>
           <p v-if="labelProblem" role="alert" class="mt-space-sm rounded-2xl bg-error-surface p-3 text-body-sm text-on-error-surface">Pengajuan sudah disetujui, tetapi resi belum terbuat: {{ labelProblem }}</p>
-          <p v-if="open" class="mt-space-sm text-label-sm text-secondary">Resi dibuat otomatis setelah pengajuan disetujui, lalu pelanggan mengunduhnya di halaman pesanan.</p>
+          <p v-if="open && !shipBack.early" class="mt-space-sm text-label-sm text-secondary">Resi dibuat otomatis setelah pengajuan disetujui, lalu pelanggan mengunduhnya di halaman pesanan.</p>
           <p v-else-if="waitingGoods && !shipBack.can_issue && !shipBack.received_at && !shipBack.waybill_id && shipBack.status !== 'self_sent'" class="mt-space-sm text-label-sm text-secondary">Order kurir sudah dibuat. Nomor resi menyusul dari Biteship.</p>
         </section>
 

@@ -18,7 +18,6 @@
     "cancellation_validated": ["#F7AEF0", "#2B1B12"],
     "cancellation_store_approved": ["#5C3E71", "#FFFFFF"],
     "refund_pending": ["#FF6C8B", "#2B1B12"],
-    "complaint_submitted": ["#556252", "#FFFFFF"],
     "complaint_overdue": ["#E9622E", "#2B1B12"],
     "chat_message": ["#9BBBDD", "#2B1B12"],
     "chat_waiting": ["#882E9B", "#FFFFFF"],

@@ -107,23 +107,23 @@ return [
         'complaint_submitted' => [
             'subject' => 'Report :ref received',
             'status' => 'We have received report :ref for order :order, and it is waiting for customer service.',
-            'next' => 'Contact customer service with the Talk to customer service button in the website chat and mention number :ref for a faster reply. After customer service checks your report, we will let you know when the refund or return form is open.',
+            'next' => 'Contact customer service with the Talk to customer service button in the website chat and mention your order number for a faster reply. After customer service checks your report, we will let you know when the refund or return form is open.',
             'reference_label' => 'Report number',
             'button' => 'Open the report page',
             'path' => '/ajukan-refund',
         ],
         'complaint_opened' => [
             'subject' => 'The refund or return form for order :order is open',
-            'status' => 'Customer service has checked report :ref. The refund or return form for order :order is open for 3 days.',
+            'status' => 'Customer service has opened your request. You can complete the refund or return form for order :order within 3 days.',
             'next' => 'Open the Request a Refund page, enter your order number and email or phone number, then complete the items, how you want it settled, and photo or video evidence within 3 days. The store admin decides after the evidence is checked.',
             'reference_label' => 'Report number',
             'button' => 'Complete the form',
             'path' => '/ajukan-refund',
         ],
         'complaint_closed' => [
-            'subject' => 'Report :ref has been closed',
-            'status' => 'Customer service closed report :ref for order :order without a refund or return request.',
-            'next' => 'If the problem is not solved, contact customer service or make a new report on the Request a Refund page before the claim deadline.',
+            'subject' => 'Your report for order :order has been closed',
+            'status' => 'Customer service closed your report for order :order without a refund or return request.',
+            'next' => 'If the problem is not solved, complete the form on the Request a Refund page before the claim deadline.',
             'reference_label' => 'Report number',
             'button' => 'Open the report page',
             'path' => '/ajukan-refund',
@@ -131,7 +131,7 @@ return [
         'refund_submitted' => [
             'subject' => 'Refund request :ref received',
             'status' => 'We have received refund request :ref for order :order.',
-            'next' => 'If you have not uploaded your unboxing video in the form, send it to the Tuffero admin WhatsApp or email and mention number :ref. Customer service will contact you.',
+            'next' => 'If you have not uploaded your unboxing video in the form, send it to the Tuffero admin WhatsApp or email and mention your order number. Customer service will contact you.',
         ],
         'refund_approved' => [
             'subject' => 'Refund :ref approved',
@@ -140,7 +140,7 @@ return [
         ],
         'refund_return_label' => [
             'subject' => 'Return label :ref is ready to print',
-            'status' => 'Return :ref was approved. The return label is ready to download.',
+            'status' => 'The return label for request :ref is ready to download.',
             'next' => 'Open Check Order, enter your order number and phone number, then download or print the return label and attach it to the parcel. The courier picks the parcel up at the order delivery address, so you do not need to take it to a courier office. The label is valid for 3 days; if the courier has not come by then, contact customer service for a new one. The refund or replacement is processed after we receive and check them.',
         ],
         // D-270: the goods must come back first. Used for refunds and returns, so the wording is neutral.
@@ -162,13 +162,13 @@ return [
         'refund_evidence_insufficient' => [
             'subject' => 'Unboxing video for refund :ref needs to be completed',
             'status' => 'The unboxing video for refund :ref is incomplete, so the request cannot move forward yet.',
-            'next' => 'Send a clear video again to the Tuffero admin WhatsApp or email and mention number :ref: starting from the tracking number, with the package still sealed, through to the product inside.',
+            'next' => 'Send a clear video again to the Tuffero admin WhatsApp or email and mention your order number: starting from the tracking number, with the package still sealed, through to the product inside.',
         ],
         // D-251: return and exchange (resend, exchange, voucher) gives no money back, so it does not say refund.
         'return_submitted' => [
             'subject' => 'Return request :ref received',
             'status' => 'We have received return request :ref for order :order.',
-            'next' => 'If you have not uploaded your unboxing video in the form, send it to the Tuffero admin WhatsApp or email and mention number :ref. Customer service will contact you.',
+            'next' => 'If you have not uploaded your unboxing video in the form, send it to the Tuffero admin WhatsApp or email and mention your order number. Customer service will contact you.',
         ],
         'return_approved' => [
             'subject' => 'Return :ref approved',
@@ -183,7 +183,7 @@ return [
         'return_evidence_insufficient' => [
             'subject' => 'Unboxing video for return :ref needs to be completed',
             'status' => 'The unboxing video for return :ref is incomplete, so the request cannot move forward yet.',
-            'next' => 'Send a clear video again to the Tuffero admin WhatsApp or email and mention number :ref: starting from the tracking number, with the package still sealed, through to the product inside.',
+            'next' => 'Send a clear video again to the Tuffero admin WhatsApp or email and mention your order number: starting from the tracking number, with the package still sealed, through to the product inside.',
         ],
         'refund_paid_manual_transfer' => [
             'subject' => 'Refund :ref has been transferred',

@@ -23,10 +23,11 @@ class Setting extends Model
         'security.super_admin_whatsapp' => ['required', 'string', 'regex:/^\+[1-9][0-9]{7,14}$/'],
         'refund.claim_window_hours' => ['required', 'integer', 'min:1', 'max:8760'],
         'refund.return_window_days' => ['required', 'integer', 'min:1', 'max:30'],
-        'refund.review_sla_hours' => ['nullable', 'integer', 'min:1', 'max:8760'],
         'refund.payout_days_max' => ['required', 'integer', 'min:1', 'max:90'],
         // D-239: resi retur Biteship untuk pelanggan.
         'refund.return_label_enabled' => ['required', 'integer', 'in:0,1'],
+        // D-294: nilai barang tertinggi yang resi returnya terbit otomatis saat diajukan; 0 = selalu menunggu Admin Toko.
+        'refund.auto_label_max' => ['required', 'integer', 'min:0', 'max:100000000'],
         // D-246: refund per barang lewat Midtrans.
         'refund.auto_refund_enabled' => ['required', 'integer', 'in:0,1'],
         'refund.terms_version' => ['nullable', 'string', 'max:50'],

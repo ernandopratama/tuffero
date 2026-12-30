@@ -23,6 +23,8 @@ use Illuminate\Validation\ValidationException;
  * - Salah kirim, rusak, tidak layak konsumsi, dan lainnya: ditanggung Tuffero (D-246, D-270). Barang kurang tanpa pengiriman balik.
  * - Saklar `refund.return_label_enabled` mati = tanpa resi Tuffero: pelanggan mengirim sendiri (`self_sent`), tetapi barang tetap harus
  *   diterima dan diperiksa. Pengajuan yang sudah memilih kurir tetap memakai resi walau saklar dimatikan.
+ * - Barang rusak, salah kirim, dan tidak layak konsumsi sampai `refund.auto_label_max`: resi terbit otomatis setelah bukti pertama
+ *   terkirim, tanpa menunggu ACC, karena CS sudah menyaring lewat chat (D-294). Dananya tetap diputuskan setelah barang diperiksa.
  * - Barang wajib dikirim dalam SEND_DAYS hari sejak disetujui (D-270); lihat closeOverdue.
  */
 class RefundReturnService
@@ -31,6 +33,9 @@ class RefundReturnService
      * Jenis masalah yang barangnya dikirim balik => penanggung ongkir (D-239, D-246, D-270). Isinya sama dengan Refund::SEND_BACK_REASONS.
      */
     public const PAYERS = [Refund::RETURN_REASON => 'customer', 'wrong_item' => 'store', 'damaged' => 'store', 'not_fit_for_consumption' => 'store', 'other' => 'store'];
+
+    /** Jenis masalah yang resinya boleh terbit otomatis (D-294); lainnya dan retur produk utuh tetap menunggu Admin Toko. */
+    public const AUTO_REASONS = ['wrong_item', 'damaged', 'not_fit_for_consumption'];
 
     /** Resi yang belum diambil kurir setelah sekian hari dibatalkan otomatis. */
     public const LABEL_DAYS = 3;
@@ -136,14 +141,48 @@ class RefundReturnService
 
     // ---------- resi ----------
 
-    /** Menerbitkan resi di Biteship setelah ACC. Kunci baris refund: klik ganda tidak membuat dua order kurir. */
-    public function issue(Refund $refund, User $actor): RefundReturn
+    /**
+     * D-294: resi langsung terbit saat pengajuan dikirim. Biteship yang gagal tidak menggagalkan pengajuan: resinya dibuat saat disetujui
+     * Admin Toko seperti biasa. Hanya dicoba sekali, supaya jawaban Biteship yang hilang di jalan tidak menghasilkan dua order kurir.
+     */
+    public function issueAutomatically(Refund $refund): bool
+    {
+        if (! $this->automatic($refund)) {
+            return false;
+        }
+
+        try {
+            $this->issue($refund, null);
+
+            return true;
+        } catch (ValidationException $e) {
+            Log::warning('Automatic return label failed', ['refund' => $refund->refund_number, 'error' => $e->getMessage()]);
+
+            return false;
+        }
+    }
+
+    /** Batasnya dihitung dari semua pengajuan pesanan ini, supaya pesanan besar tidak bisa dipecah menjadi beberapa pengajuan kecil. */
+    private function automatic(Refund $refund): bool
+    {
+        return $refund->isOpen() && $refund->goods_waived_at === null && in_array($refund->reason_type, self::AUTO_REASONS, true) && $this->enabled()
+            && $refund->returnShipment()->where('status', RefundReturn::PENDING)->whereNull('issued_at')->exists()
+            && (int) Refund::where('order_id', $refund->order_id)->whereIn('status', Refund::CLAIMING)->sum('requested_amount') <= (int) Setting::where('key', 'refund.auto_label_max')->value('value');
+    }
+
+    /**
+     * Menerbitkan resi di Biteship setelah ACC, atau otomatis saat diajukan (`$actor` null, D-294). Kunci baris refund: klik ganda tidak
+     * membuat dua order kurir.
+     */
+    public function issue(Refund $refund, ?User $actor): RefundReturn
     {
         // Tanpa pengulangan transaksi: di dalamnya ada panggilan ke Biteship.
         return DB::transaction(function () use ($refund, $actor) {
             [$locked, $return] = $this->lock($refund);
 
-            if ($locked->status !== Refund::APPROVED || $locked->goods_waived_at !== null || $return->received_at !== null || ! in_array($return->status, RefundReturn::ISSUABLE, true)) {
+            $allowed = $actor === null ? $this->automatic($locked) : $locked->sendingBack();
+
+            if (! $allowed || $return->received_at !== null || ! in_array($return->status, RefundReturn::ISSUABLE, true)) {
                 throw ValidationException::withMessages(['refund' => 'Resi retur tidak bisa dibuat pada tahap ini. Muat ulang halaman.']);
             }
 
@@ -153,10 +192,15 @@ class RefundReturnService
                 'status' => $result['status'], 'provider_order_id' => $result['provider_order_id'], 'waybill_id' => $result['waybill_id'],
                 'routing_code' => $result['routing_code'], 'issued_at' => now(), 'expires_at' => now()->addDays(self::LABEL_DAYS),
                 // Resi yang baru terbit mendekati batas tetap bisa dipakai penuh.
-                'send_by' => $return->send_by?->max(now()->addDays(self::LABEL_DAYS)),
+                'send_by' => $actor === null ? now()->addDays(self::SEND_DAYS) : $return->send_by?->max(now()->addDays(self::LABEL_DAYS)),
             ])->save();
 
-            $locked->logHistory($locked->status, $locked->status, 'admin', $actor->id, "Resi retur dibuat ({$return->courier_label}).");
+            if ($actor === null) {
+                // Sama seperti saat disetujui: batas proses sementara, dihitung ulang saat barang diterima.
+                $locked->forceFill(['due_at' => now()->addDays(self::SEND_DAYS + RefundService::payoutDays())])->save();
+            }
+
+            $locked->logHistory($locked->status, $locked->status, $actor ? 'admin' : 'system', $actor?->id, 'Resi retur dibuat '.($actor ? '' : 'otomatis saat diajukan ')."({$return->courier_label}).");
             $this->announce($locked, $return);
 
             return $return;
@@ -223,13 +267,13 @@ class RefundReturnService
         $count = ['reminded' => 0, 'flagged' => 0];
         $due = RefundReturn::whereNull('received_at')->where('send_by', '<', now()->addDays(self::REMIND_DAYS))
             ->whereIn('status', [...RefundReturn::ISSUABLE, ...RefundReturn::WAITING_PICKUP, RefundReturn::SELF_SENT])
-            ->whereHas('refund', fn ($refund) => $refund->where('status', Refund::APPROVED)->whereNull('goods_waived_at'))->with('refund')->get();
+            ->whereHas('refund', fn ($refund) => $refund->returning())->with('refund')->get();
 
         foreach ($due as $row) {
             $done = DB::transaction(function () use ($row) {
                 [$locked, $return] = $this->lock($row->refund);
 
-                if ($locked->status !== Refund::APPROVED || $locked->goods_waived_at !== null || $return->received_at !== null || $return->send_by === null) {
+                if (! $locked->sendingBack() || $return->received_at !== null || $return->send_by === null) {
                     return null;
                 }
 
@@ -314,7 +358,7 @@ class RefundReturnService
 
             $recheck = $return->received_condition === 'problem' && $condition === 'good' && $actor->can('refunds.decide');
 
-            if ($locked->status !== Refund::APPROVED || $locked->goods_waived_at !== null || ($return->received_at !== null && ! $recheck)) {
+            if (! $locked->sendingBack() || ($return->received_at !== null && ! $recheck)) {
                 throw ValidationException::withMessages(['refund' => 'Barang retur ini sudah diperiksa atau pengajuannya sudah ditutup. Muat ulang halaman.']);
             }
 
@@ -325,7 +369,9 @@ class RefundReturnService
 
             if ($condition === 'good') {
                 $locked->forceFill(['due_at' => now()->addDays(RefundService::payoutDays())])->save();
-                $this->notify(['customer-service'], 'refund_approved', $locked, "Barang retur {$locked->refund_number} sudah diperiksa, {$locked->outcomeLabel()} siap ".($locked->customer_choice === 'refund' ? 'dikembalikan' : 'diberikan'));
+                $locked->isOpen()
+                    ? $this->notify(['store-admin', 'customer-service'], 'refund_review', $locked, "Barang retur {$locked->refund_number} sudah diperiksa dan sesuai, ".($locked->status === Refund::UNDER_REVIEW ? 'menunggu keputusan Admin Toko' : 'menunggu bukti diperiksa CS'))
+                    : $this->notify(['customer-service'], 'refund_approved', $locked, "Barang retur {$locked->refund_number} sudah diperiksa, {$locked->outcomeLabel()} siap ".($locked->customer_choice === 'refund' ? 'dikembalikan' : 'diberikan'));
             } else {
                 $this->notify(['store-admin', 'customer-service'], 'refund_return_problem', $locked, "Barang retur {$locked->refund_number} bermasalah, perlu keputusan Admin Toko");
             }
@@ -345,6 +391,8 @@ class RefundReturnService
         if (! $return) {
             throw ValidationException::withMessages(['refund' => 'Pengajuan ini tidak memakai pengiriman balik.']);
         }
+
+        $locked->setRelation('returnShipment', $return);
 
         return [$locked, $return];
     }

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Store;
 use App\Http\Controllers\Controller;
 use App\Models\Refund;
 use App\Models\Setting;
+use App\Services\RefundReturnService;
 use App\Services\RefundService;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -99,10 +100,14 @@ class RefundController extends Controller
 
         // Kontak pemilik baru saja dicocokkan: hanya sesi ini yang boleh menambah bukti.
         $request->session()->put("refund_evidence.{$refund->public_ref}", true);
+        // Bukti kepemilikannya sama dengan Cek Pesanan, jadi tamu bisa langsung membuka rincian pengajuannya.
+        $request->session()->put("order_access.{$refund->order->public_ref}", true);
 
         return $this->success('Refund requested.', [
             'refund_number' => $refund->refund_number,
+            'order_number' => $refund->order->order_number,
             'public_ref' => $refund->public_ref,
+            'order_ref' => $refund->order->public_ref,
             'reason_type' => $refund->reason_type,
             'requested_amount' => $refund->requested_amount,
             'contact_urls' => $this->contactUrls($refund),
@@ -110,7 +115,7 @@ class RefundController extends Controller
     }
 
     /** Satu foto atau video bukti (D-244), diunggah per berkas supaya yang gagal bisa diulang tanpa mengajukan lagi. */
-    public function evidence(Request $request, string $ref, RefundService $refunds): JsonResponse
+    public function evidence(Request $request, string $ref, RefundService $refunds, RefundReturnService $returns): JsonResponse
     {
         $refund = $this->owned($request, $ref);
 
@@ -121,7 +126,10 @@ class RefundController extends Controller
 
         $refund = $refunds->addEvidence($refund, $request->file('file'));
 
-        return $this->success('Evidence uploaded.', ['count' => count($refund->evidence_files ?? []), 'contact_urls' => $this->contactUrls($refund)], 201);
+        // D-294: resi retur terbit otomatis setelah bukti pertama tersimpan, jadi pengajuan tanpa bukti tidak mendapat resi.
+        $labelled = count($refund->evidence_files ?? []) === 1 && $returns->issueAutomatically($refund);
+
+        return $this->success('Evidence uploaded.', ['count' => count($refund->evidence_files ?? []), 'label_created' => $labelled, 'contact_urls' => $this->contactUrls($refund)], 201);
     }
 
     /** Jalur CS yang dipilih pelanggan di langkah 3; CS memakainya untuk menghubungi balik. */
@@ -142,14 +150,14 @@ class RefundController extends Controller
     }
 
     /**
-     * Isi awal pesan chat CS (D-283) dan tautan email admin, keduanya memuat nomor refund; email null bila belum diisi di Pengaturan.
+     * Isi awal pesan chat CS (D-283) dan tautan email admin, keduanya memuat nomor pesanan (D-292); email null bila belum diisi di Pengaturan.
      *
      * @return array{chat: string, email: string|null}
      */
     private function contactUrls(Refund $refund): array
     {
         $email = (string) Setting::where('key', 'contact.admin_email')->value('value');
-        $text = __('store.refundContact', ['refund' => $refund->refund_number], $refund->order->locale === 'en' ? 'en' : 'id');
+        $text = __('store.refundContact', ['order' => $refund->order->order_number], $refund->order->locale === 'en' ? 'en' : 'id');
 
         return [
             'chat' => $text,

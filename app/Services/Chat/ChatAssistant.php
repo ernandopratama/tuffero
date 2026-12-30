@@ -95,17 +95,9 @@ TXT;
     {
         $cards = [];
         foreach (array_unique(array_map('strtolower', $skus)) as $sku) {
-            $item = $this->catalog->find($sku);
-            if ($item && count($cards) < self::MAX_CARDS) {
-                $cards[] = [
-                    'sku' => $item['sku'],
-                    'name' => $item['name'][$lang] ?? $item['name']['id'],
-                    'price' => $item['price'],
-                    'normal' => $item['normal'],
-                    'in_stock' => $item['in_stock'],
-                    'path' => $item['path'],
-                    'photo' => $item['photos'][0]['src'] ?? null,
-                ];
+            $card = $this->catalog->card($sku, $lang);
+            if ($card && count($cards) < self::MAX_CARDS) {
+                $cards[] = $card;
             }
         }
 

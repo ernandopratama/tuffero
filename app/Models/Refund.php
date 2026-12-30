@@ -165,6 +165,55 @@ class Refund extends Model
         return $this->goods_waived_at === null && ($this->goods_back_required || $this->returnShipment !== null);
     }
 
+    /** Barangnya sedang atau sudah dikirim balik: disetujui, atau resinya terbit otomatis saat diajukan sebelum ada keputusan (D-294). */
+    public function sendingBack(): bool
+    {
+        return $this->goods_waived_at === null && ($this->status === self::APPROVED || $this->hasEarlyLabel());
+    }
+
+    /** Resi terbit sebelum Admin Toko memutuskan (D-294); tetap benar setelah resinya kedaluwarsa supaya bisa diterbitkan ulang. */
+    public function hasEarlyLabel(): bool
+    {
+        return $this->isOpen() && $this->goods_waived_at === null && $this->returnShipment?->issued_at !== null;
+    }
+
+    /** D-294: dengan resi otomatis, Admin Toko baru memutuskan setelah barang diperiksa dan sesuai. Resi yang batal atau kedaluwarsa tidak menahan. */
+    public function decisionProblem(): ?string
+    {
+        $return = $this->returnShipment;
+
+        return match (true) {
+            ! $this->hasEarlyLabel() || $return->isGood() => null,
+            $return->received_at !== null => 'Barang retur bermasalah. Tolak pengajuan, atau periksa ulang dan nyatakan barangnya sesuai.',
+            in_array($return->status, RefundReturn::ISSUABLE, true) => null,
+            default => 'Barang retur belum diterima dan diperiksa gudang.',
+        };
+    }
+
+    /**
+     * Pasangan query dari sendingBack().
+     *
+     * @param  Builder<Refund>  $query
+     */
+    public function scopeReturning(Builder $query): void
+    {
+        $query->whereNull('goods_waived_at')->where(fn (Builder $state) => $state->where('status', self::APPROVED)
+            ->orWhere(fn (Builder $early) => $early->whereIn('status', self::OPEN)->whereHas('returnShipment', fn (Builder $return) => $return->whereNotNull('issued_at'))));
+    }
+
+    /**
+     * Menunggu keputusan Admin Toko: pasangan query dari decisionProblem().
+     *
+     * @param  Builder<Refund>  $query
+     */
+    public function scopeDecidable(Builder $query): void
+    {
+        $query->where('status', self::UNDER_REVIEW)->where(fn (Builder $ready) => $ready->whereNotNull('goods_waived_at')
+            ->orWhereDoesntHave('returnShipment', fn (Builder $return) => $return->whereNotNull('issued_at')
+                ->where(fn (Builder $wait) => $wait->where('received_condition', 'problem')
+                    ->orWhere(fn (Builder $moving) => $moving->whereNull('received_at')->whereNotIn('status', RefundReturn::ISSUABLE)))));
+    }
+
     /** Admin Toko masih boleh mengecualikan kirim balik: bukti sudah lengkap, dana belum keluar, dan barang belum diterima. */
     public function canWaiveGoods(): bool
     {

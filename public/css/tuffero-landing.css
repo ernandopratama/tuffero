@@ -3847,8 +3847,8 @@ html .tf-hero-content.is-welcome{ padding-top: 44px; }
 .tf-refund-set legend h2{ margin: 0; font: 500 24px/32px var(--tf-serif); color: var(--tf-ink); }
 .tf-refund .tf-shop-rates label[aria-disabled="true"]{ opacity: 0.5; cursor: default; }
 .tf-refund-pref{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
-.tf-refund-pref .tf-btn{ justify-content: center; text-align: center; }
-.tf-refund-done .is-alt{ background: #fff; box-shadow: inset 0 0 0 1px var(--tf-brown); }
+.tf-refund-pref .tf-btn{ justify-content: center; text-align: center; height: auto; min-height: 44px; padding-block: 6px; }
+.tf-refund-done .is-alt{ background: #fff; box-shadow: inset 0 0 0 1px #CDBBA3; }
 .tf-refund-text{ display: block; width: 100%; padding: 12px 14px; border: 1px solid var(--tf-brown); border-radius: 4px; background: #fff; color: var(--tf-ink); font: 400 16px/24px var(--tf-sans); resize: vertical; }
 .tf-refund-text:focus-visible{ outline: 2px solid var(--tf-ink); outline-offset: 1px; }
 .tf .tf-auth-field > p.tf-refund-count{ text-align: right; }
@@ -3862,13 +3862,25 @@ html .tf-hero-content.is-welcome{ padding-top: 44px; }
 .tf-refund-total b{ flex: none; font: 600 22px/28px var(--tf-sans); color: var(--tf-ink); }
 .tf-refund-submit{ margin-top: 16px; }
 .tf-refund-submit:disabled{ opacity: 0.55; cursor: default; }
-/* Langkah 3: kepala berpusat, nomor sebagai tiket, lalu linimasa. */
-.tf-refund-donehead{ display: grid; justify-items: center; padding-top: 8px; text-align: center; }
-.tf-refund-ok{ display: grid; place-items: center; width: 56px; height: 56px; margin-bottom: 14px; border-radius: 50%; background: #5F7F4A; color: #fff; box-shadow: 0 0 0 8px #5F7F4A1F; }
-.tf-refund-ticket{ display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 20px; padding: 14px 14px 14px 18px; border: 1px dashed #C6A15B; border-radius: 14px; background: #FBF6EC; }
-.tf-refund-ticket > div{ min-width: 0; }
-.tf .tf-refund-label{ font: 500 12px/16px var(--tf-sans); color: var(--tf-brown); }
-.tf .tf-refund-number{ margin-top: 2px; font: 600 22px/30px var(--tf-sans); letter-spacing: 0.02em; color: var(--tf-ink); overflow-wrap: anywhere; }
+/* Langkah 3: kepala rata kiri, tiket nomor pesanan bergaris sobek (tindakan utama di potongannya), linimasa, lalu bantuan. */
+.tf-refund-donehead{ display: flex; align-items: center; gap: 18px; }
+.tf-refund-donehead h2{ margin: 0; }
+.tf .tf-refund-donehead .tf-shop-note{ margin-top: 4px; }
+.tf-refund-ok{ flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: #5F7F4A; color: #fff; animation: tf-refund-ok 420ms var(--tf-ease-out) 120ms both; }
+@keyframes tf-refund-ok{ from{ opacity: 0; transform: scale(0.6); } }
+.tf-refund-ticket{ margin-top: 28px; border-radius: 18px; background: #F8EFDC; }
+.tf-refund-ticket-no{ display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 24px; }
+.tf-refund-ticket-no > div{ min-width: 0; }
+.tf .tf-refund-label{ font: 500 13px/18px var(--tf-sans); color: var(--tf-brown); }
+.tf .tf-refund-number{ margin-top: 4px; font: 600 24px/32px var(--tf-sans); letter-spacing: 0.01em; color: var(--tf-ink); overflow-wrap: anywhere; }
+.tf .tf-refund-ticket .tf-copy:not(.is-done){ border-color: #CDB27A; background: transparent; }
+.tf-refund-stub{ position: relative; padding: 20px 24px 24px; border-top: 2px dashed #D9C08A; }
+.tf-refund-stub::before, .tf-refund-stub::after{ content: ""; position: absolute; top: -13px; width: 24px; height: 24px; border-radius: 50%; background: #fff; }
+.tf-refund-stub::before{ left: -13px; }
+.tf-refund-stub::after{ right: -13px; }
+.tf-refund-help{ display: grid; gap: 16px; margin-top: 12px; padding-top: 24px; border-top: 1px solid var(--tf-line); }
+.tf .tf-refund-help .tf-refund-h{ margin-top: 0; }
+.tf-refund-help .tf-refund-pref{ margin-top: 0; }
 .tf-refund-copy{ flex: none; padding: 0; border: 0; cursor: pointer; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: #fff; color: var(--tf-ink); box-shadow: inset 0 0 0 1px #C6A15B66; transition: transform 160ms var(--tf-ease-out); }
 .tf-refund-copy span{ display: grid; }
 .tf-refund-copy:active{ transform: scale(0.96); }
@@ -3878,7 +3890,12 @@ html .tf-hero-content.is-welcome{ padding-top: 44px; }
 .tf-refund-done .tf-refund-next li::before{ z-index: 1; width: 26px; height: 26px; background: #F3E7CF; }
 .tf-refund-done .tf-refund-next li::after{ content: ""; position: absolute; left: 12px; top: 30px; bottom: 4px; width: 2px; border-radius: 2px; background: #F3E7CF; }
 .tf-refund-done .tf-refund-next li:not(:has(~ li:not([style*="none"])))::after{ display: none; }
-.tf-refund-again{ width: 100%; margin-top: 4px; }
+/* Chat dengan CS cokelat tua, supaya beda dari tombol utama (emas) dan Email (garis tepi). */
+.tf .tf-refund-done .tf-refund-chat{ background: var(--tf-ink); color: var(--tf-ivory) !important; }
+.tf-refund-chat-phone{ display: none; }
+.tf-refund-again{ display: block; min-height: 44px; margin: 16px auto 0; padding: 0 16px; border: 0; background: none; color: var(--tf-ink); font: 600 14px/20px var(--tf-sans); text-decoration: underline; text-decoration-color: var(--tf-gold); text-decoration-thickness: 2px; text-underline-offset: 6px; cursor: pointer; }
+.tf-refund-again:focus-visible{ outline: 2px solid var(--tf-ink); outline-offset: 2px; border-radius: 8px; }
+.tf-refund-detail{ width: 100%; height: 50px; padding-inline: 12px; font-size: 15px; }
 /* Layar sentuh: tautan teks "Salin nomor" dan "Ajukan barang lain" setinggi 24 px; area ketuk diperluas tanpa mengubah tampilan atau tata letak. */
 /* D-161: tautan pesanan di galat batas belum dibayar, area sentuh 44px tanpa mengubah tampilan. */
 @media (pointer: coarse){ #co-unpaid .tf-co-inline{ position: relative; display: inline-block; } #co-unpaid .tf-co-inline::after{ content: ""; position: absolute; inset: -15px -8px; } }
@@ -3894,7 +3911,7 @@ html .tf-hero-content.is-welcome{ padding-top: 44px; }
 	.tf-refund-bar{ flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce){
-	.tf-refund-reveal{ animation: none; }
+	.tf-refund-reveal, .tf-refund-ok{ animation: none; }
 	.tf-refund-qty button{ transition: none; }
 }
 /* Ajukan refund, revisi tampilan 18 Des 2026. Desktop (>=1024px): dua kolom, kiri judul + aturan menempel saat digulir.
@@ -3906,12 +3923,13 @@ html .tf-hero-content.is-welcome{ padding-top: 44px; }
 .tf-refund > div:not(.tf-shop-card), .tf-refund-form, .tf-refund .tf-shop-card + .tf-shop-card, .tf-refund > .tf-shop-card + div, .tf-refund-form .tf-shop-card + .tf-shop-card, .tf-refund-bar + .tf-shop-card, .tf-refund-bar + form{ margin-top: 0; }
 .tf-refund .tf-shop-card{ border-radius: 16px; box-shadow: 0 18px 40px -32px #2B1B1466; }
 
-/* Kartu judul krem-emas, senada dengan header Pesanan Selesai. */
-.tf-refund .tf-refund-hero{ position: relative; overflow: hidden; border-color: #E6CF9F; background: radial-gradient(120% 120% at 100% 0%, #FFFBF3 0%, #F8ECD3 60%, #F0DDB4 100%); }
-.tf-refund-hero-ico{ display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: linear-gradient(145deg, #E2C384, #A8823E); box-shadow: inset 0 1px 0 #FFFFFF73; color: var(--tf-ink); }
-.tf .tf-refund-tag{ display: inline-flex; width: fit-content; margin-top: 16px; padding: 4px 12px; border: 1px solid #E9B496; border-radius: 999px; background: #F8E3D6; color: #8A4A2F; font: 600 12px/18px var(--tf-sans); }
-.tf-refund-hero .tf-shop-title{ margin-top: 10px; font-size: 36px; line-height: 42px; }
-.tf-refund-hero .tf-shop-lead{ font-size: 15px; line-height: 24px; }
+/* Judul dan aturan menyatu menjadi satu panel: kepala cokelat tua, aturan di bawahnya. */
+.tf-refund .tf-refund-side{ gap: 0; border-radius: 20px; box-shadow: 0 18px 40px -32px #2B1B1466; }
+.tf-refund .tf-refund-side .tf-shop-card{ box-shadow: none; }
+.tf-refund .tf-refund-hero{ border: 0; border-radius: 20px 20px 0 0; background: var(--tf-ink); }
+.tf-refund .tf-refund-rulebox{ border-top: 0; border-radius: 0 0 20px 20px; }
+.tf .tf-refund-hero .tf-shop-title{ margin: 0; font-size: 38px; line-height: 42px; color: var(--tf-ivory); text-wrap: balance; }
+.tf .tf-refund-hero .tf-shop-lead{ margin-top: 14px; font-size: 15px; line-height: 24px; color: #E8DCCB; }
 
 /* Aturan singkat: kartu lipat. */
 .tf-refund-rulebox summary{ display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin: -8px 0; font: 500 22px/30px var(--tf-serif); color: var(--tf-ink); list-style: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -3919,23 +3937,27 @@ html .tf-hero-content.is-welcome{ padding-top: 44px; }
 .tf-refund-rulebox summary:focus-visible{ outline: 2px solid var(--tf-ink); outline-offset: 4px; border-radius: 8px; }
 .tf-refund-chev{ flex: none; color: var(--tf-brown); transition: transform 200ms var(--tf-ease-out); }
 .tf-refund-rulebox[open] .tf-refund-chev{ transform: rotate(180deg); }
-.tf-refund-rulebox .tf-refund-rules{ gap: 12px; margin-top: 20px; }
-.tf-refund-rulebox .tf-refund-rules li{ display: grid; grid-template-columns: 36px minmax(0, 1fr); align-items: start; gap: 12px; padding: 0; }
+.tf-refund-rulebox .tf-refund-rules{ gap: 0; margin-top: 12px; }
+.tf-refund-rulebox .tf-refund-rules li{ display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: start; gap: 14px; padding: 14px 0; border-top: 1px solid var(--tf-line); }
+.tf-refund-rulebox .tf-refund-rules li:first-child{ border-top: 0; }
+.tf-refund-rulebox .tf-refund-rules li:last-child{ padding-bottom: 0; }
 .tf-refund-rulebox .tf-refund-rules li::before{ content: none; }
-.tf-refund-rule-ico{ display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: #C6A15B26; color: #7A5A22; }
-.tf-refund-rules li:nth-child(2) .tf-refund-rule-ico{ background: #F8E3D6; color: #8A4A2F; }
-.tf-refund-rules li:nth-child(3) .tf-refund-rule-ico{ background: #E4EBDA; color: #3E5A34; }
-.tf-refund-rules li:nth-child(4) .tf-refund-rule-ico{ background: #EFE6DA; color: var(--tf-brown); }
-.tf-refund-rules li > span:last-child{ padding-top: 7px; }
+.tf-refund-rule-ico{ display: grid; margin-top: 1px; color: #9A7A3A; }
 
-/* Penanda langkah. */
-.tf .tf-refund-steps{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 6px; border: 1px solid var(--tf-line); border-radius: 999px; background: #fff; list-style: none; }
-.tf-refund-steps li{ display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; min-height: 40px; padding: 0 10px; border-radius: 999px; color: var(--tf-brown); font: 500 13px/18px var(--tf-sans); transition: background-color 200ms ease, color 200ms ease; }
-.tf-refund-steps li > span:last-child{ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tf-refund-step-num{ flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #EFE6DA; font: 700 12px/1 var(--tf-sans); }
-.tf-refund-steps li.is-on{ background: var(--tf-ink); color: var(--tf-ivory); font-weight: 600; }
-.tf-refund-steps li.is-on .tf-refund-step-num{ background: var(--tf-gold); color: var(--tf-ink); }
-.tf-refund-steps li.is-done .tf-refund-step-num{ background: #6F8A5C; color: #fff; }
+/* Penanda langkah: titik pada satu garis; garis dan titik yang sudah lewat berwarna hijau, langkah sekarang cokelat tua. */
+.tf .tf-refund-steps{ display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 0; padding: 4px 0; list-style: none; }
+.tf-refund-steps li{ position: relative; display: grid; justify-items: center; gap: 8px; min-width: 0; padding: 0 4px; color: var(--tf-brown); font: 500 14px/20px var(--tf-sans); text-align: center; }
+.tf-refund-steps li + li::before{ content: ""; position: absolute; top: 17px; right: calc(50% + 26px); left: calc(-50% + 26px); height: 2px; border-radius: 2px; background: #DCCDB6; transition: background-color 200ms ease; }
+.tf-refund-step-num{ display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 2px #DCCDB6; font: 600 14px/1 var(--tf-sans); transition: background-color 200ms ease, color 200ms ease; }
+.tf-refund-step-num b{ font-weight: inherit; }
+.tf-refund-step-num svg{ display: none; }
+.tf-refund-steps li:is(.is-done, .is-on) + li:is(.is-done, .is-on)::before{ background: #5F7F4A; }
+.tf-refund-steps li.is-on{ color: var(--tf-ink); font-weight: 600; }
+.tf-refund-steps li.is-on .tf-refund-step-num{ background: var(--tf-ink); box-shadow: 0 0 0 5px #C6A15B40; color: var(--tf-ivory); }
+.tf-refund-steps li:is(.is-done, .is-on:last-child) .tf-refund-step-num{ background: #5F7F4A; box-shadow: none; color: #fff; }
+.tf-refund-steps li.is-on:last-child .tf-refund-step-num{ box-shadow: 0 0 0 5px #5F7F4A2E; }
+.tf-refund-steps li:is(.is-done, .is-on:last-child) .tf-refund-step-num b{ display: none; }
+.tf-refund-steps li:is(.is-done, .is-on:last-child) .tf-refund-step-num svg{ display: block; }
 
 /* Form: kolom, pilihan, dan tombol lebih lembut; jarak tombol dari kolom terakhir. */
 .tf-refund .tf-auth-input, .tf-refund .tf-refund-text{ border-color: #CDBBA3; border-radius: 12px; transition: border-color 150ms ease, box-shadow 150ms ease; }
@@ -3951,11 +3973,11 @@ html .tf-hero-content.is-welcome{ padding-top: 44px; }
 .tf-refund-total{ border: 1px solid #E6CF9F; border-radius: 12px; background: linear-gradient(135deg, #FBF1DC, #F6F0E5); }
 .tf-refund-bar{ border-left: 4px solid var(--tf-gold); }
 .tf .tf-refund .tf-auth-notice{ border-radius: 12px; }
-.tf-refund .tf-refund-done{ border-color: #B7CBA0; background: linear-gradient(180deg, #F3F7EE, #fff 40%); }
 
 @media (min-width: 768px) and (max-width: 1023px){
 	.tf-refund-layout{ max-width: 720px; margin-inline: auto; }
-	.tf-refund-rulebox .tf-refund-rules{ grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; }
+	.tf-refund-rulebox .tf-refund-rules{ grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; }
+	.tf-refund-rulebox .tf-refund-rules li:nth-child(2){ border-top: 0; }
 }
 @media (min-width: 768px){
 	/* Tablet dan desktop: aturan selalu terbuka, judul aturan bukan tombol. */
@@ -3968,17 +3990,22 @@ html .tf-hero-content.is-welcome{ padding-top: 44px; }
 	.tf-refund .tf-shop-card{ padding: 28px; }
 }
 @media (max-width: 767px){
-	.tf-refund-hero .tf-shop-title{ font-size: 30px; line-height: 36px; }
-	.tf-refund-hero-ico{ width: 44px; height: 44px; }
+	.tf .tf-refund-hero .tf-shop-title{ font-size: 30px; line-height: 36px; }
 	.tf-refund-rulebox summary{ font-size: 20px; line-height: 28px; }
-	/* HP: langkah aktif melebar dengan labelnya, langkah lain hanya nomor. */
-	.tf .tf-refund-steps{ display: flex; gap: 4px; }
-	.tf-refund-steps li{ flex: none; width: 40px; gap: 6px; padding: 0; font-size: 13px; }
-	.tf-refund-steps li.is-on{ flex: 1 1 auto; width: auto; padding: 0 14px 0 8px; justify-content: flex-start; }
-	.tf-refund-steps li:not(.is-on) > span:last-child{ display: none; }
+	.tf-refund-steps li{ font-size: 13px; line-height: 18px; }
+	.tf-refund-donehead{ align-items: flex-start; gap: 14px; }
+	.tf-refund-ok{ width: 48px; height: 48px; }
+	.tf-refund-ticket{ margin-top: 22px; }
+	.tf-refund-ticket-no{ padding: 18px; }
+	.tf .tf-refund-number{ font-size: 22px; line-height: 28px; }
+	.tf-refund-stub{ padding: 18px; }
+	.tf-refund-chat-phone{ display: block; margin-top: 18px; padding-top: 18px; border-top: 1px dashed #CDB27A; }
+	.tf-refund-chat-phone .tf-btn{ width: 100%; height: 50px; font-size: 15px; }
+	.tf-refund-pref{ grid-template-columns: minmax(0, 1fr); }
+	.tf-refund-pref .tf-refund-chat, .tf-refund-help:not(:has(a:not([style*="none"]))){ display: none; }
 	.tf-refund .tf-shop-card{ padding: 20px 18px; }
 }
-@media (prefers-reduced-motion: reduce){ .tf-refund-chev, .tf-refund-steps li{ transition: none; } }
+@media (prefers-reduced-motion: reduce){ .tf-refund-chev, .tf-refund-step-num, .tf-refund-steps li + li::before{ transition: none; } }
 .tf .tf-legal-version{ margin-top: 8px; font-size: 14px; line-height: 22px; color: var(--tf-brown); }
 
 /* Syarat & Ketentuan (kiri) dan Kebijakan Privasi (kanan), D-139. Dua kartu berdampingan di layar lebar, bertumpuk di HP.

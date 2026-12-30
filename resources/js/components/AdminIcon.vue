@@ -56,6 +56,8 @@ const PATHS = {
     calendar: 'M5 5h14a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2zM3 10h18M8 3v4m8-4v4',
     info: 'M3 12a9 9 0 1018 0 9 9 0 10-18 0M12 11v5M12 8v.01',
     chat: 'M4 5h16v11H9l-5 4V5z',
+    phone: 'M5 4h4l2 5-2.5 1.5a11 11 0 005 5L15 13l5 2v4a2 2 0 01-2 2A16 16 0 013 6a2 2 0 012-2z',
+    send: 'M21 3L10 14M21 3l-7 18-4-7-7-4 18-7z',
     mail: 'M3 6h18v12H3V6zM3 7l9 7 9-7',
     'chevron-up': 'M6 15l6-6 6 6',
     document: 'M7 3h7l5 5v13H7V3zM14 3v5h5M10 13h6M10 17h6',

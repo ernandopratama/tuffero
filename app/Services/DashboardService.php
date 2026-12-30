@@ -310,15 +310,15 @@ class DashboardService
         }
 
         if ($user->can('refunds.decide')) {
-            $add('refund_decide', Refund::where('status', Refund::UNDER_REVIEW)->count(), ':n refund menunggu keputusan Anda', 'warn', 'AdminRefunds');
-            // D-239: disetujui, tetapi resinya gagal, batal, atau kedaluwarsa, atau barangnya dinyatakan bermasalah.
-            $add('refund_return_problem', Refund::where('status', Refund::APPROVED)->whereNull('goods_waived_at')->whereHas('returnShipment', fn (Builder $return) => $return
+            $add('refund_decide', Refund::decidable()->count(), ':n refund menunggu keputusan Anda', 'warn', 'AdminRefunds');
+            // D-239, D-294: barang harus kembali, tetapi resinya gagal, batal, atau kedaluwarsa, atau barangnya dinyatakan bermasalah.
+            $add('refund_return_problem', Refund::returning()->whereHas('returnShipment', fn (Builder $return) => $return
                 ->where('received_condition', 'problem')
                 ->orWhere(fn (Builder $open) => $open->whereNull('received_at')->whereIn('status', RefundReturn::ISSUABLE)))->count(), ':n retur perlu tindakan Anda (resi belum ada atau barang bermasalah)', 'bad', 'AdminRefunds');
         }
 
         if ($user->can('refunds.receive')) {
-            $add('refund_return_check', RefundReturn::where('status', 'delivered')->whereNull('received_at')->whereHas('refund', fn (Builder $refund) => $refund->where('status', Refund::APPROVED))->count(), ':n barang retur tiba dan perlu diperiksa', 'warn', 'AdminRefundReturns');
+            $add('refund_return_check', RefundReturn::where('status', 'delivered')->whereNull('received_at')->whereHas('refund', fn (Builder $refund) => $refund->returning())->count(), ':n barang retur tiba dan perlu diperiksa', 'warn', 'AdminRefundReturns');
         }
 
         // Draf konten AI Marketing yang menunggu keputusan (D-062, D-079): Pemilik dan Super Admin memutuskan.
@@ -441,10 +441,10 @@ class DashboardService
     {
         $statuses = [
             ...($shown('refund_process') ? [Refund::SUBMITTED, Refund::AWAITING_EVIDENCE] : []),
-            ...($shown('refund_decide') ? [Refund::UNDER_REVIEW] : []),
         ];
 
         return ($statuses === [] ? 0 : Refund::whereIn('status', $statuses)->where('due_at', '<', $this->now)->count())
+            + ($shown('refund_decide') ? Refund::decidable()->where('due_at', '<', $this->now)->count() : 0)
             + ($shown('refund_payout') ? Refund::payable()->where('due_at', '<', $this->now)->count() : 0);
     }
 
@@ -870,7 +870,7 @@ class DashboardService
     /** Refund yang menunggu keputusan Admin Toko (`refunds.decide`), yang paling mendekati batas dulu. */
     private function refundDecideQueue(string $key): array
     {
-        $rows = Refund::with('order:id,order_number')->where('status', Refund::UNDER_REVIEW)->orderBy('due_at')->limit(3)->get()->map(fn (Refund $r) => [
+        $rows = Refund::with('order:id,order_number')->decidable()->orderBy('due_at')->limit(3)->get()->map(fn (Refund $r) => [
             'icon' => 'undo', 'tone' => $r->isOverdue() ? 'bad' : 'warn', 'title' => $r->refund_number, 'subtitle' => 'Pesanan '.$r->order->order_number.($r->isOverdue() ? ' · Lewat batas' : ''),
             'chip' => ['text' => 'Keputusan Anda', 'tone' => $r->isOverdue() ? 'bad' : 'warn'], 'to' => 'AdminRefunds',
         ])->all();

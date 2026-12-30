@@ -18,8 +18,8 @@ import { formatDate } from '../../utils/datetime';
 import { REFUND_REASON } from '../../utils/orderLabels';
 import { customerWaLink } from '../../utils/whatsapp';
 
-// Laporan masalah pelanggan (D-282). Pelanggan melapor lebih dulu; CS membuka form refund/retur atau menutup laporan.
-// Form pengajuan ditolak server selama belum dibuka di sini. Admin Toko dan Pemilik hanya melihat.
+// Laporan masalah yang dicatat CS (D-282, D-293). Refund/retur biasanya dimulai dari Chat Pelanggan; di sini untuk laporan lewat WhatsApp, email, atau telepon
+// supaya batas klaimnya tidak habis. Status "Menunggu CS" tinggal sisa alur lama. Admin Toko dan Pemilik hanya melihat.
 const COLUMNS = [
     { key: 'complaint_number', label: 'Laporan' },
     { key: 'order_number', label: 'Pesanan' },
@@ -46,7 +46,7 @@ const countOf = (tab) => (tab.value === '' ? Object.values(counts.value).reduce(
 const statusOf = (row) => (row.is_expired ? { tone: 'neutral', label: 'Form kedaluwarsa' }
     : { waiting: { tone: 'warn', label: 'Menunggu CS' }, opened: { tone: 'ok', label: 'Form dibuka' }, closed: { tone: 'neutral', label: 'Ditutup' } }[row.status]);
 const canOpen = (row) => canProcess.value && (row.status === 'waiting' || row.is_expired);
-const contactLink = (row) => customerWaLink(row.customer_phone, `Halo ${row.customer_name}, kami dari Tuffero terkait laporan ${row.complaint_number} untuk pesanan ${row.order_number}.`);
+const contactLink = (row) => customerWaLink(row.customer_phone, `Halo ${row.customer_name}, kami dari Tuffero terkait laporan masalah pada pesanan ${row.order_number}.`);
 const refundRoute = (refund) => ({ name: refund.choice === 'refund' ? 'AdminRefundDetail' : 'AdminReplacementDetail', params: { number: refund.number } });
 
 const busy = ref(false);
@@ -125,7 +125,7 @@ const ghostBtn = `inline-flex min-h-10 items-center rounded-full border border-s
 
 <template>
   <div class="flex flex-wrap items-end justify-between gap-space-md">
-    <PageHeader title="Laporan Pelanggan" description="Pelanggan melapor ke CS sebelum mengajukan refund atau retur. CS memeriksa laporan, lalu membuka form pengajuan atau menutup laporan. Admin Toko tetap memutuskan refund." />
+    <PageHeader title="Laporan Pelanggan" description="Refund dan retur diminta lewat Chat Pelanggan, dan izin yang Anda beri di sana ikut tercatat di sini. Catat sendiri hanya bila pelanggan melapor lewat WhatsApp, email, atau telepon. Form lalu bisa diisi dalam 3 hari." />
     <TableToolbar v-model="search" placeholder="Cari nomor laporan, pesanan, atau nama">
       <AddButton v-if="canProcess" label="Catat laporan" @click="openRecord()" />
     </TableToolbar>
@@ -211,7 +211,7 @@ const ghostBtn = `inline-flex min-h-10 items-center rounded-full border border-s
 
   <AppModal ref="closeDialog" variant="delete" icon="x" size="lg" title="Tutup laporan" :subtitle="current?.complaint_number">
     <form id="complaint-close" class="space-y-space-md" @submit.prevent="act('close', { reason: closeReason }, closeDialog)">
-      <p class="text-body-sm">Laporan selesai tanpa pengajuan refund. Pelanggan dikabari tanpa alasan di bawah, dan boleh melapor lagi selama batas klaimnya belum lewat.</p>
+      <p class="text-body-sm">Laporan selesai tanpa pengajuan refund. Pelanggan dikabari tanpa alasan di bawah, dan tetap boleh mengisi form selama batas klaimnya belum lewat.</p>
       <FormField label="Alasan" :error="actionError" hint="Hanya untuk staf, tersimpan di audit log.">
         <textarea v-model="closeReason" rows="3" required minlength="5" maxlength="255" :class="`${field} resize-none`"></textarea>
       </FormField>

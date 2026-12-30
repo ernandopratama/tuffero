@@ -515,7 +515,7 @@ const initials = computed(() => (auth.user?.name || '?').split(/\s+/).slice(0, 2
 
       <main id="admin-main" tabindex="-1" class="min-w-0 flex-1 focus:outline-none">
         <div class="mx-auto max-w-[1328px]">
-          <div :class="{ 'mb-4 flex flex-wrap gap-2': !wide }">
+          <div class="admin-chips" :class="{ 'mb-4 flex justify-center gap-2': !wide }">
             <Teleport defer to="#topbar-start" :disabled="!wide"><TopbarChips /></Teleport>
           </div>
           <router-view></router-view>

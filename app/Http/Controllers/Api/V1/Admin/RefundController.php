@@ -66,8 +66,12 @@ class RefundController extends Controller
             'complaint_number' => $refund->complaint?->complaint_number,
             'return' => ($return = $refund->returnShipment) ? [
                 ...$return->only(['courier_label', 'fee', 'payer', 'status', 'waybill_id', 'issued_at', 'expires_at', 'send_by', 'received_at', 'received_condition', 'received_note']),
-                'can_issue' => $refund->status === Refund::APPROVED && $refund->goods_waived_at === null && $return->received_at === null && in_array($return->status, RefundReturn::ISSUABLE, true),
+                // Resi terbit saat diajukan, sebelum ada keputusan (D-294).
+                'early' => $refund->hasEarlyLabel(),
+                'can_issue' => $refund->sendingBack() && $return->received_at === null && in_array($return->status, RefundReturn::ISSUABLE, true),
             ] : null,
+            // Alasan Admin Toko belum boleh menyetujui: barang dari resi otomatis belum diperiksa (D-294).
+            'decision_problem' => $refund->decisionProblem(),
             'contact_preference' => $refund->contact_preference,
             'requester_email' => $refund->requester_email,
             'requester_phone' => $refund->requester_phone,
@@ -179,7 +183,7 @@ class RefundController extends Controller
 
         // Persetujuan sudah tersimpan; Biteship yang gagal tidak membatalkannya. Resi bisa dibuat lagi dari rincian refund.
         $problem = null;
-        if ($approved->needsGoodsBack() && in_array($approved->returnShipment?->status, RefundReturn::ISSUABLE, true)) {
+        if ($approved->needsGoodsBack() && $approved->returnShipment?->received_at === null && in_array($approved->returnShipment?->status, RefundReturn::ISSUABLE, true)) {
             try {
                 $this->returns->issue($approved, $request->user());
             } catch (ValidationException $e) {
@@ -215,7 +219,7 @@ class RefundController extends Controller
         $search = $request->string('search')->trim()->toString();
 
         $page = RefundReturn::with('refund.order:id,order_number,customer_name', 'refund.items.orderItem')
-            ->when($done, fn ($query) => $query->whereNotNull('received_at'), fn ($query) => $query->whereNull('received_at')->whereHas('refund', fn ($refund) => $refund->where('status', Refund::APPROVED)->whereNull('goods_waived_at')))
+            ->when($done, fn ($query) => $query->whereNotNull('received_at'), fn ($query) => $query->whereNull('received_at')->whereHas('refund', fn ($refund) => $refund->returning()))
             ->when($search !== '', fn ($query) => $query->where(fn ($inner) => $inner
                 ->where('waybill_id', 'like', "%{$search}%")
                 ->orWhereHas('refund', fn ($refund) => $refund->where('refund_number', 'like', "%{$search}%")
@@ -255,7 +259,7 @@ class RefundController extends Controller
             ...$return->only(['courier_label', 'payer', 'status', 'waybill_id', 'issued_at', 'expires_at', 'received_at', 'received_condition', 'received_note']),
             'received_by' => $return->receivedBy?->name,
             // Sama seperti RefundDetail: pemeriksa pertama, atau Admin Toko yang memutuskan ulang barang bermasalah.
-            'can_check' => $refund->status === Refund::APPROVED && $refund->goods_waived_at === null && ($return->received_at === null || ($return->received_condition === 'problem' && $request->user()->can('refunds.decide'))),
+            'can_check' => $refund->sendingBack() && ($return->received_at === null || ($return->received_condition === 'problem' && $request->user()->can('refunds.decide'))),
             'can_view_refund' => $request->user()->can('refunds.view'),
             'items' => $refund->items->map(fn ($line) => ['name' => $line->orderItem->product_name_snapshot, 'variant' => $line->orderItem->variant_name_snapshot, 'quantity' => $line->quantity])->values(),
             'evidence_files' => collect($refund->evidence_files ?? [])->map(fn (array $file, int $i) => ['url' => "/api/v1/admin/refund-returns/{$refund->public_ref}/evidence/{$i}", 'video' => str_starts_with($file['mime'], 'video/')])->all(),
@@ -362,6 +366,8 @@ class RefundController extends Controller
             'estimate' => $estimate,
             'total_refund' => $estimate['total'] ?? $refund->totalRefund(),
             'due_at' => $refund->due_at,
+            // Barang ditunggu: sudah disetujui, atau resinya terbit saat diajukan (D-294).
+            'sending_back' => $refund->sendingBack() && $refund->goodsBackProblem() !== null,
             'is_overdue' => $refund->isOverdue(),
             'created_at' => $refund->created_at,
         ];

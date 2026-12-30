@@ -1,17 +1,15 @@
 @extends('store.layouts.app', ['legacy' => false])
 
-{{-- Refund atau retur (D-031, D-246, D-282). Empat langkah dalam satu halaman: cari pesanan, lapor ke CS, isi form setelah CS membukanya, konfirmasi.
-     Harga, jumlah, dan batas waktu dihitung server; angka di layar hanya perkiraan. Foto dan video bukti diunggah di langkah 3 (D-244). --}}
+{{-- Refund atau retur (D-031, D-246, D-293). Tiga langkah dalam satu halaman: cari pesanan, isi form, konfirmasi. Form terbuka setelah CS mengizinkan lewat chat.
+     Harga, jumlah, dan batas waktu dihitung server; angka di layar hanya perkiraan. Foto dan video bukti diunggah saat form dikirim (D-244). --}}
 @section('content')
-	<script type="application/json" id="tf-refund-data">{{ $site->json([...\Illuminate\Support\Arr::only($c, ['orderLine', 'windowOpen', 'windowClosed', 'reasons', 'choices', 'choiceMoney', 'choiceText', 'choiceAfterReturn', 'choiceAfterReview', 'available', 'unavailable', 'errors', 'tooMany', 'failed', 'copied', 'return', 'submit', 'doneText', 'report']), 'etd' => __('store.pages.checkout.etd'), 'evidence' => [...$c['evidence'], 'max' => \App\Services\RefundService::EVIDENCE_MAX_FILES, 'maxBytes' => \App\Services\RefundService::evidenceMaxBytes()]]) }}</script>
+	<script type="application/json" id="tf-refund-data">{{ $site->json([...\Illuminate\Support\Arr::only($c, ['gate', 'orderLine', 'windowOpen', 'windowClosed', 'reasons', 'choices', 'choiceMoney', 'choiceText', 'choiceAfterReturn', 'choiceAfterReview', 'available', 'unavailable', 'errors', 'tooMany', 'failed', 'copied', 'return', 'submit', 'doneText']), 'etd' => __('store.pages.checkout.etd'), 'evidence' => [...$c['evidence'], 'max' => \App\Services\RefundService::EVIDENCE_MAX_FILES, 'maxBytes' => \App\Services\RefundService::evidenceMaxBytes()]]) }}</script>
 	{{-- Tata letak (revisi 18 Des 2026): desktop dua kolom (kiri judul + aturan menempel, kanan langkah); tablet dan HP satu kolom.
 	     Aturan singkat memakai <details>: terbuka di tablet/desktop, tertutup bawaan di HP (diatur refund.js saat init). --}}
 	<main class="tf-wrap tf-shop tf-refund" x-data="refundPage">
 		<div class="tf-refund-layout">
 		<aside class="tf-refund-side">
 			<div class="tf-shop-card tf-refund-hero">
-				<span class="tf-refund-hero-ico" aria-hidden="true">{{ $site->lineIcon('receipt', 24) }}</span>
-				<p class="tf-refund-tag">{{ $c['eyebrow'] }}</p>
 				<h1 class="tf-shop-title">{{ $c['title'] }}</h1>
 				<p class="tf-shop-lead">{{ $c['lead'] }}</p>
 			</div>
@@ -22,7 +20,7 @@
 				</summary>
 				<ul class="tf-refund-rules">
 					@foreach ($c['rules'] as $i => $rule)
-						<li><span class="tf-refund-rule-ico" aria-hidden="true">{{ $site->lineIcon(['chat', 'box', 'alert', 'play', 'card'][$i] ?? 'info', 18) }}</span><span>{{ $rule }}</span></li>
+						<li><span class="tf-refund-rule-ico" aria-hidden="true">{{ $site->lineIcon(['receipt', 'box', 'alert', 'play', 'card'][$i] ?? 'info', 20) }}</span><span>{{ $rule }}</span></li>
 					@endforeach
 				</ul>
 			</details>
@@ -31,8 +29,8 @@
 		<div class="tf-refund-main">
 		{{-- Penanda langkah: hanya tampilan, mengikuti `step` di refund.js. --}}
 		<ol class="tf-refund-steps" aria-label="{{ $c['stepsLabel'] }}">
-			@foreach (['verify', 'report', 'form', 'done'] as $i => $key)
-				<li :class="stepClass('{{ $key }}')" :aria-current="step === '{{ $key }}' ? 'step' : null"><span class="tf-refund-step-num">{{ $i + 1 }}</span><span>{{ $c['steps'][$i] }}</span></li>
+			@foreach (['verify', 'form', 'done'] as $i => $key)
+				<li :class="stepClass('{{ $key }}')" :aria-current="step === '{{ $key }}' ? 'step' : null"><span class="tf-refund-step-num"><b>{{ $i + 1 }}</b>{{ $site->lineIcon('check', 16) }}</span><span>{{ $c['steps'][$i] }}</span></li>
 			@endforeach
 		</ol>
 
@@ -46,7 +44,7 @@
 
 				<form @submit.prevent="find">
 					<div class="tf-auth-field">
-						<label for="rf-number">{{ $c['number'] }}</label>
+						<label for="rf-number">{{ $c['numberField'] }}</label>
 						<div class="tf-auth-input"><input id="rf-number" x-model="form.order_number" required maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="{{ $c['numberPlaceholder'] }}"></div>
 					</div>
 					<div class="tf-auth-field">
@@ -59,8 +57,8 @@
 			</div>
 		</template>
 
-		{{-- Langkah 2: lapor ke CS (D-282). Form di langkah 3 hanya terbuka setelah CS membukanya; server menolak pengajuan tanpa itu. --}}
-		<template x-if="step === 'report'">
+		{{-- Langkah 2: barang, masalah, dan persetujuan --}}
+		<template x-if="step === 'form'">
 			<div class="tf-refund-reveal tf-refund-stack">
 				<div class="tf-shop-card tf-refund-bar">
 					<strong x-text="orderLine"></strong>
@@ -74,79 +72,18 @@
 					</div>
 				</template>
 
-				<template x-if="canReport">
-					<form class="tf-shop-card" @submit.prevent="report">
-						<h2>{{ $c['report']['title'] }}</h2>
-						<p class="tf-shop-note">{{ $c['report']['hint'] }}</p>
-						<template x-if="reportNote"><p class="tf-auth-notice" x-text="reportNote"></p></template>
-						<fieldset class="tf-refund-set">
-							<legend><h2>{{ $c['reasonTitle'] }}</h2></legend>
-							<div class="tf-shop-rates">
-								<template x-for="option in reasonOptions" :key="option.value">
-									<label :class="reportReason === option.value ? 'is-on' : ''" :aria-disabled="option.closed">
-										<input type="radio" name="report_reason" :value="option.value" x-model="reportReason" :disabled="option.closed">
-										<span x-text="option.label"></span>
-									</label>
-								</template>
-							</div>
-						</fieldset>
-						<p class="tf-shop-note" x-show="reportDeadline" x-text="reportDeadline"></p>
-						<div class="tf-auth-field">
-							<label for="rf-message">{{ $c['descriptionLabel'] }}</label>
-							<textarea id="rf-message" class="tf-refund-text" x-model="message" rows="4" minlength="10" maxlength="1000" required placeholder="{{ $c['descriptionPlaceholder'] }}"></textarea>
-							<p class="tf-refund-count" x-text="messageCount"></p>
-						</div>
-						<template x-if="error"><p class="tf-auth-notice" role="alert" x-text="error"></p></template>
-						<button type="submit" class="tf-btn tf-btn-block" :disabled="reportDisabled" :aria-busy="busy" x-text="reportText">{{ $c['report']['submit'] }}</button>
-					</form>
-				</template>
+				<template x-if="allClaimed"><div class="tf-shop-card"><p class="tf-auth-notice">{{ $c['errors']['all_claimed'] }}</p></div></template>
 
-				<template x-if="allClaimed"><div class="tf-shop-card"><p class="tf-auth-notice">{{ $c['report']['allClaimed'] }}</p></div></template>
-
-				<template x-if="waiting">
-					<div class="tf-shop-card tf-refund-done" role="status">
-						<div class="tf-refund-donehead">
-							<span class="tf-refund-ok" aria-hidden="true">{{ $site->lineIcon('chat', 28) }}</span>
-							<h2>{{ $c['report']['waitTitle'] }}</h2>
-							<p class="tf-shop-note">{{ $c['report']['waitText'] }}</p>
-						</div>
-						<div class="tf-refund-ticket">
-							<div>
-								<p class="tf-refund-label">{{ $c['report']['number'] }}</p>
-								<p class="tf-refund-number" x-text="complaint.number"></p>
-							</div>
-							@include('store.partials.copy-button', ['label' => $c['copy'], 'click' => 'copyComplaint'])
-						</div>
-						<h2 class="tf-refund-h">{{ $c['contactCs'] }}</h2>
-						<div class="tf-refund-pref">
-							<button type="button" class="tf-btn" @click="chatAbout(complaint)">{{ $site->lineIcon('headset', 18) }}<span>{{ $c['chat'] }}</span></button>
-							<a class="tf-btn is-alt" :href="complaint.contact_urls.email" target="_blank" rel="noopener noreferrer" x-show="complaint.contact_urls.email">{{ $site->lineIcon('mail', 18) }}<span>{{ $c['email'] }}</span></a>
-						</div>
-						<h2 class="tf-refund-h">{{ $c['nextTitle'] }}</h2>
-						<ol class="tf-refund-next">
-							@foreach ($c['report']['next'] as $line)
-								<li>{{ $line }}</li>
-							@endforeach
-						</ol>
-						<p class="tf-shop-note">{{ $c['report']['keep'] }}</p>
-						<template x-if="error"><p class="tf-auth-notice" role="alert" x-text="error"></p></template>
-						<button type="button" class="tf-btn is-alt tf-refund-again" :disabled="busy" @click="find">{{ $c['report']['refresh'] }}</button>
+				<template x-if="gated">
+					<div class="tf-shop-card">
+						<h2 x-text="gateTitle"></h2>
+						<p class="tf-shop-note" x-text="gateText"></p>
+						<button type="button" class="tf-btn tf-btn-block" @click="askForm">{{ $site->lineIcon('headset', 18) }} <span x-text="gateButton"></span></button>
 					</div>
 				</template>
-			</div>
-		</template>
 
-		{{-- Langkah 3: barang, masalah, dan persetujuan --}}
-		<template x-if="step === 'form'">
-			<div class="tf-refund-reveal tf-refund-stack">
-				<div class="tf-shop-card tf-refund-bar">
-					<strong x-text="orderLine"></strong>
-					<button type="button" class="tf-shop-link" @click="change">{{ $c['change'] }}</button>
-				</div>
-
-				<template x-if="received">
+				<template x-if="canFill">
 					<form class="tf-refund-form" @submit.prevent="submit">
-						<p class="tf-auth-notice" x-text="openUntilText"></p>
 						<div class="tf-shop-card">
 							<h2>{{ $c['itemsTitle'] }}</h2>
 							<p class="tf-shop-note">{{ $c['itemsHint'] }}</p>
@@ -313,13 +250,15 @@
 			</div>
 		</template>
 
-		{{-- Langkah 4: pengajuan diterima, lanjut ke CS --}}
+		{{-- Langkah 3: pengajuan diterima. Pelanggan cukup menyimpan nomor pesanan (D-292); nomor RF ada di rincian pesanan. --}}
 		<template x-if="step === 'done'">
 			<div class="tf-shop-card tf-refund-done tf-refund-reveal" role="status">
 				<div class="tf-refund-donehead">
 					<span class="tf-refund-ok" aria-hidden="true">{{ $site->lineIcon('check', 28) }}</span>
-					<h2>{{ $c['doneTitle'] }}</h2>
-					<p class="tf-shop-note" x-text="doneText"></p>
+					<div>
+						<h2>{{ $c['doneTitle'] }}</h2>
+						<p class="tf-shop-note" x-text="doneText"></p>
+					</div>
 				</div>
 				<template x-if="hasUnsent">
 					<div class="tf-refund-unsent">
@@ -328,27 +267,43 @@
 						<button type="button" class="tf-btn" :disabled="busy" :aria-busy="busy" @click="retryUpload"><span x-show="!uploading">{{ $c['evidence']['retry'] }}</span><span x-show="uploading" x-text="uploading"></span></button>
 					</div>
 				</template>
+				{{-- Tiket: nomor pesanan di atas garis sobek, tindakan utama di bawahnya. --}}
 				<div class="tf-refund-ticket">
-					<div>
-						<p class="tf-refund-label">{{ $c['refundNumber'] }}</p>
-						<p class="tf-refund-number" x-text="done.refund_number"></p>
+					<div class="tf-refund-ticket-no">
+						<div>
+							<p class="tf-refund-label">{{ $c['number'] }}</p>
+							<p class="tf-refund-number" x-text="done.order_number"></p>
+						</div>
+						@include('store.partials.copy-button', ['label' => $c['copy'], 'click' => 'copyNumber'])
 					</div>
-					@include('store.partials.copy-button', ['label' => $c['copy'], 'click' => 'copyNumber'])
+					{{-- Disembunyikan selama ada bukti yang belum terkirim: pindah halaman menghapus berkas yang dipilih. --}}
+					<div class="tf-refund-stub" x-show="!hasUnsent">
+						<a class="tf-btn tf-refund-detail" :href="detailHref">{{ $site->lineIcon('receipt', 18) }}<span x-show="hasLabel">{{ $c['detailLabel'] }}</span><span x-show="!hasLabel">{{ $c['detail'] }}</span></a>
+					</div>
 				</div>
-				<h2 class="tf-refund-h">{{ $c['contactCs'] }}</h2>
-				<p class="tf-shop-note">{{ $c['contactHint'] }}</p>
-				<div class="tf-refund-pref">
-					<button type="button" class="tf-btn" @click="chatAbout(done)">{{ $site->lineIcon('headset', 18) }}<span>{{ $c['chat'] }}</span></button>
-					<a class="tf-btn is-alt" :href="done.contact_urls.email" target="_blank" rel="noopener noreferrer" x-show="done.contact_urls.email" @click="pickContact('email')">{{ $site->lineIcon('mail', 18) }}<span>{{ $c['email'] }}</span></a>
+				{{-- HP: tombol chat tepat di bawah tiket; tombol yang sama di bagian bantuan disembunyikan lewat CSS. --}}
+				<div class="tf-refund-chat-phone">
+					<button type="button" class="tf-btn tf-refund-chat" @click="chatAbout(done)">{{ $site->lineIcon('headset', 18) }}<span>{{ $c['chat'] }}</span></button>
 				</div>
 				<h2 class="tf-refund-h">{{ $c['nextTitle'] }}</h2>
 				<ol class="tf-refund-next">
+					<li x-show="hasLabel">{{ $c['return']['nextLabel'] }}</li>
 					@foreach ($c['next'] as $step)
 						<li>{{ $step }}</li>
 					@endforeach
-					<li x-show="needsReturn">{{ $c['return']['next'] }}</li>
+					<li x-show="waitsLabel">{{ $c['return']['next'] }}</li>
 				</ol>
-				<button type="button" class="tf-btn is-alt tf-refund-again" @click="another">{{ $c['another'] }}</button>
+				<section class="tf-refund-help" aria-labelledby="rf-help">
+					<div>
+						<h2 id="rf-help" class="tf-refund-h">{{ $c['contactCs'] }}</h2>
+						<p class="tf-shop-note">{{ $c['contactHint'] }}</p>
+					</div>
+					<div class="tf-refund-pref">
+						<button type="button" class="tf-btn tf-refund-chat" @click="chatAbout(done)">{{ $site->lineIcon('headset', 18) }}<span>{{ $c['chat'] }}</span></button>
+						<a class="tf-btn is-alt" :href="done.contact_urls.email" target="_blank" rel="noopener noreferrer" x-show="done.contact_urls.email" @click="pickContact('email')">{{ $site->lineIcon('mail', 18) }}<span>{{ $c['email'] }}</span></a>
+					</div>
+				</section>
+				<button type="button" class="tf-refund-again" @click="another">{{ $c['another'] }}</button>
 			</div>
 		</template>
 		</div>

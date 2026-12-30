@@ -47,16 +47,17 @@
 								<span class="tf-orders-total"><span x-text="totalText(order)"></span><strong x-text="rupiah(order.total)"></strong><span class="tf-acct-order-go" aria-hidden="true">@include('store.partials.account-icon', ['name' => 'chevron'])</span></span>
 							</a>
 							<template x-if="order.refund_badge">
-								<a :href="badgeHref(order)" class="tf-orders-return" :class="badgeClass(order)" @click="rememberForm(order)">{{ $site->lineIcon('receipt', 18) }} <span x-text="badgeText(order)"></span>@include('store.partials.account-icon', ['name' => 'chevron'])</a>
+								<a :href="badgeHref(order)" class="tf-orders-return" :class="badgeClass(order)">{{ $site->lineIcon('receipt', 18) }} <span x-text="badgeText(order)"></span>@include('store.partials.account-icon', ['name' => 'chevron'])</a>
 							</template>
-							{{-- Aksi mengikuti status; Retur / Refund memakai keadaan dari server (D-250, D-282). --}}
+							{{-- Aksi mengikuti status; Retur / Refund memakai keadaan dari server (D-250, D-293). --}}
 							<template x-if="hasActions(order)">
 								<div class="tf-orders-actions">
 									<template x-if="primaryText(order)"><a :href="href(order)" class="tf-orders-btn" :class="primaryClass(order)" x-text="primaryText(order)"></a></template>
 									<template x-if="order.can_review"><a href="{{ $site->route('myReviews') }}" class="tf-orders-btn is-rate">{{ $site->icon('star', 16) }} {{ $c['rate'] }}</a></template>
 									<template x-if="order.can_reorder"><button type="button" class="tf-orders-btn is-icon" aria-label="{{ $c['addToCart'] }}" title="{{ $c['addToCart'] }}" :disabled="isBusy(order)" :aria-busy="isBusy(order)" @click="addAgain(order)">{{ $site->lineIcon('basket', 20) }}</button></template>
 									<template x-if="order.can_reorder"><button type="button" class="tf-orders-btn is-rate" :disabled="isBusy(order)" :aria-busy="isBusy(order)" @click="buyAgain(order)" x-text="buyLabel(order)"></button></template>
-									<template x-if="order.refund_state === 'open'"><a :href="refundHref(order)" class="tf-orders-btn" @click="rememberRefund(order)">{{ $site->lineIcon('receipt', 16) }} <span x-text="refundLabel(order)"></span></a></template>
+									<template x-if="canAsk(order)"><button type="button" class="tf-orders-btn" @click="askRefund(order)">{{ $site->lineIcon('receipt', 16) }} <span x-text="refundLabel(order)"></span></button></template>
+									<template x-if="formOpen(order)"><a :href="refundHref(order)" class="tf-orders-btn" @click="rememberRefund(order)">{{ $site->lineIcon('receipt', 16) }} <span x-text="refundLabel(order)"></span></a></template>
 									<template x-if="showClosed(order)"><span class="tf-orders-note" x-text="refundLabel(order)"></span></template>
 								</div>
 							</template>

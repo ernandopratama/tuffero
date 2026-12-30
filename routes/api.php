@@ -16,7 +16,7 @@ use App\Http\Controllers\Api\V1\Admin\CaptionGeneratorController;
 use App\Http\Controllers\Api\V1\Admin\CategoryController;
 use App\Http\Controllers\Api\V1\Admin\ChatFaqController;
 use App\Http\Controllers\Api\V1\Admin\CommentController;
-use App\Http\Controllers\Api\V1\Admin\ComplaintController as AdminComplaintController;
+use App\Http\Controllers\Api\V1\Admin\ComplaintController;
 use App\Http\Controllers\Api\V1\Admin\CustomerBlockController;
 use App\Http\Controllers\Api\V1\Admin\CustomerController;
 use App\Http\Controllers\Api\V1\Admin\CustomerEmailController;
@@ -84,7 +84,6 @@ use App\Http\Controllers\Api\V1\Store\CartController;
 use App\Http\Controllers\Api\V1\Store\ChatController;
 use App\Http\Controllers\Api\V1\Store\CheckoutController;
 use App\Http\Controllers\Api\V1\Store\CheckoutVoucherController;
-use App\Http\Controllers\Api\V1\Store\ComplaintController;
 use App\Http\Controllers\Api\V1\Store\OrderController;
 use App\Http\Controllers\Api\V1\Store\PhoneOtpController;
 use App\Http\Controllers\Api\V1\Store\RefundController as StoreRefundController;
@@ -174,7 +173,6 @@ Route::prefix('v1')->group(function () {
         Route::post('/phone-otp/send', [PhoneOtpController::class, 'send'])->middleware(['ip.block', 'throttle:phone-otp']);
         Route::post('/phone-otp/verify', [PhoneOtpController::class, 'verify'])->middleware(['ip.block', 'throttle:phone-otp']);
         Route::post('/orders/lookup', [OrderController::class, 'lookup'])->middleware('throttle:order-lookup');
-        Route::post('/complaints', [ComplaintController::class, 'store'])->middleware(['throttle:checkout', 'throttle:order-lookup']);
         Route::post('/refunds/lookup', [StoreRefundController::class, 'lookup'])->middleware('throttle:order-lookup');
         Route::post('/refunds/estimate', [StoreRefundController::class, 'estimate'])->middleware('throttle:refund-estimate');
         Route::post('/refunds/return-rates', [StoreRefundController::class, 'returnRates'])->middleware(['throttle:order-lookup', 'throttle:shipping-rates']);
@@ -586,21 +584,25 @@ Route::prefix('v1')->group(function () {
             Route::get('/{chat}', [AdminSupportChatController::class, 'show']);
             Route::get('/{chat}/messages', [AdminSupportChatController::class, 'messages']);
             Route::get('/{chat}/templates', [AdminSupportChatController::class, 'templates']);
+            Route::get('/{chat}/suggestions', [AdminSupportChatController::class, 'suggestions']);
             Route::get('/{chat}/photos/{message}', [AdminSupportChatController::class, 'photo'])->whereNumber('message');
             Route::middleware('throttle:60,1,support-chat-staff')->group(function () {
                 Route::post('/{chat}/reply', [AdminSupportChatController::class, 'reply']);
                 Route::post('/{chat}/order', [AdminSupportChatController::class, 'linkOrder']);
+                Route::post('/{chat}/order-card', [AdminSupportChatController::class, 'sendOrder']);
+                Route::post('/{chat}/product-card', [AdminSupportChatController::class, 'sendProduct']);
                 Route::post('/{chat}/refund-form', [AdminSupportChatController::class, 'refundForm']);
+                Route::post('/{chat}/refund-decline', [AdminSupportChatController::class, 'declineRefund']);
                 Route::post('/{chat}/whatsapp', [AdminSupportChatController::class, 'whatsapp']);
                 Route::post('/{chat}/close', [AdminSupportChatController::class, 'close']);
             });
         });
 
-        Route::get('/complaints', [AdminComplaintController::class, 'index'])->middleware('permission:refunds.view');
+        Route::get('/complaints', [ComplaintController::class, 'index'])->middleware('permission:refunds.view');
         Route::middleware(['permission:refunds.process', 'mfa.enrolled', 'throttle:30,1'])->prefix('complaints')->group(function () {
-            Route::post('/', [AdminComplaintController::class, 'store']);
-            Route::post('/{complaint}/open', [AdminComplaintController::class, 'open']);
-            Route::post('/{complaint}/close', [AdminComplaintController::class, 'close']);
+            Route::post('/', [ComplaintController::class, 'store']);
+            Route::post('/{complaint}/open', [ComplaintController::class, 'open']);
+            Route::post('/{complaint}/close', [ComplaintController::class, 'close']);
         });
         Route::middleware('permission:refunds.view')->group(function () {
             Route::get('/refunds', [AdminRefundController::class, 'index']);

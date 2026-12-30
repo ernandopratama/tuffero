@@ -644,7 +644,7 @@ const FLOW_INDEX = { pending_payment: 1, paid: 2, processing: 2, shipped: 2, com
 const STAGE_INDEX = { paid: 1, processing: 1, shipped: 2, completed: 4 };
 const VIEW = { awaiting_approval: 'review', rejected: 'closed', pending_payment: 'pay', expired: 'expired', paid: 'progress', processing: 'progress', shipped: 'progress', completed: 'done', cancelled: 'closed', refunded: 'closed' };
 // Tahap pengajuan retur/refund -> lencana di halaman retur; tahap yang tidak disebut = 'process'.
-const RETURN_BADGE = { claimReview: 'review', review: 'review', evidence: 'action', ready: 'action', issued: 'action', sendSelf: 'action', expired: 'action', resent: 'done', voucher: 'done', refunded: 'done', rejected: 'rejected', closed: 'closed' };
+const RETURN_BADGE = { claimReview: 'review', review: 'review', decide: 'review', evidence: 'action', ready: 'action', issued: 'action', sendSelf: 'action', expired: 'action', resent: 'done', voucher: 'done', refunded: 'done', rejected: 'rejected', closed: 'closed' };
 const waLink = (phone) => { const digits = String(phone || '').replace(/\D/g, '').replace(/^0/, '62'); return digits ? `https://wa.me/${digits}` : ''; };
 const locale = () => (document.documentElement.lang === 'en' ? 'en-GB' : 'id-ID');
 // Toko di Malang: waktu ditampilkan dalam WIB apa pun zona waktu perangkat.
@@ -761,7 +761,7 @@ export const orderPage = () => mix(reviewForm(), {
     chatFromDone() {
         const { chat } = this.cancelDone.contact;
         this.closeDone();
-        openSupportChat(chat);
+        openSupportChat(chat, { topic: 'payment' });
     },
     doneBackdrop(event) { if (event.target === this.$refs.doneDialog) this.closeDone(); },
     // Pesanan belum dibayar: batal langsung tanpa persetujuan (D-138).
@@ -813,10 +813,16 @@ export const orderPage = () => mix(reviewForm(), {
     },
     get headingText() { return this.cancelOpen ? this.words.cancelHold.heading : ((this.carrier && this.words.carrierHeading?.[this.carrier]) || this.words.heading[this.order.status] || this.statusTitle); },
     get thanksText() { return this.cancelOpen ? '' : this.words.thanks.replace(':name', this.order.customer_name); },
-    chatAboutCancel() { openSupportChat(this.order.cancellation.contact.chat); },
+    chatAboutCancel() { openSupportChat(this.order.cancellation.contact.chat, { topic: 'payment' }); },
     get contactEmail() { return this.order?.cancellation?.contact?.email || ''; },
     get hasContact() { return !!this.order?.cancellation?.contact; },
-    // Tombol retur/refund pesanan selesai: URL hanya membawa nomor pesanan; email diisi otomatis lewat rememberRefundContact.
+    // Retur/refund dimulai dari chat (D-293): perihal dan pesanannya langsung terisi, CS yang mengirim form.
+    askRefund() {
+        const o = this.order;
+        window.addEventListener('support-chat:asked', ({ detail }) => { if (detail === o.order_number && o.refund_state === 'open') o.refund_state = 'waiting'; }, { once: true });
+        openSupportChat('', { topic: 'refund', order: o.order_number, contact: o.customer_email, name: o.customer_name });
+    },
+    // Tombol form yang sudah dibuka CS: URL hanya membawa nomor pesanan; email diisi otomatis lewat rememberRefundContact.
     get canRefund() { return ['open', 'waiting', 'opened'].includes(this.order?.refund_state); },
     get refundUrl() { return this.order ? `/ajukan-refund?order=${encodeURIComponent(this.order.order_number)}` : '/ajukan-refund'; },
     // Email pemesan dititipkan lewat tab ini, bukan URL, supaya data pribadi tidak masuk riwayat dan log server.
@@ -871,7 +877,9 @@ export const orderPage = () => mix(reviewForm(), {
             const printable = item.label_ready && !!item.expires_at;
             const review = item.has_shipment ? 'review' : 'claimReview';
             const paid = { resend: 'resent', voucher: 'voucher' }[item.refund_method] ?? 'refunded';
-            const stage = { submitted: review, awaiting_evidence: item.needs_evidence ? 'evidence' : review, under_review: review, refunded: paid, rejected: 'rejected', cancelled: 'closed' }[item.refund_status]
+            // Resi yang terbit saat diajukan (D-294): yang ditampilkan perjalanan paketnya, bukan "menunggu persetujuan".
+            const open = item.early_label ? (item.received_condition === 'good' ? 'decide' : undefined) : review;
+            const stage = { submitted: open, awaiting_evidence: item.needs_evidence ? 'evidence' : open, under_review: open, refunded: paid, rejected: 'rejected', cancelled: 'closed' }[item.refund_status]
                 ?? (!item.has_shipment ? 'approved' : item.status === 'self_sent' && !item.received_condition ? 'sendSelf' : item.received_condition === 'good' ? 'checked' : item.received_condition || item.status === 'delivered' ? 'arrived' : printable ? 'ready' : item.status === 'expired' ? 'expired' : !item.waybill_id ? 'preparing' : item.expires_at ? 'issued' : 'transit');
             const date = item.expires_at ? wib(item.expires_at, { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) : '';
 
@@ -914,10 +922,14 @@ export const orderPage = () => mix(reviewForm(), {
         if (status === 'rejected') steps.push({ label: words.rejected, at: item.decided_at, stop: true });
         else {
             const approved = ['approved', 'refunded'].includes(status) || !!item.decided_at;
+            const goods = item.goods_received_at || (item.needs_goods_back && !['refunded', 'cancelled'].includes(status)) ? { label: words.received, at: item.goods_received_at, done: !!item.goods_received_at } : null;
+            // Resi otomatis (D-294): barang tiba lebih dulu, baru diputuskan.
+            const goodsFirst = goods && (item.early_label || (goods.done && item.decided_at && new Date(goods.at) < new Date(item.decided_at)));
+            if (goodsFirst) steps.push(goods);
             if (approved || status !== 'cancelled') steps.push({ label: words.approved, at: item.decided_at, done: approved });
             if (status === 'cancelled') steps.push({ label: words.closed, stop: true });
             else {
-                if (item.goods_received_at || (item.needs_goods_back && status !== 'refunded')) steps.push({ label: words.received, at: item.goods_received_at, done: !!item.goods_received_at });
+                if (goods && !goodsFirst) steps.push(goods);
                 steps.push({ label: status === 'refunded' ? words[paid] : words.finish, at: item.completed_at, done: status === 'refunded' });
             }
         }
