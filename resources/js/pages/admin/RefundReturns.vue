@@ -75,8 +75,9 @@ const press = 'transition-[transform,translate,scale,background-color,color] dur
       <span v-if="row.received_at" class="mt-1 block text-label-sm text-secondary">{{ formatDate(row.received_at) }}. {{ row.received_note }}</span>
     </template>
     <template #cell-actions="{ row }">
-      <div class="flex items-center justify-center">
-        <IconAction :icon="row.received_at ? 'eye' : 'check'" :label="row.received_at ? 'Buka rincian' : 'Periksa barang'" :tone="row.received_at ? 'default' : 'primary'" :subject="row.refund_number" :to="{ name: 'AdminRefundReturnDetail', params: { number: row.refund_number } }" />
+      <div class="flex items-center justify-center gap-1">
+        <IconAction icon="eye" label="Lihat detail" :subject="row.refund_number" :to="{ name: 'AdminRefundReturnDetail', params: { number: row.refund_number } }" />
+        <IconAction v-if="!row.received_at" icon="check" label="Periksa barang" tone="primary" :subject="row.refund_number" :to="{ name: 'AdminRefundReturnDetail', params: { number: row.refund_number } }" />
       </div>
     </template>
   </DataTable>

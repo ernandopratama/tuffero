@@ -8,43 +8,24 @@ use App\Models\Order;
 use App\Models\User;
 use App\Notifications\StaffEvent;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Laporan masalah ke CS sebelum refund/retur (D-282): pelanggan melapor, CS (`refunds.process`) membuka form pengajuan atau menutup
- * laporan. Batas klaim dihitung sampai pelanggan melapor, jadi CS yang lambat tidak menghanguskan haknya. Lewat batas tanggapan,
- * sistem hanya mengingatkan staf; form tidak terbuka sendiri. Pengajuannya ditegakkan di RefundService.
+ * Izin CS untuk mengisi form refund/retur (D-282, D-293): dari Chat Pelanggan, atau dicatat CS untuk pelanggan yang menghubungi lewat
+ * WhatsApp, email, atau telepon. Batas klaimnya dihitung sampai pelanggan meminta, walaupun form diisi belakangan. Laporan `waiting`
+ * tinggal sisa alur lama: CS masih bisa membuka atau menutupnya. Izinnya ditegakkan di RefundService.
  */
 class ComplaintService
 {
     /** Form yang dibuka CS berlaku sekian hari (D-282). */
     public const OPEN_DAYS = 3;
 
-    /** Batas tanggapan CS bila `refund.review_sla_hours` kosong: 7 jam buka toko = 1 hari kerja. */
-    private const DEFAULT_SLA_HOURS = 7;
-
-    public function __construct(private RefundService $refunds, private OrderReviewService $hours, private StaffNotifier $notifier, private CustomerNotifier $customers) {}
+    public function __construct(private RefundService $refunds, private StaffNotifier $notifier, private CustomerNotifier $customers) {}
 
     /**
-     * Laporan pelanggan. Bila laporan pesanan ini masih berjalan, laporan itu yang dikembalikan (klik ganda tidak membuat dua laporan).
-     *
-     * @param  array{order_number: string, contact: string, reason_type: string, message: string}  $data
-     * @return array{complaint: Complaint, created: bool}
-     */
-    public function report(array $data, ?string $ip): array
-    {
-        $order = Order::findForContact($data['order_number'], $data['contact']);
-
-        if (! $order) {
-            throw ValidationException::withMessages(['order' => 'not_found']);
-        }
-
-        return $this->create($order, $data['reason_type'], $data['message'], CarbonImmutable::now(), $ip, null);
-    }
-
-    /**
-     * Laporan yang masuk langsung ke WhatsApp, email, atau telepon CS, dicatat staf dengan waktu pelanggan menghubungi kami.
+     * Laporan yang masuk lewat WhatsApp, email, atau telepon, dicatat dengan waktu pelanggan menghubungi kami. Form langsung berlaku 3 hari.
      *
      * @param  array{order_number: string, reason_type: string, message: string, reported_at: string}  $data
      */
@@ -63,54 +44,58 @@ class ComplaintService
             throw ValidationException::withMessages(['reported_at' => 'Waktu laporan tidak boleh sebelum pesanan diterima.']);
         }
 
-        try {
-            ['complaint' => $complaint, 'created' => $created] = $this->create($order, $data['reason_type'], $data['message'], $reportedAt, null, $actor);
-        } catch (ValidationException $e) {
-            throw ValidationException::withMessages(['order_number' => [
-                'not_received' => 'Pesanan ini belum tercatat diterima.',
-                'window_closed' => 'Batas klaim untuk jenis masalah ini sudah lewat pada waktu laporan itu.',
-                'all_claimed' => 'Semua barang di pesanan ini sudah diajukan.',
-            ][$e->errors()['order'][0] ?? ''] ?? 'Laporan tidak bisa dicatat.']);
-        }
-
-        if (! $created) {
-            throw ValidationException::withMessages(['order_number' => "Pesanan ini masih punya laporan berjalan: {$complaint->complaint_number}."]);
-        }
-
-        return $complaint;
-    }
-
-    /** @return array{complaint: Complaint, created: bool} */
-    private function create(Order $found, string $reason, string $message, CarbonImmutable $reportedAt, ?string $ip, ?User $actor): array
-    {
-        return DB::transaction(function () use ($found, $reason, $message, $reportedAt, $ip, $actor) {
-            $order = Order::whereKey($found->id)->lockForUpdate()->firstOrFail();
+        return DB::transaction(function () use ($order, $data, $reportedAt, $actor) {
+            $order = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
 
             if ($existing = Complaint::active()->where('order_id', $order->id)->first()) {
-                return ['complaint' => $existing, 'created' => false];
+                throw ValidationException::withMessages(['order_number' => "Pesanan ini masih punya laporan berjalan: {$existing->complaint_number}."]);
             }
 
-            if ($problem = $this->refunds->problem($order, $reason, $reportedAt)) {
-                throw ValidationException::withMessages(['order' => $problem]);
-            }
+            $problem = $this->refunds->problem($order, $data['reason_type'], $reportedAt) ?? ($this->refunds->hasClaimableItems($order) ? null : 'all_claimed');
 
-            if (! $this->refunds->hasClaimableItems($order)) {
-                throw ValidationException::withMessages(['order' => 'all_claimed']);
+            if ($problem) {
+                throw ValidationException::withMessages(['order_number' => [
+                    'not_received' => 'Pesanan ini belum tercatat diterima.',
+                    'window_closed' => 'Batas klaim untuk jenis masalah ini sudah lewat pada waktu laporan itu.',
+                    'all_claimed' => 'Semua barang di pesanan ini sudah diajukan.',
+                ][$problem] ?? 'Laporan tidak bisa dicatat.']);
             }
 
             $complaint = Complaint::create([
-                'complaint_number' => $this->number(), 'order_id' => $order->id, 'status' => Complaint::WAITING, 'reason_type' => $reason, 'message' => $message,
-                'reported_at' => $reportedAt, 'recorded_by_user_id' => $actor?->id, 'due_at' => $this->hours->dueAt(now(), OrderReviewService::setting('refund.review_sla_hours', self::DEFAULT_SLA_HOURS)), 'ip_address' => $ip,
+                'complaint_number' => $this->number(), 'order_id' => $order->id, 'status' => Complaint::OPENED, 'reason_type' => $data['reason_type'], 'message' => $data['message'],
+                'reported_at' => $reportedAt, 'recorded_by_user_id' => $actor->id, 'due_at' => now(), 'opened_by_user_id' => $actor->id, 'opened_at' => now(), 'expires_at' => now()->addDays(self::OPEN_DAYS),
             ]);
+            AuditLog::record('complaint.recorded', $complaint, ['complaint' => $complaint->complaint_number, 'order' => $order->order_number, 'reported_at' => $reportedAt->toIso8601String()], $actor->id);
+            $this->customers->complaint($complaint, 'opened');
 
-            if ($actor) {
-                AuditLog::record('complaint.recorded', $complaint, ['complaint' => $complaint->complaint_number, 'order' => $order->order_number, 'reported_at' => $reportedAt->toIso8601String()], $actor->id);
+            return $complaint;
+        }, 3);
+    }
+
+    /**
+     * CS mengizinkan pengajuan dari chat (D-293). Dicatat sebagai laporan supaya masa berlaku, batas klaim, dan audit memakai aturan yang
+     * sama; pelanggan tidak perlu tahu nomornya. Izin yang masih ada diperpanjang.
+     */
+    public function allowFromChat(Order $order, CarbonInterface $requestedAt, User $actor): Complaint
+    {
+        return DB::transaction(function () use ($order, $requestedAt, $actor) {
+            Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+            $opened = ['status' => Complaint::OPENED, 'opened_by_user_id' => $actor->id, 'opened_at' => now(), 'expires_at' => now()->addDays(self::OPEN_DAYS)];
+            $complaint = Complaint::active()->where('order_id', $order->id)->lockForUpdate()->first();
+
+            if ($complaint) {
+                $complaint->update($opened);
+            } else {
+                $complaint = Complaint::create([
+                    'complaint_number' => $this->number(), 'order_id' => $order->id, 'reason_type' => 'other', 'message' => 'Diminta lewat Chat Pelanggan.',
+                    'reported_at' => $requestedAt, 'recorded_by_user_id' => $actor->id, 'due_at' => now(), ...$opened,
+                ]);
             }
 
-            $this->notify(['customer-service'], 'complaint_submitted', $complaint, "Laporan {$complaint->complaint_number} menunggu tanggapan CS", "Pesanan {$order->order_number}", $actor);
-            $this->customers->complaint($complaint, 'submitted');
+            AuditLog::record('complaint.opened', $complaint, ['complaint' => $complaint->complaint_number, 'order' => $order->order_number, 'expires_at' => $complaint->expires_at->toIso8601String(), 'via' => 'chat'], $actor->id);
+            $this->customers->complaint($complaint, 'opened');
 
-            return ['complaint' => $complaint, 'created' => true];
+            return $complaint;
         }, 3);
     }
 

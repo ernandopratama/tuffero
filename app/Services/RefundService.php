@@ -10,6 +10,7 @@ use App\Models\Refund;
 use App\Models\RefundItem;
 use App\Models\RefundReturn;
 use App\Models\Setting;
+use App\Models\SupportChat;
 use App\Models\User;
 use App\Notifications\StaffEvent;
 use Carbon\CarbonImmutable;
@@ -108,8 +109,8 @@ class RefundService
                 return ['refund' => $existing, 'created' => false];
             }
 
-            // Pengajuan hanya lewat laporan yang sudah dibuka CS (D-282); batas klaim dihitung sampai pelanggan melapor.
-            $complaint = $this->openedComplaint($order);
+            // Form hanya terbuka setelah CS mengizinkan (D-293); batas klaim dihitung sampai pelanggan meminta di chat atau melapor.
+            $complaint = $this->permission($order);
 
             if ($problem = $this->problem($order, $data['reason_type'], $complaint->reported_at)) {
                 throw ValidationException::withMessages(['order' => $problem]);
@@ -284,7 +285,7 @@ class RefundService
             throw ValidationException::withMessages(['order' => 'not_found']);
         }
 
-        if ($problem = $this->problem($order, $data['reason_type'], $this->openedComplaint($order)->reported_at)) {
+        if ($problem = $this->problem($order, $data['reason_type'], $this->permission($order)->reported_at)) {
             throw ValidationException::withMessages(['order' => $problem]);
         }
 
@@ -328,9 +329,9 @@ class RefundService
 
             $this->history($locked, $from, $to, 'admin', $actor->id, ($complete ? 'Video lengkap. ' : 'Video kurang lengkap. ').$note);
 
-            if ($complete) {
+            if ($complete && $locked->decisionProblem() === null) {
                 $this->notify(['store-admin'], 'refund_review', $locked, ($locked->customer_choice === 'refund' ? 'Refund' : 'Retur')." {$locked->refund_number} menunggu keputusan Anda", $this->reasonLabel($locked->reason_type));
-            } else {
+            } elseif (! $complete) {
                 // Catatan staf tidak ikut dikirim; pelanggan hanya diminta melengkapi video. Bisa berulang, jadi kuncinya bernomor urut.
                 $this->customers->refund($locked, 'evidence_insufficient', $locked->order->histories()->where('refund_id', $locked->id)->count());
             }
@@ -347,6 +348,10 @@ class RefundService
         return $this->step($refund, [Refund::UNDER_REVIEW], function (Refund $locked) use ($amount, $note, $actor, $withShipping, $isTotal) {
             if ($locked->evidence_status !== 'received') {
                 throw ValidationException::withMessages(['refund' => 'Video unboxing belum dinyatakan lengkap.']);
+            }
+
+            if ($problem = $locked->decisionProblem()) {
+                throw ValidationException::withMessages(['refund' => $problem]);
             }
 
             // Kunci pesanan: dua persetujuan bersamaan untuk pesanan yang sama tidak mengembalikan ongkir melebihi yang dibayar.
@@ -366,7 +371,8 @@ class RefundService
             $this->history($locked, Refund::UNDER_REVIEW, Refund::APPROVED, 'admin', $actor->id, trim(($shipping ? 'Termasuk ongkir Rp'.number_format($shipping, 0, ',', '.').'. ' : '').($withheld ? 'Ongkir kirim tidak dikembalikan. ' : '').($note ?? '')));
             AuditLog::record('refund.approved', $locked, ['refund' => $locked->refund_number, 'requested' => $locked->requested_amount, 'approved' => $goods, 'shipping' => $shipping, 'shipping_withheld' => $withheld, 'return_fee' => $returnFee, 'note' => $note], $actor->id);
 
-            if (! $return) {
+            if (! $return || $return->isGood()) {
+                // Tanpa barang yang ditunggu, atau barangnya sudah diperiksa lebih dulu karena resinya otomatis (D-294).
                 $this->announceApproved($locked);
             } else {
                 // CS dikabari lagi setelah barang diperiksa. Batas proses sementara; dihitung ulang penuh saat barang diterima (D-239).
@@ -603,15 +609,32 @@ class RefundService
         return $result;
     }
 
-    /** Laporan pesanan ini yang formnya sedang dibuka CS (D-282); tanpa itu pengajuan ditolak. */
-    private function openedComplaint(Order $order): Complaint
+    /** Izin CS yang masih berlaku untuk pesanan ini (D-293); tanpa itu pengajuan ditolak. */
+    private function permission(Order $order): Complaint
     {
         $complaint = Complaint::active()->where('order_id', $order->id)->where('status', Complaint::OPENED)->first();
 
-        return $complaint ?? throw ValidationException::withMessages(['order' => 'complaint_required']);
+        return $complaint ?? throw ValidationException::withMessages(['order' => 'permission_required']);
     }
 
-    /** Kode alasan pengajuan tidak bisa dibuat, atau null bila boleh. `$at` = saat pelanggan melapor ke CS. */
+    /**
+     * Izin CS yang berjalan (`opened`), atau permintaan yang masih menunggu CS (`waiting`) dari chat maupun laporan lama. `at` = saat
+     * pelanggan meminta.
+     *
+     * @return array{status: 'opened'|'waiting', at: CarbonInterface}|null
+     */
+    private function request(Order $order): ?array
+    {
+        if ($complaint = Complaint::active()->where('order_id', $order->id)->first()) {
+            return ['status' => $complaint->status === Complaint::OPENED ? 'opened' : 'waiting', 'at' => $complaint->reported_at];
+        }
+
+        $chat = SupportChat::where('order_id', $order->id)->where('status', SupportChat::OPEN)->whereNotNull('refund_requested_at')->oldest('refund_requested_at')->first();
+
+        return $chat ? ['status' => 'waiting', 'at' => $chat->refund_requested_at] : null;
+    }
+
+    /** Kode alasan pengajuan tidak bisa dibuat, atau null bila boleh. `$at` = saat pelanggan meminta di chat, atau melapor bila dicatat CS. */
     public function problem(Order $order, string $reason, CarbonInterface $at): ?string
     {
         $received = $this->receivedAt($order);
@@ -624,11 +647,11 @@ class RefundService
     }
 
     /**
-     * Tombol Retur / Refund di Pesanan Saya (D-250, D-282), memakai aturan form: `open` bisa lapor ke CS, `waiting` laporan menunggu CS,
-     * `opened` form pengajuan sudah dibuka CS, `claimed` semua barang sudah diajukan (yang ditolak atau dibatalkan tidak dihitung),
-     * `closed` batas klaim lewat, null pesanan belum selesai.
+     * Tombol Retur / Refund di Pesanan Saya (D-250, D-293): `open` bisa minta ke CS lewat chat, `waiting` menunggu CS, `opened` form sudah diizinkan CS,
+     * `claimed` semua barang sudah diajukan (yang ditolak atau dibatalkan tidak dihitung), `closed` batas klaim lewat, null pesanan belum selesai.
+     * `$at` = saat pelanggan meminta, bila permintaannya belum tercatat.
      */
-    public function requestState(Order $order): ?string
+    public function requestState(Order $order, ?CarbonInterface $at = null): ?string
     {
         $received = $this->receivedAt($order);
 
@@ -640,13 +663,9 @@ class RefundService
             return 'claimed';
         }
 
-        $complaint = Complaint::active()->where('order_id', $order->id)->value('status');
+        $request = $this->request($order);
 
-        return match (true) {
-            $complaint !== null => $complaint,
-            $this->deadline($received, 'damaged')->isPast() => 'closed',
-            default => 'open',
-        };
+        return $this->problem($order, 'damaged', $request['at'] ?? $at ?? now()) ? 'closed' : ($request['status'] ?? 'open');
     }
 
     /** Masih ada barang yang belum diajukan. */
@@ -664,13 +683,12 @@ class RefundService
         $received = $this->receivedAt($order);
         $claimed = $this->claimed($order);
         $discounts = $this->allocatedDiscounts($order);
-        $complaint = Complaint::where('order_id', $order->id)->latest('id')->first();
-        $active = $complaint && ($complaint->status === Complaint::WAITING || $complaint->isUsable());
-        $at = $active ? $complaint->reported_at : now();
+        $request = $this->request($order);
+        $at = $request['at'] ?? now();
 
         return [
-            // Laporan terakhir ke CS (D-282): `waiting`, `opened` (form boleh diisi), `expired`, atau `closed`. Alasan penutupan tidak ikut.
-            'complaint' => $complaint?->forCustomer(),
+            // `opened` = CS mengizinkan dan form bisa diisi (D-293); `waiting` atau null: halaman form mengarahkan ke chat.
+            'request' => $request['status'] ?? null,
             'order_number' => $order->order_number,
             'has_discount' => $order->discount_total > 0,
             // Jenis masalah yang barangnya dikirim balik memakai resi dari Tuffero (D-239); kosong selama saklarnya mati.

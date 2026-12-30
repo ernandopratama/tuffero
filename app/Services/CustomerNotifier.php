@@ -11,6 +11,8 @@ use App\Models\CustomerNotification;
 use App\Models\Order;
 use App\Models\OrderCancellationRequest as CancellationRequest;
 use App\Models\Refund;
+use App\Models\SupportChat;
+use App\Models\SupportChatMessage;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -128,13 +130,13 @@ class CustomerNotifier
     }
 
     /**
-     * Laporan masalah (D-282). Form bisa dibuka lebih dari sekali, jadi kunci `opened` memuat waktu bukanya.
+     * Laporan masalah yang dicatat CS (D-282, D-292), tanpa nomor laporan: pelanggan cukup memakai nomor pesanan. Form bisa dibuka lebih dari sekali, jadi kunci `opened` memuat waktu bukanya.
      *
-     * @param  'submitted'|'opened'|'closed'  $stage
+     * @param  'opened'|'closed'  $stage
      */
     public function complaint(Complaint $complaint, string $stage): void
     {
-        $this->send($complaint->order, "complaint:{$complaint->complaint_number}:{$stage}".($stage === 'opened' ? ":{$complaint->opened_at?->timestamp}" : ''), "complaint_{$stage}", $complaint->complaint_number);
+        $this->send($complaint->order, "complaint:{$complaint->complaint_number}:{$stage}".($stage === 'opened' ? ":{$complaint->opened_at?->timestamp}" : ''), "complaint_{$stage}");
     }
 
     /**
@@ -149,7 +151,41 @@ class CustomerNotifier
             $message = 'return_'.$stage;
         }
 
+        $this->chatUpdate($refund, $message, $sequence);
         $this->send($refund->order, "refund:{$refund->refund_number}:{$stage}".($sequence ? ":{$sequence}" : ''), $message, $refund->refund_number);
+    }
+
+    /**
+     * Kabar yang sama di chat pesanan ini yang masih berjalan (D-293), juga untuk tamu. Bukan balasan CS, jadi tanda belum dibalas tetap.
+     * Resi yang terbit sebelum pengajuan diputuskan (D-294) menggantikan kartu "diterima", jadi pelanggan melihat satu kartu saja.
+     */
+    private function chatUpdate(Refund $refund, string $message, ?int $sequence): void
+    {
+        // Setelah commit, supaya chat tidak dikunci selagi pesanan terkunci.
+        DB::afterCommit(fn () => rescue(fn () => DB::transaction(function () use ($refund, $message, $sequence) {
+            $chat = SupportChat::where('order_id', $refund->order_id)->where('status', SupportChat::OPEN)->latest('id')->lockForUpdate()->first();
+
+            if (! $chat) {
+                return;
+            }
+
+            $number = $refund->refund_number;
+            $cards = fn (array $bodies) => $chat->messages()->where('type', SupportChatMessage::REFUND_UPDATE)->whereIn('body', $bodies);
+            $body = "{$number} {$message}".($sequence ? " {$sequence}" : '');
+
+            // Biteship mengabari resi yang sama berkali-kali selama menunggu kurir.
+            if ($sequence && ($cards([$body])->exists() || ($message === 'refund_return_label' && $chat->messages()->where('body', 'like', "{$number} ".SupportChatMessage::SUBMITTED_LABEL." {$sequence} %")->exists()))) {
+                return;
+            }
+
+            if ($message === 'refund_return_label' && $refund->isOpen() && $received = $cards(["{$number} refund_submitted", "{$number} return_submitted"])->first()) {
+                $body = "{$number} ".SupportChatMessage::SUBMITTED_LABEL." {$sequence} {$received->id}";
+                $received->delete();
+            }
+
+            $chat->messages()->create(['sender' => SupportChatMessage::SYSTEM, 'type' => SupportChatMessage::REFUND_UPDATE, 'body' => $body]);
+            $chat->update(['last_message_at' => now()]);
+        })));
     }
 
     /**

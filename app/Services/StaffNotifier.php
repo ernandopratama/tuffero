@@ -39,8 +39,7 @@ class StaffNotifier
         'cancellation_validated' => ['Pembatalan menunggu ACC Admin Toko', ['store-admin']],
         'cancellation_store_approved' => ['Pembatalan pesanan dibayar disetujui Admin Toko', ['owner']],
         'refund_pending' => ['Dana perlu dikembalikan', ['store-admin']],
-        // D-282: laporan ke CS sebelum form refund/retur dibuka.
-        'complaint_submitted' => ['Laporan masalah pelanggan baru', ['customer-service']],
+        // Hanya untuk sisa laporan alur lama (D-282); sejak D-293 permintaan pelanggan masuk lewat chat.
         'complaint_overdue' => ['Laporan pelanggan belum ditanggapi CS sampai batasnya', ['customer-service', 'store-admin', 'super-admin']],
         // D-283: chat pelanggan dengan CS di website.
         'chat_message' => ['Pesan chat baru dari pelanggan', ['customer-service', 'super-admin']],

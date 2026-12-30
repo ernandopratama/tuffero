@@ -101,9 +101,11 @@ class OrderController extends Controller
                 ...($refund->returnShipment && $refund->goods_waived_at === null ? [
                     ...$refund->returnShipment->only(['courier_label', 'payer', 'fee', 'status', 'received_condition']),
                     'waybill_id' => $refund->returnShipment->activeWaybill(),
-                    'label_ready' => $refund->status === Refund::APPROVED && $refund->returnShipment->labelReady(),
+                    // Resi terbit saat diajukan, sebelum ada keputusan (D-294).
+                    'early_label' => $refund->hasEarlyLabel(),
+                    'label_ready' => $refund->sendingBack() && $refund->returnShipment->labelReady(),
                     'expires_at' => in_array($refund->returnShipment->status, RefundReturn::WAITING_PICKUP, true) ? $refund->returnShipment->expires_at : null,
-                    'send_by' => $refund->status === Refund::APPROVED && $refund->returnShipment->received_at === null ? $refund->returnShipment->send_by : null,
+                    'send_by' => $refund->sendingBack() && $refund->returnShipment->received_at === null ? $refund->returnShipment->send_by : null,
                 ] : []),
                 'customer_choice' => $refund->customer_choice,
                 'needs_goods_back' => $refund->needsGoodsBack(),
@@ -267,7 +269,7 @@ class OrderController extends Controller
     public function returnLabel(Request $request, string $ref, string $number): JsonResponse
     {
         $order = Order::where('public_ref', $ref)->first();
-        $refund = $order && $this->canAccess($request, $order) ? $order->refunds()->where('refund_number', $number)->where('status', Refund::APPROVED)->with('returnShipment', 'items.orderItem')->first() : null;
+        $refund = $order && $this->canAccess($request, $order) ? $order->refunds()->where('refund_number', $number)->returning()->with('returnShipment', 'items.orderItem')->first() : null;
         $return = $refund?->returnShipment;
 
         if (! $return || ! $return->labelReady()) {

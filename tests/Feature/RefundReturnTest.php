@@ -10,16 +10,20 @@ use App\Models\Product;
 use App\Models\Refund;
 use App\Models\RefundReturn;
 use App\Models\Setting;
+use App\Models\SupportChat;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Services\CustomerNotifier;
 use App\Services\RefundReturnService;
 use App\Services\RevenueService;
 use App\Services\Shipping\BiteshipShippingProvider;
 use App\Services\Shipping\ShippingProvider;
+use App\Services\SupportChatService;
 use Database\Seeders\DatabaseSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -629,5 +633,134 @@ class RefundReturnTest extends TestCase
         $this->assertSame(['sicepat'], array_column($provider->rates(['postal_code' => '40111'], 500, true), 'courier'));
         Http::assertSent(fn (Request $r) => $r['origin_postal_code'] === 40111 && $r['destination_postal_code'] === 65151);
         $this->assertCount(2, $provider->rates(['postal_code' => '40111'], 500));
+    }
+
+    private function upload(Refund $refund)
+    {
+        return $this->postJson("/api/v1/refunds/{$refund->public_ref}/evidence", ['file' => UploadedFile::fake()->image('bukti.jpg', 300, 300)]);
+    }
+
+    public function test_the_label_is_made_when_the_customer_files_and_the_money_waits_for_the_goods(): void
+    {
+        Mail::fake();
+        Storage::fake('local');
+        $this->fakeBiteship();
+        $order = $this->received();
+        $this->file($order)->assertCreated();
+        $refund = Refund::firstOrFail();
+        // Tanpa bukti belum ada resi; bukti kedua tidak membuat order kurir kedua.
+        Http::assertNothingSent();
+        $this->upload($refund)->assertCreated()->assertJsonPath('data.label_created', true);
+        $this->upload($refund)->assertCreated()->assertJsonPath('data.label_created', false);
+        Http::assertSentCount(1);
+
+        $return = $refund->returnShipment()->first();
+        $this->assertSame([Refund::SUBMITTED, 'RET-1', 'store'], [$refund->fresh()->status, $return->waybill_id, $return->payer]);
+        $this->assertEqualsWithDelta(now()->addDays(7)->timestamp, $return->send_by->timestamp, 5);
+        $this->assertDatabaseHas('order_status_histories', ['refund_id' => $refund->id, 'source' => 'system', 'reason' => 'Resi retur dibuat otomatis saat diajukan ('.$return->courier_label.').']);
+
+        $url = "/api/v1/orders/{$order->public_ref}";
+        $this->getJson($url)->assertOk()->assertJsonPath('data.returns.0.early_label', true)->assertJsonPath('data.returns.0.label_ready', true);
+        $this->getJson("{$url}/returns/{$refund->refund_number}/label")->assertOk()->assertJsonPath('data.waybill_id', 'RET-1');
+
+        // Bukti lengkap, tetapi dananya baru bisa disetujui setelah barang diperiksa dan sesuai.
+        $this->act($this->cs, $refund, 'evidence', ['result' => 'received', 'channel' => 'website', 'note' => 'Lengkap'])->assertOk();
+        $this->assertSame(0, Refund::decidable()->count());
+        $this->act($this->admin, $refund, 'approve', ['approved_amount' => 50000])->assertJsonValidationErrors(['refund']);
+        $this->webhook('bt-ret-1', 'delivered');
+        $this->actingAs($this->warehouse)->getJson('/api/v1/admin/refund-returns')->assertOk()->assertJsonPath('data.meta.total', 1);
+        $this->act($this->warehouse, $refund, 'received', ['condition' => 'problem', 'note' => 'Isi kurang'])->assertOk();
+        $this->act($this->admin, $refund, 'approve', ['approved_amount' => 50000])->assertJsonValidationErrors(['refund']);
+        $this->act($this->admin, $refund, 'received', ['condition' => 'good', 'note' => 'Sudah cocok'])->assertOk();
+        $this->assertSame(1, Refund::decidable()->count());
+        $this->act($this->admin, $refund, 'approve', ['approved_amount' => 50000])->assertOk()->assertJsonPath('data.label_problem', null);
+
+        $this->assertSame([Refund::APPROVED, 1], [$refund->fresh()->status, Refund::payable()->count()]);
+        $this->assertContains("Refund {$refund->refund_number} disetujui, dana menunggu dikembalikan", $this->cs->fresh()->notifications->pluck('data.title')->all());
+        Http::assertSentCount(1);
+    }
+
+    public function test_the_open_chat_shows_one_card_for_the_request_and_its_automatic_label(): void
+    {
+        Mail::fake();
+        Storage::fake('local');
+        $this->fakeBiteship();
+        $order = $this->received();
+        $this->file($order)->assertCreated();
+        $refund = Refund::firstOrFail();
+        // Form bisa diisi tanpa chat; di sini chatnya masih berjalan dengan kartu "diterima".
+        $chat = SupportChat::where('order_id', $order->id)->where('status', SupportChat::OPEN)->first()
+            ?? SupportChat::create(['public_id' => (string) str()->uuid(), 'guest_name' => 'Ani', 'guest_contact' => 'ani@example.test', 'token_hash' => str_repeat('a', 64), 'status' => SupportChat::OPEN, 'order_id' => $order->id, 'last_message_at' => now()]);
+        $chat->messages()->delete();
+        app(CustomerNotifier::class)->refund($refund, 'submitted');
+        $received = $chat->messages()->sole();
+
+        $this->upload($refund)->assertJsonPath('data.label_created', true);
+        $card = $chat->messages()->sole();
+        $this->assertSame($received->id, $card->replacedId());
+        $this->assertSame("Pengajuan {$refund->refund_number} diterima dan resi retur siap dicetak", app(SupportChatService::class)->bodyText($card, 'id'));
+
+        // Pembaruan kurir sebelum dijemput tidak mengulang kabar resi.
+        $this->webhook('bt-ret-1', 'allocated');
+        $this->webhook('bt-ret-1', 'picking_up');
+        $this->assertSame([$card->id], $chat->messages()->pluck('id')->all());
+    }
+
+    public function test_the_automatic_label_needs_a_covered_reason_the_limit_and_both_settings(): void
+    {
+        Storage::fake('local');
+        $this->fakeBiteship();
+        $order = $this->received();
+        $try = function (array $override = []) use ($order): bool {
+            $this->file($order, $override)->assertCreated();
+            $refund = Refund::latest('id')->firstOrFail();
+            $made = $this->upload($refund)->assertCreated()->json('data.label_created');
+            $refund->forceFill(['status' => Refund::CANCELLED])->save();
+
+            return $made;
+        };
+        $limit = fn (int $value) => Setting::where('key', 'refund.auto_label_max')->update(['value' => (string) $value]);
+
+        $this->assertFalse($try(['reason_type' => 'return_unopened']));
+        $this->assertFalse($try(['reason_type' => 'other']));
+        $this->assertFalse($try(['reason_type' => 'missing_item', 'return_courier' => null, 'return_service' => null]));
+        $limit(49999);
+        $this->assertFalse($try());
+        $limit(0);
+        $this->assertFalse($try());
+        Http::assertNothingSent();
+
+        // Batasnya untuk semua pengajuan pesanan ini: pengajuan kedua melewatinya.
+        $limit(50000);
+        $this->file($order)->assertCreated();
+        $this->upload(Refund::latest('id')->firstOrFail())->assertJsonPath('data.label_created', true);
+        $this->assertFalse($try());
+
+        // Batasnya hanya diubah Super Admin.
+        $this->actingAs($this->admin)->patchJson('/api/v1/admin/settings/refund.auto_label_max', ['value' => '900000'])->assertForbidden();
+        $super = User::factory()->create(['mfa_totp_confirmed_at' => now()]);
+        $super->assignRole('super-admin');
+        $this->actingAs($super)->patchJson('/api/v1/admin/settings/refund.auto_label_max', ['value' => '-1'])->assertUnprocessable();
+        $this->actingAs($super)->patchJson('/api/v1/admin/settings/refund.auto_label_max', ['value' => '900000'])->assertOk();
+    }
+
+    public function test_a_failed_automatic_label_waits_for_approval_and_an_expired_one_can_be_reissued(): void
+    {
+        Storage::fake('local');
+        $this->fakeBiteship(422);
+        $this->file($this->received())->assertCreated();
+        $refund = Refund::firstOrFail();
+        $this->upload($refund)->assertCreated()->assertJsonPath('data.label_created', false);
+        $this->assertSame('pending', $refund->returnShipment()->value('status'));
+        $this->act($this->admin, $refund, 'return-label')->assertJsonValidationErrors(['refund']);
+
+        // Resi yang terbit lalu kedaluwarsa sebelum diputuskan: Admin Toko menerbitkan yang baru, dan pembatalan ikut membatalkannya.
+        $refund->returnShipment()->update(['status' => 'expired', 'issued_at' => now()->subDays(4), 'attempt' => 2]);
+        Http::swap(new Factory);
+        $this->fakeBiteship();
+        $this->act($this->admin, $refund, 'return-label')->assertOk();
+        $this->assertSame('RET-1', $refund->returnShipment()->value('waybill_id'));
+        $this->act($this->cs, $refund, 'cancel', ['note' => 'Pelanggan menarik pengajuan'])->assertOk();
+        $this->assertSame([Refund::CANCELLED, 'cancelled'], [$refund->fresh()->status, $refund->returnShipment()->value('status')]);
     }
 }

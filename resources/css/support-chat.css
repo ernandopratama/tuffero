@@ -98,11 +98,16 @@ html:has(.cs-launcher:not([data-status='open'])), html:has(.sc-bubble:not([style
 .sc-info { position: relative; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
 .sc-info::after { content: ''; position: absolute; inset: -12px; }
 .sc-info[aria-expanded='true'] { color: var(--sc-gold); }
-.sc-caret { width: 9px; height: 9px; border-right: 2px solid var(--sc-gold); border-bottom: 2px solid var(--sc-gold); transform: translateY(-2px) rotate(45deg); }
-.sc-menu { position: absolute; top: 56px; right: 94px; z-index: 2; display: grid; gap: 6px; width: 228px; box-sizing: border-box; padding: 10px; border-radius: 14px; background: #FFFFFF; color: #2B1B14; box-shadow: 0 12px 32px #00000080; transform-origin: 85% 0; }
-.sc-menu small { color: #5F6066; font: 400 12px/16px var(--cs-font); text-align: center; }
+/* Konfirmasi akhiri chat: kartu membesar dari tombol "x" (--dx, --dy diukur di supportChat.js) ke tengah jendela, dan kembali ke sana saat batal. */
+.sc-quit { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; padding: 20px; border-radius: inherit; background: #09090BB8; visibility: hidden; opacity: 0; transition: opacity 220ms ease, visibility 0s 240ms; }
+.sc-quit.is-open { visibility: visible; opacity: 1; transition: opacity 240ms ease, visibility 0s; }
+.sc-quit-card { display: grid; justify-items: center; box-sizing: border-box; width: 100%; max-width: 320px; padding: 24px 20px 12px; border: 1px solid #FFFFFF1F; border-radius: 24px; background: linear-gradient(180deg, #2A2A2E, #1C1C1F); box-shadow: 0 24px 64px -12px #000000B3; text-align: center; }
+.sc-quit-icon { display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 14px; border-radius: 50%; background: #FF6B5E24; color: var(--sc-error); }
+.sc-quit-card strong { font: 600 18px/26px var(--cs-font); }
+.sc-win .sc-quit-card p { margin: 6px 0 20px; color: var(--sc-muted); font-size: 14px; line-height: 21px; text-wrap: balance; }
+.sc-quit-back { min-height: 48px; margin-top: 4px; padding: 0 20px; border: 0; border-radius: 999px; background: none; color: var(--sc-text); font: 500 14px/20px var(--cs-font); cursor: pointer; }
 /* Tahan untuk mengakhiri: lapisan merah mengisi selama 2 detik, kembali cepat bila dilepas. */
-.sc-hold { position: relative; display: block; width: 100%; min-height: 48px; padding: 0; overflow: hidden; border: 0; border-radius: 999px; background: #BA1A1A14; box-shadow: inset 0 0 0 1px #BA1A1A66; color: #BA1A1A; font: 600 14px/20px var(--cs-font); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+.sc-hold { position: relative; display: block; width: 100%; min-height: 48px; padding: 0; overflow: hidden; border: 0; border-radius: 999px; background: #FF6B5E1F; box-shadow: inset 0 0 0 1px #FF6B5E59; color: var(--sc-error); font: 600 14px/20px var(--cs-font); cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
 .sc-hold-face { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; }
 .sc-hold-fill { position: absolute; inset: 0; background: #BA1A1A; color: #FFFFFF; clip-path: inset(0 100% 0 0); transition: clip-path 200ms cubic-bezier(0.23, 1, 0.32, 1); }
 .sc-hold.is-holding { transform: scale(0.97); }
@@ -129,11 +134,23 @@ html:has(.cs-launcher:not([data-status='open'])), html:has(.sc-bubble:not([style
 .sc-receipt button.is-open .sc-tip { opacity: 1; transform: none; }
 .sc-card { align-self: flex-start; box-sizing: border-box; max-width: 88%; padding: 12px 14px; border: 1px solid var(--sc-line); border-radius: 14px; background: var(--sc-raised); }
 .sc-card p { margin: 0 0 10px; }
+.sc-card .cs-card { margin: 0 0 10px; padding: 0; border: 0; border-radius: 0; }
+.sc-card .cs-card img { width: 64px; height: 64px; }
 .sc-btn { display: flex; box-sizing: border-box; align-items: center; justify-content: center; width: 100%; min-height: 48px; padding: 8px 16px; border: 1px solid var(--sc-gold); border-radius: 10px; background: var(--sc-gold); color: var(--sc-on-gold); font: 600 15px/20px var(--cs-font); text-align: center; text-decoration: none; cursor: pointer; }
 /* Tombol di kartu CS: pil emas dengan panah. `.cs-dark a` supaya warna tautan situs tidak memutihkan tulisannya. */
-.cs-dark a.sc-cta { display: flex; box-sizing: border-box; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 52px; padding: 6px 6px 6px 20px; border-radius: 999px; background: var(--sc-grad); color: var(--sc-on-gold); box-shadow: 0 6px 18px -6px #C6A15B80; font: 600 15px/20px var(--cs-font); text-decoration: none; }
+.cs-dark a.sc-cta { display: flex; box-sizing: border-box; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 52px; padding: 6px 6px 6px 20px; border-radius: 999px; background: linear-gradient(135deg, var(--cta-a), var(--cta-b)); color: var(--sc-on-gold); box-shadow: 0 6px 18px -8px var(--cta-b); font: 600 15px/20px var(--cs-font); text-decoration: none; }
+/* Warna tombol per jenis kartu: emas = form yang harus diisi, oranye = kabar refund, biru = pesanan, krem = produk, hijau = WhatsApp. */
+.sc-cta { --cta-a: #D9BA72; --cta-b: #B08A45; }
+.sc-cta[data-kind='refund_update'] { --cta-a: #F8B095; --cta-b: #E2835F; }
+.sc-cta[data-kind='order'] { --cta-a: #A9CDF8; --cta-b: #6FA3E0; }
+.sc-cta[data-kind='product'] { --cta-a: #FBF1DF; --cta-b: #E3D0AE; }
+.sc-cta[data-kind='whatsapp'] { --cta-a: #86E0A6; --cta-b: #43B870; }
 .cs-dark a.sc-cta span { margin: 0; }
-.sc-cta i { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--sc-on-gold); color: #E3C785; transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+.sc-cta i { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--sc-on-gold); color: var(--cta-a); transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+/* Form refund sudah diisi: keterangan, bukan tautan. */
+.cs-dark .sc-cta-used { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 6px 14px 6px 20px; border: 1px solid var(--sc-line); border-radius: 999px; color: var(--sc-muted); font: 600 15px/20px var(--cs-font); }
+.cs-dark .sc-cta-used span { margin: 0; }
+.sc-cta-used i { display: grid; flex: none; }
 .sc-btn:hover { color: var(--sc-on-gold); }
 .sc-btn:disabled { opacity: 0.6; cursor: default; }
 .sc-btn.is-plain { border-color: #85868C; background: none; color: var(--sc-text); }
@@ -141,6 +158,27 @@ html:has(.cs-launcher:not([data-status='open'])), html:has(.sc-bubble:not([style
 .sc-log:has(.sc-guest) .sc-profile :is(.sc-photo, strong) { display: none; }
 .sc-log:has(.sc-guest) .sc-profile { padding: 0 0 4px; }
 .sc-guest { display: grid; gap: 12px; }
+.sc-topics, .sc-picks { display: grid; gap: 8px; }
+.sc-win .sc-ask-title { margin: 0 0 4px; font: 600 17px/24px var(--cs-font); }
+.sc-picks .sc-ask-title { font-size: 15px; line-height: 22px; }
+.sc-topic, .sc-pick { display: flex; box-sizing: border-box; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 10px 12px; border: 1px solid #FFFFFF1F; border-radius: 14px; background: #FFFFFF0A; color: var(--sc-text); font: 400 14px/20px var(--cs-font); text-align: left; cursor: pointer; transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1), background-color 160ms ease, border-color 160ms ease; }
+:is(.sc-topic, .sc-pick):active { transform: scale(0.98); }
+:is(.sc-topic, .sc-pick).is-on { border-color: var(--sc-gold); background: #C6A15B1F; }
+.sc-topic-ico { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: #C6A15B26; color: #E3C785; }
+.sc-topic.is-on .sc-topic-ico { background: var(--sc-grad); color: var(--sc-on-gold); }
+.sc-topic-text { display: grid; flex: 1; min-width: 0; gap: 1px; }
+.sc-topic-text strong { font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
+.sc-topic-go { display: grid; flex: none; color: var(--sc-muted); }
+.sc-topic-change { flex: none; color: #E3C785; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.sc-pick-img { flex: none; overflow: hidden; width: 48px; height: 48px; border-radius: 10px; background: var(--sc-raised); }
+.sc-pick-img img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.sc-tick { display: grid; flex: none; place-items: center; box-sizing: border-box; width: 22px; height: 22px; margin-left: auto; border: 1.5px solid #85868C; border-radius: 50%; color: transparent; }
+.is-on > .sc-tick { border-color: var(--sc-gold); background: var(--sc-gold); color: var(--sc-on-gold); }
+.sc-pick.is-other { min-height: 48px; font-weight: 500; }
+.sc-win .sc-hint { margin: 0; color: var(--sc-muted); font-size: 14px; line-height: 20px; }
+/* Tombol mulai tetap terlihat walau daftar pesanannya panjang. */
+.sc-start { position: sticky; bottom: -16px; margin: 0 -16px -16px; padding: 12px 16px 16px; background: linear-gradient(180deg, transparent, #0C0C0E 14px); }
+.sc-guest small { color: var(--sc-muted); font-size: 13px; line-height: 18px; }
 .sc-guest label { display: grid; gap: 4px; font: 500 14px/20px var(--cs-font); }
 .sc-guest input { box-sizing: border-box; width: 100%; min-height: 48px; padding: 0 14px; border: 1px solid #85868C; border-radius: 10px; background: var(--sc-raised); color: var(--sc-text); font: 400 16px/22px var(--cs-font); }
 .sc-win .sc-error { flex: none; padding: 8px 14px 0; color: var(--sc-error); font-size: 14px; }
@@ -169,13 +207,17 @@ html:has(.cs-launcher:not([data-status='open'])), html:has(.sc-bubble:not([style
 /* Gaya AI menyatu dengan latar: sapaan bertepi emas lembut, pilihan cepat transparan. */
 .cs-dark .cs-panel .cs-msg:not(.cs-msg-user) .cs-bubble { padding: 12px 16px; border: 1px solid #C6A15B2E; border-radius: 4px 18px 18px 18px; background: linear-gradient(160deg, #C6A15B1F, #FFFFFF0A 65%); }
 .cs-dark :is(.cs-chip, .cs-chip:disabled) { border-color: #FFFFFF1A; border-radius: 12px; background: #FFFFFF08; }
+/* Pilihan cepat berjajar dan turun baris hanya saat tidak muat. */
+.cs-dark .cs-chips { flex-flow: row wrap; gap: 10px; padding-left: 0; }
 .cs-dark .cs-chip svg { color: var(--sc-gold); }
 .cs-dark .cs-chip-faq { border-color: #C6A15B52; }
 
 @media (hover: hover) and (pointer: fine) {
     .cs-dark .cs-head-btn:hover { background: #FFFFFF14; }
     .sc-cta:hover i { transform: translateX(2px); }
-    .sc-hold:hover:not(:disabled) { background: #BA1A1A24; }
+    :is(.sc-topic, .sc-pick):not(.is-on):hover { border-color: #C6A15B80; background: #FFFFFF12; }
+    .sc-hold:hover:not(:disabled) { background: #FF6B5E33; }
+    .sc-quit-back:hover { background: #FFFFFF14; }
     .sc-receipt button:hover .sc-tip { opacity: 1; transform: none; }
     .cs-dark .cs-chip:hover:not(:disabled) { border-color: var(--sc-gold); background: #C6A15B26; }
 }
@@ -184,8 +226,9 @@ html:has(.cs-launcher:not([data-status='open'])), html:has(.sc-bubble:not([style
 }
 @media (prefers-reduced-motion: no-preference) {
     .sc-win { animation: sc-in 220ms cubic-bezier(0.23, 1, 0.32, 1); }
-    .sc-menu { animation: sc-pop 180ms cubic-bezier(0.23, 1, 0.32, 1); }
-    @keyframes sc-pop { from { opacity: 0; transform: scale(0.95); } }
+    :is(.sc-picks, .sc-start) { animation: sc-in 200ms cubic-bezier(0.23, 1, 0.32, 1); }
+    .sc-quit-card { transform: translate(var(--dx, 0), var(--dy, 0)) scale(0.08); transition: transform 240ms cubic-bezier(0.32, 0.72, 0, 1); }
+    .sc-quit.is-open .sc-quit-card { transform: none; transition-duration: 420ms; }
     @keyframes sc-in { from { opacity: 0; transform: translateY(16px); } }
 }
 /* Tablet: jendela sekitar 308 px, kepala chat AI dirapatkan supaya nama dan labelnya tetap satu baris. */

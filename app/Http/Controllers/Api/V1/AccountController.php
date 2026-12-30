@@ -85,11 +85,11 @@ class AccountController extends Controller
                     },
                     // Tombol Nilai di Pesanan Saya: pesanan Selesai yang masih punya barang belum dinilai.
                     'can_review' => $order->status === Order::COMPLETED && (int) $order->getAttribute('unreviewed_count') > 0,
-                    // Tombol Retur / Refund (D-250, D-282): open, waiting, opened, claimed, closed, atau null. Email pemesan hanya untuk mengisi form milik akun ini.
+                    // Tombol Retur / Refund (D-250, D-293): open, waiting, opened, claimed, closed, atau null. Email pemesan hanya untuk mengisi form milik akun ini.
                     'refund_state' => $refund,
                     'refund_contact' => in_array($refund, ['open', 'waiting', 'opened'], true) ? $order->customer_email : null,
-                    // Lencana retur/refund di kartu: laporan ke CS yang masih jalan, atau pengajuan terakhir.
-                    'refund_badge' => $this->refundBadge($order, $refund),
+                    // Lencana retur/refund di kartu: pengajuan terakhir.
+                    'refund_badge' => $this->refundBadge($order),
                     'preview' => $order->items->take(self::PREVIEW_ITEMS)->map(fn (OrderItem $item) => [
                         'name' => $item->product_name_snapshot,
                         'variant' => $item->variant_name_snapshot,
@@ -107,12 +107,8 @@ class AccountController extends Controller
         ]);
     }
 
-    private function refundBadge(Order $order, ?string $state): ?string
+    private function refundBadge(Order $order): ?string
     {
-        if ($state === 'waiting' || $state === 'opened') {
-            return $state;
-        }
-
         return match ($order->refunds->where('status', '!=', Refund::CANCELLED)->sortByDesc('id')->first()?->status) {
             Refund::AWAITING_EVIDENCE => 'action',
             Refund::SUBMITTED, Refund::UNDER_REVIEW, Refund::APPROVED => 'process',

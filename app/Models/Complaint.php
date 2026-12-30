@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * Laporan masalah pelanggan ke CS sebelum pengajuan refund/retur (D-282). Alurnya ada di ComplaintService.
+ * Laporan masalah pelanggan yang dicatat CS (D-282, D-292). Alurnya ada di ComplaintService.
  *
  * @property CarbonInterface $reported_at
  * @property CarbonInterface $due_at
@@ -52,29 +52,6 @@ class Complaint extends Model
     public function isOverdue(): bool
     {
         return $this->status === self::WAITING && $this->due_at->isPast();
-    }
-
-    /**
-     * Yang boleh dilihat pelanggan: tanpa alasan penutupan dan nama staf. `expired` = form yang dibuka CS sudah lewat batasnya.
-     *
-     * @return array{number: string, status: string, reason_type: string, expires_at: string|null, contact_urls: array{chat: string, email: string|null}}
-     */
-    public function forCustomer(): array
-    {
-        $email = (string) Setting::where('key', 'contact.admin_email')->value('value');
-        $text = fn (string $line) => __("store.complaintContact.{$line}", ['order' => $this->order->order_number, 'complaint' => $this->complaint_number], $this->order->locale === 'en' ? 'en' : 'id');
-
-        return [
-            'number' => $this->complaint_number,
-            'status' => $this->isExpired() ? 'expired' : $this->status,
-            'reason_type' => $this->reason_type,
-            'expires_at' => $this->expires_at?->toIso8601String(),
-            'contact_urls' => [
-                // Isi awal kolom pesan di chat CS (D-283).
-                'chat' => $text('message'),
-                'email' => $email !== '' ? "mailto:{$email}?subject=".rawurlencode($text('subject')).'&body='.rawurlencode($text('message')) : null,
-            ],
-        ];
     }
 
     /**

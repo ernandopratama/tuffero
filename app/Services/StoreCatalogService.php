@@ -184,8 +184,25 @@ class StoreCatalogService
     }
 
     /**
-     * @return array<string, mixed>
+     * Isi kartu produk di chat (AI dan CS); null bila produknya tidak tayang. Harga mengikuti pelanggan yang sedang membuka.
+     *
+     * @return array{sku: string, name: string, price: int, normal: int, in_stock: bool, path: string, photo: string|null}|null
      */
+    public function card(string $sku, string $lang): ?array
+    {
+        $item = $this->find($sku);
+
+        return $item ? [
+            'sku' => $item['sku'],
+            'name' => $item['name'][$lang] ?? $item['name']['id'],
+            'price' => $item['price'],
+            'normal' => $item['normal'],
+            'in_stock' => $item['in_stock'],
+            'path' => $item['path'],
+            'photo' => $item['photos'][0]['src'] ?? null,
+        ] : null;
+    }
+
     /**
      * Rata-rata bintang per produk (semua varian), hanya dari ulasan pembeli yang tampil. Produk tanpa ulasan tidak punya baris.
      *

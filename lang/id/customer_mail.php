@@ -107,23 +107,23 @@ return [
         'complaint_submitted' => [
             'subject' => 'Laporan :ref diterima',
             'status' => 'Laporan :ref untuk pesanan :order sudah kami terima dan menunggu tanggapan CS.',
-            'next' => 'Hubungi CS lewat tombol Bicara dengan CS di chat website dengan menyebut nomor :ref supaya lebih cepat ditanggapi. Setelah CS memeriksa laporan, kami mengabari Anda saat form pengajuan refund atau retur dibuka.',
+            'next' => 'Hubungi CS lewat tombol Bicara dengan CS di chat website dengan menyebut nomor pesanan Anda supaya lebih cepat ditanggapi. Setelah CS memeriksa laporan, kami mengabari Anda saat form pengajuan refund atau retur dibuka.',
             'reference_label' => 'Nomor laporan',
             'button' => 'Buka halaman laporan',
             'path' => '/ajukan-refund',
         ],
         'complaint_opened' => [
             'subject' => 'Form refund atau retur untuk pesanan :order sudah dibuka',
-            'status' => 'CS sudah memeriksa laporan :ref. Form refund atau retur untuk pesanan :order sudah dibuka dan berlaku 3 hari.',
+            'status' => 'CS sudah membuka pengajuan Anda. Form refund atau retur untuk pesanan :order bisa diisi dalam 3 hari.',
             'next' => 'Buka halaman Ajukan Refund, masukkan nomor pesanan dan email atau nomor HP Anda, lalu lengkapi barang, pilihan penyelesaian, dan foto atau video bukti dalam 3 hari. Admin Toko memutuskan setelah bukti diperiksa.',
             'reference_label' => 'Nomor laporan',
             'button' => 'Isi form pengajuan',
             'path' => '/ajukan-refund',
         ],
         'complaint_closed' => [
-            'subject' => 'Laporan :ref sudah ditutup',
-            'status' => 'Laporan :ref untuk pesanan :order sudah ditutup CS tanpa pengajuan refund atau retur.',
-            'next' => 'Bila masalahnya belum selesai, hubungi CS atau buat laporan baru di halaman Ajukan Refund selama batas klaim belum lewat.',
+            'subject' => 'Laporan pesanan :order sudah ditutup',
+            'status' => 'Laporan Anda untuk pesanan :order sudah ditutup CS tanpa pengajuan refund atau retur.',
+            'next' => 'Bila masalahnya belum selesai, isi form di halaman Ajukan Refund selama batas klaim belum lewat.',
             'reference_label' => 'Nomor laporan',
             'button' => 'Buka halaman laporan',
             'path' => '/ajukan-refund',
@@ -131,7 +131,7 @@ return [
         'refund_submitted' => [
             'subject' => 'Pengajuan refund :ref diterima',
             'status' => 'Pengajuan refund :ref untuk pesanan :order sudah kami terima.',
-            'next' => 'Bila video unboxing belum diunggah di form, kirim ke WhatsApp atau email admin Tuffero dengan menyebut nomor :ref. CS akan menghubungi Anda.',
+            'next' => 'Bila video unboxing belum diunggah di form, kirim ke WhatsApp atau email admin Tuffero dengan menyebut nomor pesanan Anda. CS akan menghubungi Anda.',
         ],
         'refund_approved' => [
             'subject' => 'Refund :ref disetujui',
@@ -141,7 +141,7 @@ return [
         // D-239: resi Biteship untuk mengirim balik barang; tautannya Cek Pesanan, tanpa token.
         'refund_return_label' => [
             'subject' => 'Resi retur :ref siap dicetak',
-            'status' => 'Retur :ref disetujui. Resi pengembalian sudah bisa diunduh.',
+            'status' => 'Resi pengembalian untuk pengajuan :ref sudah bisa diunduh.',
             'next' => 'Buka Cek Pesanan, masukkan nomor pesanan dan nomor HP Anda, lalu unduh atau cetak resi retur dan tempel di paket. Kurir menjemput paket di alamat pengiriman pesanan, jadi tidak perlu diantar ke kantor ekspedisi. Resi berlaku 3 hari; bila kurir belum datang sampai saat itu, hubungi CS untuk resi baru. Dana atau produk pengganti diproses setelah barang kami terima dan periksa.',
         ],
         // D-270: barang wajib kembali lebih dulu. Dipakai refund maupun retur, jadi kalimatnya netral.
@@ -163,13 +163,13 @@ return [
         'refund_evidence_insufficient' => [
             'subject' => 'Video unboxing refund :ref perlu dilengkapi',
             'status' => 'Video unboxing untuk refund :ref belum lengkap, jadi pengajuan belum bisa dilanjutkan.',
-            'next' => 'Kirim ulang video yang jelas ke WhatsApp atau email admin Tuffero dengan menyebut nomor :ref: mulai dari nomor resi, paket masih tersegel, sampai produk di dalamnya.',
+            'next' => 'Kirim ulang video yang jelas ke WhatsApp atau email admin Tuffero dengan menyebut nomor pesanan Anda: mulai dari nomor resi, paket masih tersegel, sampai produk di dalamnya.',
         ],
         // D-251: Retur & Tukar (kirim ulang, tukar produk, voucher) tanpa uang kembali, jadi tidak memakai kata refund.
         'return_submitted' => [
             'subject' => 'Pengajuan retur :ref diterima',
             'status' => 'Pengajuan retur :ref untuk pesanan :order sudah kami terima.',
-            'next' => 'Bila video unboxing belum diunggah di form, kirim ke WhatsApp atau email admin Tuffero dengan menyebut nomor :ref. CS akan menghubungi Anda.',
+            'next' => 'Bila video unboxing belum diunggah di form, kirim ke WhatsApp atau email admin Tuffero dengan menyebut nomor pesanan Anda. CS akan menghubungi Anda.',
         ],
         'return_approved' => [
             'subject' => 'Retur :ref disetujui',
@@ -184,7 +184,7 @@ return [
         'return_evidence_insufficient' => [
             'subject' => 'Video unboxing retur :ref perlu dilengkapi',
             'status' => 'Video unboxing untuk retur :ref belum lengkap, jadi pengajuan belum bisa dilanjutkan.',
-            'next' => 'Kirim ulang video yang jelas ke WhatsApp atau email admin Tuffero dengan menyebut nomor :ref: mulai dari nomor resi, paket masih tersegel, sampai produk di dalamnya.',
+            'next' => 'Kirim ulang video yang jelas ke WhatsApp atau email admin Tuffero dengan menyebut nomor pesanan Anda: mulai dari nomor resi, paket masih tersegel, sampai produk di dalamnya.',
         ],
         'refund_paid_manual_transfer' => [
             'subject' => 'Dana refund :ref sudah ditransfer',

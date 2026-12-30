@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
-use App\Models\Complaint;
 use App\Models\SupportChat;
 use App\Models\SupportChatMessage;
 use App\Services\ReplyTemplateService;
@@ -34,6 +33,7 @@ class SupportChatController extends Controller
         $page = $this->tab($this->chats->listed(), $tab)
             ->with('user:id,name', 'order:id,order_number')
             ->withCount(['messages as unread' => fn (Builder $query) => $query->where('sender', SupportChatMessage::CUSTOMER)->whereColumn('support_chat_messages.id', '>', 'support_chats.staff_read_id')])
+            ->when(in_array($request->string('topic')->toString(), SupportChat::TOPICS, true), fn (Builder $query) => $query->where('topic', $request->string('topic')->toString()))
             ->when($search !== '', fn (Builder $query) => $query->where(fn (Builder $inner) => $inner
                 ->where('guest_name', 'like', "%{$search}%")
                 ->orWhereHas('user', fn (Builder $user) => $user->where('name', 'like', "%{$search}%"))
@@ -49,7 +49,7 @@ class SupportChatController extends Controller
                 'name' => $chat->customerName(),
                 'is_member' => $chat->user_id !== null,
                 'order_number' => $chat->order?->order_number,
-                ...$chat->only(['status', 'unread', 'waiting_since', 'last_message_at', 'closed_by']),
+                ...$chat->only(['status', 'topic', 'refund_requested_at', 'unread', 'waiting_since', 'last_message_at', 'closed_by']),
             ])->values(),
             'meta' => [
                 'current_page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(),
@@ -113,6 +113,30 @@ class SupportChatController extends Controller
         return $this->chats->photoResponse($message);
     }
 
+    /** Bantuan CS (D-295). Memuat pesanan pelanggan, jadi hanya setelah percakapannya dibuka. */
+    public function suggestions(Request $request, SupportChat $chat): JsonResponse
+    {
+        abort_unless(Cache::has($this->openedKey($request, $chat)), 404);
+
+        return $this->success('Suggestions retrieved.', $this->chats->suggestions($chat->load('user', 'order')));
+    }
+
+    public function sendOrder(Request $request, SupportChat $chat): JsonResponse
+    {
+        $validated = $request->validate(['order_number' => ['required', 'string', 'max:20']]);
+        $this->chats->sendOrder($chat, $validated['order_number'], $request->user());
+
+        return $this->success('Order sent.', [], 201);
+    }
+
+    public function sendProduct(Request $request, SupportChat $chat): JsonResponse
+    {
+        $validated = $request->validate(['sku' => ['required', 'string', 'max:64']]);
+        $this->chats->sendProduct($chat, $validated['sku'], $request->user());
+
+        return $this->success('Product sent.', [], 201);
+    }
+
     public function linkOrder(Request $request, SupportChat $chat): JsonResponse
     {
         $validated = $request->validate(['order_number' => ['required', 'string', 'max:20']], ['order_number.required' => 'Isi nomor pesanan.']);
@@ -126,6 +150,16 @@ class SupportChatController extends Controller
         $this->chats->sendRefundForm($chat, $request->user());
 
         return $this->success('Refund form sent.', [], 201);
+    }
+
+    /** CS memutuskan permintaan refund/retur ini tidak bisa diajukan (D-293). */
+    public function declineRefund(Request $request, SupportChat $chat): JsonResponse
+    {
+        abort_unless($request->user()->can('refunds.process'), 403);
+        $validated = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:500']], ['reason.*' => 'Tulis alasan untuk pelanggan, 5 sampai 500 karakter.']);
+        $this->chats->declineRefund($chat, trim($validated['reason']), $request->user());
+
+        return $this->success('Refund request declined.', [], 201);
     }
 
     public function whatsapp(Request $request, SupportChat $chat): JsonResponse
@@ -174,20 +208,19 @@ class SupportChatController extends Controller
             SupportChat::whereKey($chat->id)->where('staff_read_id', '<', $last)->update(['staff_read_id' => $last]);
         }
 
-        $complaint = $chat->order_id ? Complaint::active()->where('order_id', $chat->order_id)->first() : null;
-
         return [
             'chat' => [
                 'id' => $chat->public_id,
                 'name' => $chat->customerName(),
                 'is_member' => $chat->user_id !== null,
                 'contact' => $chat->user_id ? collect([$chat->user?->phone, $chat->user?->email])->filter()->implode(' · ') : $chat->guest_contact,
-                ...$chat->only(['status', 'waiting_since', 'closed_at', 'closed_by', 'customer_read_id', 'created_at']),
+                ...$chat->only(['status', 'topic', 'refund_requested_at', 'waiting_since', 'closed_at', 'closed_by', 'customer_read_id', 'created_at']),
                 'order' => $chat->order?->only(['order_number', 'status', 'total']),
-                'complaint' => $complaint?->only(['complaint_number', 'status', 'expires_at']),
             ],
             'messages' => $messages->map(fn (SupportChatMessage $message) => [
-                ...$message->only(['id', 'sender', 'type', 'body', 'created_at']),
+                ...$message->only(['id', 'sender', 'type', 'created_at']),
+                'body' => $this->chats->bodyText($message, 'id'),
+                'replaces' => $message->replacedId(),
                 'staff' => $message->user?->name,
                 'photo' => $message->photo_path ? "/api/v1/admin/support-chats/{$chat->public_id}/photos/{$message->id}" : null,
             ]),

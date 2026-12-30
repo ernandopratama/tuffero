@@ -198,8 +198,8 @@ class RefundTest extends TestCase
     {
         $order = $this->received();
 
-        $this->get("/pesanan/{$order->public_ref}")->assertOk()->assertSee('Hubungi CS untuk Retur / Refund')->assertSee(':href="refundUrl"', false);
-        $this->get("/pesanan/{$order->public_ref}?lang=en")->assertOk()->assertSee('Contact CS for a Return / Refund');
+        $this->get("/pesanan/{$order->public_ref}")->assertOk()->assertSee('Ajukan Retur / Refund')->assertSee(':href="refundUrl"', false);
+        $this->get("/pesanan/{$order->public_ref}?lang=en")->assertOk()->assertSee('Request a return / refund');
     }
 
     public function test_lookup_hides_whether_an_order_exists(): void
@@ -837,7 +837,7 @@ class RefundTest extends TestCase
         $this->assertSame(['submitted'], $refund->histories()->pluck('to_status')->all());
 
         $this->assertSame($refund->refund_number, $response->json('data.refund_number'));
-        $this->assertStringContainsString($refund->refund_number, $response->json('data.contact_urls.chat'));
+        $this->assertStringContainsString($refund->order->order_number, $response->json('data.contact_urls.chat'));
         $this->assertContains('refund_submitted', $cs->notifications->pluck('data.event')->all());
     }
 

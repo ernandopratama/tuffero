@@ -145,7 +145,7 @@ const press = 'transition-[transform,translate,scale,background-color,color] dur
     </template>
     <template #cell-status="{ row }">
       <StatusBadge :tone="toneOf(row)">{{ refundStatusLabel(row.status, row.refund_method) }}</StatusBadge>
-      <span v-if="row.awaiting_goods && row.status === 'approved'" class="mt-1 block text-label-sm text-secondary">Menunggu barang retur</span>
+      <span v-if="row.sending_back" class="mt-1 block text-label-sm text-secondary">Menunggu barang retur</span>
       <span v-if="row.is_overdue" class="mt-1 block text-label-sm text-error">Lewat batas proses</span>
     </template>
     <template #cell-actions="{ row }">
