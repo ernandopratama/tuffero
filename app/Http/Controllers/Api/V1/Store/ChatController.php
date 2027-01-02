@@ -120,7 +120,7 @@ class ChatController extends Controller
 
         $variant = ProductVariant::where('sku', $validated['sku'])
             ->where('is_active', true)
-            ->whereHas('product', fn ($query) => $query->where('is_published', true))
+            ->whereHas('product', fn ($query) => $query->forSale())
             ->first();
 
         if (! $variant) {

@@ -116,7 +116,7 @@ TXT;
         $lines = [self::RULES, '', '## Catalog (one line per SKU; current prices in Rupiah)'];
 
         foreach ($this->catalog->items() as $item) {
-            $price = $rupiah($item['price']);
+            $price = $item['price'] === null ? 'price not announced yet' : $rupiah($item['price']);
             if ($item['normal'] > $item['price']) {
                 $price .= ' (normal price '.$rupiah($item['normal']).')';
             }
@@ -125,7 +125,8 @@ TXT;
                 $item['name']['id'].($item['name']['en'] !== $item['name']['id'] ? " / {$item['name']['en']}" : ''),
                 $item['cat_name']['id'] ?? null,
                 $price,
-                $item['in_stock'] ? 'in stock' : 'out of stock',
+                // Harga tersembunyi = pemesanan belum dibuka; stok belum berarti apa-apa bagi pengunjung.
+                $item['price'] === null ? null : ($item['in_stock'] ? 'in stock' : 'out of stock'),
                 $item['net'] ? "net {$item['net']} g" : null,
                 $item['shelf'] ? "shelf life {$item['shelf'][0]} {$item['shelf'][1]}(s)" : null,
                 "max {$item['max_quantity']} per order",
@@ -176,7 +177,7 @@ TXT;
 
         if (SiteLock::ordersLockOn()) {
             $lines[] = '';
-            $lines[] = '## Ordering is not open yet: customers can browse, fill the cart, and create an account, but cannot check out or claim vouchers. Say it opens soon; never give or guess a date. Existing orders can still be paid and tracked.';
+            $lines[] = '## Ordering is not open yet: customers can browse, fill the cart, and create an account, but cannot check out or claim vouchers. Say it opens soon; never give or guess a date. Where a price is not announced yet, say so; never give or guess a price. Existing orders can still be paid and tracked.';
         }
 
         $lines[] = '';

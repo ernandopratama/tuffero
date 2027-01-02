@@ -30,7 +30,7 @@ const product = ref(null);
 const loading = ref(true);
 const loadError = ref('');
 
-const info = reactive({ name: '', description: '', badges: '', category_id: '', type_id: '' });
+const info = reactive({ name: '', description: '', badges: '', category_id: '', type_id: '', team_only: false });
 const categories = ref([]);
 const infoBusy = ref(false);
 const infoError = ref('');
@@ -154,7 +154,7 @@ function setProduct(data) {
         description_en: data.description_en || '',
         variants: Object.fromEntries(data.variants.map((item) => [item.id, item.name_en || ''])),
     });
-    Object.assign(info, { name: data.name, description: data.description || '', badges: (data.badges || []).join(', '), category_id: data.product_category_id ?? '', type_id: data.product_type_id ?? '' });
+    Object.assign(info, { name: data.name, description: data.description || '', badges: (data.badges || []).join(', '), category_id: data.product_category_id ?? '', type_id: data.product_type_id ?? '', team_only: data.team_only });
     baseline.value = snapshot();
 }
 
@@ -182,7 +182,7 @@ async function saveInfo() {
     infoFields.value = {};
     infoSaved.value = false;
     try {
-        const { data } = await api.patch(`/admin/products/${product.value.id}`, { name: info.name, product_category_id: info.category_id || null, product_type_id: info.type_id || null, description: info.description || null, badges: info.badges.split(',').map((badge) => badge.trim()).filter(Boolean) });
+        const { data } = await api.patch(`/admin/products/${product.value.id}`, { name: info.name, product_category_id: info.category_id || null, product_type_id: info.type_id || null, description: info.description || null, badges: info.badges.split(',').map((badge) => badge.trim()).filter(Boolean), team_only: info.team_only });
         setProduct(data.data);
         infoSaved.value = true;
     } catch (e) {
@@ -471,6 +471,10 @@ onMounted(load);
                 <span v-for="badge in badgeList" :key="badge" class="rounded-full bg-accent-tint-20 px-2.5 py-0.5 text-label-sm">{{ badge }}</span>
               </span>
               <span v-if="infoFields.badges || infoFields['badges.0']" class="mt-1 block text-body-sm font-normal text-error">{{ (infoFields.badges || infoFields['badges.0'])[0] }}</span>
+            </label>
+            <label class="flex min-h-11 items-start gap-3 text-label-md">
+              <input v-model="info.team_only" type="checkbox" :disabled="!canManage" class="mt-0.5 size-5 shrink-0 accent-primary" @change="infoSaved = false">
+              <span>Khusus tim <span class="block text-body-sm font-normal text-secondary">Produk tayang hanya untuk tim yang sudah memasukkan password di halaman /akses. Pengunjung biasa tidak melihatnya.</span></span>
             </label>
             <p v-if="infoError" role="alert" class="text-body-sm text-error">{{ infoError }}</p>
             <div v-if="canManage" class="flex flex-wrap items-center gap-3">

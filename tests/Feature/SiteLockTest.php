@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AuditLog;
+use App\Models\Product;
 use App\Models\Setting;
 use App\Models\User;
 use App\Models\Voucher;
@@ -213,6 +214,67 @@ class SiteLockTest extends TestCase
 
         $this->withUnencryptedCookie(SiteLock::COOKIE, (time() + 3600).'.palsu');
         $this->postJson('/api/v1/checkout', [])->assertForbidden();
+    }
+
+    private function product(string $name, string $sku, int $price, bool $teamOnly = false): void
+    {
+        $product = Product::create(['name' => $name, 'slug' => Str::slug($name), 'is_published' => true, 'team_only' => $teamOnly]);
+        $product->variants()->create(['sku' => $sku, 'name' => 'Standar', 'price' => $price, 'compare_at_price' => $price + 11111, 'weight_gram' => 100]);
+    }
+
+    private function enterAsTeam(): void
+    {
+        $token = $this->post('/akses', ['password' => 'rahasia-situs', 'next' => '/'])->getCookie(SiteLock::COOKIE, false)->getValue();
+        $this->withCredentials()->withUnencryptedCookie(SiteLock::COOKIE, $token);
+        // Satu proses tes memakai ulang controller beserta katalog yang sudah dihitung untuk pengunjung sebelumnya.
+        foreach (app('router')->getRoutes() as $route) {
+            $route->flushController();
+        }
+    }
+
+    public function test_order_lock_never_sends_prices_to_visitors_but_the_team_sees_them(): void
+    {
+        $this->product('Nastar Rahasia', 'NAS-TOP-01', 143217);
+        $pages = ['/', '/produk', '/produk/nas-top-01', '/layanan', '/api/v1/catalog', '/api/v1/cart'];
+        $leaks = fn (string $path) => (bool) preg_match('/143\.?217|154\.?328/', $this->get($path)->assertOk()->getContent());
+
+        $this->lockOrders();
+        $this->postJson('/api/v1/cart/items', ['sku' => 'NAS-TOP-01', 'quantity' => 2])->assertOk()
+            ->assertJsonPath('data.count', 2)->assertJsonPath('data.subtotal', null)
+            ->assertJsonPath('data.items.0.price', null)->assertJsonPath('data.items.0.line_total', null)->assertJsonPath('data.items.0.issue', null);
+        foreach ($pages as $path) {
+            $this->assertFalse($leaks($path), $path);
+        }
+        $this->get('/produk')->assertSee('tf-price-soon', false)->assertDontSee('name="tf-price"', false);
+        $this->get('/produk/nas-top-01')->assertDontSee('"offers"', false)->assertDontSee('Stok sedang habis');
+
+        $this->enterAsTeam();
+        foreach (['/produk', '/produk/nas-top-01', '/api/v1/cart'] as $path) {
+            $this->assertTrue($leaks($path), $path);
+        }
+    }
+
+    public function test_team_only_products_exist_only_for_the_team(): void
+    {
+        $this->lock();
+        Setting::where('key', SiteLock::ENABLED_KEY)->update(['value' => '0']);
+        $this->product('Kue Umum', 'UMUM-01', 20000);
+        $this->product('Kue Uji Tim', 'UJI-01', 15000, true);
+
+        $this->get('/produk')->assertSee('Kue Umum')->assertDontSee('Kue Uji Tim');
+        $this->get('/sitemap.xml')->assertOk()->assertDontSee('uji-01');
+        $this->get('/produk/uji-01')->assertNotFound();
+        $this->getJson('/api/v1/catalog')->assertJsonCount(1, 'data.products');
+        $this->postJson('/api/v1/cart/items', ['sku' => 'UJI-01', 'quantity' => 1])->assertStatus(422);
+
+        $this->enterAsTeam();
+        $this->get('/produk')->assertSee('Kue Umum')->assertSee('Kue Uji Tim');
+        $this->get('/produk/uji-01')->assertOk();
+        $this->postJson('/api/v1/cart/items', ['sku' => 'UJI-01', 'quantity' => 1])->assertOk()->assertJsonPath('data.count', 1);
+
+        // Akses tim habis atau palsu: barangnya ikut hilang dari keranjang.
+        $this->withUnencryptedCookie(SiteLock::COOKIE, (time() + 3600).'.palsu');
+        $this->getJson('/api/v1/cart')->assertJsonPath('data.count', 0);
     }
 
     public function test_order_lock_needs_a_stored_password_first(): void

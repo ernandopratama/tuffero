@@ -105,7 +105,7 @@ TXT;
     /** Hanya nama produk tayang; tidak ada harga, stok, atau data pesanan yang dikirim ke model. */
     public static function productNames(): string
     {
-        return Product::where('is_published', true)->orderBy('name')->limit(60)->pluck('name')->implode(', ');
+        return Product::where('is_published', true)->where('team_only', false)->orderBy('name')->limit(60)->pluck('name')->implode(', ');
     }
 
     /** @param array{type: string, platform?: string|null, brief: string} $input */

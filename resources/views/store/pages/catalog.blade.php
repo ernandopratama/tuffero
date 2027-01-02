@@ -44,12 +44,14 @@
 				<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"></path></svg>
 				{{ $c['filter'] }}<template x-if="activeCount"><span x-text="activeCount"></span></template>
 			</button>
+			@unless ($ordersLocked)
 			<div class="tf-cat-sort" role="group" aria-label="{{ $c['sort'] }}">
 				<span aria-hidden="true">{{ $c['sort'] }}</span>
 				@foreach ($c['sorts'] as $i => $label)
 					<button type="button" aria-pressed="{{ $i === 0 ? 'true' : 'false' }}" :aria-pressed="sortIdx === {{ $i }}" @click="setSort({{ $i }})">{{ $label }}</button>
 				@endforeach
 			</div>
+			@endunless
 			<p class="tf-cat-count" role="status" x-text="showingText">{{ $site->fill($c['showing'], ['n' => min(12, $items->count()), 'total' => $items->count()]) }}</p>
 		</section>
 
@@ -76,12 +78,15 @@
 						</div>
 					</fieldset>
 				</template>
+				{{-- Urutan dan saringan harga tidak berguna selama harga disembunyikan (D-305). --}}
+				@unless ($ordersLocked)
 				<fieldset>
 					<legend>{{ $c['priceTitle'] }}</legend>
 					@foreach ($c['prices'] as $i => $label)
 						<label :class="priceIdx === {{ $i }} ? 'is-on' : ''"><input type="radio" name="tf-price" @if ($i === 0) checked @endif :checked="priceIdx === {{ $i }}" @change="setPrice({{ $i }})"><span>{{ $label }}</span></label>
 					@endforeach
 				</fieldset>
+				@endunless
 			</aside>
 
 			<div class="tf-cat-main">

@@ -47,7 +47,7 @@ class StorefrontController extends Controller
         $google = $this->catalog->reviews();
 
         return view('store.pages.home', [
-            'seo' => ['title' => $t['meta']['title'], 'description' => $t['meta']['description'], 'jsonld' => $this->site->homeJsonLd($items->pluck('price')->all())],
+            'seo' => ['title' => $t['meta']['title'], 'description' => $t['meta']['description'], 'jsonld' => $this->site->homeJsonLd($items->pluck('price')->filter()->all())],
             'google' => ['rating' => number_format($google['rating'], 1, ',', ''), 'count' => $google['count']],
             // Popup berita (D-085): data saja; JS membangun popup setelah halaman siap.
             'newsPopup' => $this->news->popup(app()->getLocale()),
@@ -133,7 +133,7 @@ class StorefrontController extends Controller
                 }
                 $item = $items->get($point['sku']);
 
-                return $item ? ["{$item['name'][$locale]}: {$this->site->rupiah($item['price'])}"] : [];
+                return $item ? [$item['name'][$locale].($item['price'] === null ? '' : ": {$this->site->rupiah($item['price'])}")] : [];
             })->all();
 
             return $row;
@@ -368,7 +368,7 @@ class StorefrontController extends Controller
                             'description' => $description,
                             'image' => $photo ? url($photo) : null,
                             'brand' => ['@type' => 'Brand', 'name' => 'Tuffero'],
-                            'offers' => [
+                            'offers' => $item['price'] === null ? null : [
                                 '@type' => 'Offer', 'priceCurrency' => 'IDR', 'price' => $item['price'], 'url' => url($item['path']),
                                 'availability' => $item['in_stock'] ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
                                 'hasMerchantReturnPolicy' => $this->site->returnPolicyJsonLd(),

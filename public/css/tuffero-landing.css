@@ -1266,6 +1266,9 @@ html.tf-menu-open, html:has(dialog[open]){ overflow: hidden; }
 /* Kunci pemesanan (D-304): kabar, bukan tombol rusak, jadi teksnya tetap terbaca penuh. */
 .tf .tf-btn.is-soon:disabled{ opacity: 1; background: var(--tf-line); color: var(--tf-ink); box-shadow: none; }
 @media (max-width: 767px){ .tf-cat-card .tf-card-buy.is-soon, .tf-card-buy.is-soon{ padding-inline: 4px; font-size: 12px; line-height: 16px; white-space: normal; } }
+/* Harga disembunyikan (D-305): angka samar hanya gambar dari CSS, harga aslinya tidak dikirim server. */
+.tf-price-soon::before{ content: "Rp88.888"; filter: blur(0.2em); opacity: .8; -webkit-user-select: none; user-select: none; }
+.tf-price-soon{ display: inline-block; white-space: nowrap; }
 .tf .tf-cartp-msg.is-soon{ padding-top: 10px; font-size: 13px; line-height: 20px; color: var(--tf-brown); }
 .tf .tf-auth-notice{ margin-top: 12px; padding: 10px 14px; border-radius: 4px; background: #C6A15B1F; color: var(--tf-ink); font-size: 14px; line-height: 20px; }
 .tf-auth-or{ display: flex; align-items: center; gap: 12px; margin-top: 20px; font-size: 13px; line-height: 20px; color: var(--tf-brown); }

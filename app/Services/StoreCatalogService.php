@@ -28,13 +28,20 @@ class StoreCatalogService
     /** @var Collection<int, array<string, mixed>>|null */
     private ?Collection $items = null;
 
+    private ?bool $pricesHidden = null;
+
+    public function pricesHidden(): bool
+    {
+        return $this->pricesHidden ??= SiteLock::ordersLocked(request());
+    }
+
     /**
      * @return EloquentCollection<int, Product>
      */
     public function publishedProducts(): EloquentCollection
     {
         // shortcut: semua produk dikirim sekaligus karena toko menyaring di browser; beri halaman bila produk tayang melewati beberapa ratus.
-        return Product::where('is_published', true)
+        return Product::query()->forSale()
             ->whereHas('variants', fn ($query) => $query->where('is_active', true))
             ->with(['variants' => fn ($query) => $query->where('is_active', true)->orderBy('id'), 'images', 'category', 'type'])
             ->orderBy('id')
@@ -186,7 +193,7 @@ class StoreCatalogService
     /**
      * Isi kartu produk di chat (AI dan CS); null bila produknya tidak tayang. Harga mengikuti pelanggan yang sedang membuka.
      *
-     * @return array{sku: string, name: string, price: int, normal: int, in_stock: bool, path: string, photo: string|null}|null
+     * @return array{sku: string, name: string, price: int|null, normal: int|null, in_stock: bool, path: string, photo: string|null}|null
      */
     public function card(string $sku, string $lang): ?array
     {
@@ -248,13 +255,15 @@ class StoreCatalogService
             'description' => $product->description,
             'description_en' => $product->description_en,
             'badges' => $product->badges ?? [],
+            'team_only' => $product->team_only,
             'in_stock' => $inStock,
             // Rata-rata bintang ulasan pembeli yang tampil; null bila belum ada ulasan (kartu tidak menampilkan bintang).
             'rating' => $rating,
             'max_quantity' => $variant->max_order_quantity,
             // price = harga bayar (setelah diskon produk untuk pelanggan ini); normal = harga coret.
-            'price' => $price,
-            'normal' => $variant->compare_at_price ?: $variant->price,
+            // D-305: null selama kunci pemesanan menyala; angkanya sengaja tidak pernah sampai ke browser pengunjung biasa.
+            'price' => $this->pricesHidden() ? null : $price,
+            'normal' => $this->pricesHidden() ? null : ($variant->compare_at_price ?: $variant->price),
             'pack' => $variant->weight_gram,
             'net' => $variant->net_weight_gram,
             'shelf' => $this->shelf($variant->shelf_life_days),

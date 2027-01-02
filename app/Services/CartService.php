@@ -76,7 +76,8 @@ class CartService
         $entries = collect($this->session->get(self::KEY, []));
         $variants = ProductVariant::with(['product' => fn ($query) => $query->with('images')])
             ->whereIn('sku', $entries->pluck('sku'))
-            ->whereHas('product')
+            // Produk khusus tim (D-305) yang pernah masuk keranjang ikut hilang bagi pengunjung biasa.
+            ->whereHas('product', fn ($query) => $query->when(! SiteLock::isTeam(request()), fn ($inner) => $inner->where('team_only', false)))
             ->get()
             ->keyBy('sku');
 

@@ -15,7 +15,7 @@ class SiteLock
 {
     public const ENABLED_KEY = 'site.lock_enabled';
 
-    /** D-304: toko tetap terbuka, tetapi checkout dan klaim voucher ditutup untuk pengunjung biasa. */
+    /** D-304: toko tetap terbuka, tetapi checkout dan klaim voucher ditutup dan harga disembunyikan (D-305) untuk pengunjung biasa. */
     public const ORDERS_KEY = 'site.orders_locked';
 
     public const PASSWORD_KEY = 'site.lock_password_hash';
@@ -37,7 +37,12 @@ class SiteLock
     /** Tim yang sudah memasukkan password di /akses tetap bisa memesan, supaya alur lengkap bisa diuji sebelum toko dibuka. */
     public static function ordersLocked(Request $request): bool
     {
-        return self::ordersLockOn() && ! self::unlocked($request->cookie(self::COOKIE));
+        return self::ordersLockOn() && ! self::isTeam($request);
+    }
+
+    public static function isTeam(Request $request): bool
+    {
+        return self::unlocked($request->cookie(self::COOKIE));
     }
 
     public static function passwordHash(): string

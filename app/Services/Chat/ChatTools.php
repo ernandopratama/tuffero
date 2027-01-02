@@ -148,7 +148,7 @@ class ChatTools
 
         $variant = ProductVariant::where('sku', $sku)
             ->where('is_active', true)
-            ->whereHas('product', fn ($query) => $query->where('is_published', true))
+            ->whereHas('product', fn ($query) => $query->forSale())
             ->first();
         if (! $variant) {
             return ['available' => false, 'error' => 'unknown_product'];

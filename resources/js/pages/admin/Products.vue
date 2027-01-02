@@ -241,6 +241,7 @@ onMounted(async () => {
         <span class="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-label-sm" :class="row.is_published ? 'bg-success-surface text-success' : 'bg-secondary-tint-12 text-secondary'">
           <i class="size-1.5 rounded-full" :class="row.is_published ? 'bg-success' : 'bg-secondary'" aria-hidden="true"></i>{{ row.is_published ? 'Tayang' : 'Draf' }}
         </span>
+        <span v-if="row.team_only" class="inline-flex items-center gap-1 whitespace-nowrap text-label-sm text-secondary"><AdminIcon name="shield" :size="12" />Khusus tim</span>
         <span v-if="row.translation_outdated" class="inline-flex items-center gap-1 whitespace-nowrap text-label-sm text-warning"><AdminIcon name="alert" :size="12" />Terjemahan usang</span>
       </div>
     </template>

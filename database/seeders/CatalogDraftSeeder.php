@@ -29,8 +29,24 @@ class CatalogDraftSeeder extends Seeder
 
     public function run(ProductService $products, InventoryService $inventory): void
     {
-        $rows = json_decode(File::get(database_path('seeders/data/catalog.json')), true, flags: JSON_THROW_ON_ERROR);
-        $imported = 0;
+        $rows = $this->rows();
+        $this->import($products, $rows);
+        $this->seedStock($inventory, array_column($rows, 'sku'));
+    }
+
+    /** @return list<array<string, mixed>> */
+    protected function rows(): array
+    {
+        return json_decode(File::get(database_path('seeders/data/catalog.json')), true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    /**
+     * @param  list<array<string, mixed>>  $rows
+     * @return list<Product> produk yang baru dibuat (draf)
+     */
+    protected function import(ProductService $products, array $rows): array
+    {
+        $imported = [];
         $backfilled = 0;
         // Kategori dan jenis berasal dari migrasi product_categories (slug di catalog.json); slug tak dikenal berarti tanpa kategori.
         $categories = ProductCategory::pluck('id', 'slug');
@@ -49,7 +65,7 @@ class CatalogDraftSeeder extends Seeder
                 continue;
             }
 
-            DB::transaction(function () use ($products, $row, $classification) {
+            $imported[] = DB::transaction(function () use ($products, $row, $classification) {
                 $product = $products->createProduct(['name' => $row['name'], ...$classification], null);
 
                 // shortcut: satu SKU menjadi satu produk dengan varian "Standar"; digabung per keluarga setelah OQ-23 diputuskan.
@@ -69,13 +85,14 @@ class CatalogDraftSeeder extends Seeder
                     Storage::disk('public')->put($path, File::get(public_path($photo)));
                     $product->images()->create(['path' => $path, 'alt' => $row['name'], 'sort_order' => $order]);
                 }
-            });
 
-            $imported++;
+                return $product;
+            });
         }
 
-        $this->command?->info("{$imported} SKU diimpor sebagai draf, ".(count($rows) - $imported)." dilewati, kategori dilengkapi pada {$backfilled} produk lama.");
-        $this->seedStock($inventory, array_column($rows, 'sku'));
+        $this->command?->info(count($imported).' SKU diimpor sebagai draf, '.(count($rows) - count($imported))." dilewati, kategori dilengkapi pada {$backfilled} produk lama.");
+
+        return $imported;
     }
 
     /** @param  list<string>  $skus */
