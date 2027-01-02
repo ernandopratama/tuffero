@@ -5,7 +5,7 @@
 	$name = $x['name'][$locale];
 	$photos = $x['photos'];
 	$saving = $x['normal'] > $x['price'] ? (int) round((1 - $x['price'] / $x['normal']) * 100) : 0;
-	$priceNote = collect([$x['normal'] > $x['price'] ? $site->fill($p['priceNormal'], ['price' => $site->rupiah($x['normal'])]) : '', $p['priceNote']])->filter()->implode(' ');
+	$priceNote = collect([$x['normal'] > $x['price'] ? $site->fill($p['priceNormal'], ['price' => $site->rupiah($x['normal'])]) : '', $x['price'] === null ? trans('store.ordersSoon.price').'.' : $p['priceNote']])->filter()->implode(' ');
 	$rating = $reviews['rating'];
 	$reviewCount = $reviews['count'];
 	$decimal = str_replace('.', $locale === 'id' ? ',' : '.', (string) $rating);
@@ -105,7 +105,9 @@
 								<button type="button" aria-label="{{ $p['qtyInc'] }}" :disabled="atMax" @click="inc"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
 							</div>
 						</div>
+						@if ($x['price'] !== null)
 						<p @class(['tf-pd-stock', 'is-out' => ! $x['in_stock']]) role="status">{{ $x['in_stock'] ? $p['stockIn'] : $p['stockOut'] }} · {{ $site->fill($p['maxQty'], ['n' => $x['max_quantity']]) }}</p>
+						@endif
 					</div>
 
 					<div x-ref="cta" class="tf-pd-cta">

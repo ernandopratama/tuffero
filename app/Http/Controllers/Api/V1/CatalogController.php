@@ -37,6 +37,7 @@ class CatalogController extends Controller
     {
         $products = $catalog->publishedProducts();
         $prices = $discounts->prices($products->flatMap->variants, $discounts->memberId());
+        $hidden = $catalog->pricesHidden();
         $available = InventoryStock::availableByVariant($products->flatMap->variants->pluck('id'));
 
         return $this->success('Catalog retrieved.', [
@@ -46,10 +47,12 @@ class CatalogController extends Controller
                 'badges' => $product->badges ?? [],
                 'images' => $product->images->map(fn (ProductImage $image) => ['url' => '/storage/'.$image->path, 'alt' => $image->alt]),
                 'variants' => $product->variants->map(fn (ProductVariant $variant) => [
-                    ...$variant->only(['sku', 'name', 'compare_at_price', 'weight_gram', 'net_weight_gram', 'shelf_life_days']),
+                    ...$variant->only(['sku', 'name', 'weight_gram', 'net_weight_gram', 'shelf_life_days']),
                     // Harga bayar setelah diskon produk. API ini tanpa session, jadi hanya diskon untuk semua dan Non Member.
-                    'price' => $prices[$variant->id],
-                    'list_price' => $variant->price,
+                    // Null selama kunci pemesanan menyala (D-305).
+                    'price' => $hidden ? null : $prices[$variant->id],
+                    'list_price' => $hidden ? null : $variant->price,
+                    'compare_at_price' => $hidden ? null : $variant->compare_at_price,
                     'max_per_order' => $variant->max_order_quantity,
                     // Hanya ada atau tidak; jumlah stok tidak dikirim.
                     'in_stock' => ($available[$variant->id] ?? 0) > 0,

@@ -28,6 +28,7 @@ class ProductRequest extends FormRequest
             'badges' => ['sometimes', 'nullable', 'array', 'max:5'],
             'badges.*' => ['string', 'distinct', 'min:2', 'max:30'],
             'is_published' => ['sometimes', 'boolean'],
+            'team_only' => ['sometimes', 'boolean'],
         ];
     }
 

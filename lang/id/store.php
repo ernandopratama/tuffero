@@ -5,6 +5,7 @@ return [
     'copyDone' => 'Tersalin',
     // Kunci pemesanan (D-304): toko terbuka, checkout dan klaim voucher belum.
     'ordersSoon' => [
+        'price' => 'Harga segera diumumkan',
         'meta' => 'Pemesanan segera dibuka | Tuffero Bakery',
         'button' => 'Segera dibuka',
         'title' => 'Pemesanan segera dibuka',

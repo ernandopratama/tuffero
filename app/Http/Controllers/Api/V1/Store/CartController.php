@@ -7,6 +7,7 @@ use App\Models\InventoryStock;
 use App\Models\Order;
 use App\Models\ProductVariant;
 use App\Services\CartService;
+use App\Services\SiteLock;
 use App\Services\VisitorTracker;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -34,7 +35,7 @@ class CartController extends Controller
 
         $sellable = ProductVariant::where('sku', $validated['sku'])
             ->where('is_active', true)
-            ->whereHas('product', fn ($query) => $query->where('is_published', true))
+            ->whereHas('product', fn ($query) => $query->forSale())
             ->exists();
 
         if (! $sellable) {
@@ -65,7 +66,7 @@ class CartController extends Controller
 
         foreach ($order->items as $item) {
             $variant = $item->variant;
-            $sellable = $variant && $variant->is_active && $variant->product?->is_published;
+            $sellable = $variant && $variant->is_active && $variant->product?->isForSale();
             $have = $sellable ? ($inCart[$variant->sku] ?? 0) : 0;
             $available = $sellable ? (int) ($stock[$variant->id] ?? 0) : 0;
             $quantity = $sellable ? min($item->quantity, $variant->max_order_quantity - $have, $available - $have) : 0;
@@ -138,6 +139,14 @@ class CartController extends Controller
 
         if ($request) {
             $this->track(fn () => $this->tracker->snapshotCart($request->user(), $summary));
+        }
+
+        // D-305: selama kunci pemesanan menyala, harga dan kekurangan stok tidak dikirim ke pengunjung biasa.
+        if (SiteLock::ordersLocked(request())) {
+            $summary = [...$summary, 'subtotal' => null, 'saving' => 0, 'can_checkout' => false, 'items' => array_map(fn (array $item) => [
+                ...$item, 'price' => null, 'normal' => null, 'compare_at_price' => null, 'line_total' => null,
+                'issue' => $item['issue'] === 'insufficient_stock' ? null : $item['issue'],
+            ], $summary['items'])];
         }
 
         return $this->success('Cart retrieved.', [

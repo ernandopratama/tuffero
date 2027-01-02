@@ -10,7 +10,8 @@ import { copyText } from './copy';
 import { openSupportChat } from './supportChat';
 import { clearStoredVouchers, voucherPicker } from './voucherPicker';
 
-export const rupiah = (n) => `Rp${Number(n).toLocaleString('id-ID')}`;
+// Null = harga disembunyikan server (D-305).
+export const rupiah = (n) => (n === null ? 'Rp•••.•••' : `Rp${Number(n).toLocaleString('id-ID')}`);
 const productName = (item) => (item.variant_name === 'Standar' ? item.product_name : `${item.product_name} ${item.variant_name}`);
 
 export const cartPage = () => mix(voucherPicker(), {
@@ -49,7 +50,7 @@ export const cartPage = () => mix(voucherPicker(), {
     removeLabel(item) { return this.words.removeLabel.replace('{name}', productName(item)); },
     // Total bar = subtotal produk tercentang dikurangi voucher yang dipilih (diskon dari server lewat voucherPicker); ongkir dihitung di checkout.
     get payable() { return Math.max(0, (this.cart?.subtotal ?? 0) - this.voucherTotal); },
-    get payableText() { return rupiah(this.payable); },
+    get payableText() { return rupiah(this.cart?.subtotal === null ? null : this.payable); },
     // Hemat = diskon produk + voucher.
     get totalSaving() { return (this.cart?.saving ?? 0) + this.voucherTotal; },
     get hasSaving() { return this.totalSaving > 0; },
@@ -74,7 +75,7 @@ export const cartPage = () => mix(voucherPicker(), {
         this.updateError = '';
         this.cart.items.forEach((item) => { item.selected = item.issue !== 'unavailable' && wanted.has(item.sku); });
         const picked = this.cart.items.filter((item) => item.selected);
-        this.cart.subtotal = picked.reduce((sum, item) => sum + item.line_total, 0);
+        if (this.cart.subtotal !== null) this.cart.subtotal = picked.reduce((sum, item) => sum + item.line_total, 0);
         this.cart.saving = picked.reduce((sum, item) => sum + Math.max(0, item.normal - item.price) * item.quantity, 0);
         this.cart.can_checkout = picked.length > 0 && picked.every((item) => !item.issue);
         const seq = ++this.selectSeq;

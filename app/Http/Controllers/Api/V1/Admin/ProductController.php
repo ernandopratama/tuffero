@@ -184,6 +184,7 @@ class ProductController extends Controller
             'translation_outdated' => $this->translations->isOutdated($product),
             'badges' => $product->badges ?? [],
             'is_published' => $product->is_published,
+            'team_only' => $product->team_only,
             'max_discount_percent' => $this->discounts->maxPercent(),
             'variants' => $product->variants->sortBy('id')->values()->map(fn (ProductVariant $variant) => ['id' => $variant->public_id] + $variant->only([
                 'sku', 'name', 'name_en', 'price', 'compare_at_price', 'weight_gram', 'net_weight_gram',

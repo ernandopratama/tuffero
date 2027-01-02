@@ -102,7 +102,7 @@ class SeoHealthService
         $static = collect(StoreSite::STATIC_PAGES)->map(fn (string $path) => ['path' => $path, 'label' => self::STATIC_LABELS[$path] ?? $path, 'type' => 'static']);
         $categories = $this->catalog->categories()->whereIn('slug', StoreSite::CATEGORY_PAGES)
             ->map(fn (array $category) => ['path' => '/kategori/'.$category['slug'], 'label' => 'Kategori '.$category['name']['id'], 'type' => 'category']);
-        $products = $this->catalog->items()->map(fn (array $item) => ['path' => (string) $item['path'], 'label' => (string) $item['name']['id'], 'type' => 'product']);
+        $products = $this->catalog->items()->where('team_only', false)->map(fn (array $item) => ['path' => (string) $item['path'], 'label' => (string) $item['name']['id'], 'type' => 'product']);
 
         return $static->concat($categories)->concat($products)->values();
     }
@@ -195,7 +195,7 @@ class SeoHealthService
         $base = $this->base();
         $environment = (string) config('app.env');
         $production = $environment === 'production';
-        $sku = $this->catalog->items()->first()['sku'] ?? null;
+        $sku = $this->catalog->items()->firstWhere('team_only', false)['sku'] ?? null;
 
         $responses = Http::pool(fn (Pool $pool) => array_values(array_filter([
             $pool->as('home')->timeout(self::TIMEOUT_SECONDS)->get($base.'/'),

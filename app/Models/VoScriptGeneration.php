@@ -65,7 +65,7 @@ class VoScriptGeneration extends Model
     {
         $kingAbdi = fn ($type) => $type->whereIn('slug', self::KING_ABDI_TYPES);
 
-        return Product::where('is_published', true)
+        return Product::where('is_published', true)->where('team_only', false)
             ->when($brand === 'king-abdi', fn ($query) => $query->whereHas('type', $kingAbdi), fn ($query) => $query->whereDoesntHave('type', $kingAbdi))
             ->orderBy('name')->limit(60)->pluck('name')->all();
     }

@@ -121,7 +121,7 @@ defineExpose({ root, avatar, focusStart, scrollToEnd });
                             <img v-if="card.photo" :src="card.photo" alt="" width="48" height="48" loading="lazy" decoding="async">
                             <span class="cs-card-text">
                                 <span class="cs-card-name">{{ card.name }}</span>
-                                <span class="cs-card-price"><b>{{ rupiah(card.price) }}</b> <s v-if="card.normal > card.price">{{ rupiah(card.normal) }}</s></span>
+                                <span class="cs-card-price"><b>{{ card.price === null ? 'Harga disembunyikan' : rupiah(card.price) }}</b> <s v-if="card.normal > card.price">{{ rupiah(card.normal) }}</s></span>
                                 <span v-if="!card.in_stock" class="cs-card-out">{{ c.outOfStock }}</span>
                             </span>
                         </a>

@@ -342,8 +342,13 @@ class StoreSite
         return "/images/Produk/{$name}_result.webp";
     }
 
-    public function rupiah(int $amount): string
+    /** Null = harga disembunyikan (D-305): angka samar digambar CSS, jadi tidak ada angka di HTML. */
+    public function rupiah(?int $amount): string|HtmlString
     {
+        if ($amount === null) {
+            return new HtmlString('<span class="tf-price-soon" role="img" aria-label="'.e(trans('store.ordersSoon.price')).'"></span>');
+        }
+
         return 'Rp'.number_format($amount, 0, ',', '.');
     }
 

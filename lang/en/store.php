@@ -5,6 +5,7 @@ return [
     'copyDone' => 'Copied',
     // Order lock (D-304): the store is open, checkout and voucher claims are not.
     'ordersSoon' => [
+        'price' => 'Price announced soon',
         'meta' => 'Ordering opens soon | Tuffero Bakery',
         'button' => 'Opening soon',
         'title' => 'Ordering opens soon',
