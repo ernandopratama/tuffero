@@ -110,7 +110,11 @@
 
 					<div x-ref="cta" class="tf-pd-cta">
 						<button type="button" class="tf-pd-add" @click="addCurrent">{{ $site->icon('shopping_bag', 20) }}{{ $p['addShort'] }}</button>
-						<button type="button" class="tf-btn" @click="buyNow">{{ $p['buyShort'] }}</button>
+						@if ($ordersLocked)
+							<button type="button" class="tf-btn is-soon" disabled>{{ trans('store.ordersSoon.button') }}</button>
+						@else
+							<button type="button" class="tf-btn" @click="buyNow">{{ $p['buyShort'] }}</button>
+						@endif
 					</div>
 					@include('store.partials.product-share', ['class' => 'is-info'])
 				</div>
@@ -225,6 +229,10 @@
 	<div class="tf-pd-sticky" :class="stickyOn ? 'is-on' : ''" inert :inert="!stickyOn">
 		<div><span>{{ $p['stickyPrice'] }}</span><strong>{{ $site->rupiah($x['price']) }}</strong></div>
 		<button type="button" class="tf-pd-sticky-add" aria-label="{{ $p['add'] }}" @click="addCurrent">{{ $site->icon('shopping_bag', 22) }}</button>
-		<button type="button" class="tf-btn" @click="buyNow">{{ $p['buyShort'] }}</button>
+		@if ($ordersLocked)
+			<button type="button" class="tf-btn is-soon" disabled>{{ trans('store.ordersSoon.button') }}</button>
+		@else
+			<button type="button" class="tf-btn" @click="buyNow">{{ $p['buyShort'] }}</button>
+		@endif
 	</div>
 @endsection

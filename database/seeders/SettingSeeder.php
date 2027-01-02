@@ -44,6 +44,7 @@ class SettingSeeder extends Seeder
         ['key' => 'marketing.videos_per_week', 'value' => '2', 'type' => 'int', 'group' => 'marketing', 'is_public' => false],
         // D-144: aplikasi terpasang toko dan admin, bawaan mati; dinyalakan Super Admin.
         ['key' => 'site.lock_enabled', 'value' => '0', 'type' => 'int', 'group' => 'access', 'is_public' => false],
+        ['key' => 'site.orders_locked', 'value' => '0', 'type' => 'int', 'group' => 'access', 'is_public' => false],
         // D-185: batas akses dashboard staf (Super Admin tidak pernah dibatasi). Bawaan mati.
         ['key' => 'admin_access.ip_enabled', 'value' => '0', 'type' => 'int', 'group' => 'admin_access', 'is_public' => false],
         ['key' => 'admin_access.ips', 'value' => null, 'type' => 'string', 'group' => 'admin_access', 'is_public' => false],

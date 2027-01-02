@@ -5,11 +5,13 @@ namespace Tests\Feature;
 use App\Models\AuditLog;
 use App\Models\Setting;
 use App\Models\User;
+use App\Models\Voucher;
 use App\Services\SiteLock;
 use Database\Seeders\RolePermissionSeeder;
 use Database\Seeders\SettingSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class SiteLockTest extends TestCase
@@ -163,5 +165,63 @@ class SiteLockTest extends TestCase
         $this->assertStringNotContainsString(SiteLock::PASSWORD_KEY, $index->getContent());
         $this->assertStringNotContainsString(SiteLock::passwordHash(), json_encode(AuditLog::all()));
         $session($admin)->patchJson('/api/v1/admin/settings/'.SiteLock::PASSWORD_KEY, ['value' => 'x'])->assertStatus(422);
+    }
+
+    private function lockOrders(): void
+    {
+        $this->lock();
+        Setting::where('key', SiteLock::ENABLED_KEY)->update(['value' => '0']);
+        Setting::where('key', SiteLock::ORDERS_KEY)->update(['value' => '1']);
+    }
+
+    public function test_order_lock_keeps_the_store_open_but_refuses_checkout_and_voucher_claims(): void
+    {
+        $this->lockOrders();
+        $member = User::factory()->create();
+        $voucher = Voucher::create(['code' => 'BUKA10', 'type' => 'percent', 'value' => 10, 'is_active' => true, 'is_listed' => true, 'requires_claim' => true, 'audience' => 'member']);
+
+        foreach (['/', '/produk', '/voucher', '/keranjang', '/masuk'] as $path) {
+            $this->get($path)->assertOk();
+        }
+        $this->get('/checkout')->assertOk()->assertSee('Pemesanan segera dibuka')->assertDontSee('checkoutPage', false);
+        $this->withUnencryptedCookie('tf-locale', 'id')->get('/keranjang')->assertSee('Segera dibuka')->assertDontSee('openVouchers', false);
+        $this->getJson('/api/v1/vouchers/claimable')->assertOk()->assertJsonPath('data.vouchers.0.code', 'BUKA10');
+
+        foreach (['/checkout', '/shipping/rates', '/vouchers/check'] as $path) {
+            $this->postJson('/api/v1'.$path, ['codes' => ['BUKA10']])->assertForbidden()->assertJsonPath('message', 'orders_locked');
+        }
+        // Mengetik kode mengklaim voucher otomatis, jadi pemeriksaan kode ikut ditutup.
+        $this->actingAs($member)->postJson('/api/v1/account/vouchers/BUKA10/claim')->assertForbidden()->assertJsonPath('message', 'orders_locked');
+        $this->actingAs($member)->postJson('/api/v1/vouchers/check', ['codes' => ['BUKA10']])->assertForbidden();
+        $this->assertDatabaseMissing('voucher_claims', ['voucher_id' => $voucher->id]);
+
+        // Pesanan yang sudah ada tetap bisa dibayar: ditolak karena tidak ditemukan, bukan karena kunci.
+        $this->assertNotSame('orders_locked', $this->postJson('/api/v1/orders/'.Str::uuid().'/payment')->json('message'));
+    }
+
+    public function test_order_lock_lets_the_team_order_after_entering_the_password(): void
+    {
+        $this->lockOrders();
+
+        $this->get('/akses')->assertStatus(401)->assertSee('name="password"', false);
+        $token = $this->post('/akses', ['password' => 'rahasia-situs', 'next' => '/checkout'])->assertRedirect('/checkout')->getCookie(SiteLock::COOKIE, false)->getValue();
+
+        $this->withCredentials()->withUnencryptedCookie(SiteLock::COOKIE, $token);
+        $this->get('/checkout')->assertOk()->assertSee('checkoutPage', false);
+        $this->postJson('/api/v1/shipping/rates', [])->assertStatus(422);
+        $this->postJson('/api/v1/checkout', [])->assertStatus(422);
+
+        $this->withUnencryptedCookie(SiteLock::COOKIE, (time() + 3600).'.palsu');
+        $this->postJson('/api/v1/checkout', [])->assertForbidden();
+    }
+
+    public function test_order_lock_needs_a_stored_password_first(): void
+    {
+        $session = fn () => $this->actingAs($this->superAdmin())->withSession(['mfa_verified_at' => now()->getTimestamp()]);
+
+        $session()->patchJson('/api/v1/admin/settings/'.SiteLock::ORDERS_KEY, ['value' => '1'])->assertStatus(422);
+        $this->lockOrders();
+        $session()->patchJson('/api/v1/admin/settings/'.SiteLock::ORDERS_KEY, ['value' => '0'])->assertOk();
+        $session()->patchJson('/api/v1/admin/settings/'.SiteLock::ORDERS_KEY, ['value' => '1'])->assertOk();
     }
 }

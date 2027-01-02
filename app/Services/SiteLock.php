@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Setting;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Symfony\Component\HttpFoundation\Cookie;
 
@@ -14,6 +15,9 @@ class SiteLock
 {
     public const ENABLED_KEY = 'site.lock_enabled';
 
+    /** D-304: toko tetap terbuka, tetapi checkout dan klaim voucher ditutup untuk pengunjung biasa. */
+    public const ORDERS_KEY = 'site.orders_locked';
+
     public const PASSWORD_KEY = 'site.lock_password_hash';
 
     public const COOKIE = 'tuffero_access';
@@ -23,6 +27,17 @@ class SiteLock
     public static function enabled(): bool
     {
         return Setting::where('key', self::ENABLED_KEY)->value('value') === '1';
+    }
+
+    public static function ordersLockOn(): bool
+    {
+        return Setting::where('key', self::ORDERS_KEY)->value('value') === '1';
+    }
+
+    /** Tim yang sudah memasukkan password di /akses tetap bisa memesan, supaya alur lengkap bisa diuji sebelum toko dibuka. */
+    public static function ordersLocked(Request $request): bool
+    {
+        return self::ordersLockOn() && ! self::unlocked($request->cookie(self::COOKIE));
     }
 
     public static function passwordHash(): string

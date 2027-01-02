@@ -3,6 +3,17 @@
 // Teks halaman toko (ID dan EN, D-036). Sumber satu-satunya sejak migrasi Blade (D-053).
 return [
     'copyDone' => 'Copied',
+    // Order lock (D-304): the store is open, checkout and voucher claims are not.
+    'ordersSoon' => [
+        'meta' => 'Ordering opens soon | Tuffero Bakery',
+        'button' => 'Opening soon',
+        'title' => 'Ordering opens soon',
+        'text' => 'Checkout is not available yet. You can still browse products and fill your cart.',
+        'browse' => 'View Products',
+        'cart' => 'Ordering opens soon. You can fill your cart now.',
+        'voucher' => 'You can claim vouchers once ordering opens.',
+        'useVoucher' => 'You can use your vouchers once ordering opens.',
+    ],
     'landing' => [
         'meta' => [
             'title' => 'Tuffero Bakery Malang – Nastar, Macarons & Premium Cookies',

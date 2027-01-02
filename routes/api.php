@@ -163,13 +163,13 @@ Route::prefix('v1')->group(function () {
             Route::get('/orders/{ref}/returns/{number}/label', [OrderController::class, 'returnLabel'])->whereUuid('ref')->where('number', 'RF[0-9]{4}-[0-9]{6}');
         });
         // Tiap panggilan bisa memotong saldo Biteship (D-075), jadi dibatasi lebih ketat daripada rute keranjang.
-        Route::post('/shipping/rates', [CheckoutController::class, 'rates'])->middleware('throttle:shipping-rates');
+        Route::post('/shipping/rates', [CheckoutController::class, 'rates'])->middleware(['orders.open', 'throttle:shipping-rates']);
 
         Route::get('/vouchers', [CheckoutVoucherController::class, 'index'])->middleware('throttle:120,1');
         Route::get('/vouchers/claimable', [CheckoutVoucherController::class, 'claimable'])->middleware('throttle:120,1');
         // Dibatasi ketat: mencegah menebak kode voucher.
-        Route::post('/vouchers/check', [CheckoutVoucherController::class, 'check'])->middleware('throttle:20,1');
-        Route::post('/checkout', [CheckoutController::class, 'store'])->middleware(['ip.block', 'throttle:checkout']);
+        Route::post('/vouchers/check', [CheckoutVoucherController::class, 'check'])->middleware(['orders.open', 'throttle:20,1']);
+        Route::post('/checkout', [CheckoutController::class, 'store'])->middleware(['ip.block', 'orders.open', 'throttle:checkout']);
         Route::post('/phone-otp/send', [PhoneOtpController::class, 'send'])->middleware(['ip.block', 'throttle:phone-otp']);
         Route::post('/phone-otp/verify', [PhoneOtpController::class, 'verify'])->middleware(['ip.block', 'throttle:phone-otp']);
         Route::post('/orders/lookup', [OrderController::class, 'lookup'])->middleware('throttle:order-lookup');
@@ -255,7 +255,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/privacy-requests', [AccountPrivacyController::class, 'index'])->middleware('throttle:60,1');
         Route::post('/privacy-requests', [AccountPrivacyController::class, 'store'])->middleware('throttle:6,1');
         Route::get('/privacy-requests/{privacyRequest}/download', [AccountPrivacyController::class, 'download'])->whereUlid('privacyRequest')->middleware('throttle:30,1');
-        Route::post('/vouchers/{code}/claim', [AccountVoucherController::class, 'claim'])->middleware('throttle:30,1');
+        Route::post('/vouchers/{code}/claim', [AccountVoucherController::class, 'claim'])->middleware(['orders.open', 'throttle:30,1']);
 
         Route::get('/addresses', [AccountAddressController::class, 'index'])->middleware('throttle:120,1');
         Route::middleware('throttle:30,1')->group(function () {

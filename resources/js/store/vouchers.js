@@ -7,6 +7,8 @@ import { card } from './voucherText';
 
 // Bagian tiket yang sama di halaman Voucher dan Voucher Saya (partials/voucher-ticket.blade.php).
 const ticket = {
+    // Kunci pemesanan (D-304): tiket tetap terbaca penuh, hanya potongan kanannya belum bisa disobek.
+    soonClass: '',
     title(item) { return card.title(this.words, item); },
     description(item) { return item.description || ''; },
     terms(item) { return card.terms(this.words, item); },
@@ -29,16 +31,17 @@ export const vouchersPage = () => ({
 
     init() {
         this.words = pageData('tf-vouchers-data');
+        this.soonClass = this.words.locked ? 'is-soon' : '';
         this.isCustomer = this.words.customer;
         this.load();
     },
     get isEmpty() { return !this.loading && !this.failed && !this.items.length; },
     get hasItems() { return !this.loading && !this.failed && this.items.length > 0; },
-    get showSignIn() { return !this.loading && !this.isCustomer && this.items.length > 0; },
-    get showHint() { return this.hasItems && !this.showSignIn; },
-    cardClass(item) { return [item.claimed || item.exhausted ? 'is-off' : '', item.kind === 'shipping' ? 'is-shipping' : ''].join(' '); },
-    canTear(item) { return !item.claimed && !item.exhausted; },
-    stubText(item) { return item.claimed ? this.words.claimed : this.words.exhausted; },
+    get showSignIn() { return !this.words.locked && !this.loading && !this.isCustomer && this.items.length > 0; },
+    get showHint() { return this.hasItems && !this.showSignIn && !this.words.locked; },
+    cardClass(item) { return [item.claimed || item.exhausted ? 'is-off' : this.soonClass, item.kind === 'shipping' ? 'is-shipping' : ''].join(' '); },
+    canTear(item) { return !this.words.locked && !item.claimed && !item.exhausted; },
+    stubText(item) { return item.claimed ? this.words.claimed : item.exhausted ? this.words.exhausted : this.words.soon; },
     tearLabel(item) { return `${this.words.claim}: ${this.title(item)}`; },
     async load() {
         this.loading = true;
@@ -86,6 +89,7 @@ export const accountVouchersPage = () => ({
 
     init() {
         this.words = pageData('tf-account-vouchers-data');
+        this.soonClass = this.words.locked ? 'is-soon' : '';
         this.load();
     },
     get tabs() {
@@ -95,8 +99,8 @@ export const accountVouchersPage = () => ({
     get isEmpty() { return !this.loading && !this.failed && !this.shown.length; },
     get hasItems() { return !this.loading && !this.failed && this.shown.length > 0; },
     get hasUsable() { return this.hasItems && this.tab === 'available'; },
-    canTear(item) { return item.status === 'available'; },
-    stubText(item) { return this.words.tabs[item.status]; },
+    canTear(item) { return !this.words.locked && item.status === 'available'; },
+    stubText(item) { return item.status === 'available' ? this.words.soon : this.words.tabs[item.status]; },
     tearLabel(item) { return `${this.words.use}: ${this.title(item)}`; },
     async onTorn(item, event) {
         const { landed, reset } = event.detail;
@@ -115,7 +119,7 @@ export const accountVouchersPage = () => ({
     setTab(key) { this.tab = key; this.error = ''; },
     tabClass(entry) { return entry.key === this.tab ? 'is-on' : ''; },
     tabCurrent(entry) { return entry.key === this.tab ? 'true' : 'false'; },
-    cardClass(item) { return [item.status === 'available' ? '' : 'is-off', item.kind === 'shipping' ? 'is-shipping' : ''].join(' '); },
+    cardClass(item) { return [item.status === 'available' ? this.soonClass : 'is-off', item.kind === 'shipping' ? 'is-shipping' : ''].join(' '); },
     async load() {
         this.loading = true;
         this.failed = false;

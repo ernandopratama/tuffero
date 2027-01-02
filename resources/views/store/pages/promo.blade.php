@@ -6,7 +6,7 @@
 @endphp
 
 @section('content')
-	<script type="application/json" id="tf-vouchers-data">{{ $site->json([...$c['claim'], 'customer' => $storeUser && ! $storeRole, 'signIn' => $site->route('account'), 'campaign' => $campaign->slug]) }}</script>
+	<script type="application/json" id="tf-vouchers-data">{{ $site->json([...$c['claim'], 'locked' => $ordersLocked, 'soon' => trans('store.ordersSoon.button'), 'customer' => $storeUser && ! $storeRole, 'signIn' => $site->route('account'), 'campaign' => $campaign->slug]) }}</script>
 	<script type="application/json" id="tf-promo-data">{{ $site->json(\Illuminate\Support\Arr::only($c, ['days', 'ended'])) }}</script>
 	<main class="tf-wrap tf-shop tf-campaign">
 		@include('store.partials.back-button', ['href' => $site->route('promos'), 'label' => $c['title']])

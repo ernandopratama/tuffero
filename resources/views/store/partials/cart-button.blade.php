@@ -11,7 +11,9 @@
 		</div>
 		<button type="button" class="tf-card-remove" aria-label="{{ $site->fill($k['removeLabel'], ['name' => $name]) }}" :disabled="busy" @click="remove">{{ $site->lineIcon('trash', 18) }}</button>
 	</div>
-	@if ($buy ?? false)
+	@if (($buy ?? false) && $ordersLocked)
+		<button type="button" class="tf-btn tf-btn-small tf-card-buy is-soon" disabled>{{ trans('store.ordersSoon.button') }}</button>
+	@elseif ($buy ?? false)
 		<button type="button" class="tf-btn tf-btn-small tf-card-buy" :disabled="busy" @click="buyNow">{{ trans('store.pages.product.buyShort') }}</button>
 	@endif
 </div>
