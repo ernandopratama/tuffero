@@ -52,6 +52,8 @@ class Setting extends Model
         'marketing.videos_per_week' => ['required', 'integer', 'min:0', 'max:14'],
         // D-162: hash password situs sengaja tidak ada di sini; diatur lewat /admin/site-lock/password.
         'site.lock_enabled' => ['required', 'integer', 'in:0,1'],
+        // D-304: toko terbuka, pemesanan dan klaim voucher ditutup.
+        'site.orders_locked' => ['required', 'integer', 'in:0,1'],
         // D-185: batas akses dashboard staf. Isi daftar IP diperiksa lagi di SettingController (IP atau CIDR).
         'admin_access.ip_enabled' => ['required', 'integer', 'in:0,1'],
         'admin_access.ips' => ['nullable', 'string', 'max:1000'],

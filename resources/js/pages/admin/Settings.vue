@@ -149,7 +149,7 @@ async function copyUrl(url) {
 }
 
 const GROUPS = {
-    access: { label: 'Kunci situs', icon: 'shield', text: 'Toko hanya bisa dibuka dengan password. Halaman admin tidak ikut terkunci. Hanya Super Admin yang bisa mengubahnya.' },
+    access: { label: 'Kunci situs', icon: 'shield', text: 'Tutup seluruh toko dengan password, atau tutup pemesanannya saja. Halaman admin tidak ikut terkunci. Hanya Super Admin yang bisa mengubahnya.' },
     admin_access: { label: 'Batas akses dashboard staf', icon: 'shield', text: 'Batasi dari mana dan kapan staf bisa membuka dashboard (D-185). Super Admin tidak pernah dibatasi; pelanggan tidak terpengaruh. Hanya Super Admin yang bisa mengubahnya.' },
     payment: { label: 'Gateway pembayaran', icon: 'wallet', text: 'Pilih penyedia untuk pembayaran baru. Setting keduanya tetap tersimpan. Hanya Super Admin yang bisa mengubahnya.' },
     contact: { label: 'Kontak', icon: 'chat', text: 'Kontak toko yang tampil ke pelanggan.' },
@@ -223,6 +223,7 @@ const FIELDS = {
     'cancellation.process_days_max': { label: 'Batas proses pembatalan (hari)', hint: 'Sejak pengajuan sampai dana diterima pelanggan.', input: 'number' },
     'marketing.videos_per_week': { label: 'Target video per minggu', hint: 'Rencana video. Bawaan 2 (D-062: 1 sampai 2 video). Hanya target tampilan.', input: 'number' },
     'site.lock_enabled': { label: 'Kunci toko dengan password', hint: 'Bawaan mati. Aktif: semua halaman dan API toko meminta password situs, dan mesin pencari diminta tidak mengindeks. Simpan password dulu sebelum menyalakan. Foto dan berkas statis tetap bisa dibuka lewat alamat langsung.', input: 'switch' },
+    'site.orders_locked': { label: 'Kunci pemesanan', hint: 'Bawaan mati. Aktif: toko, akun, keranjang, dan chat CS tetap terbuka, tetapi checkout, cek ongkir, dan klaim voucher ditutup dengan tulisan "Segera dibuka". Pesanan yang sudah ada tetap bisa dibayar dan dilacak. Tim membuka halaman /akses dan memasukkan password situs untuk tetap bisa memesan. Saat akan membuka toko, nyalakan ini dulu, baru matikan Kunci toko dengan password.', input: 'switch' },
     'admin_access.ips': { label: 'Daftar IP yang diizinkan', hint: 'IP atau rentang CIDR, dipisah koma. Contoh 103.21.44.9, 182.253.0.0/16. Simpan daftar dulu sebelum menyalakan batas IP.', input: 'text' },
     'admin_access.ip_enabled': { label: 'Hanya dari IP di daftar', hint: 'Bawaan mati. Nyala: staf selain Super Admin hanya bisa masuk dan memakai dashboard dari IP di daftar. Di belakang Cloudflare, TRUSTED_PROXIES harus benar supaya IP asli terbaca.', input: 'switch' },
     'admin_access.hours_enabled': { label: 'Hanya di jam kerja', hint: 'Bawaan mati. Nyala: staf selain Super Admin hanya bisa masuk dan memakai dashboard pada hari dan jam di bawah (WIB). Di luar jam, permintaan ditolak walau sudah masuk.', input: 'switch' },

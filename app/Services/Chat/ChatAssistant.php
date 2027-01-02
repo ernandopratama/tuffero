@@ -5,6 +5,7 @@ namespace App\Services\Chat;
 use App\Models\Campaign;
 use App\Models\ChatFaq;
 use App\Models\TermsSection;
+use App\Services\SiteLock;
 use App\Services\StoreCatalogService;
 use App\Services\VoucherService;
 use Illuminate\Support\Str;
@@ -171,6 +172,11 @@ TXT;
         $lines[] = '## Store information (approved answers; Indonesian, with English when available)';
         foreach (ChatFaq::where('is_active', true)->orderBy('sort_order')->orderBy('id')->get() as $faq) {
             $lines[] = "- {$faq->title}: {$faq->answer_id}".($faq->answer_en ? " / EN: {$faq->answer_en}" : '');
+        }
+
+        if (SiteLock::ordersLockOn()) {
+            $lines[] = '';
+            $lines[] = '## Ordering is not open yet: customers can browse, fill the cart, and create an account, but cannot check out or claim vouchers. Say it opens soon; never give or guess a date. Existing orders can still be paid and tracked.';
         }
 
         $lines[] = '';

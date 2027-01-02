@@ -1263,6 +1263,10 @@ html.tf-menu-open, html:has(dialog[open]){ overflow: hidden; }
 .tf-btn:disabled{ opacity: 0.55; cursor: default; }
 .tf-btn:disabled::after{ display: none; }
 .tf-btn:disabled:hover{ color: var(--tf-ink) !important; }
+/* Kunci pemesanan (D-304): kabar, bukan tombol rusak, jadi teksnya tetap terbaca penuh. */
+.tf .tf-btn.is-soon:disabled{ opacity: 1; background: var(--tf-line); color: var(--tf-ink); box-shadow: none; }
+@media (max-width: 767px){ .tf-cat-card .tf-card-buy.is-soon, .tf-card-buy.is-soon{ padding-inline: 4px; font-size: 12px; line-height: 16px; white-space: normal; } }
+.tf .tf-cartp-msg.is-soon{ padding-top: 10px; font-size: 13px; line-height: 20px; color: var(--tf-brown); }
 .tf .tf-auth-notice{ margin-top: 12px; padding: 10px 14px; border-radius: 4px; background: #C6A15B1F; color: var(--tf-ink); font-size: 14px; line-height: 20px; }
 .tf-auth-or{ display: flex; align-items: center; gap: 12px; margin-top: 20px; font-size: 13px; line-height: 20px; color: var(--tf-brown); }
 .tf-auth-or::before, .tf-auth-or::after{ content: ""; flex: 1; height: 1px; background: var(--tf-line); }
@@ -1861,6 +1865,7 @@ html.tf-menu-open, html:has(dialog[open]){ overflow: hidden; }
 .tf-tix{ --paper: var(--tf-ink); --on: var(--tf-ivory); --soft: #F6F0E5CC; --chip: #F6F0E51F; --chip-on: var(--tf-gold); --stub: var(--tf-gold); --stub-on: var(--tf-ink); --notch: 9px; --tf-focus: var(--tf-gold); position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 92px; color: var(--on); user-select: none; }
 .tf-tix.is-shipping{ --paper: #2E6B3E; --on: #fff; --soft: #FFFFFFE0; --chip: #FFFFFF24; --chip-on: #fff; --tf-focus: #fff; }
 .tf-tix.is-off{ --paper: var(--tf-line); --on: var(--tf-ink); --soft: var(--tf-brown); --chip: #2B1B1414; --chip-on: var(--tf-brown); --stub: #D8C6AC; --stub-on: var(--tf-ink); --tf-focus: var(--tf-ink); }
+.tf-tix.is-soon{ --stub: #D8C6AC; }
 .tf-tix-body{ background: var(--paper); }
 .tf .tf-tix-stub{ --tf-focus: var(--tf-ink); background: var(--stub); color: var(--stub-on); }
 .tf-tix-body{ display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding: 20px; border-radius: 16px 0 0 16px; -webkit-mask: radial-gradient(circle at 100% 0, #0000 var(--notch), #000 calc(var(--notch) + 0.5px)) top / 100% 51% no-repeat, radial-gradient(circle at 100% 100%, #0000 var(--notch), #000 calc(var(--notch) + 0.5px)) bottom / 100% 51% no-repeat; mask: radial-gradient(circle at 100% 0, #0000 var(--notch), #000 calc(var(--notch) + 0.5px)) top / 100% 51% no-repeat, radial-gradient(circle at 100% 100%, #0000 var(--notch), #000 calc(var(--notch) + 0.5px)) bottom / 100% 51% no-repeat; }

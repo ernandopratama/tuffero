@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Services\CartService;
+use App\Services\SiteLock;
 use App\Support\InApp;
 use App\Support\PwaApp;
 use App\Support\StoreSite;
@@ -63,6 +64,7 @@ class SetStoreContext
             // Di dalam aplikasi Play Store/App Store (D-224) tidak ada tawaran memasang PWA.
             'pwaStore' => ! $inApp && PwaApp::forCustomer($user),
             'inApp' => $inApp,
+            'ordersLocked' => SiteLock::ordersLocked($request),
         ]);
 
         return $next($request);

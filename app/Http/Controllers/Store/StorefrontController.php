@@ -15,6 +15,7 @@ use App\Services\AccountCompletion;
 use App\Services\DokuService;
 use App\Services\MidtransService;
 use App\Services\NewsService;
+use App\Services\SiteLock;
 use App\Services\StoreCatalogService;
 use App\Services\TermsService;
 use App\Support\StoreSite;
@@ -399,6 +400,10 @@ class StorefrontController extends Controller
 
     public function checkout(Request $request): View|RedirectResponse
     {
+        if (SiteLock::ordersLocked($request)) {
+            return view('store.pages.checkout-closed', ['c' => trans('store.ordersSoon'), 'seo' => ['title' => trans('store.ordersSoon.meta'), 'noindex' => true]]);
+        }
+
         $user = $request->user();
 
         // Member yang email atau nomor WhatsApp-nya belum terverifikasi melengkapinya di /akun (kartu kelengkapan), bukan di checkout.

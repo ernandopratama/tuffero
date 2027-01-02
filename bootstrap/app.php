@@ -5,6 +5,7 @@ use App\Http\Middleware\BlockWhileImpersonating;
 use App\Http\Middleware\EnforceSessionLimits;
 use App\Http\Middleware\EnsureAdminAccess;
 use App\Http\Middleware\EnsureMfaEnrolled;
+use App\Http\Middleware\EnsureOrdersOpen;
 use App\Http\Middleware\EnsureSiteUnlocked;
 use App\Http\Middleware\EnsureStaff;
 use App\Http\Middleware\EnsureUserIsActive;
@@ -72,6 +73,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'store.account' => RedirectForStoreAccount::class,
             'admin.area' => HideAdminFromCustomers::class,
             'ip.block' => BlockIp::class,
+            'orders.open' => EnsureOrdersOpen::class,
             'admin.access' => EnsureAdminAccess::class,
             'impersonation.guard' => BlockWhileImpersonating::class,
         ]);

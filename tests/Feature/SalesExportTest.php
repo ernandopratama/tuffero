@@ -130,10 +130,11 @@ class SalesExportTest extends TestCase
         $this->assertStringContainsString('2E75B6', $styles); // latar biru
         $this->assertStringContainsString('<b/>', $styles);
 
-        preg_match_all('/<col [^>]*min="(\d+)"[^>]*width="([\d.]+)"/', $sheet, $m, PREG_SET_ORDER);
+        preg_match_all('/<col [^>]*min="(\d+)" max="(\d+)"[^>]*width="([\d.]+)"/', $sheet, $m, PREG_SET_ORDER);
         $widths = [];
         foreach ($m as $col) {
-            $widths[(int) $col[1]] = (float) $col[2];
+            // Kolom bersebelahan yang lebarnya sama bisa ditulis sebagai satu rentang min..max.
+            $widths += array_fill_keys(range((int) $col[1], (int) $col[2]), (float) $col[3]);
         }
         $this->assertCount(49, $widths);
         foreach (SalesExportService::HEADERS as $i => $title) {

@@ -504,6 +504,8 @@ export const checkoutPage = () => mix(addressPicker('co'), voucherPicker(), phon
                 this.submitting = false;
                 this.resetGuestCaptcha();
                 const status = e.response?.status;
+                // Pemesanan dikunci saat halaman ini masih terbuka (D-304): muat ulang menampilkan penjelasannya.
+                if (e.response?.data?.message === 'orders_locked') { window.location.reload(); return; }
                 if (status === 422) {
                     const fields = e.response.data.errors || {};
                     // Akun belum lengkap (email atau WhatsApp belum terverifikasi): lengkapi di halaman Akun.

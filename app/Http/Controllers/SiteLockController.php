@@ -12,7 +12,7 @@ class SiteLockController extends Controller
 {
     public function show(Request $request): Response|RedirectResponse
     {
-        if (! SiteLock::enabled() || SiteLock::unlocked($request->cookie(SiteLock::COOKIE))) {
+        if (! (SiteLock::enabled() || SiteLock::ordersLockOn()) || SiteLock::unlocked($request->cookie(SiteLock::COOKIE))) {
             return redirect('/');
         }
 

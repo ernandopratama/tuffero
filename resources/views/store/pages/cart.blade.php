@@ -125,6 +125,7 @@
 
 				{{-- Bar checkout menempel di bawah layar selama daftar produk digulir. --}}
 				<div class="tf-cartp-bar">
+					@unless ($ordersLocked)
 					{{-- Voucher: kosong menuju halaman Voucher untuk klaim; ada voucher membuka pilihan (modal, maksimal 2). Dipakai di checkout. --}}
 					<template x-if="!hasVouchers">
 						<a href="{{ $site->route('vouchers') }}" class="tf-cartp-voucher">
@@ -143,6 +144,7 @@
 							{{ $site->lineIcon('chevronRight', 16) }}
 						</button>
 					</template>
+					@endunless
 					<div class="tf-cartp-bar-main">
 						<div class="tf-cartp-bulk" x-show="active.length">
 							<label class="tf-cartp-check is-labelled">
@@ -155,10 +157,18 @@
 							<p><span x-text="totalText"></span> <strong x-text="payableText"></strong></p>
 							<template x-if="hasSaving"><p class="tf-cartp-saving">{{ $c['savingShort'] }} <b x-text="savingText"></b></p></template>
 						</div>
+						@if ($ordersLocked)
+							<button type="button" class="tf-btn tf-cartp-cta is-soon" disabled aria-describedby="tf-cartp-soon">{{ trans('store.ordersSoon.button') }}</button>
+						@else
 						<template x-if="cart.can_checkout"><a href="{{ $site->route('checkout') }}" class="tf-btn tf-cartp-cta" x-text="checkoutText"></a></template>
 						<template x-if="!cart.can_checkout"><button type="button" class="tf-btn tf-cartp-cta" disabled aria-describedby="tf-cartp-blocked" x-text="checkoutText"></button></template>
+						@endif
 					</div>
+					@if ($ordersLocked)
+						<p class="tf-cartp-msg is-soon" id="tf-cartp-soon">{{ trans('store.ordersSoon.cart') }}</p>
+					@else
 					<template x-if="!cart.can_checkout"><p class="tf-shop-issue tf-cartp-msg" id="tf-cartp-blocked" x-text="selectedItems.length ? @js($c['blocked']) : @js($c['pickToCheckout'])"></p></template>
+					@endif
 				</div>
 
 				<a href="{{ $site->route('products') }}" class="tf-auth-link tf-cartp-more">{{ $c['continue'] }}</a>

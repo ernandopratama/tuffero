@@ -1,7 +1,7 @@
 @extends('store.layouts.app', ['legacy' => false])
 
 @section('content')
-	<script type="application/json" id="tf-account-vouchers-data">{{ $site->json([...$c, 'errors' => trans('store.pages.checkout.errors'), 'cart' => $site->route('cart'), 'signIn' => $site->route('account')]) }}</script>
+	<script type="application/json" id="tf-account-vouchers-data">{{ $site->json([...$c, 'locked' => $ordersLocked, 'soon' => trans('store.ordersSoon.button'), 'errors' => trans('store.pages.checkout.errors'), 'cart' => $site->route('cart'), 'signIn' => $site->route('account')]) }}</script>
 	<main class="tf-wrap tf-shop tf-acct" x-data="accountVouchersPage">
 		@include('store.partials.account-head', ['title' => $c['title'], 'back' => $c['back'], 'icon' => 'voucher'])
 
@@ -21,7 +21,7 @@
 		<template x-if="isEmpty">
 			@include('store.partials.empty-state', ['art' => 'voucher', 'title' => $c['emptyTitle'], 'text' => $c['emptyText'], 'href' => $site->route('vouchers'), 'cta' => $c['find']])
 		</template>
-		<template x-if="hasUsable"><p class="tf-shop-note">{{ $c['tearHint'] }}</p></template>
+		<template x-if="hasUsable"><p class="tf-shop-note">{{ $ordersLocked ? trans('store.ordersSoon.useVoucher') : $c['tearHint'] }}</p></template>
 		<template x-if="error"><p class="tf-shop-issue" role="alert"><span x-text="error"></span> <a href="{{ $site->route('products') }}" class="tf-shop-link">{{ $c['shop'] }}</a></p></template>
 		<template x-if="hasItems">
 			<ul class="tf-tix-list">

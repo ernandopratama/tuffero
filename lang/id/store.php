@@ -3,6 +3,17 @@
 // Teks halaman toko (ID dan EN, D-036). Sumber satu-satunya sejak migrasi Blade (D-053).
 return [
     'copyDone' => 'Tersalin',
+    // Kunci pemesanan (D-304): toko terbuka, checkout dan klaim voucher belum.
+    'ordersSoon' => [
+        'meta' => 'Pemesanan segera dibuka | Tuffero Bakery',
+        'button' => 'Segera dibuka',
+        'title' => 'Pemesanan segera dibuka',
+        'text' => 'Checkout belum bisa dipakai. Anda tetap bisa melihat produk dan mengisi keranjang.',
+        'browse' => 'Lihat Produk',
+        'cart' => 'Pemesanan segera dibuka. Keranjang sudah bisa diisi.',
+        'voucher' => 'Voucher bisa diklaim setelah pemesanan dibuka.',
+        'useVoucher' => 'Voucher Anda bisa dipakai setelah pemesanan dibuka.',
+    ],
     'landing' => [
         'meta' => [
             'title' => 'Tuffero Bakery Malang – Nastar, Macaron & Kue Kering Premium',

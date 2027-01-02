@@ -14,6 +14,10 @@
 <template x-if="showSignIn"><p class="tf-tix-signin">{{ $site->lineIcon('user', 20) }}<span>{{ $c['signInHint'] }}</span><a href="{{ $site->route('account') }}">{{ $c['signInCta'] }}</a></p></template>
 <template x-if="notice"><p class="tf-shop-note" role="status"><span x-text="notice"></span> <a href="{{ $site->route('myVouchers') }}" class="tf-shop-link">{{ $c['mine'] }}</a></p></template>
 <template x-if="error"><p class="tf-shop-issue" role="alert" x-text="error"></p></template>
+{{-- Halaman Voucher sudah memakai kalimat ini di kepala halaman. --}}
+@if ($ordersLocked && ! ($showEmpty ?? true))
+	<template x-if="hasItems"><p class="tf-shop-note">{{ trans('store.ordersSoon.voucher') }}</p></template>
+@endif
 <template x-if="showHint"><p class="tf-shop-note">{{ $c['tearHint'] }}</p></template>
 <template x-if="hasItems">
 	<ul class="tf-tix-list">

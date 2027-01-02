@@ -118,7 +118,7 @@ class SettingController extends Controller
             throw ValidationException::withMessages(['value' => 'Isi dan simpan daftar IP dulu, baru nyalakan batas IP.']);
         }
 
-        if ($setting->key === SiteLock::ENABLED_KEY && $new === '1' && SiteLock::passwordHash() === '') {
+        if (in_array($setting->key, [SiteLock::ENABLED_KEY, SiteLock::ORDERS_KEY], true) && $new === '1' && SiteLock::passwordHash() === '') {
             throw ValidationException::withMessages(['value' => 'Simpan password situs dulu, baru nyalakan kunci.']);
         }
 
